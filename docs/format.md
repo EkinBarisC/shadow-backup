@@ -135,7 +135,7 @@ blob_0 envelope | blob_1 envelope | ... | header envelope | header_length (uint3
 - The JSON is zstd-compressed before encryption (always; the frame records its content size). See [ADR 0019](adr/0019-format-v1-encoding-decisions.md).
 - `length` is the stored length of the blob envelope in the pack; `rawLength` is the length of the uncompressed plaintext.
 - The repository's index is the union of all index files, minus those listed in some file's `supersedes`.
-- Index files are written after the packs they describe are durable. A backup writes one index file covering all data and tree packs it uploaded, after the last of them.
+- Index files are written after the packs they describe are durable. A backup writes an index file for every 8 data or tree packs it uploaded, after the last of them, and one for the remaining packs at the end (§13.1, resume).
 
 ## 10. Trees and nodes (tree blobs)
 
@@ -224,7 +224,7 @@ Cancellation is honoured up to step 6; the snapshot write itself is never interr
 
 If the run is interrupted, the uploaded packs and indexes stay. The next run finds those blobs in the index and does not upload them again (resume).
 
-Current implementation: the backup writes a single index file after all of its packs, so packs from an interrupted run are not yet reused (they stay unreferenced until prune). Writing index files periodically during the run, so the next run can resume, is part of the resume work.
+To make that possible, a backup writes an index file after every 8 uploaded packs (each listing only packs already durable) and one more for the rest at the end; a run therefore leaves several index files. An interrupted run loses at most the packs uploaded since its last index file: those stay unreferenced until prune deletes them, and the next run uploads their blobs again. Indexed blobs that no snapshot references are reused by the next run, or removed by prune as unused.
 
 ### 13.2 Forget (shared lock)
 

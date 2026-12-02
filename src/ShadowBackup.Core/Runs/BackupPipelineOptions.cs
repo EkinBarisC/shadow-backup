@@ -22,4 +22,18 @@ internal sealed record BackupPipelineOptions(int Readers, int Hashers, int Seale
         Uploaders: 2,
         BufferBudget: 64L * 1024 * 1024,
         PendingFolders: 1024);
+
+    /// <summary>
+    /// Packs uploaded before an index file for them is written, so an interrupted run loses at most this many packs
+    /// (plus those still uploading) and the next run reuses the rest (resume, docs/format.md §13.1). Must be at least 1.
+    /// </summary>
+    public int IndexEveryPacks
+    {
+        get => _indexEveryPacks;
+        init => _indexEveryPacks = value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "At least one pack per index file.");
+    }
+
+    private readonly int _indexEveryPacks = DefaultIndexEveryPacks;
+
+    public const int DefaultIndexEveryPacks = 8;
 }

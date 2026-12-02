@@ -71,22 +71,34 @@ public sealed class Repository
         InitAsync(backend, credential, KdfCalibration.ForThisMachine, RepositoryConfig.Default, cancellationToken);
 
     /// <summary>Like the public overload, but with explicit key-derivation parameters and config (tests use cheap or small ones).</summary>
+    internal static Task<Repository> InitAsync(
+        IStorageBackend backend,
+        Credential credential,
+        KdfParameters kdf,
+        RepositoryConfig config,
+        CancellationToken cancellationToken) =>
+        InitAsync(backend, credential, kdf, config, Guid.NewGuid(), RepositoryKeys.NewMasterSecret(), cancellationToken);
+
+    /// <summary>
+    /// Like the overload above, but with a given repository ID and master secret (zeroed afterwards), so tests can build
+    /// the same keys, gear table and chunk boundaries on every run (the crash-consistency suite is deterministic per seed).
+    /// </summary>
     internal static async Task<Repository> InitAsync(
         IStorageBackend backend,
         Credential credential,
         KdfParameters kdf,
         RepositoryConfig config,
+        Guid id,
+        byte[] masterSecret,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(credential);
         ArgumentNullException.ThrowIfNull(config);
-        await EnsureEmptyDestinationAsync(backend, cancellationToken).ConfigureAwait(false);
-
-        var id = Guid.NewGuid();
-        var masterSecret = RepositoryKeys.NewMasterSecret();
+        ArgumentNullException.ThrowIfNull(masterSecret);
         try
         {
+            await EnsureEmptyDestinationAsync(backend, cancellationToken).ConfigureAwait(false);
             var keys = RepositoryKeys.Derive(masterSecret, id);
 
             // The marker is written last: until it exists the destination is not a repository,

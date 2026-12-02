@@ -13,7 +13,8 @@ namespace ShadowBackup.Packs;
 /// <summary>
 /// Stores the blobs of one run through parallel stages over bounded channels (docs/format.md §13.1 steps 3–5):
 /// hash (Blob ID, deduplicated against the index and the run), compress+encrypt, pack (per blob type), write
-/// (packs uploaded concurrently), and finally one index file for every pack of the run.
+/// (packs uploaded concurrently). An index file is written after every <see cref="BackupPipelineOptions.IndexEveryPacks"/>
+/// uploaded packs and at the end, so an interrupted run's packs are reused by the next run (resume).
 /// <see cref="AddAsync"/> may be called from several threads; it waits while the chunk data in flight is at the
 /// <see cref="BackupPipelineOptions.BufferBudget"/>. Any stage failure fails the whole <see cref="PipelineScope"/>.
 /// </summary>
@@ -33,6 +34,8 @@ internal sealed class BlobWriter : IAsyncDisposable
     private readonly Lock _lock = new();
     private readonly HashSet<BlobId> _claimed = [];
     private readonly List<IndexPack> _written = [];
+    private readonly List<IndexPack> _indexed = [];
+    private readonly int _indexEveryPacks;
     private readonly Task[] _hashers;
     private readonly Task[] _sealers;
     private readonly Task _packer;
@@ -54,6 +57,7 @@ internal sealed class BlobWriter : IAsyncDisposable
         _index = index;
         _packTargetSize = packTargetSize;
         _scope = scope;
+        _indexEveryPacks = options.IndexEveryPacks;
         _budget = new MemoryBudget(options.BufferBudget);
         _toHash = Bounded<PendingBlob>(options.Hashers * 2);
         _toSeal = Bounded<ClaimedBlob>(options.Sealers * 2);
@@ -133,23 +137,19 @@ internal sealed class BlobWriter : IAsyncDisposable
         await Task.WhenAll(_uploaders).ConfigureAwait(false);
         _scope.ThrowIfFailed();
 
-        if (_written.Count == 0)
+        if (_written.Count > 0)
         {
-            return;
+            await WriteIndexAsync([.. _written], _scope.Token).ConfigureAwait(false);
+            _indexed.AddRange(_written);
+            _written.Clear();
         }
 
-        // Every pack above is durable at this point, so the index never points at missing data.
-        using var compressor = _createCompressor();
-        var document = new IndexDocument(Supersedes: [], Packs: [.. _written]);
-        var stored = SealedDocument.Seal(_keys.EncKey, ObjectType.Index, document, FormatJson.Default.IndexDocument, compressor);
-        await _backend.PutIfAbsentAsync(RepositoryLayout.IndexName(RepositoryLayout.ContentId(stored)), stored, _scope.Token).ConfigureAwait(false);
-        _bytesAdded += stored.Length;
-        foreach (var pack in _written)
+        foreach (var pack in _indexed)
         {
             _index.Add(pack.Id, pack.Blobs);
         }
 
-        _written.Clear();
+        _indexed.Clear();
     }
 
     /// <summary>Stops the stages (if <see cref="CompleteAsync"/> did not finish them) and waits until none is running.</summary>
@@ -246,7 +246,10 @@ internal sealed class BlobWriter : IAsyncDisposable
         }
     }
 
-    /// <summary>Write stage: uploads packs; several run at once.</summary>
+    /// <summary>
+    /// Write stage: uploads packs; several run at once. Every <see cref="BackupPipelineOptions.IndexEveryPacks"/> packs
+    /// the uploader that completes the batch writes an index file for it, so the next run can resume from there.
+    /// </summary>
     private async Task WriteAsync(CancellationToken token)
     {
         await foreach (var pack in _toWrite.Reader.ReadAllAsync(token).ConfigureAwait(false))
@@ -254,11 +257,33 @@ internal sealed class BlobWriter : IAsyncDisposable
             var packId = RepositoryLayout.ContentId(pack.Content);
             await _backend.PutIfAbsentAsync(RepositoryLayout.PackName(packId), pack.Content, token).ConfigureAwait(false);
             Interlocked.Add(ref _bytesAdded, pack.Content.Length);
+            IndexPack[]? batch = null;
             lock (_lock)
             {
                 _written.Add(new IndexPack(packId, pack.Blobs));
+                if (_written.Count >= _indexEveryPacks)
+                {
+                    batch = [.. _written];
+                    _written.Clear();
+                    _indexed.AddRange(batch);
+                }
+            }
+
+            if (batch is not null)
+            {
+                await WriteIndexAsync(batch, token).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Writes an index file for <paramref name="packs"/>, which must all be durable already.</summary>
+    private async Task WriteIndexAsync(IndexPack[] packs, CancellationToken token)
+    {
+        using var compressor = _createCompressor();
+        var document = new IndexDocument(Supersedes: [], Packs: packs);
+        var stored = SealedDocument.Seal(_keys.EncKey, ObjectType.Index, document, FormatJson.Default.IndexDocument, compressor);
+        await _backend.PutIfAbsentAsync(RepositoryLayout.IndexName(RepositoryLayout.ContentId(stored)), stored, token).ConfigureAwait(false);
+        Interlocked.Add(ref _bytesAdded, stored.Length);
     }
 
     private void Drop(PendingBlob blob)

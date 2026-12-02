@@ -40,6 +40,8 @@ public sealed class ForgetTests
             TestData.AssertSameTree(source, Path.Combine(target, "src"));
         }
 
+        var verify = await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct);
+        Assert.True(verify.IsIntact, string.Join(Environment.NewLine, verify.Problems));
         Assert.Empty(await repository.ListLocksAsync(Ct));
     }
 

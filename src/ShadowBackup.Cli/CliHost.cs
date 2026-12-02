@@ -11,10 +11,16 @@ internal sealed class CliHost(TextWriter output, TextWriter error, Func<string, 
 
     public IPasswordPrompt PasswordPrompt { get; } = passwordPrompt;
 
+    /// <summary>Where live progress is drawn (a terminal), or <see langword="null"/> when nobody watches (redirected, scripts, tests).</summary>
+    public TextWriter? Progress { get; init; }
+
     public string? GetEnvironmentVariable(string name) => getEnvironmentVariable(name);
 
     public static CliHost FromConsole() =>
-        new(Console.Out, Console.Error, Environment.GetEnvironmentVariable, new ConsolePasswordPrompt());
+        new(Console.Out, Console.Error, Environment.GetEnvironmentVariable, new ConsolePasswordPrompt())
+        {
+            Progress = Console.IsErrorRedirected ? null : Console.Error,
+        };
 }
 
 /// <summary>Environment variables the CLI reads.</summary>

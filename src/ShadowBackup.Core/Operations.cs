@@ -20,7 +20,21 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
 {
     /// <summary>Free-form labels stored with the Snapshot.</summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>
+    /// Read every file even if it looks unchanged since the Parent snapshot, for users who do not trust timestamps.
+    /// The Parent snapshot is still recorded.
+    /// </summary>
+    public bool ForceReread { get; init; }
 }
+
+/// <summary>Live progress of a backup Run; counts so far.</summary>
+/// <param name="Files">Files finished so far (read or reused unchanged from the Parent snapshot).</param>
+/// <param name="Dirs">Folders finished so far.</param>
+/// <param name="BytesRead">Bytes of file content read so far.</param>
+/// <param name="BytesReused">Bytes of file content reused from the Parent snapshot without being read.</param>
+/// <param name="CurrentPath">The file or folder being processed.</param>
+public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long BytesReused, string? CurrentPath);
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>
 /// <param name="Files">Files stored in the Snapshot.</param>

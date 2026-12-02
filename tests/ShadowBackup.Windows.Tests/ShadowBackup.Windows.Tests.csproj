@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Backup→restore through ShadowBackup.Windows on real NTFS temp folders. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Windows.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The repository and test-data helpers of the Core tests (they need Core's internals, which this project also sees). -->
+    <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Shared\TestRepository.cs" />
+    <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Shared\TestData.cs" />
+    <Using Include="ShadowBackup.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ShadowBackup.Core\ShadowBackup.Core.csproj" />
+    <ProjectReference Include="..\..\src\ShadowBackup.Windows\ShadowBackup.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

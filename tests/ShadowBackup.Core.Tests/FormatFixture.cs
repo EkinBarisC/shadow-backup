@@ -37,11 +37,14 @@ internal static class FormatFixture
     private static readonly DateTime BaseTime = new(2026, 1, 15, 9, 0, 0, DateTimeKind.Utc);
 
     /// <summary>Copies the committed fixture into <paramref name="folder"/> (operations that lock write into it) and returns that path.</summary>
-    public static string CopyTo(string folder)
+    public static string CopyTo(string folder) => CopyTo(CommittedPath, folder);
+
+    /// <summary>Copies a committed fixture repository at <paramref name="committed"/> into <paramref name="folder"/> and returns that path.</summary>
+    public static string CopyTo(string committed, string folder)
     {
-        foreach (var file in Directory.EnumerateFiles(CommittedPath, "*", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(committed, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(folder, Path.GetRelativePath(CommittedPath, file));
+            var target = Path.Combine(folder, Path.GetRelativePath(committed, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }

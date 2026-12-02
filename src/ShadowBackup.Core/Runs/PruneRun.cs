@@ -168,7 +168,7 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
                     pending.Push(subtree);
                 }
 
-                foreach (var blob in node.Content ?? [])
+                foreach (var blob in TreeCodec.DataBlobs(node))
                 {
                     used.Add(blob);
                 }

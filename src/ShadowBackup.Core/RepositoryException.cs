@@ -64,4 +64,7 @@ public enum RepositoryError
 
     /// <summary>No lock (or more than one) matches the given ID or prefix.</summary>
     LockNotFound,
+
+    /// <summary>A path inside a snapshot does not exist, or names a file where a folder is needed.</summary>
+    PathNotFound,
 }

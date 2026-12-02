@@ -43,6 +43,24 @@ internal sealed class SnapshotStore(IStorageBackend backend, RepositoryKeys keys
         };
     }
 
+    /// <summary>Reads every snapshot in the repository, in ID order.</summary>
+    public async Task<List<(string Id, SnapshotDocument Snapshot)>> ReadAllAsync(CancellationToken cancellationToken)
+    {
+        var ids = new List<string>();
+        await foreach (var name in backend.ListAsync(RepositoryLayout.SnapshotsPrefix, cancellationToken).ConfigureAwait(false))
+        {
+            ids.Add(name[RepositoryLayout.SnapshotsPrefix.Length..]);
+        }
+
+        var snapshots = new List<(string, SnapshotDocument)>(ids.Count);
+        foreach (var id in ids)
+        {
+            snapshots.Add((id, await ReadAsync(id, cancellationToken).ConfigureAwait(false)));
+        }
+
+        return snapshots;
+    }
+
     public async Task<SnapshotDocument> ReadAsync(string id, CancellationToken cancellationToken)
     {
         var name = RepositoryLayout.SnapshotName(id);

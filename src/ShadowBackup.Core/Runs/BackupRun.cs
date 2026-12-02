@@ -49,6 +49,7 @@ internal sealed class BackupRun(
     private long _bytesRead;
     private long _bytesReused;
     private ExcludeMatcher _excludes = new([]);
+    private bool _includeCloudOnlyFiles;
     private BlobWriter? _writer;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
@@ -58,6 +59,7 @@ internal sealed class BackupRun(
         var started = DateTimeOffset.UtcNow;
         var sources = ResolveSources(request.Sources);
         _excludes = new ExcludeMatcher(request.Excludes);
+        _includeCloudOnlyFiles = request.IncludeCloudOnlyFiles;
         var host = Environment.MachineName;
         var paths = sources.Select(source => source.Info.FullName).ToList();
 
@@ -242,11 +244,19 @@ internal sealed class BackupRun(
                     }
 
                     continue;
-                case EntryKind.Regular or EntryKind.Encrypted:
-                    // EFS files are still read like any other file.
+                case EntryKind.Regular or EntryKind.HydratedCloudPlaceholder:
+                    // A hydrated placeholder is read like any file: its content is local, so nothing is downloaded.
                     break;
+                case EntryKind.CloudPlaceholder when _includeCloudOnlyFiles:
+                    // Opted in: reading it downloads it.
+                    break;
+                case EntryKind.CloudPlaceholder:
+                    Warn(entry.FullName, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
+                    continue;
+                case EntryKind.Encrypted:
+                    Warn(entry.FullName, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
+                    continue;
                 default:
-                    // Cloud placeholders are reparse points too: never followed, so never recalled.
                     Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
                     continue;
             }
@@ -461,7 +471,7 @@ internal sealed class BackupRun(
         var content = await ChunkAsync(
             file.FullName,
             CannotReadFile,
-            () => new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous),
+            () => fileSystem.OpenRead(file.FullName),
             writer,
             token).ConfigureAwait(false);
         if (content is null || await ReadStreamsAsync(file.FullName, writer, token).ConfigureAwait(false) is not { } streams)

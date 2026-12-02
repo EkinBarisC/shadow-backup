@@ -76,6 +76,47 @@ public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
         };
     }
 
+    /// <summary>
+    /// Opens with <c>FILE_FLAG_BACKUP_SEMANTICS</c> (so <c>SeBackupPrivilege</c>, where the caller enabled it, grants read
+    /// access) and tells the file system not to update the access time for this handle (<c>FILE_BASIC_INFO</c> with
+    /// <c>LastAccessTime</c> -1). Where the caller may not write attributes the file is opened for reading only, and the
+    /// access time is left to the volume's settings.
+    /// </summary>
+    public Stream OpenRead(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        const uint flags = FileFlagBackupSemantics | FileFlagSequentialScan | FileFlagOverlapped;
+        var handle = CreateFileW(LongPath(path), GenericRead | FileWriteAttributes, FileShareAll, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
+        if (handle.IsInvalid && Marshal.GetLastPInvokeError() == ErrorAccessDenied)
+        {
+            handle.Dispose();
+            handle = CreateFileW(LongPath(path), GenericRead, FileShareAll, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
+        }
+        else if (!handle.IsInvalid)
+        {
+            // Zero leaves a time unchanged; -1 also stops the file system from updating it while this handle is open.
+            var keepAccessTime = new FileBasicInfo { LastAccessTime = -1 };
+            SetFileInformationByHandle(handle, FileBasicInfoClass, keepAccessTime, (uint)Marshal.SizeOf<FileBasicInfo>());
+        }
+
+        if (handle.IsInvalid)
+        {
+            var failure = Win32Failure(path);
+            handle.Dispose();
+            throw failure;
+        }
+
+        try
+        {
+            return new FileStream(handle, FileAccess.Read, bufferSize: 0, isAsync: true);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Owner, group and DACL through <c>GetSecurityInfo</c> on the entry itself (never a link's target).</summary>
     public byte[]? ReadSecurityDescriptor(string path)
     {
@@ -218,19 +259,21 @@ public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
             : null;
     }
 
-    public Stream OpenStream(string path, string name) =>
-        OpenStreamHandle(path, name, GenericRead, FileShareAll, OpenExisting, FileAccess.Read);
+    /// <summary>Opens <c>path:name</c> like <see cref="OpenRead"/> opens file content: backup semantics, access time kept.</summary>
+    public Stream OpenStream(string path, string name)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return OpenRead($"{path}:{name}");
+    }
 
-    public Stream CreateStream(string path, string name) =>
-        OpenStreamHandle(path, name, GenericWrite, FileShareRead, CreateAlways, FileAccess.Write);
-
-    /// <summary>Opens <c>path:name</c> with backup semantics, so streams of folders open like those of files.</summary>
-    private static FileStream OpenStreamHandle(string path, string name, uint access, uint share, uint disposition, FileAccess fileAccess)
+    /// <summary>Creates or replaces <c>path:name</c>, with backup semantics so streams of folders open like those of files.</summary>
+    public Stream CreateStream(string path, string name)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentException.ThrowIfNullOrEmpty(name);
         var streamPath = $"{path}:{name}";
-        var handle = CreateFileW(LongPath(streamPath), access, share, IntPtr.Zero, disposition, FileFlagBackupSemantics, IntPtr.Zero);
+        var handle = CreateFileW(LongPath(streamPath), GenericWrite, FileShareRead, IntPtr.Zero, CreateAlways, FileFlagBackupSemantics, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastPInvokeError();
@@ -238,7 +281,7 @@ public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
             throw Win32Failure(streamPath, error);
         }
 
-        return new FileStream(handle, fileAccess, bufferSize: 0);
+        return new FileStream(handle, FileAccess.Write, bufferSize: 0);
     }
 
     public void CreateJunction(string path, string target)

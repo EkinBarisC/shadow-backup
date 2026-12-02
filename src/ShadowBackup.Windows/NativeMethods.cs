@@ -9,6 +9,10 @@ internal static partial class NativeMethods
 {
     public const uint FileReadAttributes = 0x80;
     public const uint GenericWrite = 0x40000000;
+    public const uint GenericRead = 0x80000000;
+    public const uint FileWriteAttributes = 0x100;
+    public const uint FileFlagSequentialScan = 0x08000000;
+    public const uint FileFlagOverlapped = 0x40000000;
     public const uint FileShareAll = 0x7;
     public const uint FileShareRead = 0x1;
     public const uint OpenExisting = 3;
@@ -40,7 +44,6 @@ internal static partial class NativeMethods
     public const uint TokenAdjustPrivileges = 0x20;
     public const uint TokenQuery = 0x8;
     public const uint SePrivilegeEnabled = 0x2;
-    public const uint GenericRead = 0x80000000;
     public const uint CreateAlways = 2;
     public const int FindStreamInfoStandard = 0;
     public const int ErrorHandleEof = 38;
@@ -106,6 +109,10 @@ internal static partial class NativeMethods
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetFileInformationByHandleEx(SafeFileHandle file, int fileInformationClass, out FileAttributeTagInfo information, uint bufferSize);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetFileInformationByHandle(SafeFileHandle file, int fileInformationClass, in FileBasicInfo information, uint bufferSize);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

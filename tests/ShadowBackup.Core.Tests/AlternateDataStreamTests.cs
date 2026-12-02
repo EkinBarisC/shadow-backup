@@ -331,6 +331,8 @@ public sealed class AlternateDataStreamTests
 
         public EntryKind Classify(string path, FileAttributes attributes) => Windows.Classify(path, attributes);
 
+        public Stream OpenRead(string path) => Windows.OpenRead(path);
+
         public byte[]? ReadSecurityDescriptor(string path) => LikeM1 ? null : Windows.ReadSecurityDescriptor(path);
 
         public void WriteSecurityDescriptor(string path, byte[] descriptor) => Windows.WriteSecurityDescriptor(path, descriptor);

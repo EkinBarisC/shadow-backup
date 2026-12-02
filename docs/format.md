@@ -61,12 +61,19 @@ A reader refuses a `formatVersion` it does not support.
 }
 ```
 
-- `KEK` = Argon2id(secret, salt, m, t, p), with a 32-byte output. `m` is in KiB. The parameters shown are the defaults; they are tuned at `init` so that unlocking takes about 0.5 s and is never weaker than the defaults. (Until the §14 calibration question is settled, `init` writes the defaults as-is; `p` must be 1.)
+- `KEK` = Argon2id(secret, salt, m, t, p), with a 32-byte output. `m` is in KiB and `p` must be 1. The parameters shown are the defaults, which are also the security floor.
+- **Calibration:** whenever a key file is written (`init`, password change, recovery-key rotation), the writer times one derivation at the floor (once per process) and raises `t` so that unlocking takes about 0.5 s: `t = clamp(floor(3 × 0.5 s / measured), 3, 12)`. `m` stays at 262144, so a key file written on a large machine still opens on a small one, and the cap of 12 keeps a key file written on a fast machine usable on a slower one. On a machine where the floor already takes longer than 0.5 s, the floor is written as-is: unlocking is slower there, but never weaker. Readers use whatever parameters the key file holds.
 - A password `secret` is the UTF-8 encoding of the password after Unicode NFC normalization, so the same password typed on any system opens the repository.
 - `wrapped` uses the envelope of §5 with `KEK` as the key and empty associated data.
 - A reader rejects a key file whose `alg` is not `argon2id`, whose salt is not 16 bytes, or whose parameters are out of bounds (`p` ≠ 1, `m` above 4 GiB, `t` above 64), so a hostile key file cannot exhaust memory or time.
-- The **recovery key** is 32 random bytes, shown as 8 groups of base32 characters with a checksum. Its key file uses the same KDF with `kind: "recovery"`.
-- Changing the password writes a new key file and then deletes the old one. The data is never re-encrypted.
+- `init` writes two key files, one `password` and one `recovery`, before the config and the marker. A reader tries only the key files whose `kind` matches the credential.
+
+### 4.3 Recovery key and key-file replacement
+
+- The **recovery key** is 32 random bytes. Its key-file `secret` is those 32 raw bytes; its key file uses the same KDF with `kind: "recovery"`.
+- **Display form:** the 32 bytes followed by a 3-byte checksum (the first 3 bytes of SHA-256 of the 32 bytes) make 35 bytes = 56 RFC 4648 base32 characters (`A–Z`, `2–7`, no padding), shown as 8 groups of 7 joined by `-`, for example `ABCDEFG-HIJKLMN-OPQRSTU-VWXYZ23-4567ABC-DEFGHIJ-KLMNOPQ-RSTUVWX`.
+- **Parsing:** case, spaces and `-` are ignored, and `0`, `1`, `8` are read as `O`, `I`, `B`. Anything other than 56 base32 characters, or a checksum mismatch, is rejected as mistyped before any key derivation runs.
+- **Replacement** (password change, recovery-key rotation): write the new key file of that `kind` first, then delete every other key file of the same `kind`. An interruption in between leaves both the old and the new credential working, never neither; repeating the operation removes the leftover. Key files of the other `kind`, the config, and all data are untouched; nothing is re-encrypted.
 
 ## 5. Encrypted object envelope
 
@@ -213,4 +220,4 @@ A crash before step 5 leaves extra, unreferenced data. A crash during step 5 lea
 - Should tree blobs use a binary encoding (MessagePack or a custom one) instead of deterministic JSON, for speed and size on large trees?
 - Should the default pack size be adaptive per backend: larger for Azure Blob, smaller for removable media?
 - Should snapshots and indexes be compressed with zstd before encryption, which matters for large indexes?
-- How should Argon2id parameters be calibrated on low-end hardware without dropping below the security floor?
+- ~~How should Argon2id parameters be calibrated on low-end hardware without dropping below the security floor?~~ Resolved in §4.2: only `t` is raised (3 to 12) on fast machines; slow machines keep the floor and accept a longer unlock.

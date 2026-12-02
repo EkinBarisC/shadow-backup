@@ -13,9 +13,11 @@ internal static class CliApp
         var root = new RootCommand("Shadow Backup: encrypted, deduplicating backups.")
         {
             globals.Repository,
+            globals.UseRecoveryKey,
             globals.Verbose,
         };
         root.Subcommands.Add(InitCommand.Create(host, globals));
+        root.Subcommands.Add(KeyCommand.Create(host, globals));
 
         var parseResult = root.Parse(args);
         if (parseResult.Errors.Count > 0)

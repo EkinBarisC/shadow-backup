@@ -2,6 +2,8 @@ using System.CommandLine;
 
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Storage;
+
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary>What a command handler needs: the parsed command line, the host, a logger and the shared resolution rules.</summary>
@@ -19,20 +21,47 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         ?? NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RepositoryVariable))
         ?? throw CliException.Usage($"No repository given. Use --repo or set {CliEnvironment.RepositoryVariable}.");
 
+    /// <summary>Opens the repository at <see cref="ResolveRepositoryPath"/> with <see cref="ReadCredential"/>.</summary>
+    public Task<Repository> OpenRepositoryAsync(CancellationToken cancellationToken) =>
+        Repository.OpenAsync(new LocalFileSystemBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken);
+
+    /// <summary>
+    /// The credential that unlocks an existing repository: the recovery key when <c>--recovery-key</c> is given
+    /// (from the environment, else prompted), otherwise the password (<see cref="ReadPassword"/>).
+    /// </summary>
+    public Credential ReadCredential()
+    {
+        if (!ParseResult.GetValue(globals.UseRecoveryKey))
+        {
+            return ReadPassword();
+        }
+
+        var text = NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RecoveryKeyVariable))
+            ?? Prompt("Recovery key: ", CliEnvironment.RecoveryKeyVariable);
+        try
+        {
+            return Credential.FromRecoveryKey(text);
+        }
+        catch (FormatException ex)
+        {
+            throw new CliException(ExitCode.Failure, ex.Message);
+        }
+    }
+
     /// <summary>The password of an existing repository: from the environment, else one echo-free prompt.</summary>
     public Credential ReadPassword() =>
-        Credential.FromPassword(PasswordFromEnvironment() ?? Prompt("Repository password: "));
+        Credential.FromPassword(PasswordFromEnvironment(CliEnvironment.PasswordVariable) ?? Prompt("Repository password: ", CliEnvironment.PasswordVariable));
 
-    /// <summary>A new password: from the environment, else typed twice at echo-free prompts.</summary>
-    public Credential ReadNewPassword()
+    /// <summary>A new password: from <paramref name="environmentVariable"/>, else typed twice at echo-free prompts.</summary>
+    public Credential ReadNewPassword(string environmentVariable = CliEnvironment.PasswordVariable)
     {
-        if (PasswordFromEnvironment() is { } fromEnvironment)
+        if (PasswordFromEnvironment(environmentVariable) is { } fromEnvironment)
         {
             return Credential.FromPassword(fromEnvironment);
         }
 
-        var password = Prompt("New repository password: ");
-        if (password != Prompt("Confirm password: "))
+        var password = Prompt("New repository password: ", environmentVariable);
+        if (password != Prompt("Confirm password: ", environmentVariable))
         {
             throw new CliException(ExitCode.Failure, "The passwords do not match.");
         }
@@ -40,13 +69,13 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         return Credential.FromPassword(password);
     }
 
-    private string? PasswordFromEnvironment() => NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.PasswordVariable));
+    private string? PasswordFromEnvironment(string variable) => NonEmpty(Host.GetEnvironmentVariable(variable));
 
-    private string Prompt(string prompt)
+    private string Prompt(string prompt, string environmentVariable)
     {
-        var password = Host.PasswordPrompt.ReadPassword(prompt)
-            ?? throw CliException.Usage($"No password given and no interactive console to ask for one. Set {CliEnvironment.PasswordVariable}.");
-        return password.Length > 0 ? password : throw new CliException(ExitCode.Failure, "The password must not be empty.");
+        var secret = Host.PasswordPrompt.ReadPassword(prompt)
+            ?? throw CliException.Usage($"Nothing given and no interactive console to ask. Set {environmentVariable}.");
+        return secret.Length > 0 ? secret : throw new CliException(ExitCode.Failure, $"{prompt.TrimEnd(' ', ':')} must not be empty.");
     }
 
     private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;

@@ -22,4 +22,10 @@ internal static class CliEnvironment
 {
     public const string RepositoryVariable = "SHADOW_BACKUP_REPOSITORY";
     public const string PasswordVariable = "SHADOW_BACKUP_PASSWORD";
+
+    /// <summary>The recovery key, read only when <c>--recovery-key</c> is given.</summary>
+    public const string RecoveryKeyVariable = "SHADOW_BACKUP_RECOVERY_KEY";
+
+    /// <summary>The new password for <c>key passwd</c>.</summary>
+    public const string NewPasswordVariable = "SHADOW_BACKUP_NEW_PASSWORD";
 }

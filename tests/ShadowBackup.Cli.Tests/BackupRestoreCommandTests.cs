@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
 
 namespace ShadowBackup.Cli.Tests;
@@ -184,6 +186,34 @@ public sealed partial class BackupRestoreCommandTests
         Assert.Contains("Documents/nope", missing.Error, StringComparison.Ordinal);
         Assert.Equal(ExitCode.UsageError, invalid.ExitCode);
     }
+
+    [Fact]
+    public async Task Restore_applies_the_stored_ACLs_only_with_restore_acls()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        var file = new FileInfo(Path.Combine(source, "a.txt"));
+        await File.WriteAllTextAsync(file.FullName, "alpha", Ct);
+        var security = new FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.Modify | FileSystemRights.ChangePermissions, AccessControlType.Allow));
+        file.SetAccessControl(security);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+        var snapshotId = SnapshotIdPattern().Match((await cli.RunAsync("backup", source)).Output).Groups[1].Value;
+
+        var plain = await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("plain"));
+        var withAcls = await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("acls"), "--restore-acls");
+
+        Assert.Equal(ExitCode.Success, plain.ExitCode);
+        Assert.Equal(ExitCode.Success, withAcls.ExitCode);
+        Assert.NotEqual(Sddl(file.FullName), Sddl(temp.Combine("plain", "Documents", "a.txt")));
+        Assert.Equal(Sddl(file.FullName), Sddl(temp.Combine("acls", "Documents", "a.txt")));
+    }
+
+    private static string Sddl(string path) =>
+        new FileInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access);
 
     [GeneratedRegex("Snapshot ([0-9a-f]{64}) saved")]
     private static partial Regex SnapshotIdPattern();

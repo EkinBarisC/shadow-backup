@@ -2,7 +2,7 @@ namespace ShadowBackup.FileSystem;
 
 /// <summary>
 /// What .NET offers on every platform: no change time or file ID (so change detection reads every file), symlinks only,
-/// and no junctions.
+/// no junctions, no cloud placeholders and no security descriptors.
 /// </summary>
 public sealed class PortableFileSystemMetadata : IFileSystemMetadata
 {
@@ -30,11 +30,20 @@ public sealed class PortableFileSystemMetadata : IFileSystemMetadata
             FileId: null);
     }
 
-    public LinkKind GetLinkKind(string path)
+    public EntryKind Classify(string path, FileAttributes attributes)
     {
-        var info = new FileInfo(path);
-        return info.Attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is not null ? LinkKind.Symlink : LinkKind.None;
+        if (attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            return new FileInfo(path).LinkTarget is not null ? EntryKind.Symlink : EntryKind.OtherReparsePoint;
+        }
+
+        return attributes.HasFlag(FileAttributes.Encrypted) && !attributes.HasFlag(FileAttributes.Directory) ? EntryKind.Encrypted : EntryKind.Regular;
     }
+
+    public byte[]? ReadSecurityDescriptor(string path) => null;
+
+    public void WriteSecurityDescriptor(string path, byte[] descriptor) =>
+        throw new IOException("Security descriptors cannot be applied on this platform.");
 
     public void CreateJunction(string path, string target) =>
         throw new IOException("Junctions cannot be created on this platform.");

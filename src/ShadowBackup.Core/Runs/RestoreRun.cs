@@ -24,6 +24,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
     private readonly Dictionary<BlobId, IReadOnlyList<TreeNode>?> _trees = [];
     private readonly List<RunWarning> _warnings = [];
     private ConflictPolicy _policy;
+    private bool _restoreDescriptors;
     private long _files;
     private long _dirs;
     private long _bytesWritten;
@@ -56,6 +57,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
 
         _policy = request.Conflicts ?? ConflictPolicy.Skip;
+        _restoreDescriptors = request.RestoreSecurityDescriptors;
         var cancelled = false;
         try
         {
@@ -187,6 +189,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
                         if (!existed || subfolder != path)
                         {
                             TryApplyMetadata(new DirectoryInfo(subfolder), node, relative);
+                            await ApplyDescriptorAndStreamsAsync(subfolder, node, relative, cancellationToken).ConfigureAwait(false);
                         }
                     }
 
@@ -271,6 +274,34 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             _warnings.Add(new RunWarning(
                 relative,
                 $"Restored without its {string.Join(", ", unknown)} metadata: the snapshot was written by a newer version of shadow-backup and this version cannot restore it."));
+        }
+    }
+
+    /// <summary>
+    /// Applies the stored security descriptor of a restored file or folder when <see cref="RestoreRequest.RestoreSecurityDescriptors"/>
+    /// asks for it: last, so a restrictive DACL cannot block the timestamps and attributes. A descriptor that cannot be
+    /// read or applied is a warning for that entry. Stored alternate data streams are reported, not yet written.
+    /// </summary>
+    private async Task ApplyDescriptorAndStreamsAsync(string path, TreeNode node, string relative, CancellationToken cancellationToken)
+    {
+        if (node.Streams is { Count: > 0 })
+        {
+            _warnings.Add(new RunWarning(relative, "Restored without its alternate data streams: this version cannot restore them."));
+        }
+
+        if (!_restoreDescriptors || node.SecurityDescriptor is not { } descriptorId)
+        {
+            return;
+        }
+
+        try
+        {
+            var descriptor = await reader.ReadAsync(descriptorId, BlobType.Data, cancellationToken).ConfigureAwait(false);
+            fileSystem.WriteSecurityDescriptor(path, descriptor);
+        }
+        catch (Exception ex) when (ex is RepositoryException { Error: RepositoryError.Corrupt } or IOException or UnauthorizedAccessException)
+        {
+            _warnings.Add(new RunWarning(relative, $"Restored, but its security descriptor could not be applied: {ex.Message}"));
         }
     }
 
@@ -402,6 +433,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
 
         TryApplyMetadata(new FileInfo(path), node, relative);
+        await ApplyDescriptorAndStreamsAsync(path, node, relative, cancellationToken).ConfigureAwait(false);
         _files++;
         _bytesWritten += written;
         FileDone(relative, size, written);

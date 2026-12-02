@@ -30,7 +30,7 @@ public sealed partial class VerifyCommandTests
         var (cli, snapshotId) = await RepositoryWithOneSnapshotAsync(temp);
         var pack = Directory.GetFiles(temp.Combine("repo", "data"), "*", SearchOption.AllDirectories).MaxBy(file => new FileInfo(file).Length)!;
         var bytes = await File.ReadAllBytesAsync(pack, Ct);
-        bytes[20] ^= 0x01;
+        bytes[bytes.Length / 2] ^= 0x01; // inside big.bin's data, not the small security descriptor blob before it
         await File.WriteAllBytesAsync(pack, bytes, Ct);
 
         var result = await cli.RunAsync("verify");

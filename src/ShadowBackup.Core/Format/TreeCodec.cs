@@ -47,7 +47,8 @@ internal static class TreeCodec
             if (!IsSafeName(node.Name)
                 || (node.Type == NodeType.File && node.Content is null)
                 || (node.Type == NodeType.Dir && node.Subtree is null)
-                || (node.Type is NodeType.Symlink or NodeType.Junction && string.IsNullOrEmpty(node.LinkTarget)))
+                || (node.Type is NodeType.Symlink or NodeType.Junction && string.IsNullOrEmpty(node.LinkTarget))
+                || (node.Streams is { } streams && !streams.All(stream => IsSafeStreamName(stream.Name) && stream.Content is not null)))
             {
                 throw new RepositoryException(RepositoryError.Corrupt, $"Tree {id} has an invalid node '{node.Name}'.");
             }
@@ -125,6 +126,29 @@ internal static class TreeCodec
     /// <summary>Why a node of <see cref="NodeType.Unknown"/> type cannot be used, for messages that name its path.</summary>
     public static string UnknownTypeMessage(TreeNode node) =>
         $"its type '{node.UnknownType}' is not known to this version of shadow-backup; a newer version wrote it.";
+
+    /// <summary>Every data blob a node references through properties this version knows: content, security descriptor and streams.</summary>
+    public static IEnumerable<BlobId> DataBlobs(TreeNode node)
+    {
+        foreach (var blob in node.Content ?? [])
+        {
+            yield return blob;
+        }
+
+        if (node.SecurityDescriptor is { } descriptor)
+        {
+            yield return descriptor;
+        }
+
+        foreach (var blob in (node.Streams ?? []).SelectMany(stream => stream.Content))
+        {
+            yield return blob;
+        }
+    }
+
+    /// <summary>A stream name is never empty and has no separator, colon or NUL (docs/format.md §10).</summary>
+    public static bool IsSafeStreamName(string name) =>
+        !string.IsNullOrEmpty(name) && name.IndexOfAny(['/', '\\', ':', '\0']) < 0;
 
     /// <summary>A node name is one path segment: never empty, '.', '..', or containing a separator, colon or NUL.</summary>
     public static bool IsSafeName(string name) =>

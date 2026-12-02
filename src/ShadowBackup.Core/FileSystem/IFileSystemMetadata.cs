@@ -1,11 +1,13 @@
 namespace ShadowBackup.FileSystem;
 
 /// <summary>
-/// The platform-specific part of reading and writing source files: metadata that .NET does not expose portably (change
-/// time, file ID, the kind of a reparse point) and creating junctions. Core ships <see cref="PortableFileSystemMetadata"/>;
-/// the Windows implementation lives in ShadowBackup.Windows (ADR 0009). Set it on <see cref="Repository.FileSystem"/>.
+/// The single place for platform file-system behaviour during backup and restore: metadata that .NET does not expose
+/// portably (change time, file ID), what kind of entry a path is (link, cloud placeholder, EFS...), security
+/// descriptors, and creating junctions. Core ships <see cref="PortableFileSystemMetadata"/>, which answers "none" where
+/// the platform has nothing; the Windows implementation lives in ShadowBackup.Windows (ADR 0009, ADR 0014). Set it on
+/// <see cref="Repository.FileSystem"/>.
 /// </summary>
-/// <remarks>Implementations never follow links: they read the link itself.</remarks>
+/// <remarks>Implementations never follow links: they read and write the link itself.</remarks>
 public interface IFileSystemMetadata
 {
     /// <summary>Reads a file's (or link's) metadata without opening it for reading, so files locked by other programs still answer.</summary>
@@ -13,10 +15,29 @@ public interface IFileSystemMetadata
     /// <exception cref="UnauthorizedAccessException">Access to the entry's metadata is denied.</exception>
     FileMetadata Read(string path);
 
-    /// <summary>Whether the reparse point at <paramref name="path"/> is a symlink, a junction, or neither.</summary>
+    /// <summary>
+    /// What kind of entry <paramref name="path"/> is, given the <paramref name="attributes"/> its folder listing reported.
+    /// Implementations may answer from the attributes alone when they show nothing special (no reparse point, not encrypted).
+    /// </summary>
     /// <exception cref="IOException">The entry is gone or cannot be inspected.</exception>
     /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
-    LinkKind GetLinkKind(string path);
+    EntryKind Classify(string path, FileAttributes attributes);
+
+    /// <summary>
+    /// Reads the entry's security descriptor in self-relative binary form, with owner, group and DACL (never the SACL);
+    /// <see langword="null"/> where the platform has none. Equal security gives equal bytes, so descriptors deduplicate.
+    /// </summary>
+    /// <exception cref="IOException">The entry is gone or its descriptor cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access to the descriptor is denied.</exception>
+    byte[]? ReadSecurityDescriptor(string path);
+
+    /// <summary>
+    /// Applies a descriptor read by <see cref="ReadSecurityDescriptor"/> to the entry: owner, group and DACL exactly as
+    /// stored (the restore privilege is used where available, so owners other than the caller can be set).
+    /// </summary>
+    /// <exception cref="IOException">The descriptor cannot be applied (also on platforms without descriptors).</exception>
+    /// <exception cref="UnauthorizedAccessException">The caller may not set this owner, group or DACL.</exception>
+    void WriteSecurityDescriptor(string path, byte[] descriptor);
 
     /// <summary>Creates a junction at <paramref name="path"/> (which must not exist) pointing at the absolute folder <paramref name="target"/>.</summary>
     /// <exception cref="IOException">The junction cannot be created (also on platforms without junctions).</exception>
@@ -33,10 +54,27 @@ public interface IFileSystemMetadata
 /// <param name="FileId">The file system's ID for the file; <see langword="null"/> where the platform does not expose it.</param>
 public sealed record FileMetadata(long Size, DateTimeOffset Created, DateTimeOffset Modified, DateTimeOffset? Changed, FileAttributes Attributes, ulong? FileId);
 
-/// <summary>The kinds of reparse point a backup stores as links (ADR 0014). Any other reparse point is not a link.</summary>
-public enum LinkKind
+/// <summary>What kind of entry a path is, which decides how a backup treats it (ADR 0014).</summary>
+public enum EntryKind
 {
-    None,
+    /// <summary>An ordinary file or folder.</summary>
+    Regular,
+
+    /// <summary>A symbolic link: stored as a link, never followed.</summary>
     Symlink,
+
+    /// <summary>A junction (mount point reparse tag): stored as a link, never followed.</summary>
     Junction,
+
+    /// <summary>A cloud placeholder (OneDrive, Dropbox...) whose content is not stored locally; reading it would download it.</summary>
+    CloudPlaceholder,
+
+    /// <summary>A cloud placeholder whose content is fully available locally.</summary>
+    HydratedCloudPlaceholder,
+
+    /// <summary>An EFS-encrypted file.</summary>
+    Encrypted,
+
+    /// <summary>Any other reparse point: never followed, skipped with a warning.</summary>
+    OtherReparsePoint,
 }

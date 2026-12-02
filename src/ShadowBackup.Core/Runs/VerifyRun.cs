@@ -231,17 +231,11 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
             switch (node.Type)
             {
                 case NodeType.Dir when node.Subtree is { } subtree:
+                    CheckDataBlobs(snapshotId, node, nodePath);
                     await VerifyTreeAsync(snapshotId, subtree, nodePath, cancellationToken).ConfigureAwait(false);
                     break;
-                case NodeType.File when node.Content is { } content:
-                    foreach (var blobId in content)
-                    {
-                        if (CheckReferenced(blobId, BlobType.Data) is { } problem)
-                        {
-                            problem.Affect(snapshotId, nodePath);
-                        }
-                    }
-
+                case NodeType.File when node.Content is not null:
+                    CheckDataBlobs(snapshotId, node, nodePath);
                     break;
                 case NodeType.Symlink or NodeType.Junction:
                     // A link records only its target (docs/format.md §10): it references no blobs.
@@ -252,6 +246,18 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
                 default:
                     Problem($"blob {treeId}", $"holds node '{node.Name}' without its content").Affect(snapshotId, nodePath);
                     break;
+            }
+        }
+    }
+
+    /// <summary>Checks the data blobs a node references: its content, security descriptor and streams.</summary>
+    private void CheckDataBlobs(string snapshotId, TreeNode node, string nodePath)
+    {
+        foreach (var blobId in TreeCodec.DataBlobs(node))
+        {
+            if (CheckReferenced(blobId, BlobType.Data) is { } problem)
+            {
+                problem.Affect(snapshotId, nodePath);
             }
         }
     }

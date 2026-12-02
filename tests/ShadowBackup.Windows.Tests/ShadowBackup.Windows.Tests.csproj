@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Backup→restore through ShadowBackup.Windows on real NTFS temp folders. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Windows.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ShadowBackup.Core\ShadowBackup.Core.csproj" />
+    <ProjectReference Include="..\..\src\ShadowBackup.Windows\ShadowBackup.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

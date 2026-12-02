@@ -325,7 +325,7 @@ internal sealed partial class RunCoordinator(
             queued = false;
             var result = shadowCopies is null
                 ? await repository.BackupAsync(request, handle, handle.Token).ConfigureAwait(false)
-                : await ShadowCopySources.BackupAsync(repository, shadowCopies, request, handle, handle.Token).ConfigureAwait(false);
+                : await BackupThroughShadowCopyAsync(repository, shadowCopies, request, record.Id, handle).ConfigureAwait(false);
 
             record.Status = result.Outcome switch
             {
@@ -570,6 +570,25 @@ internal sealed partial class RunCoordinator(
         }
     }
 
+    /// <summary>
+    /// The backup read through one shadow copy set taken for the run. Each source read live instead (VSS unavailable or
+    /// failed, or not on a local volume) is logged as an error, so the fallback reaches the Event Log (story 42).
+    /// </summary>
+    private async Task<BackupResult> BackupThroughShadowCopyAsync(
+        Repository repository, VssRequester requester, BackupRequest request, Guid runId, RunHandle handle)
+    {
+        var sources = await ShadowCopySources.TakeAsync(requester, request.Sources, handle.Token).ConfigureAwait(false);
+        await using (sources.ConfigureAwait(false))
+        {
+            foreach (var warning in sources.Warnings)
+            {
+                LogShadowCopyFallback(logger, runId, warning.Path, warning.Message);
+            }
+
+            return await repository.BackupAsync(sources.ApplyTo(request), handle, handle.Token).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>The message a run records for a failure that is not a bug: the repository or its key is not usable.</summary>
     internal static string? ExpectedFailure(Exception exception, RepositoryRegistration repository) => exception switch
     {
@@ -593,6 +612,9 @@ internal sealed partial class RunCoordinator(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Run {RunId} into repository {Repository} failed: {Error}")]
     private static partial void LogRunFailed(ILogger logger, Guid runId, string repository, string? error);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Run {RunId} reads {Source} live, without a shadow copy: {Reason}")]
+    private static partial void LogShadowCopyFallback(ILogger logger, Guid runId, string? source, string reason);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Run {RunId} failed with an unexpected error")]
     private static partial void LogRunCrashed(ILogger logger, Guid runId, Exception exception);

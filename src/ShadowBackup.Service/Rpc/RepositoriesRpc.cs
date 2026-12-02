@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Principal;
 
+using Google.Protobuf.WellKnownTypes;
+
 using Grpc.Core;
 
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Runs;
+using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
@@ -23,6 +26,7 @@ internal sealed partial class RepositoriesRpc(
     KeyProtector protector,
     RegisteredRepositories registered,
     RunCoordinator coordinator,
+    PlanScheduler scheduler,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -164,6 +168,51 @@ internal sealed partial class RepositoriesRpc(
 
         LogRecoveryKeyRotated(logger, registration.Id, registration.Name, caller.Sid.Value);
         return new NewRecoveryKeyReply { RecoveryKey = recoveryKey!.ToDisplayString() };
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task<MaintenanceInfo> GetMaintenance(GetMaintenanceRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
+        var schedule = await db.MaintenanceSchedules.AsNoTracking().SingleOrDefaultAsync(m => m.RepositoryId == registration.Id, context.CancellationToken)
+            .ConfigureAwait(false) ?? MaintenanceScheduler.Default(registration);
+        return ToInfo(registration, schedule);
+    }
+
+    [AuthorizeCaller(CallerRequirement.Administrator, Action = "Changing a repository's maintenance schedule")]
+    public override async Task<MaintenanceInfo> SetMaintenance(SetMaintenanceRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var given = request.Schedule ?? throw Invalid("Give the maintenance schedule.");
+        if (given.DataVerifyPercent is < 1 or > 100)
+        {
+            throw Invalid("The share of packs a data verify reads must be from 1 to 100 percent.");
+        }
+
+        const uint MaxDays = 3650;
+        if (given.PruneEveryDays > MaxDays || given.VerifyEveryDays > MaxDays || given.DataVerifyEveryDays > MaxDays)
+        {
+            throw Invalid($"A maintenance interval must be at most {MaxDays} days.");
+        }
+
+        var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
+        var schedule = await MaintenanceScheduler.GetOrAddAsync(db, registration, context.CancellationToken).ConfigureAwait(false);
+
+        // The intervals keep counting from the last run: a shorter one can make maintenance due at once.
+        schedule.PruneEveryDays = given.PruneEveryDays == 0 ? null : (int)given.PruneEveryDays;
+        schedule.VerifyEveryDays = given.VerifyEveryDays == 0 ? null : (int)given.VerifyEveryDays;
+        schedule.DataVerifyEveryDays = given.DataVerifyEveryDays == 0 ? null : (int)given.DataVerifyEveryDays;
+        schedule.DataVerifyPercent = (int)given.DataVerifyPercent;
+        schedule.NotOnBattery = given.NotOnBattery;
+        await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
+        scheduler.Wake();
+
+        var callerSid = Caller.Of(context).Sid.Value;
+        LogMaintenanceChanged(logger, registration.Id, registration.Name, callerSid);
+        return ToInfo(registration, schedule);
     }
 
     /// <summary>
@@ -339,6 +388,29 @@ internal sealed partial class RepositoriesRpc(
         HasShareCredential = registration.ProtectedShareCredential is not null,
         OwnerSid = registration.OwnerSid,
     };
+
+    private static MaintenanceInfo ToInfo(RepositoryRegistration registration, MaintenanceScheduleRecord schedule) =>
+        new()
+        {
+            Repository = ToInfo(registration),
+            Schedule = new MaintenanceSchedule
+            {
+                PruneEveryDays = (uint)(schedule.PruneEveryDays ?? 0),
+                VerifyEveryDays = (uint)(schedule.VerifyEveryDays ?? 0),
+                DataVerifyEveryDays = (uint)(schedule.DataVerifyEveryDays ?? 0),
+                DataVerifyPercent = (uint)schedule.DataVerifyPercent,
+                NotOnBattery = schedule.NotOnBattery,
+            },
+            NextPruneAt = ToTimestamp(MaintenanceScheduler.NextPrune(schedule)),
+            NextVerifyAt = ToTimestamp(MaintenanceScheduler.NextVerify(schedule)),
+            NextDataVerifyAt = ToTimestamp(MaintenanceScheduler.NextDataVerify(schedule)),
+            WaitingForConditions = schedule.WaitingSince is not null,
+        };
+
+    private static Timestamp? ToTimestamp(DateTimeOffset? time) => time is { } value ? Timestamp.FromDateTimeOffset(value) : null;
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Changed the maintenance schedule of repository {RepositoryId} ({Name}) for {CallerSid}")]
+    private static partial void LogMaintenanceChanged(ILogger logger, Guid repositoryId, string name, string callerSid);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Registered repository {RepositoryId} as {Name} at {Path} for {CallerSid} (created: {Created})")]
     private static partial void LogRegistered(ILogger logger, Guid repositoryId, string name, string path, string callerSid, bool created);

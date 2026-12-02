@@ -94,7 +94,7 @@ internal static class RunsCommand
                 await output.WriteLineAsync($"Target:     {info.Target}").ConfigureAwait(false);
                 await output.WriteLineAsync($"Paths:      {(info.Sources.Count == 0 ? "everything" : string.Join(", ", info.Sources))}").ConfigureAwait(false);
             }
-            else
+            else if (info.Sources.Count > 0)
             {
                 await output.WriteLineAsync($"Sources:    {string.Join(", ", info.Sources)}").ConfigureAwait(false);
             }
@@ -192,7 +192,9 @@ internal static class RunsCommand
     /// The <c>--json</c> shape of one run:
     /// <c>{ id, kind, status, trigger, ownerSid, repository: { id, name }, plan, sources, startedAt, endedAt, durationMs,
     /// snapshotId, error, warningCount, summary: { files, dirs, bytesRead, bytesAdded, warnings, durationMs } | null,
-    /// target | null, restoreSummary: { files, dirs, bytesWritten, filesSkipped, filesFailed, durationMs } | null }</c>
+    /// target | null, restoreSummary: { files, dirs, bytesWritten, filesSkipped, filesFailed, durationMs } | null,
+    /// verifySummary: { packs, packsDataRead, problems, durationMs } | null,
+    /// pruneSummary: { packsDeleted, packsRepacked, bytesFreed, durationMs } | null, forgetSummary: { kept, removed } | null }</c>
     /// (a restore's <c>sources</c> are the paths it restored; empty for everything),
     /// plus <c>warnings: [ { path, message } ]</c> for <c>runs show</c>. Keep it stable: scripts depend on it.
     /// </summary>
@@ -264,6 +266,46 @@ internal static class RunsCommand
             writer.WriteNull("restoreSummary");
         }
 
+        if (run.VerifySummary is { } verify)
+        {
+            writer.WriteStartObject("verifySummary");
+            writer.WriteNumber("packs", verify.Packs);
+            writer.WriteNumber("packsDataRead", verify.PacksDataRead);
+            writer.WriteNumber("problems", verify.Problems);
+            writer.WriteNumber("durationMs", (long)(verify.Duration?.ToTimeSpan() ?? TimeSpan.Zero).TotalMilliseconds);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("verifySummary");
+        }
+
+        if (run.PruneSummary is { } prune)
+        {
+            writer.WriteStartObject("pruneSummary");
+            writer.WriteNumber("packsDeleted", prune.PacksDeleted);
+            writer.WriteNumber("packsRepacked", prune.PacksRepacked);
+            writer.WriteNumber("bytesFreed", prune.BytesFreed);
+            writer.WriteNumber("durationMs", (long)(prune.Duration?.ToTimeSpan() ?? TimeSpan.Zero).TotalMilliseconds);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("pruneSummary");
+        }
+
+        if (run.ForgetSummary is { } forget)
+        {
+            writer.WriteStartObject("forgetSummary");
+            writer.WriteNumber("kept", forget.Kept);
+            writer.WriteNumber("removed", forget.Removed);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("forgetSummary");
+        }
+
         if (warnings is not null)
         {
             writer.WriteStartArray("warnings");
@@ -311,6 +353,28 @@ internal static class RunsCommand
             var restoreWarnings = run.WarningCount == 1 ? "1 warning" : $"{run.WarningCount} warnings";
             return $"{restored.Files} files, {restored.Dirs} folders, wrote {BackupCommand.Bytes(restored.BytesWritten)}, "
                 + $"{restored.FilesSkipped} skipped, {restored.FilesFailed} failed, {restoreWarnings}";
+        }
+
+        if (run.VerifySummary is { } verify)
+        {
+            var read = verify.PacksDataRead > 0 ? $", read the data of {verify.PacksDataRead}" : string.Empty;
+            var found = verify.Problems switch
+            {
+                0 => "no problems found",
+                1 => "1 problem found",
+                _ => $"{verify.Problems} problems found",
+            };
+            return $"checked {verify.Packs} packs{read}, {found}";
+        }
+
+        if (run.PruneSummary is { } prune)
+        {
+            return $"freed {BackupCommand.Bytes(prune.BytesFreed)}, {prune.PacksDeleted} packs deleted, {prune.PacksRepacked} repacked";
+        }
+
+        if (run.ForgetSummary is { } forget)
+        {
+            return $"{forget.Removed} {(forget.Removed == 1 ? "snapshot" : "snapshots")} removed, {forget.Kept} kept";
         }
 
         if (run.Summary is not { } summary)

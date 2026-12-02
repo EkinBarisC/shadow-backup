@@ -83,6 +83,7 @@ internal static partial class ServiceApplication
         // Plans run on their triggers (ADR 0015). Registered after the coordinator, so it stops first on shutdown.
         builder.Services.AddSingleton<ISystemEvents>(_ => new WindowsSystemEvents());
         builder.Services.AddSingleton<PlanRunner>();
+        builder.Services.AddSingleton<MaintenanceScheduler>();
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
 

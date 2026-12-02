@@ -21,10 +21,12 @@ namespace ShadowBackup.Service.Scheduling;
 /// least every <see cref="MaxSleep"/>, so a clock change is noticed even though timers do not follow it.
 /// </para>
 /// <para>Scheduled runs use background priority; the time rule itself is <see cref="TriggerSchedule"/>.</para>
+/// <para>Each pass also starts the repositories' Maintenance runs that are due (<see cref="MaintenanceScheduler"/>).</para>
 /// </remarks>
 internal sealed partial class PlanScheduler(
     IServiceScopeFactory scopes,
     PlanRunner runner,
+    MaintenanceScheduler maintenance,
     RunCoordinator coordinator,
     ISystemEvents system,
     TimeProvider time,
@@ -170,7 +172,7 @@ internal sealed partial class PlanScheduler(
         }
     }
 
-    /// <summary>One pass over every plan; returns how long to sleep until the next one.</summary>
+    /// <summary>One pass over every plan and every repository's maintenance; returns how long to sleep until the next one.</summary>
     private async Task<TimeSpan> PassAsync(bool catchUp, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
@@ -222,6 +224,11 @@ internal sealed partial class PlanScheduler(
             {
                 wakeAt = next.Value;
             }
+        }
+
+        if (await maintenance.PassAsync(db, now, catchUp, cancellationToken).ConfigureAwait(false) is { } maintenanceDue && maintenanceDue < wakeAt)
+        {
+            wakeAt = maintenanceDue;
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

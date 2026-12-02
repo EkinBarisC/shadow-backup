@@ -153,7 +153,8 @@ public sealed class PlanTests : IDisposable
         File.WriteAllText(Path.Combine(source, "skip.tmp"), "excluded");
         var path = _temp.Combine("repo");
         await service.RegisterRepositoryAsync(path, "laptop", Password);
-        var plan = await CreatePlanAsync(service, "Docs", source, "--exclude", "*.tmp");
+        // Keeping every snapshot: with the default policy, the forget after the second backup would remove the first (same hour).
+        var plan = await CreatePlanAsync(service, "Docs", source, "--exclude", "*.tmp", "--keep-last", "all");
 
         var first = await service.Cli().RunAsync("plan", "run", "Docs");
         File.WriteAllText(Path.Combine(source, "new.txt"), "gamma");
@@ -176,7 +177,7 @@ public sealed class PlanTests : IDisposable
         Assert.Equal(snapshots[0].Id, snapshots[1].Parent);
         Assert.Equal(2, snapshots[0].Summary.Files);
 
-        var runs = (await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs;
+        var runs = (await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs.Where(r => r.Kind == RunKind.Backup).ToList();
         Assert.Equal(2, runs.Count);
         Assert.All(runs, run =>
         {
@@ -224,7 +225,7 @@ public sealed class PlanTests : IDisposable
         Assert.Contains("No plan 'Docs' is saved in the service", show.Error, StringComparison.Ordinal);
         using var repository = await Repository.OpenAsync(new LocalFileSystemBackend(path), Credential.FromPassword(Password), Ct);
         Assert.Equal(Guid.Parse(plan.Id), Assert.Single(await repository.ListSnapshotsAsync(cancellationToken: Ct)).Plan!.Id);
-        Assert.Single((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs);
+        Assert.Single((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs, r => r.Kind == RunKind.Backup);
     }
 
     [Fact]

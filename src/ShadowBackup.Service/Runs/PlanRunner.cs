@@ -10,11 +10,16 @@ namespace ShadowBackup.Service.Runs;
 /// joins that same follow-up. Runs of different plans are independent, also into the same repository.
 /// </summary>
 /// <remarks>
+/// After a backup that made a snapshot, the plan's retention policy is applied by a Forget run limited to the plan's
+/// own snapshots (trigger <see cref="RetentionTrigger"/>). The plan counts as running until that forget ended too.
 /// Each run is built from the plan as saved when it starts, so a follow-up backs up the plan as it is by then. The run
 /// and its snapshot belong to the plan's owner, whoever asked for it.
 /// </remarks>
 internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordinator coordinator, ILogger<PlanRunner> logger)
 {
+    /// <summary>What <see cref="RunRecord.Trigger"/> says for the forget that applies a plan's retention policy after its backup.</summary>
+    public const string RetentionTrigger = "retention";
+
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, PlanSlot> _plans = [];
 
@@ -85,7 +90,7 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
             }
 
             var handle = await coordinator.StartBackupAsync(start, CancellationToken.None).ConfigureAwait(false);
-            _ = handle.Ended.ContinueWith(_ => OnEnded(run.PlanId), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            _ = Task.Run(() => FinishAsync(run, handle), CancellationToken.None);
             return handle;
         }
         catch
@@ -94,6 +99,69 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
             OnEnded(run.PlanId);
             throw;
         }
+    }
+
+    /// <summary>Waits for the plan's backup to end, applies the plan's retention policy if it made a snapshot, then lets the follow-up start.</summary>
+    private async Task FinishAsync(PlanRun run, RunHandle backup)
+    {
+        try
+        {
+            var finished = await backup.Ended.ConfigureAwait(false);
+            var succeeded = finished.Run.Status is RunStatusValue.Succeeded or RunStatusValue.CompletedWithWarnings && finished.Run.SnapshotId is not null;
+            if (succeeded && await StartForgetAsync(run).ConfigureAwait(false) is { } forget)
+            {
+                await forget.Ended.ConfigureAwait(false);
+            }
+        }
+        catch (ServiceStoppingException)
+        {
+            // The service stops: the next backup of the plan applies the policy.
+        }
+#pragma warning disable CA1031 // A forget that cannot start is logged; the plan's next backup applies the policy again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogRetentionNotStarted(logger, run.PlanId, ex);
+        }
+        finally
+        {
+            OnEnded(run.PlanId);
+        }
+    }
+
+    /// <summary>
+    /// Starts the Forget run that applies the plan's retention policy (as saved now) to the plan's own snapshots only:
+    /// those recording the plan's ID and its owner. <see langword="null"/> when the plan or its repository is gone.
+    /// </summary>
+    private async Task<RunHandle?> StartForgetAsync(PlanRun run)
+    {
+        PlanRecord? plan;
+        RepositoryRegistration? registration = null;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+            plan = await db.Plans.AsNoTracking().SingleOrDefaultAsync(p => p.Id == run.PlanId).ConfigureAwait(false);
+            if (plan is not null)
+            {
+                registration = await db.Repositories.AsNoTracking().SingleOrDefaultAsync(r => r.Id == plan.RepositoryId).ConfigureAwait(false);
+            }
+        }
+
+        if (plan is null || registration is null)
+        {
+            return null;
+        }
+
+        var forget = new ForgetRequest(plan.Retention)
+        {
+            Filter = new SnapshotFilter { Plan = plan.Id.ToString("D"), OwnerSid = plan.OwnerSid },
+        };
+        var start = new RunStart(RunKindValue.Forget, registration, plan.OwnerSid, run.LockWait, RetentionTrigger)
+        {
+            Plan = new SnapshotPlan(plan.Id, plan.Name),
+            Priority = run.Priority,
+        };
+        return await coordinator.StartRunAsync(start, MaintenanceRuns.Forget(forget), CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>The plan's run ended (or never started): start its follow-up, if one waits.</summary>
@@ -137,6 +205,9 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
         // works while the owner is logged off (ADR 0008).
         return new BackupStart(registration, request, OwnerAccess.OfAccount(plan.OwnerSid), run.LockWait, run.Trigger, run.Priority);
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The retention policy of plan {PlanId} could not be applied after its backup")]
+    private static partial void LogRetentionNotStarted(ILogger logger, Guid planId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Plan {PlanId} is running; the {Trigger} request runs as its follow-up")]
     private static partial void LogCoalesced(ILogger logger, Guid planId, string trigger);

@@ -61,6 +61,22 @@ public sealed class SnapshotListingTests
     }
 
     [Fact]
+    public async Task An_owner_filter_matches_only_that_owners_snapshots_and_never_unowned_ones()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
+        var mine = await repository.BackupAsync(new BackupRequest([source]) { OwnerSid = "S-1-5-21-1-2-3-1001" }, Ct);
+        await repository.BackupAsync(new BackupRequest([source]) { OwnerSid = "S-1-5-21-1-2-3-1002" }, Ct);
+        await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        var listed = await repository.ListSnapshotsAsync(new SnapshotFilter { OwnerSid = "s-1-5-21-1-2-3-1001" }, Ct);
+
+        Assert.Equal([mine.SnapshotId], listed.Select(s => s.Id));
+    }
+
+    [Fact]
     public async Task Snapshots_are_filtered_by_path_tag_and_plan()
     {
         using var temp = new TempDirectory();

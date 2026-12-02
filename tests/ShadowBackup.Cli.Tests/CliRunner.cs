@@ -1,8 +1,21 @@
 namespace ShadowBackup.Cli.Tests;
 
-/// <summary>Runs the CLI in-process with captured output, a fake environment and a scripted password prompt.</summary>
+/// <summary>
+/// Runs the CLI in-process with captured output, a fake environment and a scripted password prompt. By default it runs
+/// in offline mode (<c>--offline</c>), as the M1 tests expect: repositories are folders opened in-process, and no
+/// service is involved. <see cref="Online"/> talks to the service instead.
+/// </summary>
 internal sealed class CliRunner
 {
+    private bool _offline = true;
+
+    /// <summary>Runs commands without <c>--offline</c>: through the service the pipe variable names.</summary>
+    public CliRunner Online()
+    {
+        _offline = false;
+        return this;
+    }
+
     private readonly Dictionary<string, string> _environment = new(StringComparer.Ordinal);
     private readonly Queue<string> _typedPasswords = new();
     private bool _interactive;
@@ -89,7 +102,7 @@ internal sealed class CliRunner
         };
 
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken, _interrupt);
-        var exitCode = await CliApp.RunAsync(args, host, cancellation.Token);
+        var exitCode = await CliApp.RunAsync(_offline ? ["--offline", .. args] : args, host, cancellation.Token);
         return new CliResult((ExitCode)exitCode, output.ToString(), error.ToString());
     }
 

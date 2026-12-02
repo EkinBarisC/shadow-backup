@@ -33,8 +33,6 @@ internal sealed partial class RunCoordinator(
     /// <summary>What <see cref="RunRecord.Trigger"/> says for a run a client asked for.</summary>
     public const string ManualTrigger = "manual";
 
-    private const string BackupKind = "backup";
-
     private readonly ConcurrentDictionary<Guid, RunHandle> _active = new();
     private volatile bool _stopping;
 
@@ -49,9 +47,33 @@ internal sealed partial class RunCoordinator(
     /// its own, by <see cref="RunHandle.Cancel"/>, or when the service stops.
     /// </summary>
     /// <exception cref="ServiceStoppingException">The service is stopping and starts no more runs.</exception>
-    public async Task<RunHandle> StartBackupAsync(BackupStart start, CancellationToken cancellationToken)
+    public Task<RunHandle> StartBackupAsync(BackupStart start, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(start);
+        var run = new RunStart(
+            RunKindValue.Backup,
+            start.Repository,
+            start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
+            start.LockWait,
+            start.Trigger)
+        {
+            Sources = start.Request.Sources,
+            PlanName = start.Request.Plan?.Name,
+        };
+        return StartRunAsync(run, (repository, handle, token) => BackupAsync(repository, start.Request, handle, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Records a new run of any kind and starts <paramref name="work"/> in the background on the opened repository. The
+    /// run belongs to the service from here on: it ends on its own, by <see cref="RunHandle.Cancel"/>, or when the
+    /// service stops. A failure to open the repository, and anything <paramref name="work"/> throws, is recorded as the
+    /// run's failure.
+    /// </summary>
+    /// <exception cref="ServiceStoppingException">The service is stopping and starts no more runs.</exception>
+    public async Task<RunHandle> StartRunAsync(RunStart start, RunWork work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        ArgumentNullException.ThrowIfNull(work);
         if (_stopping)
         {
             throw new ServiceStoppingException();
@@ -60,14 +82,14 @@ internal sealed partial class RunCoordinator(
         var record = new RunRecord
         {
             Id = Guid.NewGuid(),
-            Kind = RunKindValue.Backup,
+            Kind = start.Kind,
             Status = RunStatusValue.Running,
             Trigger = start.Trigger,
-            OwnerSid = start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
+            OwnerSid = start.OwnerSid,
             RepositoryId = start.Repository.Id,
             RepositoryName = start.Repository.Name,
-            Sources = [.. start.Request.Sources],
-            PlanName = start.Request.Plan?.Name,
+            Sources = [.. start.Sources],
+            PlanName = start.PlanName,
             StartedAt = time.GetUtcNow(),
         };
 
@@ -78,13 +100,14 @@ internal sealed partial class RunCoordinator(
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        var kind = KindName(start.Kind);
         var handle = new RunHandle(record, metrics);
         _active[record.Id] = handle;
-        metrics.Started(BackupKind);
-        LogRunStarted(logger, record.Id, BackupKind, record.RepositoryName, record.OwnerSid, record.Trigger);
+        metrics.Started(kind);
+        LogRunStarted(logger, record.Id, kind, record.RepositoryName, record.OwnerSid, record.Trigger);
 
-        // Not awaited: the run outlives the call that started it. ExecuteBackupAsync never throws.
-        _ = Task.Run(() => ExecuteBackupAsync(handle, start), CancellationToken.None);
+        // Not awaited: the run outlives the call that started it. ExecuteAsync never throws.
+        _ = Task.Run(() => ExecuteAsync(handle, start, work), CancellationToken.None);
         return handle;
     }
 
@@ -150,10 +173,24 @@ internal sealed partial class RunCoordinator(
         }
     }
 
-    private async Task ExecuteBackupAsync(RunHandle handle, BackupStart start)
+    private async Task<RunEnd> BackupAsync(Repository repository, BackupRequest request, RunHandle handle, CancellationToken cancellationToken)
+    {
+        var result = shadowCopies is null
+            ? await repository.BackupAsync(request, handle, cancellationToken).ConfigureAwait(false)
+            : await ShadowCopySources.BackupAsync(repository, shadowCopies, request, handle, cancellationToken).ConfigureAwait(false);
+        if (result.SnapshotId is not null)
+        {
+            metrics.BackupStored(result.Summary.Files, result.Summary.BytesAdded);
+        }
+
+        return new RunEnd(result.Outcome, result.Warnings) { Error = result.Error, SnapshotId = result.SnapshotId, Backup = result.Summary };
+    }
+
+    private async Task ExecuteAsync(RunHandle handle, RunStart start, RunWork work)
     {
         var record = handle.Started;
         var warnings = new List<RunWarning>();
+        Contracts.RunEvent? report = null;
         var queued = true;
         try
         {
@@ -167,29 +204,28 @@ internal sealed partial class RunCoordinator(
 
             metrics.Dequeued();
             queued = false;
-            var result = shadowCopies is null
-                ? await repository.BackupAsync(start.Request, handle, handle.Token).ConfigureAwait(false)
-                : await ShadowCopySources.BackupAsync(repository, shadowCopies, start.Request, handle, handle.Token).ConfigureAwait(false);
+            var end = await work(repository, handle, handle.Token).ConfigureAwait(false);
 
-            record.Status = result.Outcome switch
+            record.Status = end.Outcome switch
             {
                 RunOutcome.Succeeded => RunStatusValue.Succeeded,
                 RunOutcome.CompletedWithWarnings => RunStatusValue.CompletedWithWarnings,
                 RunOutcome.Cancelled => RunStatusValue.Cancelled,
                 _ => RunStatusValue.Failed,
             };
-            record.SnapshotId = result.SnapshotId;
-            record.Error = result.Error;
-            record.Files = result.Summary.Files;
-            record.Dirs = result.Summary.Dirs;
-            record.BytesRead = result.Summary.BytesRead;
-            record.BytesAdded = result.Summary.BytesAdded;
-            record.DurationMs = (long)result.Summary.Duration.TotalMilliseconds;
-            warnings.AddRange(result.Warnings);
-            if (result.SnapshotId is not null)
+            record.SnapshotId = end.SnapshotId;
+            record.Error = end.Error;
+            if (end.Backup is { } summary)
             {
-                metrics.BackupStored(result.Summary.Files, result.Summary.BytesAdded);
+                record.Files = summary.Files;
+                record.Dirs = summary.Dirs;
+                record.BytesRead = summary.BytesRead;
+                record.BytesAdded = summary.BytesAdded;
+                record.DurationMs = (long)summary.Duration.TotalMilliseconds;
             }
+
+            warnings.AddRange(end.Warnings);
+            report = end.Report;
         }
         catch (OperationCanceledException) when (handle.Token.IsCancellationRequested)
         {
@@ -212,7 +248,9 @@ internal sealed partial class RunCoordinator(
         if (record.Status == RunStatusValue.Cancelled && handle.Interrupted)
         {
             record.Status = RunStatusValue.Interrupted;
-            record.Error = "The service stopped while the run was in progress. The next backup reuses the data it already stored.";
+            record.Error = start.Kind == RunKindValue.Backup
+                ? "The service stopped while the run was in progress. The next backup reuses the data it already stored."
+                : "The service stopped while the run was in progress.";
         }
 
         record.EndedAt = time.GetUtcNow();
@@ -223,15 +261,27 @@ internal sealed partial class RunCoordinator(
         await RecordEndAsync(record, warningRecords).ConfigureAwait(false);
 
         _active.TryRemove(record.Id, out _);
-        metrics.Ended(BackupKind, record.Status.ToString(), queued);
+        metrics.Ended(KindName(start.Kind), record.Status.ToString(), queued);
         LogRunEnded(logger, record.Id, record.Status, record.SnapshotId, record.WarningCount);
         if (record.Status == RunStatusValue.Failed)
         {
             LogRunFailed(logger, record.Id, record.RepositoryName, record.Error);
         }
 
-        handle.Finish(new FinishedRun(record, warningRecords));
+        handle.Finish(new FinishedRun(record, warningRecords) { Report = report });
     }
+
+    /// <summary>The run kind's name in metrics and logs.</summary>
+    private static string KindName(RunKindValue kind) => kind switch
+    {
+        RunKindValue.Backup => "backup",
+        RunKindValue.Verify => "verify",
+        RunKindValue.Forget => "forget",
+        RunKindValue.Prune => "prune",
+        RunKindValue.ChangePassword => "change-password",
+        RunKindValue.NewRecoveryKey => "new-recovery-key",
+        _ => "unknown",
+    };
 
     /// <summary>Saves how the run ended. A failure to save is logged; startup recovery then marks the run Interrupted.</summary>
     private async Task RecordEndAsync(RunRecord record, List<RunWarningRecord> warnings)
@@ -290,6 +340,45 @@ internal sealed partial class RunCoordinator(
 /// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
 /// <param name="Trigger">What started it.</param>
 internal sealed record BackupStart(RepositoryRegistration Repository, BackupRequest Request, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger);
+
+/// <summary>What a run is, whose it is, which registered repository it works on and how long it waits for a lock.</summary>
+/// <param name="Kind">What it does.</param>
+/// <param name="Repository">The registered repository.</param>
+/// <param name="OwnerSid">The account the run belongs to.</param>
+/// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
+/// <param name="Trigger">What started it.</param>
+internal sealed record RunStart(RunKindValue Kind, RepositoryRegistration Repository, string OwnerSid, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger)
+{
+    /// <summary>A backup's sources, recorded in history.</summary>
+    public IReadOnlyList<string> Sources { get; init; } = [];
+
+    /// <summary>The plan it runs for, recorded in history.</summary>
+    public string? PlanName { get; init; }
+}
+
+/// <summary>A run's work on its opened repository; cancelled through <paramref name="cancellationToken"/>.</summary>
+/// <param name="repository">The run's repository, opened with the stored key.</param>
+/// <param name="run">The run, which takes progress.</param>
+/// <param name="cancellationToken">Cancelled when the run is cancelled or interrupted.</param>
+internal delegate Task<RunEnd> RunWork(Repository repository, RunHandle run, CancellationToken cancellationToken);
+
+/// <summary>How a run's work ended: what history records, and the report clients watching it get.</summary>
+/// <param name="Outcome">How it ended.</param>
+/// <param name="Warnings">Every warning, in order.</param>
+internal sealed record RunEnd(RunOutcome Outcome, IReadOnlyList<RunWarning> Warnings)
+{
+    /// <summary>Why it failed; recorded in history.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>A backup's new snapshot.</summary>
+    public string? SnapshotId { get; init; }
+
+    /// <summary>A backup's summary, recorded in history.</summary>
+    public BackupSummary? Backup { get; init; }
+
+    /// <summary>What a verify, forget or prune found or did, for the clients watching; not recorded.</summary>
+    public Contracts.RunEvent? Report { get; init; }
+}
 
 /// <summary>The service is stopping and starts no more runs.</summary>
 internal sealed class ServiceStoppingException : Exception

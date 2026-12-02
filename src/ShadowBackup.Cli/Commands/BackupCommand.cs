@@ -56,8 +56,8 @@ internal static partial class BackupCommand
                 Plan = context.ParseResult.GetValue(plan) is { } name ? PlanNamed(name) : null,
             };
 
-            // A registered repository (named by its name or ID, not a path) is backed up by the service, as a run with history.
-            if (context.ResolveRegisteredRepository() is { } registered)
+            // The service backs up, as a run with history, unless --offline.
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
                 return await BackupInServiceAsync(context, registered, request, cancellationToken).ConfigureAwait(false);
             }

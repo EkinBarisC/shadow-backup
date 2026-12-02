@@ -50,6 +50,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Condition** | A gate on a trigger, such as not on battery, not on a metered connection for cloud, or when idle. |
 | **Service** | `ShadowBackup.Service`, the LocalSystem Windows service that owns the engine, VSS, scheduling and state. |
 | **Client** | The GUI (`ShadowBackup.App`) or the CLI (`ShadowBackup.Cli`). Clients talk to the service over gRPC on a named pipe. |
+| **Offline mode** | The CLI working on a repository folder in its own process, without the service (`--offline`), exactly as before the service existed. It is for disaster recovery on a PC without the service: list, browse, restore and verify, or init. Snapshots made offline have no owner, and nothing done offline is recorded in run history. |
 | **Shadow Backup Users** | The local Windows group whose members may connect to the service's pipe. Membership only admits a caller; each call is still authorized against the caller's identity, and administrators may connect without it. |
 | **Shadow copy / VSS snapshot** | A Windows Volume Shadow Copy that a run reads from to get a consistent, unlocked view. Not to be confused with a backup **Snapshot**. |
 | **Cloud placeholder** | A OneDrive or Dropbox style file whose content is not stored locally. Skipped by default. |

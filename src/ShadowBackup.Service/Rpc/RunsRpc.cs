@@ -70,6 +70,107 @@ internal sealed partial class RunsRpc(
         await StreamAsync(run, responseStream, context.CancellationToken).ConfigureAwait(false);
     }
 
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Verify(StartVerifyRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var subset = request.ReadDataSubset == 0 ? 1.0 : request.ReadDataSubset;
+        if (subset is not (> 0 and <= 1))
+        {
+            throw Invalid("The share of packs to read must be above 0 and at most 1.");
+        }
+
+        var caller = Caller.Of(context);
+        var verify = new VerifyRequest { ReadData = request.ReadData, ReadDataSubset = subset };
+        var work = MaintenanceRuns.Verify(verify, caller.IsAdministrator ? null : caller.Sid.Value);
+        await StartAndStreamAsync(RunKindValue.Verify, request.Repository, request.LockWaitSeconds, work, responseStream, context).ConfigureAwait(false);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Forget(StartForgetRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var policy = request.Policy ?? throw Invalid("Give a retention policy.");
+        var retention = new RetentionPolicy
+        {
+            KeepLast = policy.HasKeepLast ? policy.KeepLast : null,
+            KeepHourly = policy.HasKeepHourly ? policy.KeepHourly : null,
+            KeepDaily = policy.HasKeepDaily ? policy.KeepDaily : null,
+            KeepWeekly = policy.HasKeepWeekly ? policy.KeepWeekly : null,
+            KeepMonthly = policy.HasKeepMonthly ? policy.KeepMonthly : null,
+            KeepYearly = policy.HasKeepYearly ? policy.KeepYearly : null,
+        };
+        try
+        {
+            retention.Validate();
+        }
+        catch (ArgumentException ex)
+        {
+            throw Invalid(ex.Message);
+        }
+
+        if (request.Paths.FirstOrDefault(path => !Path.IsPathFullyQualified(path)) is { } relative)
+        {
+            throw Invalid($"Give each path as a fully qualified path; '{relative}' is not.");
+        }
+
+        // A standard user forgets among their own snapshots only; unowned ones (made offline or before M2) are the administrators'.
+        var caller = Caller.Of(context);
+        var forget = new ForgetRequest(retention)
+        {
+            Filter = new SnapshotFilter
+            {
+                Paths = [.. request.Paths],
+                Tags = [.. request.Tags],
+                Plan = request.Plan.Length > 0 ? request.Plan : null,
+                OwnerSid = caller.IsAdministrator ? null : caller.Sid.Value,
+            },
+            DryRun = request.DryRun,
+        };
+        await StartAndStreamAsync(RunKindValue.Forget, request.Repository, request.LockWaitSeconds, MaintenanceRuns.Forget(forget), responseStream, context)
+            .ConfigureAwait(false);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Prune(StartPruneRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (request.WasteThreshold is not (>= 0 and <= 1))
+        {
+            throw Invalid("The waste threshold must be from 0 to 1.");
+        }
+
+        var prune = new PruneRequest { WasteThreshold = request.WasteThreshold, DryRun = request.DryRun };
+        await StartAndStreamAsync(RunKindValue.Prune, request.Repository, request.LockWaitSeconds, MaintenanceRuns.Prune(prune), responseStream, context)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Starts a run of <paramref name="work"/> on a registered repository for the caller and streams it, as <see cref="Backup"/> does.</summary>
+    private async Task StartAndStreamAsync(
+        RunKindValue kind, string repository, uint lockWaitSeconds, RunWork work, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(responseStream);
+        var caller = Caller.Of(context);
+        var registration = await registered.FindAsync(repository, context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{repository}' is registered with the service."));
+
+        RunHandle run;
+        try
+        {
+            run = await coordinator.StartRunAsync(
+                new RunStart(kind, registration, caller.Sid.Value, TimeSpan.FromSeconds(lockWaitSeconds)), work, context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (ServiceStoppingException ex)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+        }
+
+        await StreamAsync(run, responseStream, context.CancellationToken).ConfigureAwait(false);
+    }
+
     [AuthorizeCaller(CallerRequirement.OwnerOfResource)]
     public override async Task Attach(AttachRunRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
     {
@@ -178,6 +279,11 @@ internal sealed partial class RunsRpc(
 
     private static async Task WriteEndAsync(IServerStreamWriter<RunEvent> stream, FinishedRun finished, CancellationToken cancellationToken)
     {
+        if (finished.Report is { } report)
+        {
+            await stream.WriteAsync(report, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var warning in finished.Warnings)
         {
             await stream.WriteAsync(new RunEvent { Warning = ToWarning(warning) }, cancellationToken).ConfigureAwait(false);
@@ -250,7 +356,16 @@ internal sealed partial class RunsRpc(
         var info = new RunInfo
         {
             Id = run.Id.ToString("D"),
-            Kind = run.Kind == RunKindValue.Backup ? RunKind.Backup : RunKind.Unspecified,
+            Kind = run.Kind switch
+            {
+                RunKindValue.Backup => RunKind.Backup,
+                RunKindValue.Verify => RunKind.Verify,
+                RunKindValue.Forget => RunKind.Forget,
+                RunKindValue.Prune => RunKind.Prune,
+                RunKindValue.ChangePassword => RunKind.ChangePassword,
+                RunKindValue.NewRecoveryKey => RunKind.NewRecoveryKey,
+                _ => RunKind.Unspecified,
+            },
             Status = run.Status switch
             {
                 RunStatusValue.Running => RunStatus.Running,

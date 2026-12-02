@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
@@ -21,6 +22,7 @@ internal sealed partial class RepositoriesRpc(
     StateDbContext db,
     KeyProtector protector,
     RegisteredRepositories registered,
+    RunCoordinator coordinator,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -136,19 +138,13 @@ internal sealed partial class RepositoriesRpc(
             throw Invalid("The new password must not be empty.");
         }
 
+        var caller = Caller.Of(context);
         var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var opened = await registered.OpenAsync(registration, context.CancellationToken).ConfigureAwait(false);
-            await opened.Repository.ChangePasswordAsync(Credential.FromPassword(request.NewPassword), context.CancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ToRpcException(ex, registration.Path) is { } failure)
-        {
-            throw failure;
-        }
+        await RunToEndAsync(
+            RunKindValue.ChangePassword, registration, caller, MaintenanceRuns.ChangePassword(Credential.FromPassword(request.NewPassword)), context.CancellationToken)
+            .ConfigureAwait(false);
 
-        var callerSid = Caller.Of(context).Sid.Value;
-        LogPasswordChanged(logger, registration.Id, registration.Name, callerSid);
+        LogPasswordChanged(logger, registration.Id, registration.Name, caller.Sid.Value);
         return new ChangePasswordReply();
     }
 
@@ -161,19 +157,36 @@ internal sealed partial class RepositoriesRpc(
         var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
         caller.DemandOwnerOrAdministrator(registration.OwnerSid, $"repository '{registration.Name}'");
 
-        RecoveryKey recoveryKey;
-        try
-        {
-            using var opened = await registered.OpenAsync(registration, context.CancellationToken).ConfigureAwait(false);
-            recoveryKey = await opened.Repository.RotateRecoveryKeyAsync(context.CancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ToRpcException(ex, registration.Path) is { } failure)
-        {
-            throw failure;
-        }
+        RecoveryKey? recoveryKey = null;
+        await RunToEndAsync(
+            RunKindValue.NewRecoveryKey, registration, caller, MaintenanceRuns.NewRecoveryKey(generated => recoveryKey = generated), context.CancellationToken)
+            .ConfigureAwait(false);
 
         LogRecoveryKeyRotated(logger, registration.Id, registration.Name, caller.Sid.Value);
-        return new NewRecoveryKeyReply { RecoveryKey = recoveryKey.ToDisplayString() };
+        return new NewRecoveryKeyReply { RecoveryKey = recoveryKey!.ToDisplayString() };
+    }
+
+    /// <summary>
+    /// Runs a key change as a run of the service, so it is recorded in run history, and waits for it to end. A run that
+    /// did not succeed is refused with its recorded error.
+    /// </summary>
+    private async Task RunToEndAsync(RunKindValue kind, RepositoryRegistration registration, Caller caller, RunWork work, CancellationToken cancellationToken)
+    {
+        RunHandle run;
+        try
+        {
+            run = await coordinator.StartRunAsync(new RunStart(kind, registration, caller.Sid.Value, TimeSpan.Zero), work, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ServiceStoppingException ex)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+        }
+
+        var finished = await run.Ended.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (finished.Run.Status != RunStatusValue.Succeeded)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, finished.Run.Error ?? $"The run ended {finished.Run.Status}."));
+        }
     }
 
     /// <summary>

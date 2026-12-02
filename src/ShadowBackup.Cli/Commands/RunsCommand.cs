@@ -134,7 +134,7 @@ internal static class RunsCommand
             var client = new Contracts.Runs.RunsClient(channel);
             using var call = client.Attach(new AttachRunRequest { RunId = context.ParseResult.GetValue(run)! }, cancellationToken: cancellationToken);
             var followed = await RunFeed.FollowAsync(context, client, call.ResponseStream, cancelRunOnInterrupt: false, cancellationToken).ConfigureAwait(false);
-            return await RunFeed.WriteBackupResultAsync(context, followed).ConfigureAwait(false);
+            return await RunFeed.WriteResultAsync(context, followed).ConfigureAwait(false);
         });
         return command;
     }
@@ -287,7 +287,16 @@ internal static class RunsCommand
         return $"{summary.Files} files, {summary.Dirs} folders, read {BackupCommand.Bytes(summary.BytesRead)}, added {BackupCommand.Bytes(summary.BytesAdded)}, {warnings}";
     }
 
-    private static string KindName(RunKind kind) => kind == RunKind.Backup ? "backup" : "unknown";
+    private static string KindName(RunKind kind) => kind switch
+    {
+        RunKind.Backup => "backup",
+        RunKind.Verify => "verify",
+        RunKind.Forget => "forget",
+        RunKind.Prune => "prune",
+        RunKind.ChangePassword => "changePassword",
+        RunKind.NewRecoveryKey => "newRecoveryKey",
+        _ => "unknown",
+    };
 
     /// <summary>The JSON name of a status (the snapshot JSON's outcome names, plus running and interrupted).</summary>
     private static string StatusName(RunStatus status) => status switch

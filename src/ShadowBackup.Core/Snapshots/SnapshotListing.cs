@@ -33,7 +33,8 @@ internal static class SnapshotListing
     public static bool Matches(SnapshotInfo snapshot, SnapshotFilter filter) =>
         filter.Paths.All(path => snapshot.Paths.Contains(NormalizePath(path), StringComparer.OrdinalIgnoreCase))
         && filter.Tags.All(tag => snapshot.Tags.Contains(tag, StringComparer.Ordinal))
-        && (filter.Plan is null || MatchesPlan(snapshot.Plan, filter.Plan));
+        && (filter.Plan is null || MatchesPlan(snapshot.Plan, filter.Plan))
+        && (filter.OwnerSid is null || string.Equals(snapshot.OwnerSid, filter.OwnerSid, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Source paths are stored as full paths without a trailing separator (except a drive root).</summary>
     private static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));

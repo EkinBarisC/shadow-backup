@@ -58,7 +58,11 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
     /// A channel to the service. A call that cannot reach it throws an <see cref="Grpc.Core.RpcException"/> that
     /// <see cref="CommandAction"/> turns into a message saying why (not installed, not running, not a member).
     /// </summary>
-    public GrpcChannel CreateServiceChannel() => ServiceChannel.Create(Host.ServicePipeName, Host.ServiceConnectTimeout);
+    /// <exception cref="CliException">A usage error with <c>--offline</c>: the command needs the service.</exception>
+    public GrpcChannel CreateServiceChannel() =>
+        IsOffline
+            ? throw CliException.Usage("This command needs the Shadow Backup service; it has no offline mode. Run it without --offline.")
+            : ServiceChannel.Create(Host.ServicePipeName, Host.ServiceConnectTimeout);
 
     /// <summary>The repository folder from <c>--repo</c>, else the environment.</summary>
     public string ResolveRepositoryPath() =>
@@ -67,18 +71,80 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         ?? throw CliException.Usage($"No repository given. Use --repo or set {CliEnvironment.RepositoryVariable}.");
 
     /// <summary>
-    /// The repository registered with the service that <c>--repo</c> (else the environment) names by its registered
-    /// name or ID; <see langword="null"/> when it names a folder instead (a path: drive, separator or leading dot), which
-    /// the command opens itself.
+    /// Offline mode (<c>--offline</c>): the command works on the repository folder in this process, exactly as in M1,
+    /// and never contacts the service. <c>--repo</c> is always a folder then.
     /// </summary>
-    public string? ResolveRegisteredRepository()
+    public bool IsOffline => ParseResult.GetValue(globals.Offline);
+
+    /// <summary>
+    /// The registered repository (name or ID) a command sends to the service, or <see langword="null"/> in offline mode,
+    /// where the command opens the folder itself. <c>--repo</c> (else the environment) names a registered repository by
+    /// its name or ID; a folder (a path: drive, separator or leading dot) is attached implicitly: found among the
+    /// registered repositories by its path, else registered now with its password (or <c>--recovery-key</c>), after
+    /// which the service holds its key.
+    /// </summary>
+    public async Task<string?> ResolveServiceRepositoryAsync(CancellationToken cancellationToken)
     {
         var repository = ResolveRepositoryPath().Trim();
-        var isPath = Path.IsPathRooted(repository)
-            || repository.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, Path.VolumeSeparatorChar]) >= 0
-            || repository.StartsWith('.');
-        return isPath ? null : repository;
+        if (IsOffline)
+        {
+            return null;
+        }
+
+        return IsPath(repository) ? await AttachAsync(Path.GetFullPath(repository), cancellationToken).ConfigureAwait(false) : repository;
     }
+
+    /// <summary>Whether <c>--repo</c> text names a folder rather than a registered repository: a drive, a separator or a leading dot.</summary>
+    public static bool IsPath(string repository) =>
+        Path.IsPathRooted(repository)
+        || repository.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, Path.VolumeSeparatorChar]) >= 0
+        || repository.StartsWith('.');
+
+    /// <summary>
+    /// The ID of the registered repository at <paramref name="path"/>; registers it first (or stores its forgotten key
+    /// again) with the password or recovery key.
+    /// </summary>
+    private async Task<string> AttachAsync(string path, CancellationToken cancellationToken)
+    {
+        using var channel = CreateServiceChannel();
+        var client = new Repositories.RepositoriesClient(channel);
+        var registered = await client.ListAsync(new ListRepositoriesRequest(), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var known = registered.Repositories.FirstOrDefault(repository => SamePath(repository.Path, path));
+        if (known is { KeyStored: true })
+        {
+            return known.Id;
+        }
+
+        var request = new AddRepositoryRequest { Path = known?.Path ?? path };
+        if (UsesRecoveryKey)
+        {
+            request.RecoveryKey = ReadRecoveryKeyText();
+        }
+        else
+        {
+            request.Password = ReadPasswordText();
+        }
+
+        AddRepositoryReply reply;
+        try
+        {
+            reply = await client.AddAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (Grpc.Core.RpcException ex) when (ex.StatusCode == Grpc.Core.StatusCode.AlreadyExists)
+        {
+            throw new CliException(
+                ExitCode.Failure,
+                $"Cannot register {path} with the service under its folder's name: {ex.Status.Detail} Register it under another name first: shadow-backup repo add \"{path}\" --name <name>");
+        }
+
+        await Host.Error.WriteLineAsync(reply.AlreadyRegistered
+            ? $"The service holds the key of repository {reply.Repository.Name} again."
+            : $"Registered {path} with the service as {reply.Repository.Name}; the service holds its key from now on.").ConfigureAwait(false);
+        return reply.Repository.Id;
+    }
+
+    private static bool SamePath(string registered, string path) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(registered), Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase);
 
     /// <summary><c>--lock-wait</c>: seconds to wait for a conflicting lock.</summary>
     public int LockWaitSeconds

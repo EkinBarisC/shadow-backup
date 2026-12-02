@@ -119,7 +119,7 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     }
 
     /// <summary>The CLI, pointed at this instance.</summary>
-    public CliRunner Cli() => new CliRunner().WithEnvironment(CliEnvironment.PipeVariable, PipeName);
+    public CliRunner Cli() => new CliRunner().Online().WithEnvironment(CliEnvironment.PipeVariable, PipeName);
 
     public async ValueTask DisposeAsync()
     {

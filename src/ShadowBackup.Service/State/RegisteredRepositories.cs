@@ -30,7 +30,8 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
 
     /// <summary>
     /// Opens a registered repository with its stored master key, connecting its share with the stored credential.
-    /// Dispose the result at the end of the run: it zeroes the key and disconnects the share.
+    /// Its storage is always reached as the service account (<see cref="ServiceAccountBackend"/>), even from code that
+    /// impersonates a client. Dispose the result at the end of the run: it zeroes the key and disconnects the share.
     /// </summary>
     /// <exception cref="StoredKeyMissingException">The key was forgotten.</exception>
     /// <exception cref="CryptographicException">The stored key cannot be unprotected on this machine and install.</exception>
@@ -50,7 +51,8 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
             var masterKey = protector.Unprotect(registration.ProtectedMasterKey);
             try
             {
-                var repository = await Repository.OpenWithMasterKeyAsync(backend, masterKey, cancellationToken).ConfigureAwait(false);
+                // Always as the service, also inside a restore that impersonates its caller.
+                var repository = await Repository.OpenWithMasterKeyAsync(new ServiceAccountBackend(backend), masterKey, cancellationToken).ConfigureAwait(false);
                 if (repository.Id != registration.Id)
                 {
                     repository.Dispose();

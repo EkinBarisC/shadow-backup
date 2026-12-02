@@ -30,7 +30,7 @@ internal sealed partial class ServiceInfoRpc(RunCoordinator coordinator, ILogger
         reply.Running.AddRange(coordinator.Active
             .Where(run => caller.IsAdministrator || string.Equals(run.OwnerSid, caller.Sid.Value, StringComparison.OrdinalIgnoreCase))
             .OrderBy(run => run.Started.StartedAt)
-            .Select(run => new ActiveRun { RunId = run.Id.ToString("D"), Kind = "backup", PlanName = run.Started.PlanName ?? string.Empty }));
+            .Select(run => new ActiveRun { RunId = run.Id.ToString("D"), Kind = run.Started.Kind.ToString().ToLowerInvariant(), PlanName = run.Started.PlanName ?? string.Empty }));
         return Task.FromResult(reply);
     }
 

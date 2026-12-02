@@ -16,6 +16,13 @@ service Runs {
   // Any member may call it; the snapshot records the caller as its owner.
   rpc Backup(StartBackupRequest) returns (stream RunEvent);
 
+  // Restores a snapshot, or selected paths of it, into a target folder and streams its events until it ends, as Backup
+  // does (progress comes as RunEvent.restore_progress). The restore writes as the caller, on their impersonation token
+  // for the whole run, so it creates files only where the caller could; the repository is read as the service. The
+  // snapshot must be one the caller may see (Snapshots.List). Any member may call it; restore_security_descriptors
+  // needs an administrator.
+  rpc Restore(StartRestoreRequest) returns (stream RunEvent);
+
   // Streams the events of a run, as Backup does: a run in progress from now until it ends, a finished run at once.
   // Its owner or an administrator.
   rpc Attach(AttachRunRequest) returns (stream RunEvent);
@@ -34,6 +41,16 @@ service Runs {
 enum RunKind {
   RUN_KIND_UNSPECIFIED = 0;
   RUN_KIND_BACKUP = 1;
+  RUN_KIND_RESTORE = 2;
+}
+
+// What a restore does with an entry that already exists in the target (Core ConflictPolicy).
+enum RestoreConflictPolicy {
+  // No policy: a target folder that is not empty is refused.
+  RESTORE_CONFLICT_POLICY_UNSPECIFIED = 0;
+  RESTORE_CONFLICT_POLICY_SKIP = 1;
+  RESTORE_CONFLICT_POLICY_OVERWRITE = 2;
+  RESTORE_CONFLICT_POLICY_KEEP_BOTH = 3;
 }
 
 // Where a run is, or how it ended.
@@ -62,6 +79,22 @@ message StartBackupRequest {
   string plan_name = 8;
   // Seconds to wait for a conflicting repository lock before giving up; 0 fails at once.
   uint32 lock_wait_seconds = 9;
+}
+
+message StartRestoreRequest {
+  // The registered repository's name or ID.
+  string repository = 1;
+  // A snapshot ID, or a prefix of one that matches exactly one snapshot the caller may see.
+  string snapshot = 2;
+  // The fully qualified folder to restore into. Without a conflict policy it must be empty or not exist yet.
+  string target = 3;
+  // Files or folders within the snapshot to restore ('/' or '\' separated); none restores everything.
+  repeated string paths = 4;
+  RestoreConflictPolicy conflicts = 5;
+  // Also apply the stored security descriptors (owner, group and DACL). Administrators only.
+  bool restore_security_descriptors = 6;
+  // Seconds to wait for a conflicting repository lock before giving up; 0 fails at once.
+  uint32 lock_wait_seconds = 7;
 }
 
 message AttachRunRequest {
@@ -105,6 +138,7 @@ message RunEvent {
     RunWarning warning = 3;
     // The run as it ended. Always the last event.
     RunInfo ended = 4;
+    RestoreProgress restore_progress = 10;
   }
 }
 
@@ -125,14 +159,41 @@ message RunInfo {
   google.protobuf.Timestamp started_at = 10;
   // Unset while running.
   google.protobuf.Timestamp ended_at = 11;
-  // The new snapshot; empty unless it Succeeded or Completed with warnings.
+  // A backup's new snapshot (empty unless it Succeeded or Completed with warnings); the snapshot a restore restores.
   string snapshot_id = 12;
-  // The work done; unset when the run ended before it began backing up (an unknown source, an unreachable repository).
+  // A backup's work; unset when it ended before it began backing up (an unknown source, an unreachable repository),
+  // and for other kinds.
   BackupSummary summary = 13;
   // Why it Failed or was Interrupted; empty otherwise.
   string error = 14;
   // How many warnings it recorded so far.
   uint32 warning_count = 15;
+  // A restore's target folder; empty for other kinds.
+  string target = 20;
+  // A restore's work; unset when it ended before it began restoring (a missing path, a damaged snapshot), and for
+  // other kinds.
+  RestoreSummary restore_summary = 21;
+}
+
+// The numbers of a restore (Core RestoreSummary).
+message RestoreSummary {
+  int64 files = 1;
+  int64 dirs = 2;
+  int64 bytes_written = 3;
+  // Files left alone by the conflict policy.
+  int64 files_skipped = 4;
+  // Files and folders not restored because their data in the repository is damaged.
+  int64 files_failed = 5;
+  google.protobuf.Duration duration = 6;
+}
+
+// Live progress of a restore (Core RestoreProgress).
+message RestoreProgress {
+  int64 files_total = 1;
+  int64 bytes_total = 2;
+  int64 files_done = 3;
+  int64 bytes_done = 4;
+  string current_path = 5;
 }
 
 // The numbers a backup records in its snapshot (Core BackupSummary).

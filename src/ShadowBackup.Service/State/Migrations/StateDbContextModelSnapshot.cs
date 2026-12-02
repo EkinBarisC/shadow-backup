@@ -63,6 +63,9 @@ namespace ShadowBackup.Service.State.Migrations
                     b.Property<long?>("BytesRead")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("BytesWritten")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("Dirs")
                         .HasColumnType("INTEGER");
 
@@ -76,6 +79,12 @@ namespace ShadowBackup.Service.State.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("Files")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("FilesFailed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("FilesSkipped")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Kind")
@@ -107,6 +116,9 @@ namespace ShadowBackup.Service.State.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("TargetPath")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Trigger")
                         .IsRequired()

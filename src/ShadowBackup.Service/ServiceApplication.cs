@@ -89,6 +89,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<ServiceInfoRpc>();
         app.MapGrpcService<RepositoriesRpc>();
         app.MapGrpcService<RunsRpc>();
+        app.MapGrpcService<SnapshotsRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         if (!ProcessPrivileges.TryEnableBackupPrivilege())

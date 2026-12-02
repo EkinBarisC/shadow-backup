@@ -218,11 +218,11 @@ internal static class RunFeed
         {
             // Ended before the restore began (a missing path, a target it may not write to): only why, as in M1.
             await context.WriteWarningsAsync(run.Warnings).ConfigureAwait(false);
-            return await context.ExitCodeForAsync(OutcomeOf(info), info.Error).ConfigureAwait(false);
+            return await context.ExitCodeForAsync(OutcomeOf(info.Status), info.Error).ConfigureAwait(false);
         }
 
         var result = new RestoreResult(
-            OutcomeOf(info),
+            OutcomeOf(info.Status),
             info.SnapshotId,
             new RestoreSummary(summary.Files, summary.Dirs, summary.BytesWritten, summary.Duration?.ToTimeSpan() ?? TimeSpan.Zero)
             {
@@ -245,14 +245,6 @@ internal static class RunFeed
         await context.Host.Error.WriteLineAsync($"error: The run was interrupted: {run.Run.Error}").ConfigureAwait(false);
         return true;
     }
-
-    private static RunOutcome OutcomeOf(RunInfo info) => info.Status switch
-    {
-        RunStatus.Succeeded => RunOutcome.Succeeded,
-        RunStatus.CompletedWithWarnings => RunOutcome.CompletedWithWarnings,
-        RunStatus.Cancelled => RunOutcome.Cancelled,
-        _ => RunOutcome.Failed,
-    };
 
     private static CoreRestoreProgress ToCore(Contracts.RestoreProgress progress) =>
         new(progress.FilesTotal, progress.BytesTotal, progress.FilesDone, progress.BytesDone, progress.CurrentPath.Length > 0 ? progress.CurrentPath : null);

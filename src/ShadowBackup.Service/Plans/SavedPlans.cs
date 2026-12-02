@@ -19,9 +19,7 @@ internal sealed class SavedPlans(StateDbContext db)
     public IQueryable<PlanRecord> Visible(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        var plans = db.Plans.Include(p => p.Triggers).AsNoTracking();
-        var sid = caller.Sid.Value;
-        return caller.IsAdministrator ? plans : plans.Where(p => p.OwnerSid == sid);
+        return db.Plans.Include(p => p.Triggers).AsNoTracking().VisibleTo(caller);
     }
 
     /// <summary>
@@ -48,7 +46,7 @@ internal sealed class SavedPlans(StateDbContext db)
         }
 
         var sid = caller.Sid.Value;
-        var visible = caller.IsAdministrator ? plans : plans.Where(p => p.OwnerSid == sid);
+        var visible = plans.VisibleTo(caller);
         var named = await visible.Where(p => p.Name == text).ToListAsync(cancellationToken).ConfigureAwait(false);
         if (named.Find(p => p.OwnerSid == sid) is { } own)
         {

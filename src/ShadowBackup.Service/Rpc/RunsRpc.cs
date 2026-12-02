@@ -90,7 +90,7 @@ internal sealed partial class RunsRpc(
 
         var caller = Caller.Of(context);
         var verify = new VerifyRequest { ReadData = request.ReadData, ReadDataSubset = subset };
-        var work = MaintenanceRuns.Verify(verify, caller.IsAdministrator ? null : caller.Sid.Value);
+        var work = MaintenanceRuns.Verify(verify, caller.OwnerFilter);
         await StartAndStreamAsync(RunKindValue.Verify, request.Repository, request.LockWaitSeconds, work, responseStream, context).ConfigureAwait(false);
     }
 
@@ -132,7 +132,7 @@ internal sealed partial class RunsRpc(
                 Paths = [.. request.Paths],
                 Tags = [.. request.Tags],
                 Plan = request.Plan.Length > 0 ? request.Plan : null,
-                OwnerSid = caller.IsAdministrator ? null : caller.Sid.Value,
+                OwnerSid = caller.OwnerFilter,
             },
             DryRun = request.DryRun,
         };
@@ -366,9 +366,7 @@ internal sealed partial class RunsRpc(
     /// <summary>The runs the caller may see: their own, or every run for an administrator.</summary>
     private IQueryable<RunRecord> Visible(Caller caller)
     {
-        var runs = db.Runs.AsNoTracking();
-        var sid = caller.Sid.Value;
-        return caller.IsAdministrator ? runs : runs.Where(r => r.OwnerSid == sid);
+        return db.Runs.AsNoTracking().VisibleTo(caller);
     }
 
     /// <summary>The run a full ID or a unique prefix of one names, among the runs the caller may see.</summary>

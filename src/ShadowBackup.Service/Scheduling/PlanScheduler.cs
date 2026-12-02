@@ -32,15 +32,6 @@ internal sealed partial class PlanScheduler(
     TimeProvider time,
     ILogger<PlanScheduler> logger) : IHostedService, IDisposable
 {
-    /// <summary>What <see cref="RunRecord.Trigger"/> says for a run a plan's trigger started on time.</summary>
-    public const string ScheduleTrigger = "schedule";
-
-    /// <summary>What <see cref="RunRecord.Trigger"/> says for a run that came due while the PC was off or asleep.</summary>
-    public const string CatchUpTrigger = "catch-up";
-
-    /// <summary>What <see cref="RunRecord.Trigger"/> says for a run its destination's disk being connected started.</summary>
-    public const string DriveConnectTrigger = "drive-connect";
-
     /// <summary>The longest the scheduler sleeps before reading the wall clock again.</summary>
     public static readonly TimeSpan MaxSleep = TimeSpan.FromMinutes(15);
 
@@ -203,7 +194,7 @@ internal sealed partial class PlanScheduler(
             // After the clock was set back far, the schedule counts from now, by the new clock.
             schedule.LastDueAt = TriggerSchedule.CountFrom(plan.Triggers, schedule.LastDueAt, now, zone);
             var next = TriggerSchedule.NextDue(plan.Triggers, schedule.LastDueAt, now, zone);
-            var trigger = catchUp ? CatchUpTrigger : ScheduleTrigger;
+            var trigger = catchUp ? RunTrigger.CatchUp : RunTrigger.Schedule;
             if (next <= now)
             {
                 schedule.LastDueAt = now;
@@ -212,11 +203,11 @@ internal sealed partial class PlanScheduler(
             }
             else if (connected.Contains(plan.RepositoryId) && plan.Triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect))
             {
-                await RunOrHoldAsync(db, plan, schedule, DriveConnectTrigger, cancellationToken).ConfigureAwait(false);
+                await RunOrHoldAsync(db, plan, schedule, RunTrigger.DriveConnect, cancellationToken).ConfigureAwait(false);
             }
             else if (schedule.WaitingSince is not null && HeldBack(plan) is null)
             {
-                await RunOrHoldAsync(db, plan, schedule, ScheduleTrigger, cancellationToken).ConfigureAwait(false);
+                await RunOrHoldAsync(db, plan, schedule, RunTrigger.Schedule, cancellationToken).ConfigureAwait(false);
             }
 
             schedule.NextDueAt = next;

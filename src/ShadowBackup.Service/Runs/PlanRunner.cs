@@ -11,15 +11,12 @@ namespace ShadowBackup.Service.Runs;
 /// </summary>
 /// <remarks>
 /// After a backup that Succeeded (not one that completed with warnings), the plan's retention policy is applied by a Forget run limited to the plan's
-/// own snapshots (trigger <see cref="RetentionTrigger"/>). The plan counts as running until that forget ended too.
+/// own snapshots (trigger <see cref="RunTrigger.Retention"/>). The plan counts as running until that forget ended too.
 /// Each run is built from the plan as saved when it starts, so a follow-up backs up the plan as it is by then. The run
 /// and its snapshot belong to the plan's owner, whoever asked for it.
 /// </remarks>
 internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordinator coordinator, ILogger<PlanRunner> logger)
 {
-    /// <summary>What <see cref="RunRecord.Trigger"/> says for the forget that applies a plan's retention policy after its backup.</summary>
-    public const string RetentionTrigger = "retention";
-
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, PlanSlot> _plans = [];
 
@@ -157,7 +154,7 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
         {
             Filter = new SnapshotFilter { Plan = plan.Id.ToString("D"), OwnerSid = plan.OwnerSid },
         };
-        var start = new RunStart(RunKindValue.Forget, registration, plan.OwnerSid, run.LockWait, RetentionTrigger)
+        var start = new RunStart(RunKindValue.Forget, registration, plan.OwnerSid, run.LockWait, RunTrigger.Retention)
         {
             Plan = new SnapshotPlan(plan.Id, plan.Name),
             Priority = run.Priority,
@@ -260,7 +257,7 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
 
 /// <summary>A request for a run of a saved plan.</summary>
 /// <param name="PlanId">The plan.</param>
-/// <param name="Trigger">What asks for it (<see cref="RunCoordinator.ManualTrigger"/>, or a scheduler trigger).</param>
+/// <param name="Trigger">What asks for it (<see cref="RunTrigger.Manual"/>, or a scheduler trigger).</param>
 /// <param name="Priority">Normal for a client's request, background for a scheduled one.</param>
 /// <param name="LockWait">How long the run waits for a conflicting repository lock.</param>
 internal sealed record PlanRun(Guid PlanId, string Trigger, RunPriority Priority, TimeSpan LockWait);

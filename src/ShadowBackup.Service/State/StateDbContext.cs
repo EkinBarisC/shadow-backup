@@ -141,8 +141,14 @@ internal enum DestinationKind
     Smb = 3,
 }
 
+/// <summary>A record that belongs to one account (its owner SID).</summary>
+internal interface IOwned
+{
+    string OwnerSid { get; }
+}
+
 /// <summary>One Run (ADR 0012): what it was, who it belongs to, and how it ended. Its warnings are <see cref="RunWarningRecord"/>s.</summary>
-internal sealed class RunRecord
+internal sealed class RunRecord : IOwned
 {
     public Guid Id { get; set; }
 
@@ -266,7 +272,7 @@ internal enum RunStatusValue
 /// A Plan (ADR 0012): what to back up, into which registered repository, when, and with what retention. Owned by one
 /// account. Its triggers are <see cref="PlanTriggerRecord"/>s.
 /// </summary>
-internal sealed class PlanRecord
+internal sealed class PlanRecord : IOwned
 {
     public Guid Id { get; set; }
 

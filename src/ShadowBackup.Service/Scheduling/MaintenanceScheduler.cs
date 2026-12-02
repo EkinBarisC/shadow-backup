@@ -112,7 +112,7 @@ internal sealed partial class MaintenanceScheduler(RunCoordinator coordinator, I
 
             if (!IsRunning(repository.Id) && Due(schedule, now) is { Count: > 0 } due)
             {
-                await RunOrHoldAsync(repository, schedule, due, catchUp ? PlanScheduler.CatchUpTrigger : PlanScheduler.ScheduleTrigger, now, cancellationToken)
+                await RunOrHoldAsync(repository, schedule, due, catchUp ? RunTrigger.CatchUp : RunTrigger.Schedule, now, cancellationToken)
                     .ConfigureAwait(false);
             }
 

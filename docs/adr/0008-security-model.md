@@ -14,6 +14,7 @@ The service runs as LocalSystem and can read any file. Without checks, a standar
 - **Restore:** runs **while impersonating the caller**, so files can only be written where the caller can write. ACLs are not re-applied unless the caller is an administrator.
 - **Administrative operations** require membership of Administrators: changing the repository password, deleting a repository, changing service settings.
 - **Administrators** are unrestricted and may back up the whole system.
+- **Repository registrations are shared:** every member of "Shadow Backup Users" sees every registered repository (its name, ID and path, including UNC targets of share destinations), so a backup can name one. Only the stored keys and share credentials stay secret, and snapshots are still filtered by owner. Do not register a repository whose location itself must stay hidden from other users of the PC.
 - The README has a threat model section that describes these boundaries.
 
 ## Consequences

@@ -8,14 +8,14 @@ namespace ShadowBackup.Service.Runs;
 /// A run in progress, as clients watch and control it: its record as it started, its latest progress (fanned out to
 /// every attached client), cancellation, and the finished run once it ends.
 /// </summary>
-internal sealed class RunHandle : IProgress<BackupProgress>, IDisposable
+internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestoreProgress>, IDisposable
 {
     private readonly Lock _lock = new();
-    private readonly List<Channel<BackupProgress>> _watchers = [];
+    private readonly List<Channel<object>> _watchers = [];
     private readonly CancellationTokenSource _cancellation = new();
     private readonly TaskCompletionSource<FinishedRun> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly RunMetrics _metrics;
-    private BackupProgress? _latest;
+    private object? _latest;
     private bool _finished;
 
     public RunHandle(RunRecord started, RunMetrics metrics)
@@ -75,7 +75,7 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IDisposable
     /// </summary>
     public ProgressSubscription Watch()
     {
-        var channel = Channel.CreateBounded<BackupProgress>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        var channel = Channel.CreateBounded<object>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
         lock (_lock)
         {
             if (_latest is { } latest)
@@ -101,17 +101,32 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IDisposable
         ArgumentNullException.ThrowIfNull(value);
         lock (_lock)
         {
-            var bytesRead = value.BytesRead - (_latest?.BytesRead ?? 0);
+            var bytesRead = value.BytesRead - ((_latest as BackupProgress)?.BytesRead ?? 0);
             if (bytesRead > 0)
             {
                 _metrics.BytesRead(bytesRead);
             }
 
-            _latest = value;
-            foreach (var watcher in _watchers)
-            {
-                watcher.Writer.TryWrite(value);
-            }
+            Publish(value);
+        }
+    }
+
+    public void Report(RestoreProgress value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        lock (_lock)
+        {
+            Publish(value);
+        }
+    }
+
+    /// <summary>Makes <paramref name="value"/> the latest progress and hands it to every watcher. Call under the lock.</summary>
+    private void Publish(object value)
+    {
+        _latest = value;
+        foreach (var watcher in _watchers)
+        {
+            watcher.Writer.TryWrite(value);
         }
     }
 
@@ -144,7 +159,7 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IDisposable
         _cancellation.Dispose();
     }
 
-    private void Unwatch(Channel<BackupProgress> channel)
+    private void Unwatch(Channel<object> channel)
     {
         lock (_lock)
         {
@@ -153,13 +168,21 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IDisposable
     }
 
     /// <summary>One client watching a run's progress.</summary>
-    internal sealed class ProgressSubscription(RunHandle run, Channel<BackupProgress> channel) : IDisposable
+    internal sealed class ProgressSubscription(RunHandle run, Channel<object> channel) : IDisposable
     {
-        public ChannelReader<BackupProgress> Progress => channel.Reader;
+        /// <summary>The run's progress: a <see cref="BackupProgress"/> or a <see cref="RestoreProgress"/>, by its kind.</summary>
+        public ChannelReader<object> Progress => channel.Reader;
 
         public void Dispose() => run.Unwatch(channel);
     }
 }
 
 /// <summary>A run as it ended and was recorded in history, with every warning in order.</summary>
-internal sealed record FinishedRun(RunRecord Run, IReadOnlyList<RunWarningRecord> Warnings);
+internal sealed record FinishedRun(RunRecord Run, IReadOnlyList<RunWarningRecord> Warnings)
+{
+    /// <summary>
+    /// The event carrying what a verify, forget or prune found or did, sent to the clients watching it end; not part of
+    /// history, so a run replayed from history has none.
+    /// </summary>
+    public Contracts.RunEvent? Report { get; init; }
+}

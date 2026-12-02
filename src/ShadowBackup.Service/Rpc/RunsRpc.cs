@@ -1,3 +1,5 @@
+using System.Security.Principal;
+
 using Google.Protobuf.WellKnownTypes;
 
 using Grpc.Core;
@@ -11,11 +13,12 @@ using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 
 using CoreBackupProgress = ShadowBackup.BackupProgress;
+using CoreRestoreProgress = ShadowBackup.RestoreProgress;
 using Duration = Google.Protobuf.WellKnownTypes.Duration;
 
 namespace ShadowBackup.Service.Rpc;
 
-/// <summary><c>Runs</c>: start backups as runs of the service, watch and cancel them, and read run history.</summary>
+/// <summary><c>Runs</c>: start backups and restores as runs of the service, watch and cancel them, and read run history.</summary>
 internal sealed partial class RunsRpc(
     StateDbContext db,
     RegisteredRepositories registered,
@@ -58,15 +61,182 @@ internal sealed partial class RunsRpc(
             OwnerSid = caller.Sid.Value,
         };
 
+        // The run reads only what the caller may read, checked with a copy of the caller's token (ADR 0008).
         RunHandle run;
         try
         {
             run = await coordinator.StartBackupAsync(
-                new BackupStart(registration, backup, TimeSpan.FromSeconds(request.LockWaitSeconds)), context.CancellationToken).ConfigureAwait(false);
+                new BackupStart(registration, backup, OwnerAccess.OfCaller(caller), TimeSpan.FromSeconds(request.LockWaitSeconds)),
+                context.CancellationToken).ConfigureAwait(false);
         }
         catch (ServiceStoppingException ex)
         {
             throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+        }
+
+        await StreamAsync(run, responseStream, context.CancellationToken).ConfigureAwait(false);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Verify(StartVerifyRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var subset = request.ReadDataSubset == 0 ? 1.0 : request.ReadDataSubset;
+        if (subset is not (> 0 and <= 1))
+        {
+            throw Invalid("The share of packs to read must be above 0 and at most 1.");
+        }
+
+        var caller = Caller.Of(context);
+        var verify = new VerifyRequest { ReadData = request.ReadData, ReadDataSubset = subset };
+        var work = MaintenanceRuns.Verify(verify, caller.IsAdministrator ? null : caller.Sid.Value);
+        await StartAndStreamAsync(RunKindValue.Verify, request.Repository, request.LockWaitSeconds, work, responseStream, context).ConfigureAwait(false);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Forget(StartForgetRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var policy = request.Policy ?? throw Invalid("Give a retention policy.");
+        var retention = new RetentionPolicy
+        {
+            KeepLast = policy.HasKeepLast ? (int)policy.KeepLast : null,
+            KeepHourly = policy.HasKeepHourly ? (int)policy.KeepHourly : null,
+            KeepDaily = policy.HasKeepDaily ? (int)policy.KeepDaily : null,
+            KeepWeekly = policy.HasKeepWeekly ? (int)policy.KeepWeekly : null,
+            KeepMonthly = policy.HasKeepMonthly ? (int)policy.KeepMonthly : null,
+            KeepYearly = policy.HasKeepYearly ? (int)policy.KeepYearly : null,
+        };
+        try
+        {
+            retention.Validate();
+        }
+        catch (ArgumentException ex)
+        {
+            throw Invalid(ex.Message);
+        }
+
+        if (request.Paths.FirstOrDefault(path => !Path.IsPathFullyQualified(path)) is { } relative)
+        {
+            throw Invalid($"Give each path as a fully qualified path; '{relative}' is not.");
+        }
+
+        // A standard user forgets among their own snapshots only; unowned ones (made offline or before M2) are the administrators'.
+        var caller = Caller.Of(context);
+        var forget = new ForgetRequest(retention)
+        {
+            Filter = new SnapshotFilter
+            {
+                Paths = [.. request.Paths],
+                Tags = [.. request.Tags],
+                Plan = request.Plan.Length > 0 ? request.Plan : null,
+                OwnerSid = caller.IsAdministrator ? null : caller.Sid.Value,
+            },
+            DryRun = request.DryRun,
+        };
+        await StartAndStreamAsync(RunKindValue.Forget, request.Repository, request.LockWaitSeconds, MaintenanceRuns.Forget(forget), responseStream, context)
+            .ConfigureAwait(false);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Prune(StartPruneRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (request.WasteThreshold is not (>= 0 and <= 1))
+        {
+            throw Invalid("The waste threshold must be from 0 to 1.");
+        }
+
+        var prune = new PruneRequest { WasteThreshold = request.WasteThreshold, DryRun = request.DryRun };
+        await StartAndStreamAsync(RunKindValue.Prune, request.Repository, request.LockWaitSeconds, MaintenanceRuns.Prune(prune), responseStream, context)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Starts a run of <paramref name="work"/> on a registered repository for the caller and streams it, as <see cref="Backup"/> does.</summary>
+    private async Task StartAndStreamAsync(
+        RunKindValue kind, string repository, uint lockWaitSeconds, RunWork work, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(responseStream);
+        var caller = Caller.Of(context);
+        var registration = await registered.FindAsync(repository, context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{repository}' is registered with the service."));
+
+        RunHandle run;
+        try
+        {
+            run = await coordinator.StartRunAsync(
+                new RunStart(kind, registration, caller.Sid.Value, TimeSpan.FromSeconds(lockWaitSeconds)), work, context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (ServiceStoppingException ex)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+        }
+
+        await StreamAsync(run, responseStream, context.CancellationToken).ConfigureAwait(false);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Restore(StartRestoreRequest request, IServerStreamWriter<RunEvent> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(responseStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var caller = Caller.Of(context);
+        if (!Path.IsPathFullyQualified(request.Target))
+        {
+            throw Invalid($"Give the restore target as a fully qualified path; '{request.Target}' is not.");
+        }
+
+        // A standard user must not plant files with crafted owners and ACLs through the LocalSystem service.
+        if (request.RestoreSecurityDescriptors && !caller.IsAdministrator)
+        {
+            throw new RpcException(new Status(
+                StatusCode.PermissionDenied,
+                "Permission denied: Restoring the stored permissions (owner, group and ACL) requires an administrator. "
+                + "Restore without them, or run the command from an elevated prompt with an account in Administrators."));
+        }
+
+        var registration = await SnapshotAccess.FindAsync(registered, request.Repository, context.CancellationToken).ConfigureAwait(false);
+        SnapshotInfo snapshot;
+        using (var opened = await SnapshotAccess.OpenAsync(registered, registration, context.CancellationToken).ConfigureAwait(false))
+        {
+            snapshot = await SnapshotAccess.ResolveAsync(opened.Repository, request.Snapshot, caller, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        var restore = new RestoreRequest(snapshot.Id, request.Target)
+        {
+            Paths = [.. request.Paths],
+            Conflicts = request.Conflicts switch
+            {
+                RestoreConflictPolicy.Skip => ConflictPolicy.Skip,
+                RestoreConflictPolicy.Overwrite => ConflictPolicy.Overwrite,
+                RestoreConflictPolicy.KeepBoth => ConflictPolicy.KeepBoth,
+                _ => null,
+            },
+            RestoreSecurityDescriptors = request.RestoreSecurityDescriptors,
+        };
+
+        // The run's own copy of the caller's token: the call's copy is disposed when the call ends, the run may go on.
+        var token = new WindowsIdentity(caller.Identity.Token);
+        RunHandle run;
+        try
+        {
+            run = await coordinator.StartRestoreAsync(
+                new RestoreStart(registration, restore, caller.Sid.Value, token, TimeSpan.FromSeconds(request.LockWaitSeconds)),
+                context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (ServiceStoppingException ex)
+        {
+            token.Dispose();
+            throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+        }
+        catch
+        {
+            token.Dispose();
+            throw;
         }
 
         await StreamAsync(run, responseStream, context.CancellationToken).ConfigureAwait(false);
@@ -163,7 +333,7 @@ internal sealed partial class RunsRpc(
                 {
                     if (subscription.Progress.TryRead(out var progress))
                     {
-                        await stream.WriteAsync(new RunEvent { Progress = ToProgress(progress) }, cancellationToken).ConfigureAwait(false);
+                        await stream.WriteAsync(ToEvent(progress), cancellationToken).ConfigureAwait(false);
                         await Task.Delay(ProgressInterval, cancellationToken).ConfigureAwait(false);
                     }
                 }
@@ -180,6 +350,11 @@ internal sealed partial class RunsRpc(
 
     private static async Task WriteEndAsync(IServerStreamWriter<RunEvent> stream, FinishedRun finished, CancellationToken cancellationToken)
     {
+        if (finished.Report is { } report)
+        {
+            await stream.WriteAsync(report, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var warning in finished.Warnings)
         {
             await stream.WriteAsync(new RunEvent { Warning = ToWarning(warning) }, cancellationToken).ConfigureAwait(false);
@@ -262,7 +437,17 @@ internal sealed partial class RunsRpc(
         var info = new RunInfo
         {
             Id = run.Id.ToString("D"),
-            Kind = run.Kind == RunKindValue.Backup ? RunKind.Backup : RunKind.Unspecified,
+            Kind = run.Kind switch
+            {
+                RunKindValue.Backup => RunKind.Backup,
+                RunKindValue.Restore => RunKind.Restore,
+                RunKindValue.Verify => RunKind.Verify,
+                RunKindValue.Forget => RunKind.Forget,
+                RunKindValue.Prune => RunKind.Prune,
+                RunKindValue.ChangePassword => RunKind.ChangePassword,
+                RunKindValue.NewRecoveryKey => RunKind.NewRecoveryKey,
+                _ => RunKind.Unspecified,
+            },
             Status = run.Status switch
             {
                 RunStatusValue.Running => RunStatus.Running,
@@ -285,9 +470,25 @@ internal sealed partial class RunsRpc(
             SnapshotId = run.SnapshotId ?? string.Empty,
             Error = run.Error ?? string.Empty,
             WarningCount = (uint)run.WarningCount,
+            Target = run.TargetPath ?? string.Empty,
         };
         info.Sources.AddRange(run.Sources);
-        if (run.Files is { } files)
+        if (run.Kind == RunKindValue.Restore)
+        {
+            if (run.Files is { } restored)
+            {
+                info.RestoreSummary = new Contracts.RestoreSummary
+                {
+                    Files = restored,
+                    Dirs = run.Dirs ?? 0,
+                    BytesWritten = run.BytesWritten ?? 0,
+                    FilesSkipped = run.FilesSkipped ?? 0,
+                    FilesFailed = run.FilesFailed ?? 0,
+                    Duration = Duration.FromTimeSpan(TimeSpan.FromMilliseconds(run.DurationMs ?? 0)),
+                };
+            }
+        }
+        else if (run.Files is { } files)
         {
             info.Summary = new Contracts.BackupSummary
             {
@@ -303,13 +504,32 @@ internal sealed partial class RunsRpc(
         return info;
     }
 
-    private static Contracts.BackupProgress ToProgress(CoreBackupProgress progress) => new()
+    /// <summary>A run's progress, as the feed event of its kind.</summary>
+    private static RunEvent ToEvent(object progress) => progress switch
     {
-        Files = progress.Files,
-        Dirs = progress.Dirs,
-        BytesRead = progress.BytesRead,
-        BytesReused = progress.BytesReused,
-        CurrentPath = progress.CurrentPath ?? string.Empty,
+        CoreBackupProgress backup => new RunEvent
+        {
+            Progress = new Contracts.BackupProgress
+            {
+                Files = backup.Files,
+                Dirs = backup.Dirs,
+                BytesRead = backup.BytesRead,
+                BytesReused = backup.BytesReused,
+                CurrentPath = backup.CurrentPath ?? string.Empty,
+            },
+        },
+        CoreRestoreProgress restore => new RunEvent
+        {
+            RestoreProgress = new Contracts.RestoreProgress
+            {
+                FilesTotal = restore.FilesTotal,
+                BytesTotal = restore.BytesTotal,
+                FilesDone = restore.FilesDone,
+                BytesDone = restore.BytesDone,
+                CurrentPath = restore.CurrentPath ?? string.Empty,
+            },
+        },
+        _ => throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress)),
     };
 
     private static Contracts.RunWarning ToWarning(RunWarningRecord warning) =>

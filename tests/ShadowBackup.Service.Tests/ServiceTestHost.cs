@@ -89,6 +89,7 @@ internal sealed class ServiceTestHost : IAsyncDisposable
 
     public Contracts.Runs.RunsClient RunsClient() => new(CreateChannel());
 
+    public Contracts.Snapshots.SnapshotsClient SnapshotsClient() => new(CreateChannel());
     public Contracts.Plans.PlansClient PlansClient() => new(CreateChannel());
 
     /// <summary>
@@ -121,7 +122,7 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     }
 
     /// <summary>The CLI, pointed at this instance.</summary>
-    public CliRunner Cli() => new CliRunner().WithEnvironment(CliEnvironment.PipeVariable, PipeName);
+    public CliRunner Cli() => new CliRunner().Online().WithEnvironment(CliEnvironment.PipeVariable, PipeName);
 
     public async ValueTask DisposeAsync()
     {

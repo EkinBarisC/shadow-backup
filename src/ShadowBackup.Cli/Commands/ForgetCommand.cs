@@ -4,6 +4,8 @@ using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Contracts;
+
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary><c>forget</c>: apply a GFS Retention policy per plan or path group and delete the snapshots it drops.</summary>
@@ -67,35 +69,128 @@ internal static partial class ForgetCommand
                 throw CliException.Usage(ex.Message);
             }
 
-            var request = new ForgetRequest(policy)
+            var filter = new SnapshotFilter { Paths = parse.GetValue(paths) ?? [], Tags = parse.GetValue(tags) ?? [], Plan = parse.GetValue(plan) };
+            var request = new ForgetRequest(policy) { Filter = filter, DryRun = parse.GetValue(dryRun) };
+
+            var lockWait = context.LockWaitSeconds;
+            var asJson = parse.GetValue(json);
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
-                Filter = new SnapshotFilter { Paths = parse.GetValue(paths) ?? [], Tags = parse.GetValue(tags) ?? [], Plan = parse.GetValue(plan) },
-                DryRun = parse.GetValue(dryRun),
-            };
+                var start = new StartForgetRequest
+                {
+                    Repository = registered,
+                    Policy = ToContract(policy),
+                    Plan = filter.Plan ?? string.Empty,
+                    DryRun = request.DryRun,
+                    LockWaitSeconds = (uint)lockWait,
+                };
+
+                // Fully qualified: the service does not share this process's current folder.
+                start.Paths.AddRange(filter.Paths.Select(Path.GetFullPath));
+                start.Tags.AddRange(filter.Tags);
+                var run = await RunFeed.StartAsync(context, client => client.Forget(start, cancellationToken: CancellationToken.None), cancellationToken).ConfigureAwait(false);
+                return await WriteServiceResultAsync(context, run, asJson).ConfigureAwait(false);
+            }
 
             using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var result = await repository.ForgetAsync(request, cancellationToken).ConfigureAwait(false);
-            LogForgot(context.Logger, result.Outcome, result.Kept, result.Removed, result.DryRun);
-            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
-            if (result.Outcome is RunOutcome.Cancelled or RunOutcome.Failed)
-            {
-                return await context.ExitCodeForAsync(
-                    result.Outcome,
-                    $"Forget failed; some snapshots the policy removes may remain, run it again: {result.Error}").ConfigureAwait(false);
-            }
-
-            if (parse.GetValue(json))
-            {
-                await context.Host.Output.WriteLineAsync(ToJson(result)).ConfigureAwait(false);
-            }
-            else
-            {
-                await WriteTextAsync(context.Host.Output, result).ConfigureAwait(false);
-            }
-
-            return result.Outcome == RunOutcome.CompletedWithWarnings ? ExitCode.CompletedWithWarnings : ExitCode.Success;
+            return await WriteResultAsync(context, result, asJson).ConfigureAwait(false);
         });
         return command;
+    }
+
+    /// <summary>Writes how a forget run in the service ended exactly as an in-process forget does, with the same exit code.</summary>
+    internal static async Task<ExitCode> WriteServiceResultAsync(CommandContext context, FollowedRun run, bool json)
+    {
+        if (await RunFeed.WriteWithoutReportAsync(context, run, run.Forget is not null).ConfigureAwait(false) is { } ended)
+        {
+            return ended;
+        }
+
+        var report = run.Forget!;
+        var groups = report.Groups.Select(group =>
+        {
+            var plan = group.PlanId.Length > 0 ? new SnapshotPlan(Guid.Parse(group.PlanId), group.PlanName) : null;
+            var host = group.HasHost ? group.Host : null;
+            var decisions = group.Decisions.Select(decision => new RetentionDecision(
+                new SnapshotInfo(
+                    decision.SnapshotId,
+                    DateTimeOffset.Parse(decision.Time, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    Parent: null,
+                    host ?? string.Empty,
+                    plan,
+                    [.. group.Paths],
+                    Tags: [],
+                    RunOutcome.Succeeded,
+                    new BackupSummary(0, 0, 0, 0, 0, TimeSpan.Zero)),
+                (KeepReasons)decision.KeepReasons));
+            return new RetentionGroup(plan, host, [.. group.Paths], [.. decisions]);
+        });
+        var result = new ForgetResult(RunFeed.OutcomeOf(run.Run.Status), [.. groups], report.DryRun, run.Warnings)
+        {
+            Error = report.Error.Length > 0 ? report.Error : null,
+        };
+        return await WriteResultAsync(context, result, json).ConfigureAwait(false);
+    }
+
+    /// <summary>Writes what forget decided and returns its exit code. In-process and service runs write exactly the same.</summary>
+    private static async Task<ExitCode> WriteResultAsync(CommandContext context, ForgetResult result, bool json)
+    {
+        LogForgot(context.Logger, result.Outcome, result.Kept, result.Removed, result.DryRun);
+        await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
+        if (result.Outcome is RunOutcome.Cancelled or RunOutcome.Failed)
+        {
+            return await context.ExitCodeForAsync(
+                result.Outcome,
+                $"Forget failed; some snapshots the policy removes may remain, run it again: {result.Error}").ConfigureAwait(false);
+        }
+
+        if (json)
+        {
+            await context.Host.Output.WriteLineAsync(ToJson(result)).ConfigureAwait(false);
+        }
+        else
+        {
+            await WriteTextAsync(context.Host.Output, result).ConfigureAwait(false);
+        }
+
+        return result.Outcome == RunOutcome.CompletedWithWarnings ? ExitCode.CompletedWithWarnings : ExitCode.Success;
+    }
+
+    private static Contracts.RetentionPolicy ToContract(RetentionPolicy policy)
+    {
+        var contract = new Contracts.RetentionPolicy();
+        if (policy.KeepLast is { } last)
+        {
+            contract.KeepLast = (uint)last;
+        }
+
+        if (policy.KeepHourly is { } hourly)
+        {
+            contract.KeepHourly = (uint)hourly;
+        }
+
+        if (policy.KeepDaily is { } daily)
+        {
+            contract.KeepDaily = (uint)daily;
+        }
+
+        if (policy.KeepWeekly is { } weekly)
+        {
+            contract.KeepWeekly = (uint)weekly;
+        }
+
+        if (policy.KeepMonthly is { } monthly)
+        {
+            contract.KeepMonthly = (uint)monthly;
+        }
+
+        if (policy.KeepYearly is { } yearly)
+        {
+            contract.KeepYearly = (uint)yearly;
+        }
+
+        return contract;
     }
 
     /// <summary>

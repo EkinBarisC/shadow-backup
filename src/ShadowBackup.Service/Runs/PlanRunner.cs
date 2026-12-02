@@ -133,7 +133,9 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
             Plan = new SnapshotPlan(plan.Id, plan.Name),
             OwnerSid = plan.OwnerSid,
         };
-        return new BackupStart(registration, request, run.LockWait, run.Trigger, run.Priority);
+        // It reads only what the owner may read: checked with an S4U token of the owner taken when the run starts, so it
+        // works while the owner is logged off (ADR 0008).
+        return new BackupStart(registration, request, OwnerAccess.OfAccount(plan.OwnerSid), run.LockWait, run.Trigger, run.Priority);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Plan {PlanId} is running; the {Trigger} request runs as its follow-up")]

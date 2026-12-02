@@ -1,7 +1,10 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 
 using Microsoft.Win32.SafeHandles;
+
+using ShadowBackup.FileSystem;
 
 namespace ShadowBackup.Windows;
 
@@ -66,6 +69,28 @@ public static partial class ReadAccess
         }
 
         return descriptor is not null && IsGranted(token, descriptor);
+    }
+
+    /// <summary>
+    /// A <see cref="BackupRequest.ReadGate"/> that lets a backup read only what <paramref name="account"/> may read:
+    /// every entry's descriptor (read through <paramref name="fileSystem"/>, at the path the run reads) is checked
+    /// with the account's token. An entry on a file system without security descriptors (FAT) is readable by anyone.
+    /// A descriptor that cannot be read throws, which the run records as a warning and skips the entry.
+    /// </summary>
+    /// <param name="fileSystem">Where descriptors are read from (the run's own file system seam).</param>
+    /// <param name="account">The account's identification or impersonation token; it must outlive the run.</param>
+    public static Func<SourceEntry, string?> Gate(IFileSystemMetadata fileSystem, WindowsIdentity account)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(account);
+        var name = account.Name;
+        return entry =>
+        {
+            var descriptor = fileSystem.ReadSecurityDescriptor(entry.ReadPath);
+            return descriptor is null || IsGranted(account.AccessToken, descriptor)
+                ? null
+                : $"Skipped: {name} may not read this {(entry.IsFolder ? "folder" : "file")}, and a backup holds only what the account it runs for can read.";
+        };
     }
 
     [StructLayout(LayoutKind.Sequential)]

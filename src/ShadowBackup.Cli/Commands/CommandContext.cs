@@ -66,6 +66,9 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         ?? NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RepositoryVariable))
         ?? throw CliException.Usage($"No repository given. Use --repo or set {CliEnvironment.RepositoryVariable}.");
 
+    /// <summary><c>--repo</c> as given on the command line (not the environment); <see langword="null"/> when absent.</summary>
+    public string? ExplicitRepository => NonEmpty(ParseResult.GetValue(globals.Repository));
+
     /// <summary>
     /// The repository registered with the service that <c>--repo</c> (else the environment) names by its registered
     /// name or ID; <see langword="null"/> when it names a folder instead (a path: drive, separator or leading dot), which

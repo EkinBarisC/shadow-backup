@@ -214,6 +214,14 @@ internal sealed partial class PlansRpc(
         var repository = await registered.FindAsync(definition.Repository, cancellationToken).ConfigureAwait(false)
             ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{definition.Repository}' is registered with the service."));
 
+        // The trigger watches the destination's volume; a registration from before volumes were recorded gets it now.
+        if (triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect) && !RegisteredRepositories.CaptureVolume(repository))
+        {
+            throw Invalid(repository.DestinationKind == State.DestinationKind.Smb
+                ? $"A drive-connect trigger needs a repository on a local or external disk; '{repository.Name}' is on a network share."
+                : $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.");
+        }
+
         var owner = plan.OwnerSid;
         var id = plan.Id;
         if (await db.Plans.AnyAsync(p => p.OwnerSid == owner && p.Name == name && p.Id != id, cancellationToken).ConfigureAwait(false))

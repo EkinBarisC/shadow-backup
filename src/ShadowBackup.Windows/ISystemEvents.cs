@@ -1,8 +1,9 @@
 namespace ShadowBackup.Windows;
 
 /// <summary>
-/// The one source of the system events the scheduler reacts to (ADR 0015): the PC going to sleep and waking up, and
-/// switching between AC power and battery. Production uses <see cref="WindowsSystemEvents"/>; tests use a fake.
+/// The one source of the system events the scheduler reacts to (ADR 0015): the PC going to sleep and waking up,
+/// switching between AC power and battery, and volumes arriving (a disk plugged in). Production uses
+/// <see cref="WindowsSystemEvents"/>; tests use a fake.
 /// </summary>
 public interface ISystemEvents
 {
@@ -27,10 +28,19 @@ public enum SystemEventKind
 
     /// <summary>The PC switched between AC power and battery (see <see cref="ISystemEvents.OnBattery"/>).</summary>
     PowerSourceChanged = 3,
+
+    /// <summary>A volume arrived, such as an external disk plugged in (see <see cref="SystemEventArgs.VolumeId"/>).</summary>
+    VolumeArrived = 4,
 }
 
 /// <summary>One system event.</summary>
-public sealed class SystemEventArgs(SystemEventKind kind) : EventArgs
+public sealed class SystemEventArgs(SystemEventKind kind, Guid? volumeId = null) : EventArgs
 {
     public SystemEventKind Kind { get; } = kind;
+
+    /// <summary>
+    /// <see cref="SystemEventKind.VolumeArrived"/>: the volume GUID (<see cref="VolumeLocation.VolumeId"/>), whatever
+    /// drive letter the volume got; <see langword="null"/> for other kinds.
+    /// </summary>
+    public Guid? VolumeId { get; } = volumeId;
 }

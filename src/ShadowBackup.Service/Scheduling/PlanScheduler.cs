@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Service.Runs;
@@ -14,7 +16,8 @@ namespace ShadowBackup.Service.Scheduling;
 /// <remarks>
 /// <para>
 /// Passes run at startup and after a resume from sleep (catch-up: a plan due meanwhile gets exactly one run), when the
-/// power source changes, when a plan's schedule changes, and at the next due time. The wall clock is also re-read at
+/// power source changes, when a volume arrives (drive-connect triggers), when a plan's schedule changes, and at the next
+/// due time. The wall clock is also re-read at
 /// least every <see cref="MaxSleep"/>, so a clock change is noticed even though timers do not follow it.
 /// </para>
 /// <para>Scheduled runs use background priority; the time rule itself is <see cref="TriggerSchedule"/>.</para>
@@ -35,6 +38,9 @@ internal sealed partial class PlanScheduler(
     /// <summary>What <see cref="RunRecord.Trigger"/> says for a run that came due while the PC was off or asleep.</summary>
     public const string CatchUpTrigger = "catch-up";
 
+    /// <summary>What <see cref="RunRecord.Trigger"/> says for a run its destination's disk being connected started.</summary>
+    public const string DriveConnectTrigger = "drive-connect";
+
     /// <summary>The longest the scheduler sleeps before reading the wall clock again.</summary>
     public static readonly TimeSpan MaxSleep = TimeSpan.FromMinutes(15);
 
@@ -43,6 +49,7 @@ internal sealed partial class PlanScheduler(
 
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly CancellationTokenSource _stopping = new();
+    private readonly ConcurrentQueue<Guid> _arrivedVolumes = new();
     private Task? _loop;
     private int _catchUp = 1;
     private long _parked;
@@ -110,6 +117,18 @@ internal sealed partial class PlanScheduler(
 
     private void OnSystemEvent(object? sender, SystemEventArgs e)
     {
+        if (e.Kind == SystemEventKind.VolumeArrived)
+        {
+            if (e.VolumeId is { } volume)
+            {
+                LogVolumeArrived(logger, volume);
+                _arrivedVolumes.Enqueue(volume);
+                Wake();
+            }
+
+            return;
+        }
+
         LogSystemEvent(logger, e.Kind, system.OnBattery);
         switch (e.Kind)
         {
@@ -162,6 +181,7 @@ internal sealed partial class PlanScheduler(
 
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+        var connected = await ConnectedRepositoriesAsync(db, cancellationToken).ConfigureAwait(false);
         var plans = await db.Plans.AsNoTracking().Include(p => p.Triggers).ToListAsync(cancellationToken).ConfigureAwait(false);
         var schedules = await db.PlanSchedules.ToDictionaryAsync(s => s.PlanId, cancellationToken).ConfigureAwait(false);
         foreach (var plan in plans)
@@ -190,6 +210,10 @@ internal sealed partial class PlanScheduler(
                 next = TriggerSchedule.NextDue(plan.Triggers, now, now, zone);
                 await RunOrHoldAsync(db, plan, schedule, trigger, cancellationToken).ConfigureAwait(false);
             }
+            else if (connected.Contains(plan.RepositoryId) && plan.Triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect))
+            {
+                await RunOrHoldAsync(db, plan, schedule, DriveConnectTrigger, cancellationToken).ConfigureAwait(false);
+            }
             else if (schedule.WaitingSince is not null && HeldBack(plan) is null)
             {
                 await RunOrHoldAsync(db, plan, schedule, ScheduleTrigger, cancellationToken).ConfigureAwait(false);
@@ -209,6 +233,31 @@ internal sealed partial class PlanScheduler(
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return wakeAt - now;
+    }
+
+    /// <summary>
+    /// The registered repositories on the volumes that arrived since the last pass (whatever drive letter they got), whose
+    /// plans' drive-connect triggers fire in this pass.
+    /// </summary>
+    private async Task<HashSet<Guid>> ConnectedRepositoriesAsync(StateDbContext db, CancellationToken cancellationToken)
+    {
+        var arrived = new List<Guid?>();
+        while (_arrivedVolumes.TryDequeue(out var volume))
+        {
+            arrived.Add(volume);
+        }
+
+        if (arrived.Count == 0)
+        {
+            return [];
+        }
+
+        var repositories = await db.Repositories.AsNoTracking()
+            .Where(r => arrived.Contains(r.VolumeId))
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return [.. repositories];
     }
 
     /// <summary>
@@ -276,6 +325,9 @@ internal sealed partial class PlanScheduler(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "System event {Kind} (on battery: {OnBattery})")]
     private static partial void LogSystemEvent(ILogger logger, SystemEventKind kind, bool onBattery);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Volume {VolumeId} arrived")]
+    private static partial void LogVolumeArrived(ILogger logger, Guid volumeId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A scheduler pass failed; trying again in a minute")]
     private static partial void LogPassFailed(ILogger logger, Exception exception);

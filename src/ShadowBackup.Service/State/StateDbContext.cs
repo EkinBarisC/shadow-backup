@@ -109,6 +109,16 @@ internal sealed class RepositoryRegistration
     public required string Path { get; set; }
 
     /// <summary>
+    /// The GUID of the volume holding a local or external destination, captured at registration (or when a plan with a
+    /// drive-connect trigger is saved): the drive-connect trigger recognizes the disk by it, and the destination is found
+    /// through it if the disk comes back with another drive letter. <see langword="null"/> for a share.
+    /// </summary>
+    public Guid? VolumeId { get; set; }
+
+    /// <summary>The destination's path below the root of <see cref="VolumeId"/> (empty for the root); set with it.</summary>
+    public string? PathOnVolume { get; set; }
+
+    /// <summary>
     /// The master key, DPAPI-protected (LocalMachine scope plus the install entropy, <see cref="KeyProtector"/>);
     /// <see langword="null"/> once the key was forgotten. Never stored unprotected.
     /// </summary>

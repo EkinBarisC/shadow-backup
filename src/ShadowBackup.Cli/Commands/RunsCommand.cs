@@ -343,6 +343,7 @@ internal static class RunsCommand
         RunStatus.Failed => "failed",
         RunStatus.Cancelled => "cancelled",
         RunStatus.Interrupted => "interrupted",
+        RunStatus.Skipped => "skipped",
         _ => "unknown",
     };
 
@@ -354,6 +355,7 @@ internal static class RunsCommand
         RunStatus.Failed => "Failed",
         RunStatus.Cancelled => "Cancelled",
         RunStatus.Interrupted => "Interrupted",
+        RunStatus.Skipped => "Skipped",
         _ => "Unknown",
     };
 }

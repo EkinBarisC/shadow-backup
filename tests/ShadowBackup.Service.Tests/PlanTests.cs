@@ -41,13 +41,13 @@ public sealed class PlanTests : IDisposable
         Assert.Equal(ExitCode.Success, created.ExitCode);
         Assert.Matches(@"Created plan Docs \([0-9a-f]{8}\)", created.Output);
         Assert.Equal(ExitCode.Success, table.ExitCode);
-        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Sources\r?$", table.Output);
-        Assert.Matches(@"(?m)^Docs +[0-9a-f]{8} +laptop +active +" + System.Text.RegularExpressions.Regex.Escape(source) + @"\r?$", table.Output);
+        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Sources\r?$", table.Output);
+        Assert.Matches(@"(?m)^Docs +[0-9a-f]{8} +laptop +active +\d{4}-\d\d-\d\d \d\d:\d\d +" + System.Text.RegularExpressions.Regex.Escape(source) + @"\r?$", table.Output);
         Assert.Contains("1 plan", table.Output, StringComparison.Ordinal);
 
         var plan = Assert.Single(JsonDocument.Parse(json.Output).RootElement.EnumerateArray().ToList());
         Assert.Equal(
-            ["id", "name", "ownerSid", "repository", "sources", "excludes", "triggers", "conditions", "retention", "includeCloudOnlyFiles", "paused", "createdAt"],
+            ["id", "name", "ownerSid", "repository", "sources", "excludes", "triggers", "conditions", "retention", "includeCloudOnlyFiles", "paused", "createdAt", "nextRunAt", "waitingForConditions"],
             plan.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Docs", plan.GetProperty("name").GetString());
         Assert.Equal(CurrentSid, plan.GetProperty("ownerSid").GetString());

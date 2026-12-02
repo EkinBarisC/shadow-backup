@@ -168,6 +168,40 @@ internal sealed partial class RunCoordinator(
     }
 
     /// <summary>
+    /// Records a run of <paramref name="start"/> that a condition held back, as Skipped with <paramref name="reason"/>. It
+    /// never starts: the scheduler starts a new run once the condition clears.
+    /// </summary>
+    public async Task<RunRecord> RecordSkippedAsync(BackupStart start, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        var now = time.GetUtcNow();
+        var record = new RunRecord
+        {
+            Id = Guid.NewGuid(),
+            Kind = RunKindValue.Backup,
+            Status = RunStatusValue.Skipped,
+            Trigger = start.Trigger,
+            OwnerSid = start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
+            RepositoryId = start.Repository.Id,
+            RepositoryName = start.Repository.Name,
+            Sources = [.. start.Request.Sources],
+            PlanId = start.Request.Plan?.Id,
+            PlanName = start.Request.Plan?.Name,
+            StartedAt = now,
+            EndedAt = now,
+            Error = reason,
+        };
+
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+        db.Runs.Add(record);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        metrics.Skipped(BackupKind);
+        LogRunSkipped(logger, record.Id, record.PlanName, reason);
+        return record;
+    }
+
+    /// <summary>
     /// Marks every run the database still has as running Interrupted: the service stopped without ending it (a crash or
     /// a power loss). Called once at startup, before any client can start a run.
     /// </summary>
@@ -234,6 +268,12 @@ internal sealed partial class RunCoordinator(
         var record = handle.Started;
         var warnings = new List<RunWarning>();
         var queued = true;
+        if (start.Priority == RunPriority.Background)
+        {
+            // Everything this run does from here on, on whichever thread, runs in background mode.
+            BackgroundMode.EnterForCurrentFlow();
+        }
+
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -507,6 +547,9 @@ internal sealed partial class RunCoordinator(
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} ({Kind}) into {Repository} started for {OwnerSid} ({Trigger})")]
     private static partial void LogRunStarted(ILogger logger, Guid runId, string kind, string repository, string ownerSid, string trigger);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} of plan {PlanName} skipped: {Reason}")]
+    private static partial void LogRunSkipped(ILogger logger, Guid runId, string? planName, string reason);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} reads only what {Account} may read")]
     private static partial void LogReadGated(ILogger logger, Guid runId, string account);
 
@@ -538,7 +581,24 @@ internal sealed partial class RunCoordinator(
 /// <param name="Access">What the run may read for that account: whether it is gated, and with which token.</param>
 /// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
 /// <param name="Trigger">What started it.</param>
-internal sealed record BackupStart(RepositoryRegistration Repository, BackupRequest Request, OwnerAccess Access, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger);
+/// <param name="Priority">The CPU and IO priority it runs at: normal for a client's request, background for a scheduled run.</param>
+internal sealed record BackupStart(
+    RepositoryRegistration Repository,
+    BackupRequest Request,
+    OwnerAccess Access,
+    TimeSpan LockWait,
+    string Trigger = RunCoordinator.ManualTrigger,
+    RunPriority Priority = RunPriority.Normal);
+
+/// <summary>The CPU and IO priority a run executes at (ADR 0015).</summary>
+internal enum RunPriority
+{
+    /// <summary>A run a client asked for: as fast as the PC allows.</summary>
+    Normal,
+
+    /// <summary>A scheduled run: Windows background mode, so it does not slow down the user's work.</summary>
+    Background,
+}
 
 /// <summary>What to restore from which registered repository, for whom, and how long to wait for a conflicting lock.</summary>
 /// <param name="Repository">The registered repository.</param>

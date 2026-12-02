@@ -8,6 +8,7 @@ using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
+using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
 
 using ContractRetention = ShadowBackup.Contracts.RetentionPolicy;
@@ -20,7 +21,8 @@ internal sealed partial class PlansRpc(
     StateDbContext db,
     SavedPlans plans,
     RegisteredRepositories registered,
-    RunCoordinator coordinator,
+    PlanRunner runner,
+    PlanScheduler scheduler,
     TimeProvider time,
     ILogger<PlansRpc> logger) : Contracts.Plans.PlansBase
 {
@@ -40,9 +42,11 @@ internal sealed partial class PlansRpc(
         var repository = await ApplyAsync(plan, request.Definition ?? new PlanDefinition(), caller, context.CancellationToken).ConfigureAwait(false);
 
         db.Plans.Add(plan);
+        var schedule = await scheduler.ResetAsync(db, plan, context.CancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
+        scheduler.Wake();
         LogCreated(logger, plan.Id, plan.Name, plan.OwnerSid);
-        return new CreatePlanReply { Plan = ToInfo(plan, repository) };
+        return new CreatePlanReply { Plan = ToInfo(plan, repository, schedule) };
     }
 
     [AuthorizeCaller(CallerRequirement.AnyMember)]
@@ -52,12 +56,13 @@ internal sealed partial class PlansRpc(
         var caller = Caller.Of(context);
         var visible = await plans.Visible(caller).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         var repositories = await db.Repositories.AsNoTracking().ToDictionaryAsync(r => r.Id, context.CancellationToken).ConfigureAwait(false);
+        var schedules = await db.PlanSchedules.AsNoTracking().ToDictionaryAsync(s => s.PlanId, context.CancellationToken).ConfigureAwait(false);
 
         var reply = new ListPlansReply();
         reply.Plans.AddRange(visible
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.OwnerSid, StringComparer.Ordinal)
-            .Select(p => ToInfo(p, repositories.GetValueOrDefault(p.RepositoryId))));
+            .Select(p => ToInfo(p, repositories.GetValueOrDefault(p.RepositoryId), schedules.GetValueOrDefault(p.Id))));
         return reply;
     }
 
@@ -77,11 +82,19 @@ internal sealed partial class PlansRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var plan = await plans.FindAsync(request.Plan, caller, context.CancellationToken).ConfigureAwait(false);
+        var triggersBefore = TriggerText(plan.Triggers);
         var repository = await ApplyAsync(plan, request.Definition ?? new PlanDefinition(), caller, context.CancellationToken).ConfigureAwait(false);
 
+        // New triggers count from now; other edits keep the schedule as it is.
+        if (TriggerText(plan.Triggers) != triggersBefore)
+        {
+            await scheduler.ResetAsync(db, plan, context.CancellationToken).ConfigureAwait(false);
+        }
+
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
+        scheduler.Wake();
         LogUpdated(logger, plan.Id, plan.Name, caller.Sid.Value);
-        return new UpdatePlanReply { Plan = ToInfo(plan, repository) };
+        return new UpdatePlanReply { Plan = await InfoAsync(plan, context.CancellationToken).ConfigureAwait(false) };
     }
 
     [AuthorizeCaller(CallerRequirement.OwnerOfResource)]
@@ -124,34 +137,18 @@ internal sealed partial class PlansRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var plan = await plans.FindAsync(request.Plan, caller, context.CancellationToken).ConfigureAwait(false);
-        var registration = await db.Repositories.FindAsync([plan.RepositoryId], context.CancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(
-                StatusCode.FailedPrecondition,
-                $"The repository of plan '{plan.Name}' is no longer registered with the service. Register it again, or edit the plan to use another repository."));
 
-        if (coordinator.Active.FirstOrDefault(run => run.Started.PlanId == plan.Id) is { } running)
-        {
-            throw new RpcException(new Status(
-                StatusCode.FailedPrecondition,
-                $"Plan '{plan.Name}' is already running (run {running.Started.Id.ToString("D")[..8]}). Follow it with 'runs attach'."));
-        }
-
-        // The run and its snapshot belong to the plan's owner, whoever asked for it, and it reads only what the owner may
-        // read: checked with an S4U token of the owner, as for a scheduled run while the owner is logged off (ADR 0008).
-        var backup = new BackupRequest([.. plan.Sources])
-        {
-            Excludes = [.. plan.Excludes],
-            IncludeCloudOnlyFiles = plan.IncludeCloudOnlyFiles,
-            Plan = new SnapshotPlan(plan.Id, plan.Name),
-            OwnerSid = plan.OwnerSid,
-        };
-
+        // While the plan runs, this becomes its one follow-up run (shared with any other request meanwhile), and the
+        // call waits for it to start. The run and its snapshot belong to the plan's owner, whoever asked for it.
+        var requested = runner.Request(new PlanRun(plan.Id, RunCoordinator.ManualTrigger, RunPriority.Normal, TimeSpan.FromSeconds(request.LockWaitSeconds)));
         RunHandle run;
         try
         {
-            run = await coordinator.StartBackupAsync(
-                new BackupStart(registration, backup, OwnerAccess.OfAccount(plan.OwnerSid), TimeSpan.FromSeconds(request.LockWaitSeconds)),
-                context.CancellationToken).ConfigureAwait(false);
+            run = await requested.Run.WaitAsync(context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (PlanNotRunnableException ex)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
         }
         catch (ServiceStoppingException ex)
         {
@@ -166,7 +163,11 @@ internal sealed partial class PlansRpc(
         var caller = Caller.Of(context);
         var plan = await plans.FindAsync(nameOrId, caller, context.CancellationToken).ConfigureAwait(false);
         plan.Paused = paused;
+
+        // A resumed plan counts from now: the time it was paused is not caught up.
+        await scheduler.ResetAsync(db, plan, context.CancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
+        scheduler.Wake();
         LogPaused(logger, plan.Id, plan.Name, paused, caller.Sid.Value);
         return await InfoAsync(plan, context.CancellationToken).ConfigureAwait(false);
     }
@@ -240,8 +241,14 @@ internal sealed partial class PlansRpc(
         return repository;
     }
 
-    private async Task<PlanInfo> InfoAsync(PlanRecord plan, CancellationToken cancellationToken) =>
-        ToInfo(plan, await db.Repositories.AsNoTracking().SingleOrDefaultAsync(r => r.Id == plan.RepositoryId, cancellationToken).ConfigureAwait(false));
+    private async Task<PlanInfo> InfoAsync(PlanRecord plan, CancellationToken cancellationToken) => ToInfo(
+        plan,
+        await db.Repositories.AsNoTracking().SingleOrDefaultAsync(r => r.Id == plan.RepositoryId, cancellationToken).ConfigureAwait(false),
+        await db.PlanSchedules.FindAsync([plan.Id], cancellationToken).ConfigureAwait(false));
+
+    /// <summary>The triggers as comparable text, to tell whether an edit changed them.</summary>
+    private static string TriggerText(IEnumerable<PlanTriggerRecord> triggers) =>
+        string.Join(';', triggers.OrderBy(t => t.Sequence).Select(t => $"{t.Kind}/{t.IntervalMinutes}/{t.MinuteOfDay}/{(int?)t.Days}"));
 
     private static PlanTriggerRecord ToRecord(PlanTrigger trigger, int sequence)
     {
@@ -299,7 +306,7 @@ internal sealed partial class PlansRpc(
     private static int? Count(bool has, uint count) =>
         !has ? null : count <= int.MaxValue ? (int)count : throw Invalid("A retention count is too large.");
 
-    internal static PlanInfo ToInfo(PlanRecord plan, RepositoryRegistration? repository)
+    internal static PlanInfo ToInfo(PlanRecord plan, RepositoryRegistration? repository, PlanScheduleRecord? schedule)
     {
         var definition = new PlanDefinition
         {
@@ -328,6 +335,8 @@ internal sealed partial class PlansRpc(
             RepositoryName = repository?.Name ?? string.Empty,
             Paused = plan.Paused,
             CreatedAt = Timestamp.FromDateTimeOffset(plan.CreatedAt),
+            NextRunAt = !plan.Paused && schedule?.NextDueAt is { } next ? Timestamp.FromDateTimeOffset(next) : null,
+            WaitingForConditions = !plan.Paused && schedule?.WaitingSince is not null,
         };
     }
 

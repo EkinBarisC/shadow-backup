@@ -20,6 +20,8 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
 
     public DbSet<PlanTriggerRecord> PlanTriggers => Set<PlanTriggerRecord>();
 
+    public DbSet<PlanScheduleRecord> PlanSchedules => Set<PlanScheduleRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var repository = modelBuilder.Entity<RepositoryRegistration>();
@@ -70,6 +72,14 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
         trigger.ToTable("PlanTriggers");
         trigger.HasKey(t => t.Id);
         trigger.HasIndex(t => new { t.PlanId, t.Sequence }).IsUnique();
+
+        var schedule = modelBuilder.Entity<PlanScheduleRecord>();
+        schedule.ToTable("PlanSchedules");
+        schedule.HasKey(s => s.PlanId);
+        schedule.HasOne<PlanRecord>().WithOne().HasForeignKey<PlanScheduleRecord>(s => s.PlanId).OnDelete(DeleteBehavior.Cascade);
+        schedule.Property(s => s.LastDueAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        schedule.Property(s => s.NextDueAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        schedule.Property(s => s.WaitingSince).HasConversion(new DateTimeOffsetToBinaryConverter());
     }
 }
 
@@ -207,6 +217,9 @@ internal enum RunStatusValue
 
     /// <summary>The service stopped (shut down or crashed) while the run was in progress.</summary>
     Interrupted = 6,
+
+    /// <summary>A scheduled run a condition held back (on battery); the plan runs once the condition clears.</summary>
+    Skipped = 7,
 }
 
 /// <summary>
@@ -313,4 +326,26 @@ internal enum WeekdaysValue
     Friday = 16,
     Saturday = 32,
     Sunday = 64,
+}
+
+/// <summary>
+/// A plan's Trigger state (ADR 0012, ADR 0015): when its schedule last came due, when it comes due next, how the last
+/// due run went, and whether a run is waiting for its conditions. One per plan with time triggers; reset when the plan's
+/// triggers are saved or it is resumed.
+/// </summary>
+internal sealed class PlanScheduleRecord
+{
+    public Guid PlanId { get; set; }
+
+    /// <summary>When the schedule last came due, or when its triggers were saved: the time triggers count from.</summary>
+    public DateTimeOffset LastDueAt { get; set; }
+
+    /// <summary>When it comes due next as last computed; <see langword="null"/> when no trigger is time-based.</summary>
+    public DateTimeOffset? NextDueAt { get; set; }
+
+    /// <summary>What happened when it last came due (started, coalesced, skipped, ...); <see langword="null"/> before that.</summary>
+    public string? LastOutcome { get; set; }
+
+    /// <summary>Since when a run held back by a condition waits for it to clear; <see langword="null"/> when none waits.</summary>
+    public DateTimeOffset? WaitingSince { get; set; }
 }

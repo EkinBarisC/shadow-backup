@@ -84,6 +84,8 @@ enum RunStatus {
   RUN_STATUS_CANCELLED = 5;
   // The service stopped (shut down or crashed) while the run was in progress.
   RUN_STATUS_INTERRUPTED = 6;
+  // A scheduled run a condition held back (on battery). It never started; the plan runs once the condition clears.
+  RUN_STATUS_SKIPPED = 7;
 }
 
 message StartBackupRequest {
@@ -301,7 +303,8 @@ message RunInfo {
   repeated string sources = 7;
   // The plan it ran for; empty for none.
   string plan_name = 8;
-  // What started it: "manual" for a client's request (Runs.Backup, Plans.Run).
+  // What started it: "manual" for a client's request (Runs.Backup, Plans.Run), "schedule" for a plan's trigger,
+  // "catch-up" for a run that came due while the PC was off or asleep.
   string trigger = 9;
   google.protobuf.Timestamp started_at = 10;
   // Unset while running.

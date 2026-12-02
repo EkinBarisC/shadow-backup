@@ -13,6 +13,7 @@ using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
+using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
 using ShadowBackup.Windows;
 
@@ -78,6 +79,12 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<RunMetrics>();
         builder.Services.AddSingleton<RunCoordinator>();
         builder.Services.AddHostedService(services => services.GetRequiredService<RunCoordinator>());
+
+        // Plans run on their triggers (ADR 0015). Registered after the coordinator, so it stops first on shutdown.
+        builder.Services.AddSingleton<ISystemEvents>(_ => new WindowsSystemEvents());
+        builder.Services.AddSingleton<PlanRunner>();
+        builder.Services.AddSingleton<PlanScheduler>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
 
         // Every call goes through the authorization layer; each handler declares what its caller must be (ADR 0008).
         builder.Services.AddGrpc(options => options.Interceptors.Add<AuthorizationInterceptor>());

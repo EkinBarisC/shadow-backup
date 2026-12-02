@@ -112,9 +112,10 @@ internal static class PlanCommand
                     plan.Id[..8],
                     RepositoryText(plan),
                     plan.Paused ? "paused" : "active",
+                    NextRunText(plan, brief: true),
                     string.Join(", ", plan.Definition.Sources),
                 });
-                await TextTable.WriteAsync(output, ["Name", "ID", "Repository", "Status", "Sources"], rows).ConfigureAwait(false);
+                await TextTable.WriteAsync(output, ["Name", "ID", "Repository", "Status", "Next run", "Sources"], rows).ConfigureAwait(false);
             }
 
             await output.WriteLineAsync(reply.Plans.Count == 1 ? "1 plan" : $"{reply.Plans.Count} plans").ConfigureAwait(false);
@@ -146,6 +147,7 @@ internal static class PlanCommand
             await output.WriteLineAsync($"ID:          {info.Id}").ConfigureAwait(false);
             await output.WriteLineAsync($"Owner:       {info.OwnerSid}").ConfigureAwait(false);
             await output.WriteLineAsync($"Status:      {(info.Paused ? "paused" : "active")}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Next run:    {NextRunText(info, brief: false)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Repository:  {RepositoryText(info)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Sources:     {string.Join(", ", definition.Sources)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Excludes:    {(definition.Excludes.Count == 0 ? "-" : string.Join(", ", definition.Excludes))}").ConfigureAwait(false);
@@ -319,7 +321,7 @@ internal static class PlanCommand
     /// everyMinutes } | { kind: "daily", time: "HH:mm" } | { kind: "weekly", days: ["monday", ...], time } |
     /// { kind: "driveConnect" } ], conditions: { notOnBattery, notOnMeteredConnection }, retention: { keepLast,
     /// keepHourly, keepDaily, keepWeekly, keepMonthly, keepYearly } (null = unlimited), includeCloudOnlyFiles, paused,
-    /// createdAt }</c>. Keep it stable: scripts depend on it.
+    /// createdAt, nextRunAt (null = none), waitingForConditions }</c>. Keep it stable: scripts depend on it.
     /// </summary>
     private static void WritePlan(Utf8JsonWriter writer, PlanInfo plan)
     {
@@ -392,7 +394,39 @@ internal static class PlanCommand
         writer.WriteBoolean("includeCloudOnlyFiles", definition.IncludeCloudOnlyFiles);
         writer.WriteBoolean("paused", plan.Paused);
         writer.WriteString("createdAt", plan.CreatedAt.ToDateTimeOffset());
+        if (plan.NextRunAt is { } next)
+        {
+            writer.WriteString("nextRunAt", next.ToDateTimeOffset());
+        }
+        else
+        {
+            writer.WriteNull("nextRunAt");
+        }
+
+        writer.WriteBoolean("waitingForConditions", plan.WaitingForConditions);
         writer.WriteEndObject();
+    }
+
+    /// <summary>
+    /// When the plan's triggers next start a run, in local time; "-" when they never do (paused, or no time trigger).
+    /// A run held back by a condition says what it waits for.
+    /// </summary>
+    private static string NextRunText(PlanInfo plan, bool brief)
+    {
+        if (plan.WaitingForConditions)
+        {
+            if (brief)
+            {
+                return "waiting";
+            }
+
+            var conditions = plan.Definition.Conditions;
+            return conditions?.NotOnBattery == true ? "waiting for its conditions (AC power)" : "waiting for its conditions";
+        }
+
+        return plan.NextRunAt is { } next
+            ? next.ToDateTimeOffset().ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : "-";
     }
 
     private static void WriteStrings(Utf8JsonWriter writer, string name, RepeatedField<string> values)

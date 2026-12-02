@@ -123,6 +123,34 @@ internal sealed class LockManager(IStorageBackend backend, RepositoryKeys keys, 
         return info;
     }
 
+    /// <summary>
+    /// For read-only operations (verify) that must not run during a prune but must not write a lock either: waits up to
+    /// <paramref name="wait"/> until no exclusive lock that is still being refreshed is held. Never writes or deletes.
+    /// A stale exclusive lock is ignored: its holder crashed, and a crashed prune leaves the repository valid.
+    /// </summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Locked"/> if such a lock is still held after <paramref name="wait"/>.</exception>
+    public async Task WaitWhileExclusivelyLockedAsync(TimeSpan wait, CancellationToken cancellationToken)
+    {
+        var time = environment.Time;
+        var deadline = time.GetUtcNow() + wait;
+        while (true)
+        {
+            var conflict = (await ListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(info => info.Exclusive && !info.IsStale);
+            if (conflict is null)
+            {
+                return;
+            }
+
+            var remaining = deadline - time.GetUtcNow();
+            if (remaining <= TimeSpan.Zero)
+            {
+                throw new RepositoryException(RepositoryError.Locked, Describe(conflict, wantedExclusive: false));
+            }
+
+            await Task.Delay(remaining < environment.PollInterval ? remaining : environment.PollInterval, time, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Writes a lock document and returns its object name. Tests use it to plant locks of other holders.</summary>
     internal async Task<string> WriteAsync(LockDocument document, CancellationToken cancellationToken)
     {

@@ -199,7 +199,7 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 - The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one. `time` stays the time the lock was first taken; `refreshed` is the time of the latest write. Both are UTC.
 - A lock is **stale** if its `refreshed` time is more than 30 minutes before the reader's clock. A stale lock is removed only if it was created by the same host (machine name, compared case-insensitively) with a dead PID, or after explicit user confirmation (`locks --remove`). A lock that is not stale is removed only when the user forces it.
-- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist. Backup, restore and forget take a shared lock; prune takes an exclusive one.
+- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist. Backup, restore and forget take a shared lock; prune takes an exclusive one. Verify writes no lock but waits for an exclusive one (§13.4).
 - Acquiring, since the backend has no compare-and-swap: list the locks and stop if a conflicting one is held (after removing conflicting locks that are stale with a dead same-host PID); write the new lock; list again, and if a conflicting lock is now present, delete the new lock and treat the repository as locked. Two racing acquirers may both back off, but never both proceed. A caller may poll and retry until a wait timeout instead of failing at once.
 - Releasing deletes the lock. A process that crashes leaves its lock, which turns stale after 30 minutes.
 
@@ -245,6 +245,15 @@ Defaults: keep-last 0, hourly 24, daily 30, weekly 12, monthly 60, yearly unlimi
 
 A crash before step 5 leaves extra, unreferenced data. A crash during step 5 leaves orphaned packs that no index references. Both are valid states, and the next prune cleans them up.
 
+Details:
+- **Mark** reads every remaining snapshot file and walks its trees from the root; a blob is used if a tree reaches it (`subtree`, `content`). Prune computes the kept snapshots from the snapshot files present, never by re-running retention. A snapshot, tree or used blob that cannot be read, or a used blob that no existing pack holds, aborts the prune before it writes anything.
+- **Plan:** each used blob is kept in exactly one existing pack (where the index finds it, else another copy). A pack is *unused* when it keeps no blob, *fully used* when every blob it holds is kept there, and *partly used* otherwise; its unused share is the stored bytes of its other blobs (unused ones and duplicates) divided by the stored bytes of all its blobs. A partly used pack is repacked when that share is above the waste threshold (default 10%, from 0 = any waste to 1 = never), otherwise it is kept as it is. Packs that no index lists (left by an interrupted run or prune) are deleted. Objects under `data/` whose name is not a pack name are left alone.
+- **Repack** copies the stored blob envelopes unchanged (they do not depend on their position), after authenticating each one, into new packs, one blob type per pack, filled to `packTargetSize` like a backup fills them.
+- **Reindex** writes a single index file: every kept pack with all of its entries, plus the new packs, with `supersedes` listing every index file present at the start. A single file means the old ones are superseded all at once or not at all.
+- **Delete** removes every index file present at the start, then the unused, repacked and unreferenced packs.
+- If nothing is unused, repackable, unreferenced or superseded, prune writes and deletes nothing.
+- A dry run stops after planning, without taking the lock, and reports the space that would be freed (stored bytes of deleted and repacked packs minus the new packs; unreferenced packs are counted, not sized) and rewritten (stored bytes copied).
+
 ### 13.4 Verify
 
 - **Structural:** check that the index and the pack listing agree, that every blob referenced by a snapshot is indexed, and that every pack file's name matches the SHA-256 of its contents.
@@ -253,6 +262,7 @@ A crash before step 5 leaves extra, unreferenced data. A crash during step 5 lea
   - Every snapshot's trees are read (and so authenticated) to find the blobs it references.
   - Packs that no index lists are counted, not reported as problems: they are the valid leftovers of an interrupted run (§13.1, §13.3).
 - **Data:** decrypt and authenticate blobs, then recompute their Blob IDs. Runs on all blobs or a random sample (`--read-data-subset`); the sample is a random share of the packs, each read in full.
+- Verify takes no lock, so it never blocks backups and needs no write access. It must not mistake a running prune for damage, so it does not start while a lock that is exclusive and not stale is held (waiting like an acquirer would), and afterwards it lists `index/` again: if an index file it saw at the start is gone, a prune ran meanwhile, and instead of reporting problems (or a missing object) it fails as locked and asks to be run again.
 - Verify is strictly read-only (list, get and range-get only) and does not stop at the first problem. Each problem names the damaged object and the snapshots and files that depend on it.
 - Opening a repository tolerates a damaged key file of either kind as long as the credential's own key file unwraps; if none unwraps and a key file of that kind is damaged (malformed, or its contents do not match its name), the open fails as corrupt rather than as a wrong credential.
 

@@ -246,12 +246,56 @@ public sealed class Repository
     /// Verifies the Repository: structurally always, and by decrypting blobs when <see cref="VerifyRequest.ReadData"/> is set.
     /// Strictly read-only. Damage is reported as problems naming the affected snapshots and files, not thrown.
     /// </summary>
+    /// <remarks>
+    /// Verify writes no lock, so it never blocks or is blocked by backups. It does not start while a Prune holds its
+    /// exclusive lock (waiting up to <see cref="LockWaitTimeout"/>), and because a prune may still start during a long
+    /// verify, it checks afterwards whether one ran (an index file it saw at the start is gone). If so, problems it
+    /// found may be the prune's transient state rather than damage, and it fails with <see cref="RepositoryError.Locked"/>.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="VerifyRequest.ReadDataSubset"/> is not above 0 and at most 1.</exception>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Locked"/> if a prune is running or ran meanwhile.</exception>
     public async Task<VerifyResult> VerifyAsync(VerifyRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        await Locks.WaitWhileExclusivelyLockedAsync(LockWaitTimeout, cancellationToken).ConfigureAwait(false);
+        var indexFiles = await ListNamesAsync(RepositoryLayout.IndexPrefix, cancellationToken).ConfigureAwait(false);
         using var compressor = CreateCompressor();
-        return await new VerifyRun(Backend, Keys, compressor).RunAsync(request, cancellationToken).ConfigureAwait(false);
+        VerifyResult result;
+        try
+        {
+            result = await new VerifyRun(Backend, Keys, compressor).RunAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (StorageObjectNotFoundException ex)
+        {
+            // An object listed moments ago is gone: only a prune deletes data while verify runs.
+            if (await WasPrunedAsync(indexFiles, cancellationToken).ConfigureAwait(false))
+            {
+                throw PrunedDuringVerify(ex);
+            }
+
+            throw;
+        }
+
+        return result.IsIntact || !await WasPrunedAsync(indexFiles, cancellationToken).ConfigureAwait(false)
+            ? result
+            : throw PrunedDuringVerify(null);
+    }
+
+    private async Task<bool> WasPrunedAsync(HashSet<string> indexFilesBefore, CancellationToken cancellationToken) =>
+        !indexFilesBefore.IsSubsetOf(await ListNamesAsync(RepositoryLayout.IndexPrefix, cancellationToken).ConfigureAwait(false));
+
+    private static RepositoryException PrunedDuringVerify(Exception? inner) =>
+        new(RepositoryError.Locked, "A prune ran while verify was reading the repository, so what verify saw may not be damage. Run verify again.", inner);
+
+    private async Task<HashSet<string>> ListNamesAsync(string prefix, CancellationToken cancellationToken)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var name in Backend.ListAsync(prefix, cancellationToken).ConfigureAwait(false))
+        {
+            names.Add(name);
+        }
+
+        return names;
     }
 
     /// <summary>Lists every Lock in the repository with its holder and whether it is stale.</summary>
@@ -331,6 +375,38 @@ public sealed class Repository
         }
 
         return new ForgetResult(groups, DryRun: false);
+    }
+
+    /// <summary>
+    /// Prune (docs/format.md §13.3): reclaims the space of data no remaining Snapshot references. Under an exclusive lock
+    /// it marks every reachable blob, deletes packs nothing uses, repacks partly used packs whose unused share is above
+    /// <see cref="PruneRequest.WasteThreshold"/>, writes one index file superseding all others, and only then deletes the
+    /// old index files and packs. A crash at any point leaves at most unreferenced data that the next prune removes.
+    /// A dry run takes no lock and changes nothing.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PruneRequest.WasteThreshold"/> is not between 0 and 1.</exception>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.Locked"/>, or <see cref="RepositoryError.Corrupt"/> when data a snapshot needs cannot be
+    /// read (nothing is deleted then).
+    /// </exception>
+    public async Task<PruneResult> PruneAsync(PruneRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.WasteThreshold is not (>= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), request.WasteThreshold, "The waste threshold must be between 0 and 1.");
+        }
+
+        using var compressor = CreateCompressor();
+        var run = new PruneRun(Backend, Keys, compressor, Config.PackTargetSize);
+        if (request.DryRun)
+        {
+            return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        var held = await LockAsync(exclusive: true, "prune", cancellationToken).ConfigureAwait(false);
+        await using var heldLock = held.ConfigureAwait(false);
+        return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<RetentionGroup>> EvaluateRetentionAsync(ForgetRequest request, CancellationToken cancellationToken) =>

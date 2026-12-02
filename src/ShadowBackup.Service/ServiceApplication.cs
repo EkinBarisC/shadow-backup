@@ -53,8 +53,7 @@ internal static partial class ServiceApplication
         builder.Services.AddWindowsService(options => options.ServiceName = ServiceEndpoint.ServiceName);
 
         // Nothing in these folders is trusted until only SYSTEM and Administrators can write there (ADR 0012).
-        StateFolder.Secure(settings.DataDirectory);
-        StateFolder.Secure(settings.VssStateDirectory);
+        IReadOnlyList<string> untrusted = [.. StateFolder.Secure(settings.DataDirectory), .. StateFolder.Secure(settings.VssStateDirectory)];
         ConfigureLogging(builder.Logging, settings);
 
         builder.WebHost.UseNamedPipes(options =>
@@ -103,6 +102,11 @@ internal static partial class ServiceApplication
         app.MapGrpcService<PlansRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
+        foreach (var path in untrusted)
+        {
+            LogUntrustedStateDeleted(logger, path);
+        }
+
         if (!ProcessPrivileges.TryEnableBackupPrivilege())
         {
             LogNoBackupPrivilege(logger);
@@ -158,6 +162,9 @@ internal static partial class ServiceApplication
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The service account does not hold the backup privilege, so backups read only the files it may open")]
     private static partial void LogNoBackupPrivilege(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Deleted {Path} from the service's state: an account other than the service account, SYSTEM or Administrators owned it or had access to it")]
+    private static partial void LogUntrustedStateDeleted(ILogger logger, string path);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Shadow Backup service stopping")]
     private static partial void LogStopping(ILogger logger);

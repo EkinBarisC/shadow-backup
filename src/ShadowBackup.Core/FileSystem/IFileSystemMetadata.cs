@@ -24,6 +24,14 @@ public interface IFileSystemMetadata
     EntryKind Classify(string path, FileAttributes attributes);
 
     /// <summary>
+    /// Opens a file's content for a backup read that leaves no trace: its access time, attributes and (for a hydrated
+    /// cloud placeholder) hydration state stay as they were. Shares read, write and delete with other programs.
+    /// </summary>
+    /// <exception cref="IOException">The file is gone or cannot be opened.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
+    Stream OpenRead(string path);
+
+    /// <summary>
     /// Reads the entry's security descriptor in self-relative binary form, with owner, group and DACL (never the SACL);
     /// <see langword="null"/> where the platform has none. Equal security gives equal bytes, so descriptors deduplicate.
     /// </summary>

@@ -136,7 +136,8 @@ internal sealed partial class PlansRpc(
                 $"Plan '{plan.Name}' is already running (run {running.Started.Id.ToString("D")[..8]}). Follow it with 'runs attach'."));
         }
 
-        // The run and its snapshot belong to the plan's owner, whoever asked for it.
+        // The run and its snapshot belong to the plan's owner, whoever asked for it, and it reads only what the owner may
+        // read: checked with an S4U token of the owner, as for a scheduled run while the owner is logged off (ADR 0008).
         var backup = new BackupRequest([.. plan.Sources])
         {
             Excludes = [.. plan.Excludes],
@@ -149,7 +150,8 @@ internal sealed partial class PlansRpc(
         try
         {
             run = await coordinator.StartBackupAsync(
-                new BackupStart(registration, backup, TimeSpan.FromSeconds(request.LockWaitSeconds)), context.CancellationToken).ConfigureAwait(false);
+                new BackupStart(registration, backup, OwnerAccess.OfAccount(plan.OwnerSid), TimeSpan.FromSeconds(request.LockWaitSeconds)),
+                context.CancellationToken).ConfigureAwait(false);
         }
         catch (ServiceStoppingException ex)
         {

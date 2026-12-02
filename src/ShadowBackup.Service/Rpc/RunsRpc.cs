@@ -61,11 +61,13 @@ internal sealed partial class RunsRpc(
             OwnerSid = caller.Sid.Value,
         };
 
+        // The run reads only what the caller may read, checked with a copy of the caller's token (ADR 0008).
         RunHandle run;
         try
         {
             run = await coordinator.StartBackupAsync(
-                new BackupStart(registration, backup, TimeSpan.FromSeconds(request.LockWaitSeconds)), context.CancellationToken).ConfigureAwait(false);
+                new BackupStart(registration, backup, OwnerAccess.OfCaller(caller), TimeSpan.FromSeconds(request.LockWaitSeconds)),
+                context.CancellationToken).ConfigureAwait(false);
         }
         catch (ServiceStoppingException ex)
         {

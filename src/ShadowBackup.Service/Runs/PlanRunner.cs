@@ -10,7 +10,7 @@ namespace ShadowBackup.Service.Runs;
 /// joins that same follow-up. Runs of different plans are independent, also into the same repository.
 /// </summary>
 /// <remarks>
-/// After a backup that made a snapshot, the plan's retention policy is applied by a Forget run limited to the plan's
+/// After a backup that Succeeded (not one that completed with warnings), the plan's retention policy is applied by a Forget run limited to the plan's
 /// own snapshots (trigger <see cref="RetentionTrigger"/>). The plan counts as running until that forget ended too.
 /// Each run is built from the plan as saved when it starts, so a follow-up backs up the plan as it is by then. The run
 /// and its snapshot belong to the plan's owner, whoever asked for it.
@@ -101,13 +101,14 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
         }
     }
 
-    /// <summary>Waits for the plan's backup to end, applies the plan's retention policy if it made a snapshot, then lets the follow-up start.</summary>
+    /// <summary>Waits for the plan's backup to end, applies the plan's retention policy if it Succeeded, then lets the follow-up start.</summary>
     private async Task FinishAsync(PlanRun run, RunHandle backup)
     {
         try
         {
             var finished = await backup.Ended.ConfigureAwait(false);
-            var succeeded = finished.Run.Status is RunStatusValue.Succeeded or RunStatusValue.CompletedWithWarnings && finished.Run.SnapshotId is not null;
+            // Only after a fully successful backup: one with warnings may have missed files an older snapshot still has.
+            var succeeded = finished.Run.Status == RunStatusValue.Succeeded && finished.Run.SnapshotId is not null;
             if (succeeded && await StartForgetAsync(run).ConfigureAwait(false) is { } forget)
             {
                 await forget.Ended.ConfigureAwait(false);

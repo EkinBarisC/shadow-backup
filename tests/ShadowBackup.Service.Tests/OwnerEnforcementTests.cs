@@ -1,5 +1,7 @@
 using System.Security.Principal;
 
+using Grpc.Core;
+
 using ShadowBackup.Contracts;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
@@ -54,6 +56,33 @@ public sealed class OwnerEnforcementTests : IDisposable
         Assert.Contains($"warning: {denied}: Skipped: {WindowsIdentity.GetCurrent().Name} may not read this folder", result.Error, StringComparison.Ordinal);
         Assert.Contains("Warnings: 1", result.Output, StringComparison.Ordinal);
         Assert.Equal([@"Documents\a.txt", @"Documents\sub", @"Documents\sub\b.txt"], await FilesInSnapshotAsync(path));
+    }
+
+    [Fact]
+    public async Task A_backup_is_checked_with_the_callers_own_token_so_it_skips_what_only_the_service_could_read()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var source = CreateSource("Documents");
+        var guarded = Path.Combine(source, "Guarded");
+        RestrictedCaller.DenyToRestrictedCallers(guarded);
+        File.WriteAllText(Path.Combine(guarded, "d.txt"), "delta");
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        using var restricted = RestrictedCaller.Create();
+        using var channel = restricted.CreateChannel(service.PipeName);
+
+        var events = await BackUpAsync(new Contracts.Runs.RunsClient(channel), source);
+
+        Assert.Equal(RunStatus.CompletedWithWarnings, events[^1].Ended.Status);
+        var warning = Assert.Single(events, e => e.EventCase == RunEvent.EventOneofCase.Warning).Warning;
+        Assert.Equal(guarded, warning.Path);
+        Assert.StartsWith("Skipped: ", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"Documents\Guarded\d.txt", await FilesInSnapshotAsync(path, events[^1].Ended.SnapshotId));
+
+        // The same backup by the unrestricted account (as the service process runs) stores it.
+        var unrestricted = await BackUpAsync(service.RunsClient(), source);
+        Assert.Equal(RunStatus.Succeeded, unrestricted[^1].Ended.Status);
+        Assert.Contains(@"Documents\Guarded\d.txt", await FilesInSnapshotAsync(path, unrestricted[^1].Ended.SnapshotId));
     }
 
     [Fact]
@@ -159,12 +188,25 @@ public sealed class OwnerEnforcementTests : IDisposable
         await db.SaveChangesAsync(Ct);
     }
 
-    /// <summary>Every path in the repository's only snapshot.</summary>
-    private static async Task<List<string>> FilesInSnapshotAsync(string path)
+    /// <summary>Backs up <paramref name="source"/> into "laptop" through <paramref name="client"/>; every event of the run.</summary>
+    private static async Task<List<RunEvent>> BackUpAsync(Contracts.Runs.RunsClient client, string source)
+    {
+        using var call = client.Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        var events = new List<RunEvent>();
+        await foreach (var runEvent in call.ResponseStream.ReadAllAsync(Ct))
+        {
+            events.Add(runEvent);
+        }
+
+        return events;
+    }
+
+    /// <summary>Every path below the top level in the repository's only snapshot, or in <paramref name="snapshotId"/>.</summary>
+    private static async Task<List<string>> FilesInSnapshotAsync(string path, string? snapshotId = null)
     {
         using var repository = await Repository.OpenAsync(new LocalFileSystemBackend(path), Credential.FromPassword(Password), Ct);
-        var snapshot = Assert.Single(await repository.ListSnapshotsAsync(cancellationToken: Ct));
-        var listing = await repository.ListTreeAsync(new TreeListRequest(snapshot.Id) { Recursive = true }, Ct);
+        var id = snapshotId ?? Assert.Single(await repository.ListSnapshotsAsync(cancellationToken: Ct)).Id;
+        var listing = await repository.ListTreeAsync(new TreeListRequest(id) { Recursive = true }, Ct);
         return [.. listing.Entries.Where(entry => entry.Path.Contains('\\', StringComparison.Ordinal)).Select(entry => entry.Path)];
     }
 

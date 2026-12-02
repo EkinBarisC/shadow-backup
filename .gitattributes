@@ -3,6 +3,16 @@
 ###############################################################################
 * text=auto
 
+# Source and build files are checked out with CRLF on every platform, matching .editorconfig,
+# so `dotnet format --verify-no-changes` gives the same answer on any OS.
+*.cs        text eol=crlf
+*.csproj    text eol=crlf
+*.props     text eol=crlf
+*.targets   text eol=crlf
+*.slnx      text eol=crlf
+*.json      text eol=crlf
+.editorconfig text eol=crlf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

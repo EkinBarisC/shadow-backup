@@ -1,0 +1,40 @@
+using System.CommandLine;
+
+using ShadowBackup.Cli.Commands;
+
+namespace ShadowBackup.Cli;
+
+/// <summary>Builds the command tree and runs one command line. The CLI holds no engine logic.</summary>
+internal static class CliApp
+{
+    public static async Task<int> RunAsync(string[] args, CliHost host, CancellationToken cancellationToken)
+    {
+        var globals = new GlobalOptions();
+        var root = new RootCommand("Shadow Backup: encrypted, deduplicating backups.")
+        {
+            globals.Repository,
+            globals.Verbose,
+        };
+        root.Subcommands.Add(InitCommand.Create(host, globals));
+
+        var parseResult = root.Parse(args);
+        if (parseResult.Errors.Count > 0)
+        {
+            foreach (var error in parseResult.Errors)
+            {
+                await host.Error.WriteLineAsync($"error: {error.Message}").ConfigureAwait(false);
+            }
+
+            await host.Error.WriteLineAsync("Run 'shadow-backup --help' for usage.").ConfigureAwait(false);
+            return (int)ExitCode.UsageError;
+        }
+
+        var configuration = new InvocationConfiguration
+        {
+            Output = host.Output,
+            Error = host.Error,
+            EnableDefaultExceptionHandler = false,
+        };
+        return await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
+    }
+}

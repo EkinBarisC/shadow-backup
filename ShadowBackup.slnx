@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShadowBackup.Cli/ShadowBackup.Cli.csproj" />
+    <Project Path="src/ShadowBackup.Core/ShadowBackup.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShadowBackup.Cli.Tests/ShadowBackup.Cli.Tests.csproj" />
+    <Project Path="tests/ShadowBackup.Core.Tests/ShadowBackup.Core.Tests.csproj" />
+  </Folder>
+</Solution>

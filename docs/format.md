@@ -35,12 +35,14 @@
 
 A reader refuses a `formatVersion` it does not support.
 
+`init` writes the key file and the config first and the marker last, so an interrupted `init` never leaves something that looks like a repository. `init` refuses a destination that already holds a marker or any other object.
+
 ## 4. Keys
 
 ### 4.1 Key hierarchy
 
 - `MasterSecret`: 32 random bytes, generated at `init`.
-- The following subkeys are derived with HKDF-SHA256 (BCL `HKDF`), using `MasterSecret` as the IKM, `repositoryId` as the salt, and the label below as `info`:
+- The following subkeys are derived with HKDF-SHA256 (BCL `HKDF`), using `MasterSecret` as the IKM, `repositoryId` as the salt (the UTF-8 bytes of its lowercase hyphenated text, exactly as written in the marker), and the UTF-8 label below as `info`:
 
 | Subkey | `info` label | Use |
 |---|---|---|
@@ -59,7 +61,10 @@ A reader refuses a `formatVersion` it does not support.
 }
 ```
 
-- `KEK` = Argon2id(secret, salt, m, t, p), with a 32-byte output. The parameters shown are the defaults; they are tuned at `init` so that unlocking takes about 0.5 s and is never weaker than the defaults.
+- `KEK` = Argon2id(secret, salt, m, t, p), with a 32-byte output. `m` is in KiB. The parameters shown are the defaults; they are tuned at `init` so that unlocking takes about 0.5 s and is never weaker than the defaults. (Until the §14 calibration question is settled, `init` writes the defaults as-is; `p` must be 1.)
+- A password `secret` is the UTF-8 encoding of the password after Unicode NFC normalization, so the same password typed on any system opens the repository.
+- `wrapped` uses the envelope of §5 with `KEK` as the key and empty associated data.
+- A reader rejects a key file whose `alg` is not `argon2id`, whose salt is not 16 bytes, or whose parameters are out of bounds (`p` ≠ 1, `m` above 4 GiB, `t` above 64), so a hostile key file cannot exhaust memory or time.
 - The **recovery key** is 32 random bytes, shown as 8 groups of base32 characters with a checksum. Its key file uses the same KDF with `kind: "recovery"`.
 - Changing the password writes a new key file and then deletes the old one. The data is never re-encrypted.
 

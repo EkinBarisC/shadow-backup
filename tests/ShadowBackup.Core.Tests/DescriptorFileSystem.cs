@@ -40,5 +40,11 @@ internal sealed class DescriptorFileSystem(byte[] fileDescriptor, byte[] folderD
         Written[path] = descriptor;
     }
 
+    public IReadOnlyList<string> ListStreams(string path) => WindowsFileSystemMetadata.Instance.ListStreams(path);
+
+    public Stream OpenStream(string path, string name) => WindowsFileSystemMetadata.Instance.OpenStream(path, name);
+
+    public Stream CreateStream(string path, string name) => WindowsFileSystemMetadata.Instance.CreateStream(path, name);
+
     public void CreateJunction(string path, string target) => WindowsFileSystemMetadata.Instance.CreateJunction(path, target);
 }

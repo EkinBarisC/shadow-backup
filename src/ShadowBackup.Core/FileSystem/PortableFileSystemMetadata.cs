@@ -2,7 +2,7 @@ namespace ShadowBackup.FileSystem;
 
 /// <summary>
 /// What .NET offers on every platform: no change time or file ID (so change detection reads every file), symlinks only,
-/// no junctions, no cloud placeholders and no security descriptors.
+/// no junctions, no cloud placeholders, no security descriptors and no alternate data streams.
 /// </summary>
 public sealed class PortableFileSystemMetadata : IFileSystemMetadata
 {
@@ -44,6 +44,14 @@ public sealed class PortableFileSystemMetadata : IFileSystemMetadata
 
     public void WriteSecurityDescriptor(string path, byte[] descriptor) =>
         throw new IOException("Security descriptors cannot be applied on this platform.");
+
+    public IReadOnlyList<string> ListStreams(string path) => [];
+
+    public Stream OpenStream(string path, string name) =>
+        throw new FileNotFoundException("Alternate data streams do not exist on this platform.", path);
+
+    public Stream CreateStream(string path, string name) =>
+        throw new IOException("Alternate data streams cannot be written on this platform.");
 
     public void CreateJunction(string path, string target) =>
         throw new IOException("Junctions cannot be created on this platform.");

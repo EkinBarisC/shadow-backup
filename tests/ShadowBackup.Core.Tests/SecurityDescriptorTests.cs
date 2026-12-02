@@ -196,7 +196,7 @@ public sealed class SecurityDescriptorTests
         return (repository, backend);
     }
 
-    private static async Task<int> DataBlobCountAsync(Repository repository)
+    internal static async Task<int> DataBlobCountAsync(Repository repository)
     {
         using var compressor = new ZstdCompressor(3);
         var index = await RepositoryIndex.LoadAsync(repository.Backend, repository.Keys, compressor, Ct);
@@ -204,7 +204,7 @@ public sealed class SecurityDescriptorTests
     }
 
     /// <summary>The name of the pack holding the data blob with <paramref name="plaintext"/>.</summary>
-    private static async Task<string> PackHoldingAsync(Repository repository, byte[] plaintext)
+    internal static async Task<string> PackHoldingAsync(Repository repository, byte[] plaintext)
     {
         using var compressor = new ZstdCompressor(3);
         var index = await RepositoryIndex.LoadAsync(repository.Backend, repository.Keys, compressor, Ct);

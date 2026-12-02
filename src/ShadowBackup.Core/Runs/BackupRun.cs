@@ -16,7 +16,7 @@ namespace ShadowBackup.Runs;
 /// scan (this walker: metadata, change detection) → read+chunk (<see cref="BackupPipelineOptions.Readers"/> files at
 /// once) → hash → compress+encrypt → pack → write (the <see cref="BlobWriter"/> stages). Folder trees are stored
 /// bottom-up as soon as their children have IDs; then packs and the index are flushed, and only then is the snapshot
-/// written. Links are never followed. Files unchanged since the Parent snapshot reuse its content without being read
+/// written. Links are never followed. Files unchanged since the Parent snapshot reuse its content and streams without being read
 /// (<see cref="IChangeSource"/>). Cancellation before the snapshot write leaves no snapshot; the first failing stage
 /// fails the run with its error. <see cref="RunAsync"/> throws both; the caller turns them into a Cancelled or Failed
 /// result with <see cref="EndedWithoutSnapshot"/>.
@@ -34,6 +34,7 @@ internal sealed class BackupRun(
     private const string CannotReadFile = "Cannot read file";
     private const string CannotReadLink = "Cannot read link";
     private const string CannotReadDescriptor = "Cannot read the security descriptor";
+    private const string CannotReadStreams = "Cannot read the alternate data streams";
 
     /// <summary>How many distinct descriptors <see cref="_descriptors"/> remembers before starting over (the writer still deduplicates).</summary>
     private const int DescriptorCacheSize = 4096;
@@ -208,6 +209,10 @@ internal sealed class BackupRun(
     {
         changes = await changes.EnterAsync(name, directory.FullName, walk.Token).ConfigureAwait(false);
         var descriptor = await StoreDescriptorAsync(directory.FullName, walk).ConfigureAwait(false);
+
+        // Folders are never reused from the Parent snapshot, so their streams are read on every run; a folder whose
+        // streams cannot be read is still backed up (with a warning), without them.
+        var streams = await ReadStreamsAsync(directory.FullName, walk.Writer, walk.Token).ConfigureAwait(false);
         if (!TryReadSource(directory.FullName, "Cannot list folder", () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
         {
             entries = [];
@@ -252,11 +257,11 @@ internal sealed class BackupRun(
         }
 
         await walk.PendingFolders.WaitAsync(walk.Token).ConfigureAwait(false);
-        return FinishDirectoryAsync(name, directory, children, descriptor, walk);
+        return FinishDirectoryAsync(name, directory, children, descriptor, streams, walk);
     }
 
     private async Task<TreeNode?> FinishDirectoryAsync(
-        string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Task<BlobId>? descriptor, Walk walk)
+        string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Task<BlobId>? descriptor, List<PendingStream>? streams, Walk walk)
     {
         try
         {
@@ -267,14 +272,14 @@ internal sealed class BackupRun(
             // Enumeration metadata comes from the parent's directory index, which NTFS updates lazily for folders;
             // re-read it so unchanged folders always produce identical trees.
             directory.Refresh();
-            return new TreeNode(name, NodeType.Dir)
+            var node = new TreeNode(name, NodeType.Dir)
             {
                 Btime = Utc(directory.CreationTimeUtc),
                 Mtime = Utc(directory.LastWriteTimeUtc),
                 Attributes = (int)directory.Attributes,
-                SecurityDescriptor = descriptor is null ? null : await descriptor.ConfigureAwait(false),
                 Subtree = subtree,
             };
+            return await CompleteNodeAsync(node, descriptor, streams).ConfigureAwait(false);
         }
         finally
         {
@@ -298,8 +303,15 @@ internal sealed class BackupRun(
 
         // Read on every run, also for unchanged files: it is cheap and deduplicates.
         var descriptor = await StoreDescriptorAsync(file.FullName, walk).ConfigureAwait(false);
-        if (changes.FindUnchanged(name, state) is { } content)
+        if (changes.FindUnchanged(name, state) is { } unchanged)
         {
+            // The parent recorded no streams for this file (written before streams were stored): read them, not the content.
+            List<PendingStream>? streams = null;
+            if (!unchanged.StreamsKnown && (streams = await ReadStreamsAsync(file.FullName, walk.Writer, walk.Token).ConfigureAwait(false)) is null)
+            {
+                return Task.FromResult<TreeNode?>(null);
+            }
+
             Update(
                 () =>
                 {
@@ -307,7 +319,8 @@ internal sealed class BackupRun(
                     _bytesReused += state.Size;
                 },
                 file.FullName);
-            return WithDescriptorAsync(FileNode(name, state, content, state.Size), descriptor);
+            var node = FileNode(name, state, unchanged.Content, state.Size) with { Streams = unchanged.StreamsKnown ? unchanged.Streams : null };
+            return CompleteNodeAsync(node, descriptor, streams);
         }
 
         var job = new FileJob(file, new TaskCompletionSource<FileContent?>(TaskCreationOptions.RunContinuationsAsynchronously));
@@ -323,11 +336,63 @@ internal sealed class BackupRun(
         }
 
         var ids = await Task.WhenAll(content.Chunks).ConfigureAwait(false);
-        return await WithDescriptorAsync(FileNode(name, state, ids, content.Size), descriptor).ConfigureAwait(false);
+        return await CompleteNodeAsync(FileNode(name, state, ids, content.Size), descriptor, content.Streams).ConfigureAwait(false);
     }
 
-    private static async Task<TreeNode?> WithDescriptorAsync(TreeNode node, Task<BlobId>? descriptor) =>
-        descriptor is null ? node : node with { SecurityDescriptor = await descriptor.ConfigureAwait(false) };
+    /// <summary>Gives <paramref name="node"/> its descriptor and the streams read this run (if any) once their blobs have IDs.</summary>
+    private static async Task<TreeNode?> CompleteNodeAsync(TreeNode node, Task<BlobId>? descriptor, List<PendingStream>? streams)
+    {
+        if (descriptor is not null)
+        {
+            node = node with { SecurityDescriptor = await descriptor.ConfigureAwait(false) };
+        }
+
+        if (streams is { Count: > 0 })
+        {
+            var stored = new List<NodeStream>(streams.Count);
+            foreach (var stream in streams)
+            {
+                stored.Add(new NodeStream(stream.Name, await Task.WhenAll(stream.Chunks).ConfigureAwait(false)));
+            }
+
+            node = node with { Streams = stored };
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Reads the entry's named streams and queues their chunks like file content. Returns them (empty when there are
+    /// none), or <see langword="null"/> with a warning when they cannot be listed or read. A stream whose name cannot be
+    /// stored (docs/format.md §10) is skipped with a warning.
+    /// </summary>
+    private async Task<List<PendingStream>?> ReadStreamsAsync(string path, BlobWriter writer, CancellationToken token)
+    {
+        if (!TryReadSource(path, CannotReadStreams, () => fileSystem.ListStreams(path), out var names))
+        {
+            return null;
+        }
+
+        var streams = new List<PendingStream>(names.Count);
+        foreach (var name in names)
+        {
+            if (!TreeCodec.IsSafeStreamName(name))
+            {
+                Warn(path, $"Skipped the alternate data stream '{name}': its name cannot be stored.");
+                continue;
+            }
+
+            if (await ChunkAsync(path, $"Cannot read the alternate data stream '{name}'", () => fileSystem.OpenStream(path, name), writer, token).ConfigureAwait(false)
+                is not { } chunks)
+            {
+                return null;
+            }
+
+            streams.Add(new PendingStream(name, chunks.Chunks));
+        }
+
+        return streams;
+    }
 
     /// <summary>
     /// Reads the entry's security descriptor and queues it as a data blob, once per distinct descriptor this run.
@@ -387,15 +452,36 @@ internal sealed class BackupRun(
         }
     }
 
+    /// <summary>
+    /// Reads the file's content, then its named streams. A file whose content or streams cannot be read is left out
+    /// (<see langword="null"/>, with a warning): stored without its streams, a later run would reuse it as complete.
+    /// </summary>
     private async Task<FileContent?> ReadFileAsync(FileInfo file, BlobWriter writer, CancellationToken token)
     {
-        var content = new List<Task<BlobId>>();
-        long size = 0;
-        if (!TryReadSource(
+        var content = await ChunkAsync(
             file.FullName,
             CannotReadFile,
             () => new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous),
-            out var stream))
+            writer,
+            token).ConfigureAwait(false);
+        if (content is null || await ReadStreamsAsync(file.FullName, writer, token).ConfigureAwait(false) is not { } streams)
+        {
+            return null;
+        }
+
+        Update(() => _files++, file.FullName);
+        return new FileContent(content.Value.Chunks, content.Value.Size, streams);
+    }
+
+    /// <summary>
+    /// Chunks what <paramref name="open"/> opens and queues every chunk as a data blob. Returns the pending chunk IDs and
+    /// the size, or <see langword="null"/> with a warning (<paramref name="what"/> plus the error) when it cannot be read.
+    /// </summary>
+    private async Task<(List<Task<BlobId>> Chunks, long Size)?> ChunkAsync(string path, string what, Func<Stream> open, BlobWriter writer, CancellationToken token)
+    {
+        var content = new List<Task<BlobId>>();
+        long size = 0;
+        if (!TryReadSource(path, what, open, out var stream))
         {
             return null;
         }
@@ -416,20 +502,19 @@ internal sealed class BackupRun(
                     }
                     catch (Exception ex) when (IsSourceError(ex))
                     {
-                        WarnSourceError(file.FullName, CannotReadFile, ex);
+                        WarnSourceError(path, what, ex);
                         return null;
                     }
 
                     var length = chunks.Current.Length;
                     content.Add(await writer.AddAsync(BlobType.Data, chunks.Current).ConfigureAwait(false));
                     size += length;
-                    Update(() => _bytesRead += length, file.FullName);
+                    Update(() => _bytesRead += length, path);
                 }
             }
         }
 
-        Update(() => _files++, file.FullName);
-        return new FileContent(content, size);
+        return (content, size);
     }
 
     /// <summary>
@@ -514,5 +599,8 @@ internal sealed class BackupRun(
     /// <summary>A file the readers must read and chunk; completes with its chunk IDs (still pending) and size, or null if unreadable.</summary>
     private sealed record FileJob(FileInfo File, TaskCompletionSource<FileContent?> Result);
 
-    private sealed record FileContent(IReadOnlyList<Task<BlobId>> Chunks, long Size);
+    private sealed record FileContent(IReadOnlyList<Task<BlobId>> Chunks, long Size, List<PendingStream> Streams);
+
+    /// <summary>A named stream read this run, with its chunk IDs still pending.</summary>
+    private sealed record PendingStream(string Name, IReadOnlyList<Task<BlobId>> Chunks);
 }

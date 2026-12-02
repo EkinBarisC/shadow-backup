@@ -12,7 +12,7 @@ namespace ShadowBackup.Windows;
 
 /// <summary>
 /// Windows file metadata through kernel32 and advapi32: change time and file ID for change detection, entry kinds from
-/// reparse tags and attributes, security descriptors, and junction creation. Every entry is opened as itself (<c>FILE_FLAG_OPEN_REPARSE_POINT</c>), never followed.
+/// reparse tags and attributes, security descriptors, alternate data streams, and junction creation. Every entry is opened as itself (<c>FILE_FLAG_OPEN_REPARSE_POINT</c>), never followed.
 /// </summary>
 public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
 {
@@ -166,6 +166,79 @@ public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
             var privileges = new TokenPrivileges { PrivilegeCount = 1, Luid = luid, Attributes = SePrivilegeEnabled };
             AdjustTokenPrivileges(token, disableAll: false, privileges, 0, IntPtr.Zero, IntPtr.Zero);
         }
+    }
+
+    /// <summary>
+    /// Named <c>$DATA</c> streams through <c>FindFirstStreamW</c>/<c>FindNextStreamW</c>, which report <c>:name:$DATA</c>
+    /// for each and <c>::$DATA</c> for the main content (left out).
+    /// </summary>
+    public IReadOnlyList<string> ListStreams(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var names = new List<string>();
+        var find = FindFirstStreamW(LongPath(path), FindStreamInfoStandard, out var data, 0);
+        if (find == InvalidHandleValue)
+        {
+            var error = Marshal.GetLastPInvokeError();
+            return error == ErrorHandleEof ? names : throw Win32Failure(path, error);
+        }
+
+        try
+        {
+            do
+            {
+                if (StreamName(ref data) is { } name)
+                {
+                    names.Add(name);
+                }
+            }
+            while (FindNextStreamW(find, out data));
+
+            var error = Marshal.GetLastPInvokeError();
+            return error == ErrorHandleEof ? names : throw Win32Failure(path, error);
+        }
+        finally
+        {
+            FindClose(find);
+        }
+    }
+
+    /// <summary>The name in <c>:name:$DATA</c>; <see langword="null"/> for the unnamed main stream and any non-<c>$DATA</c> type.</summary>
+    private static unsafe string? StreamName(ref Win32FindStreamData data)
+    {
+        string raw;
+        fixed (ushort* name = data.StreamName)
+        {
+            raw = new string((char*)name);
+        }
+
+        const string dataType = ":$DATA";
+        return raw.Length > 1 + dataType.Length && raw[0] == ':' && raw.EndsWith(dataType, StringComparison.OrdinalIgnoreCase)
+            ? raw[1..^dataType.Length]
+            : null;
+    }
+
+    public Stream OpenStream(string path, string name) =>
+        OpenStreamHandle(path, name, GenericRead, FileShareAll, OpenExisting, FileAccess.Read);
+
+    public Stream CreateStream(string path, string name) =>
+        OpenStreamHandle(path, name, GenericWrite, FileShareRead, CreateAlways, FileAccess.Write);
+
+    /// <summary>Opens <c>path:name</c> with backup semantics, so streams of folders open like those of files.</summary>
+    private static FileStream OpenStreamHandle(string path, string name, uint access, uint share, uint disposition, FileAccess fileAccess)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var streamPath = $"{path}:{name}";
+        var handle = CreateFileW(LongPath(streamPath), access, share, IntPtr.Zero, disposition, FileFlagBackupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastPInvokeError();
+            handle.Dispose();
+            throw Win32Failure(streamPath, error);
+        }
+
+        return new FileStream(handle, fileAccess, bufferSize: 0);
     }
 
     public void CreateJunction(string path, string target)

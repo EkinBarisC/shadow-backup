@@ -10,6 +10,7 @@ internal static partial class NativeMethods
     public const uint FileReadAttributes = 0x80;
     public const uint GenericWrite = 0x40000000;
     public const uint FileShareAll = 0x7;
+    public const uint FileShareRead = 0x1;
     public const uint OpenExisting = 3;
     public const uint FileFlagBackupSemantics = 0x02000000;
     public const uint FileFlagOpenReparsePoint = 0x00200000;
@@ -39,6 +40,19 @@ internal static partial class NativeMethods
     public const uint TokenAdjustPrivileges = 0x20;
     public const uint TokenQuery = 0x8;
     public const uint SePrivilegeEnabled = 0x2;
+    public const uint GenericRead = 0x80000000;
+    public const uint CreateAlways = 2;
+    public const int FindStreamInfoStandard = 0;
+    public const int ErrorHandleEof = 38;
+    public static readonly IntPtr InvalidHandleValue = new(-1);
+
+    /// <summary>WIN32_FIND_STREAM_DATA: the stream size, then its name (<c>:name:$DATA</c>) as NUL-terminated UTF-16 in MAX_PATH + 36 characters.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct Win32FindStreamData
+    {
+        public long StreamSize;
+        public fixed ushort StreamName[296];
+    }
 
     /// <summary>TOKEN_PRIVILEGES with one LUID_AND_ATTRIBUTES (a LUID is 4-byte aligned).</summary>
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -138,6 +152,18 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool AdjustTokenPrivileges(
         SafeAccessTokenHandle token, [MarshalAs(UnmanagedType.Bool)] bool disableAll, in TokenPrivileges newState, uint bufferLength, IntPtr previousState, IntPtr returnLength);
+
+    /// <summary>Returns <see cref="InvalidHandleValue"/> on failure (<see cref="ErrorHandleEof"/>: the entry has no streams); close with <see cref="FindClose"/>.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr FindFirstStreamW(string fileName, int infoLevel, out Win32FindStreamData findStreamData, uint flags);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool FindNextStreamW(IntPtr findStream, out Win32FindStreamData findStreamData);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool FindClose(IntPtr findFile);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

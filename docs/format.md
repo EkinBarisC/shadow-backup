@@ -226,7 +226,7 @@ The properties of each node type, in the order they are written; a v1 writer wri
 
 1. Load the index and the parent snapshot. The parent is the latest snapshot (by `time`) of the same `plan` (by `id`). For a manual backup (no plan) it is the latest snapshot with the same `host` and the same `paths` in the same order, compared case-insensitively.
 2. Walk the sources (from M2, inside one VSS snapshot set; M1 reads the live files). For each file:
-   - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step.
+   - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step. Its `streams` are reused the same way (a stream change moves ctime), but only from a parent node that recorded them: a node with neither `streams` nor `securityDescriptor` was written before streams were stored, so the file's streams are read (not assumed absent), and so are streams with a blob missing from the index.
    - Otherwise, chunk the file, compute Blob IDs, and queue only the blobs not already in the index.
    - A file that cannot be read is left out of the snapshot and recorded as a warning; the run's outcome becomes `completedWithWarnings`.
 3. Fill packs, then upload each pack when full.

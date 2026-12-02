@@ -25,6 +25,7 @@ internal static partial class InitCommand
 
         LogRepositoryCreated(context.Logger, repository.Id, path);
         await context.Host.Output.WriteLineAsync($"Created repository {repository.Id} at {path}").ConfigureAwait(false);
+        await KeyCommand.WriteRecoveryKeyAsync(context.Host.Output, repository.InitialRecoveryKey!).ConfigureAwait(false);
         return ExitCode.Success;
     }
 

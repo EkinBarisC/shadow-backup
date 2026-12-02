@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 
@@ -21,6 +22,7 @@ namespace ShadowBackup.Service.Rpc;
 internal sealed partial class RunsRpc(
     StateDbContext db,
     RegisteredRepositories registered,
+    SavedPlans plans,
     RunCoordinator coordinator,
     ILogger<RunsRpc> logger) : Contracts.Runs.RunsBase
 {
@@ -55,7 +57,7 @@ internal sealed partial class RunsRpc(
             Excludes = [.. request.Excludes],
             ForceReread = request.ForceReread,
             IncludeCloudOnlyFiles = request.IncludeCloudOnlyFiles,
-            Plan = PlanOf(request),
+            Plan = await PlanOfAsync(request, registration, caller, context.CancellationToken).ConfigureAwait(false),
             OwnerSid = caller.Sid.Value,
         };
 
@@ -217,7 +219,7 @@ internal sealed partial class RunsRpc(
     /// Streams a run in progress: how it started, its progress (at most every <see cref="ProgressInterval"/>), then
     /// every warning and how it ended. A client that goes away stops the stream, never the run.
     /// </summary>
-    private static async Task StreamAsync(RunHandle run, IServerStreamWriter<RunEvent> stream, CancellationToken cancellationToken)
+    internal static async Task StreamAsync(RunHandle run, IServerStreamWriter<RunEvent> stream, CancellationToken cancellationToken)
     {
         try
         {
@@ -300,16 +302,26 @@ internal sealed partial class RunsRpc(
         return (run, warnings);
     }
 
-    private static SnapshotPlan? PlanOf(StartBackupRequest request)
+    /// <summary>
+    /// The saved plan the backup is recorded under: one of the caller's own plans, into the same repository; none when
+    /// the request names no plan.
+    /// </summary>
+    private async Task<SnapshotPlan?> PlanOfAsync(StartBackupRequest request, RepositoryRegistration repository, Caller caller, CancellationToken cancellationToken)
     {
-        if (request.PlanId.Length == 0 && request.PlanName.Length == 0)
+        if (request.Plan.Trim().Length == 0)
         {
             return null;
         }
 
-        return Guid.TryParse(request.PlanId, out var id) && request.PlanName.Trim().Length > 0
-            ? new SnapshotPlan(id, request.PlanName.Trim())
-            : throw Invalid("A plan needs both its ID and its name.");
+        var plan = await plans.FindAsync(request.Plan, caller, cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(plan.OwnerSid, caller.Sid.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, $"Permission denied: plan '{plan.Name}' belongs to another account; a backup can run only for one of your own plans."));
+        }
+
+        return plan.RepositoryId == repository.Id
+            ? new SnapshotPlan(plan.Id, plan.Name)
+            : throw Invalid($"Plan '{plan.Name}' backs up into another repository; a backup for it must go into that one.");
     }
 
     internal static RunInfo ToInfo(RunRecord run)
@@ -337,6 +349,7 @@ internal sealed partial class RunsRpc(
             RepositoryId = run.RepositoryId.ToString("D"),
             RepositoryName = run.RepositoryName,
             PlanName = run.PlanName ?? string.Empty,
+            PlanId = run.PlanId?.ToString("D") ?? string.Empty,
             Trigger = run.Trigger,
             StartedAt = Timestamp.FromDateTimeOffset(run.StartedAt),
             EndedAt = run.EndedAt is { } ended ? Timestamp.FromDateTimeOffset(ended) : null,

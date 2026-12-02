@@ -16,6 +16,10 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
 
     public DbSet<RunWarningRecord> RunWarnings => Set<RunWarningRecord>();
 
+    public DbSet<PlanRecord> Plans => Set<PlanRecord>();
+
+    public DbSet<PlanTriggerRecord> PlanTriggers => Set<PlanTriggerRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var repository = modelBuilder.Entity<RepositoryRegistration>();
@@ -48,6 +52,24 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
         warning.Property(w => w.Message).IsRequired();
         warning.HasOne<RunRecord>().WithMany().HasForeignKey(w => w.RunId).OnDelete(DeleteBehavior.Cascade);
         warning.HasIndex(w => new { w.RunId, w.Sequence }).IsUnique();
+
+        run.HasIndex(r => r.PlanId);
+
+        // A plan's name is unique among its owner's plans; different owners may use the same name.
+        var plan = modelBuilder.Entity<PlanRecord>();
+        plan.ToTable("Plans");
+        plan.HasKey(p => p.Id);
+        plan.Property(p => p.Id).ValueGeneratedNever();
+        plan.Property(p => p.OwnerSid).IsRequired();
+        plan.Property(p => p.Name).IsRequired().UseCollation("NOCASE");
+        plan.HasIndex(p => new { p.OwnerSid, p.Name }).IsUnique();
+        plan.Property(p => p.CreatedAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        plan.HasMany(p => p.Triggers).WithOne().HasForeignKey(t => t.PlanId).OnDelete(DeleteBehavior.Cascade);
+
+        var trigger = modelBuilder.Entity<PlanTriggerRecord>();
+        trigger.ToTable("PlanTriggers");
+        trigger.HasKey(t => t.Id);
+        trigger.HasIndex(t => new { t.PlanId, t.Sequence }).IsUnique();
     }
 }
 
@@ -109,6 +131,9 @@ internal sealed class RunRecord
     public required string RepositoryName { get; set; }
 
     public List<string> Sources { get; set; } = [];
+
+    /// <summary>The plan it ran for (kept if the plan is deleted); <see langword="null"/> for none.</summary>
+    public Guid? PlanId { get; set; }
 
     public string? PlanName { get; set; }
 
@@ -177,4 +202,110 @@ internal enum RunStatusValue
 
     /// <summary>The service stopped (shut down or crashed) while the run was in progress.</summary>
     Interrupted = 6,
+}
+
+/// <summary>
+/// A Plan (ADR 0012): what to back up, into which registered repository, when, and with what retention. Owned by one
+/// account. Its triggers are <see cref="PlanTriggerRecord"/>s.
+/// </summary>
+internal sealed class PlanRecord
+{
+    public Guid Id { get; set; }
+
+    /// <summary>The SID of the account that created it: the owner of its runs and snapshots.</summary>
+    public required string OwnerSid { get; set; }
+
+    /// <summary>Unique among the owner's plans (case-insensitive); recorded in each snapshot with the ID.</summary>
+    public required string Name { get; set; }
+
+    /// <summary>The registered repository (no foreign key: removing a registration leaves the plan, which then fails to run).</summary>
+    public Guid RepositoryId { get; set; }
+
+    public List<string> Sources { get; set; } = [];
+
+    public List<string> Excludes { get; set; } = [];
+
+    public List<PlanTriggerRecord> Triggers { get; set; } = [];
+
+    /// <summary>Condition: scheduled runs wait while on battery.</summary>
+    public bool NotOnBattery { get; set; }
+
+    /// <summary>Condition: scheduled runs into a cloud destination wait on a metered connection (no effect until M5).</summary>
+    public bool NotOnMeteredConnection { get; set; }
+
+    // The retention policy (Core RetentionPolicy): null is unlimited, 0 turns a rule off.
+    public int? KeepLast { get; set; }
+
+    public int? KeepHourly { get; set; }
+
+    public int? KeepDaily { get; set; }
+
+    public int? KeepWeekly { get; set; }
+
+    public int? KeepMonthly { get; set; }
+
+    public int? KeepYearly { get; set; }
+
+    /// <summary>Back up cloud files that are not stored locally (downloading them).</summary>
+    public bool IncludeCloudOnlyFiles { get; set; }
+
+    /// <summary>Its triggers start no runs while paused; "run now" still does.</summary>
+    public bool Paused { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The retention policy as the engine takes it.</summary>
+    public RetentionPolicy Retention => new()
+    {
+        KeepLast = KeepLast,
+        KeepHourly = KeepHourly,
+        KeepDaily = KeepDaily,
+        KeepWeekly = KeepWeekly,
+        KeepMonthly = KeepMonthly,
+        KeepYearly = KeepYearly,
+    };
+}
+
+/// <summary>One Trigger of a plan, in the order the client gave them.</summary>
+internal sealed class PlanTriggerRecord
+{
+    public long Id { get; set; }
+
+    public Guid PlanId { get; set; }
+
+    public int Sequence { get; set; }
+
+    public TriggerKindValue Kind { get; set; }
+
+    /// <summary><see cref="TriggerKindValue.Interval"/>: minutes between runs.</summary>
+    public int? IntervalMinutes { get; set; }
+
+    /// <summary><see cref="TriggerKindValue.Daily"/> and <see cref="TriggerKindValue.Weekly"/>: minutes after local midnight.</summary>
+    public int? MinuteOfDay { get; set; }
+
+    /// <summary><see cref="TriggerKindValue.Weekly"/>: the days, as <see cref="WeekdaysValue"/> flags.</summary>
+    public WeekdaysValue? Days { get; set; }
+}
+
+/// <summary>What kind of Trigger it is. Stored as its number; never renumber.</summary>
+internal enum TriggerKindValue
+{
+    Interval = 1,
+    Daily = 2,
+    Weekly = 3,
+    DriveConnect = 4,
+}
+
+/// <summary>Days of the week as flags. Stored as their number; never renumber.</summary>
+[Flags]
+internal enum WeekdaysValue
+{
+    None = 0,
+    Monday = 1,
+    Tuesday = 2,
+    Wednesday = 4,
+    Thursday = 8,
+    Friday = 16,
+    Saturday = 32,
+    Sunday = 64,
 }

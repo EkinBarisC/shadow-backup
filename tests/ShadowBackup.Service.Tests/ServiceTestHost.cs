@@ -90,6 +90,7 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     public Contracts.Runs.RunsClient RunsClient() => new(CreateChannel());
 
     public Contracts.Snapshots.SnapshotsClient SnapshotsClient() => new(CreateChannel());
+    public Contracts.Plans.PlansClient PlansClient() => new(CreateChannel());
 
     /// <summary>
     /// A <c>configureServices</c> hook: backups read their sources live, without trying VSS and without the fallback

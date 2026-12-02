@@ -74,9 +74,11 @@ message StartBackupRequest {
   repeated string excludes = 4;
   bool force_reread = 5;
   bool include_cloud_only_files = 6;
-  // The plan the backup runs for, recorded in the snapshot; both empty for none. Its Parent is the plan's latest snapshot.
-  string plan_id = 7;
-  string plan_name = 8;
+  // A saved plan (its name or ID) the backup runs for, recorded in the snapshot; empty for none. It must be one the
+  // caller may manage, into the same repository. Its Parent is the plan's latest snapshot. To back up the plan's own
+  // sources, use Plans.Run.
+  string plan = 7;
+  reserved 8;
   // Seconds to wait for a conflicting repository lock before giving up; 0 fails at once.
   uint32 lock_wait_seconds = 9;
 }
@@ -154,7 +156,7 @@ message RunInfo {
   repeated string sources = 7;
   // The plan it ran for; empty for none.
   string plan_name = 8;
-  // What started it: "manual" for now.
+  // What started it: "manual" for a client's request (Runs.Backup, Plans.Run).
   string trigger = 9;
   google.protobuf.Timestamp started_at = 10;
   // Unset while running.
@@ -168,6 +170,8 @@ message RunInfo {
   string error = 14;
   // How many warnings it recorded so far.
   uint32 warning_count = 15;
+  // The ID of the plan it ran for; empty for none.
+  string plan_id = 16;
   // A restore's target folder; empty for other kinds.
   string target = 20;
   // A restore's work; unset when it ended before it began restoring (a missing path, a damaged snapshot), and for

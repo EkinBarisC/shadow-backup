@@ -91,6 +91,13 @@ public sealed record RestoreRequest(string SnapshotId, string TargetPath)
     /// empty (<see cref="RepositoryError.TargetNotEmpty"/>); with a policy, existing folders are merged into.
     /// </summary>
     public ConflictPolicy? Conflicts { get; init; }
+
+    /// <summary>
+    /// Apply each restored file's and folder's stored security descriptor (owner, group and DACL). Off by default, so a
+    /// restore onto another PC or account does not create entries the user cannot open (ADR 0014); the service allows it
+    /// for administrators only. A descriptor that cannot be applied is a warning for that entry.
+    /// </summary>
+    public bool RestoreSecurityDescriptors { get; init; }
 }
 
 /// <summary>What a restore does when the target already has an entry where a file or folder is to be restored.</summary>

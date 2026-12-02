@@ -24,7 +24,14 @@ public sealed record SnapshotInfo(
     IReadOnlyList<string> Paths,
     IReadOnlyList<string> Tags,
     RunOutcome Outcome,
-    BackupSummary Summary);
+    BackupSummary Summary)
+{
+    /// <summary>The SID of the account that owns the snapshot; <see langword="null"/> for an unowned one (made offline or before M2).</summary>
+    public string? OwnerSid { get; init; }
+
+    /// <summary>Whether every source was read from a shadow copy (a consistent snapshot) rather than from the live files.</summary>
+    public bool ShadowCopy { get; init; }
+}
 
 /// <summary>
 /// Narrows a snapshot listing. Every criterion given must match; an empty filter matches every snapshot.

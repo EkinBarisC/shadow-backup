@@ -23,7 +23,11 @@ internal static class SnapshotListing
                 summary.BytesRead,
                 summary.BytesAdded,
                 (int)Math.Min(summary.Warnings, int.MaxValue),
-                TimeSpan.FromMilliseconds(summary.DurationMs)));
+                TimeSpan.FromMilliseconds(summary.DurationMs)))
+        {
+            OwnerSid = snapshot.OwnerSid,
+            ShadowCopy = snapshot.ShadowCopy == true,
+        };
     }
 
     public static bool Matches(SnapshotInfo snapshot, SnapshotFilter filter) =>

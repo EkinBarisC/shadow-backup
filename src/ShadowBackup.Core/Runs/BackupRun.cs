@@ -33,9 +33,16 @@ internal sealed class BackupRun(
 {
     private const string CannotReadFile = "Cannot read file";
     private const string CannotReadLink = "Cannot read link";
+    private const string CannotReadDescriptor = "Cannot read the security descriptor";
+
+    /// <summary>How many distinct descriptors <see cref="_descriptors"/> remembers before starting over (the writer still deduplicates).</summary>
+    private const int DescriptorCacheSize = 4096;
 
     private readonly Lock _lock = new();
     private readonly List<RunWarning> _warnings = [];
+
+    /// <summary>Descriptors already queued this run, by their bytes (Base64): most entries share a few ACLs. Only the scan stage uses it.</summary>
+    private readonly Dictionary<string, Task<BlobId>> _descriptors = new(StringComparer.Ordinal);
     private long _files;
     private long _dirs;
     private long _bytesRead;
@@ -200,6 +207,7 @@ internal sealed class BackupRun(
     private async Task<Task<TreeNode?>> ScanDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, Walk walk)
     {
         changes = await changes.EnterAsync(name, directory.FullName, walk.Token).ConfigureAwait(false);
+        var descriptor = await StoreDescriptorAsync(directory.FullName, walk).ConfigureAwait(false);
         if (!TryReadSource(directory.FullName, "Cannot list folder", () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
         {
             entries = [];
@@ -215,14 +223,27 @@ internal sealed class BackupRun(
                 continue;
             }
 
-            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (!TryReadSource(entry.FullName, CannotReadFile, () => fileSystem.Classify(entry.FullName, entry.Attributes), out var kind))
             {
-                if (BackupLink(entry) is { } link)
-                {
-                    children.Add(Task.FromResult<TreeNode?>(link));
-                }
-
                 continue;
+            }
+
+            switch (kind)
+            {
+                case EntryKind.Symlink or EntryKind.Junction:
+                    if (BackupLink(entry, kind) is { } link)
+                    {
+                        children.Add(Task.FromResult<TreeNode?>(link));
+                    }
+
+                    continue;
+                case EntryKind.Regular or EntryKind.Encrypted:
+                    // EFS files are still read like any other file.
+                    break;
+                default:
+                    // Cloud placeholders are reparse points too: never followed, so never recalled.
+                    Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+                    continue;
             }
 
             children.Add(entry is DirectoryInfo subdirectory
@@ -231,10 +252,11 @@ internal sealed class BackupRun(
         }
 
         await walk.PendingFolders.WaitAsync(walk.Token).ConfigureAwait(false);
-        return FinishDirectoryAsync(name, directory, children, walk);
+        return FinishDirectoryAsync(name, directory, children, descriptor, walk);
     }
 
-    private async Task<TreeNode?> FinishDirectoryAsync(string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Walk walk)
+    private async Task<TreeNode?> FinishDirectoryAsync(
+        string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Task<BlobId>? descriptor, Walk walk)
     {
         try
         {
@@ -250,6 +272,7 @@ internal sealed class BackupRun(
                 Btime = Utc(directory.CreationTimeUtc),
                 Mtime = Utc(directory.LastWriteTimeUtc),
                 Attributes = (int)directory.Attributes,
+                SecurityDescriptor = descriptor is null ? null : await descriptor.ConfigureAwait(false),
                 Subtree = subtree,
             };
         }
@@ -273,6 +296,8 @@ internal sealed class BackupRun(
             return Task.FromResult<TreeNode?>(null);
         }
 
+        // Read on every run, also for unchanged files: it is cheap and deduplicates.
+        var descriptor = await StoreDescriptorAsync(file.FullName, walk).ConfigureAwait(false);
         if (changes.FindUnchanged(name, state) is { } content)
         {
             Update(
@@ -282,15 +307,15 @@ internal sealed class BackupRun(
                     _bytesReused += state.Size;
                 },
                 file.FullName);
-            return Task.FromResult<TreeNode?>(FileNode(name, state, content, state.Size));
+            return WithDescriptorAsync(FileNode(name, state, content, state.Size), descriptor);
         }
 
         var job = new FileJob(file, new TaskCompletionSource<FileContent?>(TaskCreationOptions.RunContinuationsAsynchronously));
         await walk.Files.WriteAsync(job, walk.Token).ConfigureAwait(false);
-        return CompleteFileAsync(name, state, job.Result.Task);
+        return CompleteFileAsync(name, state, job.Result.Task, descriptor);
     }
 
-    private static async Task<TreeNode?> CompleteFileAsync(string name, FileState state, Task<FileContent?> read)
+    private static async Task<TreeNode?> CompleteFileAsync(string name, FileState state, Task<FileContent?> read, Task<BlobId>? descriptor)
     {
         if (await read.ConfigureAwait(false) is not { } content)
         {
@@ -298,7 +323,38 @@ internal sealed class BackupRun(
         }
 
         var ids = await Task.WhenAll(content.Chunks).ConfigureAwait(false);
-        return FileNode(name, state, ids, content.Size);
+        return await WithDescriptorAsync(FileNode(name, state, ids, content.Size), descriptor).ConfigureAwait(false);
+    }
+
+    private static async Task<TreeNode?> WithDescriptorAsync(TreeNode node, Task<BlobId>? descriptor) =>
+        descriptor is null ? node : node with { SecurityDescriptor = await descriptor.ConfigureAwait(false) };
+
+    /// <summary>
+    /// Reads the entry's security descriptor and queues it as a data blob, once per distinct descriptor this run.
+    /// Returns its pending ID, or <see langword="null"/> when the platform has none or it cannot be read (a warning; the
+    /// entry is still backed up, without it).
+    /// </summary>
+    private async ValueTask<Task<BlobId>?> StoreDescriptorAsync(string path, Walk walk)
+    {
+        if (!TryReadSource(path, CannotReadDescriptor, () => fileSystem.ReadSecurityDescriptor(path), out var descriptor) || descriptor is null)
+        {
+            return null;
+        }
+
+        var key = Convert.ToBase64String(descriptor);
+        if (_descriptors.TryGetValue(key, out var stored))
+        {
+            return stored;
+        }
+
+        if (_descriptors.Count >= DescriptorCacheSize)
+        {
+            _descriptors.Clear();
+        }
+
+        var id = await walk.Writer.AddAsync(BlobType.Data, descriptor).ConfigureAwait(false);
+        _descriptors.Add(key, id);
+        return id;
     }
 
     private static TreeNode FileNode(string name, FileState state, IReadOnlyList<BlobId> content, long size) =>
@@ -379,14 +435,13 @@ internal sealed class BackupRun(
     /// <summary>
     /// Records a symlink or junction as a link node; it is never followed. Other reparse points are skipped with a warning.
     /// </summary>
-    private TreeNode? BackupLink(FileSystemInfo entry)
+    private TreeNode? BackupLink(FileSystemInfo entry, EntryKind kind)
     {
-        if (!TryReadSource(entry.FullName, CannotReadLink, () => fileSystem.GetLinkKind(entry.FullName), out var kind))
+        if (!TryReadSource(entry.FullName, CannotReadLink, () => entry.LinkTarget, out var target))
         {
             return null;
         }
 
-        var target = kind == LinkKind.None ? null : entry.LinkTarget;
         if (string.IsNullOrEmpty(target))
         {
             Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
@@ -400,13 +455,13 @@ internal sealed class BackupRun(
         }
 
         // Links have no content, so they are never reused from the Parent snapshot: they are always recorded afresh.
-        return new TreeNode(entry.Name, kind == LinkKind.Symlink ? NodeType.Symlink : NodeType.Junction)
+        return new TreeNode(entry.Name, kind == EntryKind.Symlink ? NodeType.Symlink : NodeType.Junction)
         {
             Btime = state.Btime,
             Mtime = state.Mtime,
             Attributes = (int)state.Attributes,
             LinkTarget = target,
-            Relative = kind == LinkKind.Symlink && !Path.IsPathFullyQualified(target) ? true : null,
+            Relative = kind == EntryKind.Symlink && !Path.IsPathFullyQualified(target) ? true : null,
         };
     }
 

@@ -30,7 +30,12 @@ internal static partial class RestoreCommand
             Description = "What to do with files that already exist in the target: skip, overwrite or keep-both (restore under a new name).",
         };
         conflict.AcceptOnlyFromAmong("skip", "overwrite", "keep-both");
-        var command = new Command("restore", "Restore a snapshot, or selected files and folders of it.") { snapshot, target, paths, conflict };
+        var restoreAcls = new Option<bool>("--restore-acls")
+        {
+            Description = "Also apply each file's and folder's stored permissions (owner, group and ACL). Off by default, so restored files "
+                + "are usable on another PC or account. Setting another account as owner needs an elevated prompt.",
+        };
+        var command = new Command("restore", "Restore a snapshot, or selected files and folders of it.") { snapshot, target, paths, conflict, restoreAcls };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
             using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
@@ -44,6 +49,7 @@ internal static partial class RestoreCommand
                     "keep-both" => ConflictPolicy.KeepBoth,
                     _ => null,
                 },
+                RestoreSecurityDescriptors = context.ParseResult.GetValue(restoreAcls),
             };
 
             RestoreResult result;

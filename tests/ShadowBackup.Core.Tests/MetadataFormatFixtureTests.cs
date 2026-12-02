@@ -63,10 +63,11 @@ public sealed class MetadataFormatFixtureTests
 
         var result = await repository.RestoreAsync(new RestoreRequest(snapshotId, temp.Combine("restored")), Ct);
 
-        // The stream is recorded, but this version does not write streams yet.
-        var warning = Assert.Single(result.Warnings);
-        Assert.Equal(@"Documents\sub\download.txt", warning.Path);
-        Assert.Contains("streams", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(
+            MetadataFormatFixture.StreamText,
+            await File.ReadAllTextAsync(temp.Combine("restored", "Documents", "sub", "download.txt") + ":" + MetadataFormatFixture.StreamName, Ct));
         Assert.Empty(recorder.Written);
         TestData.AssertSameTree(expected, temp.Combine("restored", "Documents"));
         TestData.AssertSameMetadata(expected, temp.Combine("restored", "Documents"));

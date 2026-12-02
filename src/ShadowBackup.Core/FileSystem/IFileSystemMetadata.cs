@@ -3,7 +3,7 @@ namespace ShadowBackup.FileSystem;
 /// <summary>
 /// The single place for platform file-system behaviour during backup and restore: metadata that .NET does not expose
 /// portably (change time, file ID), what kind of entry a path is (link, cloud placeholder, EFS...), security
-/// descriptors, and creating junctions. Core ships <see cref="PortableFileSystemMetadata"/>, which answers "none" where
+/// descriptors, alternate data streams, and creating junctions. Core ships <see cref="PortableFileSystemMetadata"/>, which answers "none" where
 /// the platform has nothing; the Windows implementation lives in ShadowBackup.Windows (ADR 0009, ADR 0014). Set it on
 /// <see cref="Repository.FileSystem"/>.
 /// </summary>
@@ -46,6 +46,24 @@ public interface IFileSystemMetadata
     /// <exception cref="IOException">The descriptor cannot be applied (also on platforms without descriptors).</exception>
     /// <exception cref="UnauthorizedAccessException">The caller may not set this owner, group or DACL.</exception>
     void WriteSecurityDescriptor(string path, byte[] descriptor);
+
+    /// <summary>
+    /// The names of the entry's named <c>$DATA</c> streams (alternate data streams such as <c>Zone.Identifier</c>), without
+    /// the leading colon or the <c>:$DATA</c> type; empty where it has none or the platform has no streams.
+    /// </summary>
+    /// <exception cref="IOException">The entry is gone or its streams cannot be listed.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
+    IReadOnlyList<string> ListStreams(string path);
+
+    /// <summary>Opens the named stream <paramref name="name"/> of the entry for reading, sharing it with other readers and writers.</summary>
+    /// <exception cref="IOException">The stream is gone or cannot be opened.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
+    Stream OpenStream(string path, string name);
+
+    /// <summary>Creates (or replaces) the named stream <paramref name="name"/> of the existing entry and opens it for writing.</summary>
+    /// <exception cref="IOException">The stream cannot be created (also on platforms without streams).</exception>
+    /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
+    Stream CreateStream(string path, string name);
 
     /// <summary>Creates a junction at <paramref name="path"/> (which must not exist) pointing at the absolute folder <paramref name="target"/>.</summary>
     /// <exception cref="IOException">The junction cannot be created (also on platforms without junctions).</exception>

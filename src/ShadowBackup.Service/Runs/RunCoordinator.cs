@@ -67,6 +67,7 @@ internal sealed partial class RunCoordinator(
             RepositoryId = start.Repository.Id,
             RepositoryName = start.Repository.Name,
             Sources = [.. start.Request.Sources],
+            PlanId = start.Request.Plan?.Id,
             PlanName = start.Request.Plan?.Name,
             StartedAt = time.GetUtcNow(),
         };

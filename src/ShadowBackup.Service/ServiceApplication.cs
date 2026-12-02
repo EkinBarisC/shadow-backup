@@ -10,6 +10,7 @@ using Serilog.Formatting.Compact;
 using ShadowBackup.Contracts;
 using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
@@ -68,6 +69,7 @@ internal static partial class ServiceApplication
         builder.Services.AddDbContext<StateDbContext>(options => options.UseSqlite($"Data Source={settings.DatabasePath};Pooling=False"));
         builder.Services.AddSingleton<KeyProtector>();
         builder.Services.AddScoped<RegisteredRepositories>();
+        builder.Services.AddScoped<SavedPlans>();
 
         // Runs read sources with backup semantics, through one shadow copy set per run (ADR 0010, ADR 0014). One
         // requester per process: a second one under the same name would take this one's live sets for orphans.
@@ -89,6 +91,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<ServiceInfoRpc>();
         app.MapGrpcService<RepositoriesRpc>();
         app.MapGrpcService<RunsRpc>();
+        app.MapGrpcService<PlansRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         if (!ProcessPrivileges.TryEnableBackupPrivilege())

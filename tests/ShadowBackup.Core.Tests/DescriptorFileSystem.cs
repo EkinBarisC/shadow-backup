@@ -24,6 +24,8 @@ internal sealed class DescriptorFileSystem(byte[] fileDescriptor, byte[] folderD
 
     public EntryKind Classify(string path, FileAttributes attributes) => WindowsFileSystemMetadata.Instance.Classify(path, attributes);
 
+    public Stream OpenRead(string path) => WindowsFileSystemMetadata.Instance.OpenRead(path);
+
     public byte[]? ReadSecurityDescriptor(string path) =>
         Path.GetFileName(path) == RefuseRead ? throw new UnauthorizedAccessException("Access is denied.")
         : Descriptors.TryGetValue(Path.GetFileName(path), out var descriptor) ? descriptor

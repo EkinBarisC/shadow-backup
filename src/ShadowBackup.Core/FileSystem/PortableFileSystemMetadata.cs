@@ -40,6 +40,10 @@ public sealed class PortableFileSystemMetadata : IFileSystemMetadata
         return attributes.HasFlag(FileAttributes.Encrypted) && !attributes.HasFlag(FileAttributes.Directory) ? EntryKind.Encrypted : EntryKind.Regular;
     }
 
+    /// <summary>A plain shared read; the platform decides whether the access time moves.</summary>
+    public Stream OpenRead(string path) =>
+        new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous);
+
     public byte[]? ReadSecurityDescriptor(string path) => null;
 
     public void WriteSecurityDescriptor(string path, byte[] descriptor) =>

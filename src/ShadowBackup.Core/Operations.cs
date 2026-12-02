@@ -60,6 +60,12 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     public bool ShadowCopy { get; init; }
 
     /// <summary>
+    /// The SID (string form) of the account the Snapshot belongs to, recorded as its <c>ownerSid</c>; the service sets
+    /// the caller's or the plan owner's. <see langword="null"/> records no owner (offline mode).
+    /// </summary>
+    public string? OwnerSid { get; init; }
+
+    /// <summary>
     /// Asked before each file, folder and link (the sources too) is read: <see langword="null"/> lets it be backed up,
     /// a reason refuses it. A refused entry (a folder with all its contents) is skipped with the reason as a warning.
     /// <see langword="null"/> reads everything the run can. It may be called from several threads at once.

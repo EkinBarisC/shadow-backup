@@ -4,7 +4,11 @@ using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Windows;
+
+using BackupProgress = ShadowBackup.BackupProgress;
+using BackupRequest = ShadowBackup.BackupRequest;
 
 namespace ShadowBackup.Cli.Commands;
 
@@ -43,7 +47,6 @@ internal static partial class BackupCommand
         var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread, includeCloudOnly, plan };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new BackupRequest(context.ParseResult.GetValue(sources) ?? [])
             {
                 Tags = context.ParseResult.GetValue(tags) ?? [],
@@ -53,6 +56,13 @@ internal static partial class BackupCommand
                 Plan = context.ParseResult.GetValue(plan) is { } name ? PlanNamed(name) : null,
             };
 
+            // A registered repository (named by its name or ID, not a path) is backed up by the service, as a run with history.
+            if (context.ResolveRegisteredRepository() is { } registered)
+            {
+                return await BackupInServiceAsync(context, registered, request, cancellationToken).ConfigureAwait(false);
+            }
+
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             BackupResult result;
             var progress = context.Host.Progress is { } writer ? new ProgressLine(writer) : null;
             try
@@ -67,21 +77,58 @@ internal static partial class BackupCommand
                 progress?.Complete();
             }
 
-            LogBackupEnded(context.Logger, result.Outcome, result.SnapshotId, result.Summary.BytesRead, result.Summary.BytesAdded);
-            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
-
-            var summary = result.Summary;
-            if (result.SnapshotId is { } snapshotId)
-            {
-                await context.Host.Output.WriteLineAsync($"Snapshot {snapshotId} saved").ConfigureAwait(false);
-            }
-
-            await context.Host.Output.WriteLineAsync(
-                $"Files: {summary.Files}  Folders: {summary.Dirs}  Read: {Bytes(summary.BytesRead)}  Added: {Bytes(summary.BytesAdded)}  " +
-                $"Warnings: {summary.Warnings}  Duration: {summary.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s").ConfigureAwait(false);
-            return await context.ExitCodeForAsync(result.Outcome, $"The backup failed and no snapshot was saved: {result.Error}").ConfigureAwait(false);
+            return await WriteResultAsync(context, result).ConfigureAwait(false);
         });
         return command;
+    }
+
+    /// <summary>
+    /// Writes how a backup ended (its warnings, the snapshot and the summary line) and returns its exit code. In-process
+    /// and service backups write exactly the same.
+    /// </summary>
+    internal static async Task<ExitCode> WriteResultAsync(CommandContext context, BackupResult result)
+    {
+        LogBackupEnded(context.Logger, result.Outcome, result.SnapshotId, result.Summary.BytesRead, result.Summary.BytesAdded);
+        await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
+
+        var summary = result.Summary;
+        if (result.SnapshotId is { } snapshotId)
+        {
+            await context.Host.Output.WriteLineAsync($"Snapshot {snapshotId} saved").ConfigureAwait(false);
+        }
+
+        await context.Host.Output.WriteLineAsync(
+            $"Files: {summary.Files}  Folders: {summary.Dirs}  Read: {Bytes(summary.BytesRead)}  Added: {Bytes(summary.BytesAdded)}  " +
+            $"Warnings: {summary.Warnings}  Duration: {summary.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s").ConfigureAwait(false);
+        return await context.ExitCodeForAsync(result.Outcome, $"The backup failed and no snapshot was saved: {result.Error}").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts the backup in the service and follows it to the end; Ctrl+C cancels the run in the service. Sources are
+    /// sent fully qualified: the service does not share this process's current folder.
+    /// </summary>
+    private static async Task<ExitCode> BackupInServiceAsync(CommandContext context, string repository, BackupRequest request, CancellationToken cancellationToken)
+    {
+        var start = new StartBackupRequest
+        {
+            Repository = repository,
+            ForceReread = request.ForceReread,
+            IncludeCloudOnlyFiles = request.IncludeCloudOnlyFiles,
+            PlanId = request.Plan?.Id.ToString("D") ?? string.Empty,
+            PlanName = request.Plan?.Name ?? string.Empty,
+            LockWaitSeconds = (uint)context.LockWaitSeconds,
+        };
+        start.Sources.AddRange(request.Sources.Select(Path.GetFullPath));
+        start.Tags.AddRange(request.Tags);
+        start.Excludes.AddRange(request.Excludes);
+
+        using var channel = context.CreateServiceChannel();
+        var client = new Contracts.Runs.RunsClient(channel);
+
+        // The call is not tied to Ctrl+C: the feed is read until the service says how the (cancelled) run ended.
+        using var call = client.Backup(start, cancellationToken: CancellationToken.None);
+        var run = await RunFeed.FollowAsync(context, client, call.ResponseStream, cancelRunOnInterrupt: true, cancellationToken).ConfigureAwait(false);
+        return await RunFeed.WriteBackupResultAsync(context, run).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -116,7 +163,7 @@ internal static partial class BackupCommand
     }
 
     /// <summary>One self-overwriting terminal line, redrawn at most every 200 ms; the final state is always drawn.</summary>
-    private sealed class ProgressLine(TextWriter writer) : IProgress<BackupProgress>
+    internal sealed class ProgressLine(TextWriter writer) : IProgress<BackupProgress>
     {
         private const int Width = 100;
         private readonly Stopwatch _sinceDraw = new();

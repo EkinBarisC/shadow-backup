@@ -2,6 +2,7 @@ using Grpc.Net.Client;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using ShadowBackup.Contracts;
 
@@ -85,6 +86,37 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     public ServiceInfo.ServiceInfoClient ServiceInfoClient() => new(CreateChannel());
 
     public Repositories.RepositoriesClient RepositoriesClient() => new(CreateChannel());
+
+    public Contracts.Runs.RunsClient RunsClient() => new(CreateChannel());
+
+    /// <summary>
+    /// A <c>configureServices</c> hook: backups read their sources live, without trying VSS and without the fallback
+    /// warning (as the CLI runner does by default), so outcomes are the same elevated or not.
+    /// </summary>
+    public static void ReadLive(IServiceCollection services) => services.RemoveAll<Vss.Net.VssRequester>();
+
+    /// <summary>A <c>configureServices</c> hook: <see cref="ReadLive"/>, reading through <paramref name="fileSystem"/>.</summary>
+    public static Action<IServiceCollection> ReadLiveThrough(FileSystem.IFileSystemMetadata fileSystem) => services =>
+    {
+        ReadLive(services);
+        services.RemoveAll<FileSystem.IFileSystemMetadata>();
+        services.AddSingleton(fileSystem);
+    };
+
+    /// <summary>
+    /// Registers a new repository at <paramref name="path"/> under <paramref name="name"/>, created with test parameters
+    /// (fast key derivation; with <paramref name="smallPacks"/>, 16 KiB packs so small files span many).
+    /// </summary>
+    public async Task RegisterRepositoryAsync(string path, string name, string password, bool smallPacks = false)
+    {
+        var backend = new Storage.LocalFileSystemBackend(path);
+        var ct = TestContext.Current.CancellationToken;
+        using (smallPacks ? await TestRepository.InitSmallAsync(backend, password, ct) : await TestRepository.InitAsync(backend, password, ct))
+        {
+        }
+
+        await RepositoriesClient().AddAsync(new AddRepositoryRequest { Path = path, Name = name, Password = password }, cancellationToken: ct);
+    }
 
     /// <summary>The CLI, pointed at this instance.</summary>
     public CliRunner Cli() => new CliRunner().WithEnvironment(CliEnvironment.PipeVariable, PipeName);

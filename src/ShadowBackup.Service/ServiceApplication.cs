@@ -8,9 +8,14 @@ using Serilog.Events;
 using Serilog.Formatting.Compact;
 
 using ShadowBackup.Contracts;
+using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Rpc;
+using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
+using ShadowBackup.Windows;
+
+using Vss.Net;
 
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
@@ -64,16 +69,33 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<KeyProtector>();
         builder.Services.AddScoped<RegisteredRepositories>();
 
+        // Runs read sources with backup semantics, through one shadow copy set per run (ADR 0010, ADR 0014). One
+        // requester per process: a second one under the same name would take this one's live sets for orphans.
+        builder.Services.AddSingleton<IFileSystemMetadata>(WindowsFileSystemMetadata.Instance);
+        builder.Services.AddSingleton(new VssRequester(new VssRequesterOptions { Name = ServiceEndpoint.ServiceName, StateDirectory = settings.VssStateDirectory }));
+        builder.Services.AddSingleton<RunMetrics>();
+        builder.Services.AddSingleton<RunCoordinator>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<RunCoordinator>());
+
         // Every call goes through the authorization layer; each handler declares what its caller must be (ADR 0008).
         builder.Services.AddGrpc(options => options.Interceptors.Add<AuthorizationInterceptor>());
         configureServices?.Invoke(builder.Services);
 
         var app = builder.Build();
         MigrateState(app.Services);
+
+        // Before any client can start a run: runs still "running" were cut off by a crash.
+        app.Services.GetRequiredService<RunCoordinator>().RecoverInterruptedRuns();
         app.MapGrpcService<ServiceInfoRpc>();
         app.MapGrpcService<RepositoriesRpc>();
+        app.MapGrpcService<RunsRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
+        if (!ProcessPrivileges.TryEnableBackupPrivilege())
+        {
+            LogNoBackupPrivilege(logger);
+        }
+
         app.Lifetime.ApplicationStarted.Register(() => LogStarted(logger, ServiceInfoRpc.ProductVersion, settings.PipeName, settings.DataDirectory));
         app.Lifetime.ApplicationStopping.Register(() => LogStopping(logger));
         return app;
@@ -121,6 +143,9 @@ internal static partial class ServiceApplication
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Shadow Backup service {Version} listening on pipe {PipeName}, data in {DataDirectory}")]
     private static partial void LogStarted(ILogger logger, string version, string pipeName, string dataDirectory);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The service account does not hold the backup privilege, so backups read only the files it may open")]
+    private static partial void LogNoBackupPrivilege(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Shadow Backup service stopping")]
     private static partial void LogStopping(ILogger logger);

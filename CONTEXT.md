@@ -27,7 +27,8 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 
 | Term | Meaning |
 |---|---|
-| **Run** | One execution of a plan (or a manual action). It has an outcome: **Succeeded**, **Completed with warnings**, **Failed** or **Cancelled**. |
+| **Run** | One execution of a plan (or a manual action). It has an outcome: **Succeeded**, **Completed with warnings**, **Failed**, **Cancelled** or **Interrupted**. The service keeps each run, with every warning, in its run history. |
+| **Interrupted** | The status of a run the service could not finish because it stopped in the middle (a shutdown, a crash or a power loss). A crashed run is marked Interrupted when the service starts again. The next backup reuses the data the interrupted run already stored. |
 | **Backup** | A run that produces a new snapshot. |
 | **Restore** | Writing the contents of a snapshot (or part of one) to the original or another location. |
 | **Conflict policy** | What a restore does when a file already exists at the target: **skip** it, **overwrite** it, or **keep both** (restore under a new name such as `name (1).ext`). |

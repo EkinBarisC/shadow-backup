@@ -67,17 +67,36 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         ?? throw CliException.Usage($"No repository given. Use --repo or set {CliEnvironment.RepositoryVariable}.");
 
     /// <summary>
+    /// The repository registered with the service that <c>--repo</c> (else the environment) names by its registered
+    /// name or ID; <see langword="null"/> when it names a folder instead (a path: drive, separator or leading dot), which
+    /// the command opens itself.
+    /// </summary>
+    public string? ResolveRegisteredRepository()
+    {
+        var repository = ResolveRepositoryPath().Trim();
+        var isPath = Path.IsPathRooted(repository)
+            || repository.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, Path.VolumeSeparatorChar]) >= 0
+            || repository.StartsWith('.');
+        return isPath ? null : repository;
+    }
+
+    /// <summary><c>--lock-wait</c>: seconds to wait for a conflicting lock.</summary>
+    public int LockWaitSeconds
+    {
+        get
+        {
+            var lockWait = ParseResult.GetValue(globals.LockWait);
+            return lockWait >= 0 ? lockWait : throw CliException.Usage("--lock-wait must not be negative.");
+        }
+    }
+
+    /// <summary>
     /// Opens the repository at <see cref="ResolveRepositoryPath"/> with <see cref="ReadCredential"/>, waiting for
     /// conflicting locks as long as <c>--lock-wait</c> says.
     /// </summary>
     public async Task<Repository> OpenRepositoryAsync(CancellationToken cancellationToken)
     {
-        var lockWait = ParseResult.GetValue(globals.LockWait);
-        if (lockWait < 0)
-        {
-            throw CliException.Usage("--lock-wait must not be negative.");
-        }
-
+        var lockWait = LockWaitSeconds;
         var repository = await Repository.OpenAsync(OpenBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken).ConfigureAwait(false);
         repository.LockWaitTimeout = TimeSpan.FromSeconds(lockWait);
         repository.FileSystem = WindowsFileSystemMetadata.Instance;

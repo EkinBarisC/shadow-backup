@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -203,7 +204,7 @@ public sealed class Repository
     /// <summary>
     /// Backs up <see cref="BackupRequest.Sources"/> into a new Snapshot. The snapshot becomes visible only after every
     /// pack and index it references is durable. Unreadable files become warnings; a failure to write to the
-    /// repository fails the run and leaves no snapshot.
+    /// repository ends the run <see cref="RunOutcome.Failed"/> and leaves no snapshot.
     /// </summary>
     /// <exception cref="RepositoryException"><see cref="RepositoryError.InvalidSource"/> or <see cref="RepositoryError.Corrupt"/>.</exception>
     public Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default) =>
@@ -213,27 +214,75 @@ public sealed class Repository
     /// <param name="request">What to back up.</param>
     /// <param name="progress">Receives counts so far after each file, folder and chunk; may be <see langword="null"/>.</param>
     /// <param name="cancellationToken">
-    /// Cancels the run with <see cref="OperationCanceledException"/>. A cancelled run leaves the repository valid and
-    /// no snapshot visible; packs it already uploaded stay until prune.
+    /// Ends the run <see cref="RunOutcome.Cancelled"/>. A cancelled run leaves the repository valid and no snapshot
+    /// visible; packs it already uploaded are reused by the next backup or removed by prune.
     /// </param>
     public async Task<BackupResult> BackupAsync(BackupRequest request, IProgress<BackupProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var held = await LockAsync(exclusive: false, "backup", cancellationToken).ConfigureAwait(false);
-        await using var heldLock = held.ConfigureAwait(false);
-        using var compressor = CreateCompressor();
-        var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
-        var pipeline = BackupPipeline;
-        var run = new BackupRun(
-            new Chunker(Keys.GearSeed, Config.Chunker),
-            scope => BlobWriter.Start(Backend, Keys, CreateCompressor, index, Config.PackTargetSize, scope, pipeline),
-            new BlobReader(Backend, Keys, compressor, index),
-            index,
-            new SnapshotStore(Backend, Keys),
-            progress,
-            pipeline,
-            FileSystem);
-        return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        var stopwatch = Stopwatch.StartNew();
+        RepositoryLock? held = null;
+        BackupRun? run = null;
+        BackupResult result;
+        try
+        {
+            held = await LockAsync(exclusive: false, "backup", cancellationToken).ConfigureAwait(false);
+            using var compressor = CreateCompressor();
+            var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+            var pipeline = BackupPipeline;
+            run = new BackupRun(
+                new Chunker(Keys.GearSeed, Config.Chunker),
+                scope => BlobWriter.Start(Backend, Keys, CreateCompressor, index, Config.PackTargetSize, scope, pipeline),
+                new BlobReader(Backend, Keys, compressor, index),
+                index,
+                new SnapshotStore(Backend, Keys),
+                progress,
+                pipeline,
+                FileSystem);
+            result = await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            result = BackupRun.EndedWithoutSnapshot(run, RunOutcome.Cancelled, error: null, stopwatch.Elapsed);
+        }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            // Unreadable sources are warnings inside the run, so what arrives here is a failure to use the repository.
+            result = BackupRun.EndedWithoutSnapshot(run, RunOutcome.Failed, ex.Message, stopwatch.Elapsed);
+        }
+        catch (Exception) when (held is not null)
+        {
+            // Typed errors (an invalid source, corruption) are thrown, after the lock is released.
+            await held.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        return held is null ? result : await ReleaseAsync(held, result).ConfigureAwait(false);
+    }
+
+    private static bool IsStorageFailure(Exception ex) => ex is IOException or UnauthorizedAccessException or StorageException;
+
+    /// <summary>
+    /// Releases a backup's lock. If that fails (for example because the destination went away), the lock is left
+    /// behind until it turns stale; the run's result stands, with a warning saying so.
+    /// </summary>
+    private static async Task<BackupResult> ReleaseAsync(RepositoryLock held, BackupResult result)
+    {
+        try
+        {
+            await held.DisposeAsync().ConfigureAwait(false);
+            return result;
+        }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            var warning = new RunWarning(null, $"The repository lock could not be released and stays until it is stale: {ex.Message}");
+            return result with
+            {
+                Outcome = result.Outcome == RunOutcome.Succeeded ? RunOutcome.CompletedWithWarnings : result.Outcome,
+                Summary = result.Summary with { Warnings = result.Summary.Warnings + 1 },
+                Warnings = [.. result.Warnings, warning],
+            };
+        }
     }
 
     /// <summary>Restores a Snapshot, or the selected parts of it, verifying every blob it reads.</summary>

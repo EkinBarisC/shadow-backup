@@ -35,7 +35,8 @@ public class EndToEndBenchmarks
         _source = Path.Combine(_root, "source");
         DataSet.Create(_source);
         _restoreRepository = NewRepository();
-        _restoreSnapshot = _restoreRepository.BackupAsync(new BackupRequest([_source])).GetAwaiter().GetResult().SnapshotId;
+        _restoreSnapshot = _restoreRepository.BackupAsync(new BackupRequest([_source])).GetAwaiter().GetResult().SnapshotId
+            ?? throw new InvalidOperationException("The setup backup saved no snapshot.");
     }
 
     [GlobalCleanup]

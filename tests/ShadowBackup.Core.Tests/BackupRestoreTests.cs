@@ -17,7 +17,7 @@ public sealed class BackupRestoreTests
         var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
 
         TestData.AssertSameTree(source, temp.Combine("restored", "Documents"));
     }
@@ -31,7 +31,7 @@ public sealed class BackupRestoreTests
         var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
 
         Assert.Equal(12 * 1024 * 1024, backup.Summary.BytesRead);
         Assert.Equal(1, backup.Summary.Files);
@@ -55,7 +55,7 @@ public sealed class BackupRestoreTests
 
         var backup = await repository.BackupAsync(new BackupRequest([photos, music, single]), Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, restored), Ct);
 
         Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
         Assert.Equal(4, backup.Summary.Files);
@@ -116,7 +116,7 @@ public sealed class BackupRestoreTests
         await File.WriteAllBytesAsync(file, content, Ct);
 
         var edited = await repository.BackupAsync(new BackupRequest([file]), Ct);
-        await repository.RestoreAsync(new RestoreRequest(edited.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(edited.SnapshotId!, temp.Combine("restored")), Ct);
 
         // The changed chunk plus the file's new tree; chunk boundaries vary with each repository's gear seed.
         Assert.True(edited.Summary.BytesAdded < original.Summary.BytesAdded / 8, $"Added {edited.Summary.BytesAdded} of {original.Summary.BytesAdded} bytes for a 10-byte edit.");
@@ -135,8 +135,8 @@ public sealed class BackupRestoreTests
 
         var compressible = await repository.BackupAsync(new BackupRequest([text]), Ct);
         var incompressible = await repository.BackupAsync(new BackupRequest([random]), Ct);
-        await repository.RestoreAsync(new RestoreRequest(compressible.SnapshotId, temp.Combine("r1")), Ct);
-        await repository.RestoreAsync(new RestoreRequest(incompressible.SnapshotId, temp.Combine("r2")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(compressible.SnapshotId!, temp.Combine("r1")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(incompressible.SnapshotId!, temp.Combine("r2")), Ct);
 
         Assert.True(compressible.Summary.BytesAdded < compressible.Summary.BytesRead / 10);
         Assert.InRange(incompressible.Summary.BytesAdded, 200_000, 202_000);

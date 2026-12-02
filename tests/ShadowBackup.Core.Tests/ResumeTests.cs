@@ -26,7 +26,7 @@ public sealed class ResumeTests
         repository.BackupPipeline = repository.BackupPipeline with { IndexEveryPacks = 2 };
 
         backend.Arm(new Fault(At: 9, kind, PackPuts));
-        await Assert.ThrowsAsync<IOException>(() => repository.BackupAsync(new BackupRequest([source]), Ct));
+        Assert.Equal(RunOutcome.Failed, (await repository.BackupAsync(new BackupRequest([source]), Ct)).Outcome);
         Assert.True(backend.Fired);
         backend.Arm(null);
         await RemoveLocksAsync(backend.Inner);
@@ -51,7 +51,7 @@ public sealed class ResumeTests
         Assert.All(indexed.Keys, pack => Assert.Contains(RepositoryLayout.PackName(pack), names));
 
         var target = temp.Combine("restore");
-        Assert.Equal(RunOutcome.Succeeded, (await repository.RestoreAsync(new RestoreRequest(resumed.SnapshotId, target), Ct)).Outcome);
+        Assert.Equal(RunOutcome.Succeeded, (await repository.RestoreAsync(new RestoreRequest(resumed.SnapshotId!, target), Ct)).Outcome);
         TestData.AssertSameTree(source, Path.Combine(target, "src"));
     }
 

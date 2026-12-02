@@ -28,7 +28,7 @@ public sealed class MetadataFidelityTests
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, restored), Ct);
 
         TestData.AssertSameTree(source, Path.Combine(restored, "Documents"));
         TestData.AssertSameMetadata(source, Path.Combine(restored, "Documents"));
@@ -55,7 +55,7 @@ public sealed class MetadataFidelityTests
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
         var restored = temp.Combine("restored");
-        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, restored), Ct);
+        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, restored), Ct);
 
         Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
         Assert.Equal(RunOutcome.Succeeded, restore.Outcome);
@@ -87,7 +87,7 @@ public sealed class MetadataFidelityTests
 
         var second = await repository.BackupAsync(new BackupRequest([source]), Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId!, restored), Ct);
 
         Assert.Equal(0, second.Summary.Files);
         Assert.True(TestData.IsJunction(Path.Combine(restored, "Work", "Old")), "The folder from the parent snapshot was carried over.");
@@ -109,7 +109,7 @@ public sealed class MetadataFidelityTests
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, restored), Ct);
 
         Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
         Assert.Equal(1, backup.Summary.Files);

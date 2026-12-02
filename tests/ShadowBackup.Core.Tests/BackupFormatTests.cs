@@ -100,8 +100,10 @@ public sealed class BackupFormatTests
         var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
         backend.FailPut = name => name.StartsWith("index/", StringComparison.Ordinal);
 
-        await Assert.ThrowsAsync<IOException>(() => repository.BackupAsync(new BackupRequest([source]), Ct));
+        var result = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
+        Assert.Equal(RunOutcome.Failed, result.Outcome);
+        Assert.Null(result.SnapshotId);
         Assert.Empty(await backend.ListAsync("snapshots/", Ct).ToListAsync(Ct));
     }
 
@@ -114,11 +116,11 @@ public sealed class BackupFormatTests
         var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
         var packs = 0;
         backend.FailPut = name => name.StartsWith("data/", StringComparison.Ordinal) && ++packs == 3;
-        await Assert.ThrowsAsync<IOException>(() => repository.BackupAsync(new BackupRequest([source]), Ct));
+        Assert.Equal(RunOutcome.Failed, (await repository.BackupAsync(new BackupRequest([source]), Ct)).Outcome);
         backend.FailPut = _ => false;
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
 
         TestData.AssertSameTree(source, temp.Combine("restored", "source"));
     }

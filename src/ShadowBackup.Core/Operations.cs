@@ -58,12 +58,19 @@ public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long 
 /// <param name="Duration">Wall-clock duration of the run.</param>
 public sealed record BackupSummary(long Files, long Dirs, long BytesRead, long BytesAdded, int Warnings, TimeSpan Duration);
 
-/// <summary>The result of a backup Run that produced a Snapshot.</summary>
-/// <param name="Outcome">Succeeded, or CompletedWithWarnings when some sources could not be read.</param>
-/// <param name="SnapshotId">ID of the new Snapshot.</param>
-/// <param name="Summary">The numbers also recorded in the Snapshot.</param>
+/// <summary>The result of a backup Run.</summary>
+/// <param name="Outcome">
+/// Succeeded, or CompletedWithWarnings when some sources could not be read; Failed when writing to the Repository
+/// failed (see <see cref="Error"/>); Cancelled when the run was cancelled before its snapshot was written.
+/// </param>
+/// <param name="SnapshotId">ID of the new Snapshot; <see langword="null"/> when the run Failed or was Cancelled (no snapshot is visible then).</param>
+/// <param name="Summary">The numbers also recorded in the Snapshot; for a run without a snapshot, the work done until it ended.</param>
 /// <param name="Warnings">Every warning of the run.</param>
-public sealed record BackupResult(RunOutcome Outcome, string SnapshotId, BackupSummary Summary, IReadOnlyList<RunWarning> Warnings);
+public sealed record BackupResult(RunOutcome Outcome, string? SnapshotId, BackupSummary Summary, IReadOnlyList<RunWarning> Warnings)
+{
+    /// <summary>Why the run Failed; <see langword="null"/> for any other outcome.</summary>
+    public string? Error { get; init; }
+}
 
 /// <summary>What to restore and where.</summary>
 /// <param name="SnapshotId">A Snapshot ID, or a prefix of one that matches exactly one Snapshot.</param>

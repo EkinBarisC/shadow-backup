@@ -21,13 +21,13 @@ public sealed class BackupPipelineTests
 
         Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
         Assert.True(backend.MaxConcurrentPackPuts >= 2, $"At most {backend.MaxConcurrentPackPuts} pack upload(s) ran at once.");
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
         TestData.AssertSameTree(source, temp.Combine("restored", "source"));
         Assert.True((await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct)).IsIntact);
     }
 
     [Fact]
-    public async Task A_failed_pack_upload_fails_the_whole_run_with_that_error_and_leaves_no_snapshot()
+    public async Task A_failed_pack_upload_ends_the_whole_run_failed_with_that_error_and_leaves_no_snapshot()
     {
         using var temp = new TempDirectory();
         var source = CreateManyFiles(temp, files: 40, size: 24 * 1024);
@@ -36,13 +36,15 @@ public sealed class BackupPipelineTests
         var packs = 0;
         backend.FailPut = name => name.StartsWith("data/", StringComparison.Ordinal) && Interlocked.Increment(ref packs) == 5;
 
-        var error = await Assert.ThrowsAsync<IOException>(() => repository.BackupAsync(new BackupRequest([source]), Ct));
+        var failed = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
-        Assert.Contains("Simulated write failure", error.Message, StringComparison.Ordinal);
+        Assert.Equal(RunOutcome.Failed, failed.Outcome);
+        Assert.Null(failed.SnapshotId);
+        Assert.Contains("Simulated write failure", failed.Error, StringComparison.Ordinal);
         Assert.Empty(await backend.ListAsync("snapshots/", Ct).ToListAsync(Ct));
         backend.FailPut = _ => false;
         var retry = await repository.BackupAsync(new BackupRequest([source]), Ct);
-        await repository.RestoreAsync(new RestoreRequest(retry.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(retry.SnapshotId!, temp.Combine("restored")), Ct);
         TestData.AssertSameTree(source, temp.Combine("restored", "source"));
     }
 

@@ -114,7 +114,7 @@ public sealed class PruneTests
         var (repository, source, kept) = await RepositoryWithForgottenDataAsync(temp, backend);
         await File.WriteAllBytesAsync(Path.Combine(source, "new.bin"), TestData.Random(40_000, 9), Ct);
         backend.FailPut = name => name.StartsWith(RepositoryLayout.IndexPrefix, StringComparison.Ordinal);
-        await Assert.ThrowsAsync<IOException>(() => repository.BackupAsync(new BackupRequest([source]), Ct));
+        Assert.Equal(RunOutcome.Failed, (await repository.BackupAsync(new BackupRequest([source]), Ct)).Outcome);
         backend.FailPut = _ => false;
         File.Delete(Path.Combine(source, "new.bin"));
         Assert.True((await repository.VerifyAsync(new VerifyRequest(), Ct)).Summary.UnreferencedPacks > 0);
@@ -248,7 +248,7 @@ public sealed class PruneTests
         File.Delete(Path.Combine(source, "delete.bin"));
         var second = await repository.BackupAsync(new BackupRequest([source]), Ct);
         await repository.ForgetAsync(new ForgetRequest(KeepLast1), Ct);
-        return (repository, source, second.SnapshotId);
+        return (repository, source, second.SnapshotId!);
     }
 
     internal static async Task AssertKeptSnapshotIntactAsync(TempDirectory temp, Repository repository, string source, string kept)

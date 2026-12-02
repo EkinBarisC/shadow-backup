@@ -23,7 +23,7 @@ public sealed class ExcludeTests
             new BackupRequest([source]) { Excludes = [@"**\node_modules", "*.log"] },
             Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, restored), Ct);
 
         Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
         Assert.Equal(
@@ -50,7 +50,7 @@ public sealed class ExcludeTests
             new BackupRequest([source]) { Excludes = [Path.Combine(source, "CACHE"), "photo?.jpg"] },
             Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, restored), Ct);
 
         Assert.Equal(
             [@"sub\cache\b.bin", @"sub\photo.JPG"],
@@ -72,7 +72,7 @@ public sealed class ExcludeTests
 
         var second = await repository.BackupAsync(new BackupRequest([source]) { Excludes = ["node_modules", "*.log"] }, Ct);
         var restored = temp.Combine("restored");
-        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, restored), Ct);
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId!, restored), Ct);
 
         Assert.Equal(["main.js"], Directory.EnumerateFileSystemEntries(Path.Combine(restored, "Projects")).Select(Path.GetFileName));
         Assert.Equal(1, second.Summary.Files);

@@ -31,6 +31,26 @@ public sealed partial class BackupRestoreCommandTests
     }
 
     [Fact]
+    public async Task A_backup_that_cannot_write_to_the_repository_fails_with_the_error_and_saves_no_snapshot()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        Assert.Equal(ExitCode.Success, (await cli.RunAsync("init")).ExitCode);
+        // A file where the pack folder belongs: every pack write fails.
+        await File.WriteAllTextAsync(temp.Combine("repo", "data"), "in the way", Ct);
+
+        var backup = await cli.RunAsync("backup", source);
+
+        Assert.Equal(ExitCode.Failure, backup.ExitCode);
+        Assert.Contains("error: The backup failed and no snapshot was saved: ", backup.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("saved", backup.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(temp.Combine("repo", "snapshots")));
+    }
+
+    [Fact]
     public async Task Backup_skips_paths_matching_exclude_options()
     {
         using var temp = new TempDirectory();

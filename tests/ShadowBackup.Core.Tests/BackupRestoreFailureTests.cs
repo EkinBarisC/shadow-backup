@@ -12,7 +12,7 @@ public sealed class BackupRestoreFailureTests
         using var temp = new TempDirectory();
         var (repository, backup) = await BackUpOneFileAsync(temp);
 
-        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId[..8], temp.Combine("restored")), Ct);
+        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId![..8], temp.Combine("restored")), Ct);
 
         Assert.Equal(backup.SnapshotId, restore.SnapshotId);
         Assert.Equal(1, restore.Summary.Files);
@@ -41,7 +41,7 @@ public sealed class BackupRestoreFailureTests
         await File.WriteAllTextAsync(temp.Combine("restored", "file.txt"), "mine", Ct);
 
         var error = await Assert.ThrowsAsync<RepositoryException>(
-            () => repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct));
+            () => repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct));
 
         Assert.Equal(RepositoryError.TargetNotEmpty, error.Error);
         Assert.Equal("mine", await File.ReadAllTextAsync(temp.Combine("restored", "file.txt"), Ct));
@@ -92,7 +92,7 @@ public sealed class BackupRestoreFailureTests
             backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
         }
 
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
         Assert.Equal(RunOutcome.CompletedWithWarnings, backup.Outcome);
         var warning = Assert.Single(backup.Warnings);
         Assert.EndsWith("locked.txt", warning.Path, StringComparison.Ordinal);
@@ -121,7 +121,7 @@ public sealed class BackupRestoreFailureTests
         await backend.DeleteAsync(pack, Ct);
         await backend.PutIfAbsentAsync(pack, bytes, Ct);
 
-        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
 
         Assert.Equal(RunOutcome.Failed, restore.Outcome);
         Assert.Equal(1, restore.Summary.FilesFailed);

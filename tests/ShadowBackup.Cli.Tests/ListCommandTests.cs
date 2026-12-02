@@ -19,7 +19,7 @@ public sealed class ListCommandTests
         Assert.Equal(ExitCode.Success, result.ExitCode);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Matches("^ID +Time +Host +Plan +Tags +Added +Paths$", lines[0]);
-        Assert.StartsWith(fixture.Tagged.SnapshotId[..8] + " ", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith(fixture.Tagged.SnapshotId![..8] + " ", lines[1], StringComparison.Ordinal);
         Assert.Contains(Environment.MachineName, lines[1], StringComparison.Ordinal);
         Assert.Contains("daily,work", lines[1], StringComparison.Ordinal);
         Assert.Contains(fixture.Documents, lines[1], StringComparison.Ordinal);
@@ -85,7 +85,7 @@ public sealed class ListCommandTests
     {
         using var temp = new TempDirectory();
         var fixture = await Fixture.CreateAsync(temp);
-        var id = fixture.Tagged.SnapshotId[..8];
+        var id = fixture.Tagged.SnapshotId![..8];
 
         var top = await fixture.Cli.RunAsync("ls", id);
         var folder = await fixture.Cli.RunAsync("ls", id, "Documents");
@@ -105,7 +105,7 @@ public sealed class ListCommandTests
         using var temp = new TempDirectory();
         var fixture = await Fixture.CreateAsync(temp);
 
-        var result = await fixture.Cli.RunAsync("ls", fixture.Tagged.SnapshotId[..8], "Documents", "-R", "--json");
+        var result = await fixture.Cli.RunAsync("ls", fixture.Tagged.SnapshotId![..8], "Documents", "-R", "--json");
 
         Assert.Equal(ExitCode.Success, result.ExitCode);
         using var json = JsonDocument.Parse(result.Output);
@@ -130,7 +130,7 @@ public sealed class ListCommandTests
         using var temp = new TempDirectory();
         var fixture = await Fixture.CreateAsync(temp);
 
-        var result = await fixture.Cli.RunAsync("ls", fixture.Tagged.SnapshotId, "Nope");
+        var result = await fixture.Cli.RunAsync("ls", fixture.Tagged.SnapshotId!, "Nope");
 
         Assert.Equal(ExitCode.Failure, result.ExitCode);
         Assert.Contains("no folder or file 'Nope'", result.Error, StringComparison.Ordinal);

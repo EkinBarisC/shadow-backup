@@ -52,18 +52,34 @@ internal static partial class BackupCommand
                 progress?.Complete();
             }
 
-            LogSnapshotSaved(context.Logger, result.SnapshotId, result.Outcome, result.Summary.BytesRead, result.Summary.BytesAdded);
+            LogBackupEnded(context.Logger, result.Outcome, result.SnapshotId, result.Summary.BytesRead, result.Summary.BytesAdded);
             foreach (var warning in result.Warnings)
             {
                 await context.Host.Error.WriteLineAsync($"warning: {warning.Path}: {warning.Message}").ConfigureAwait(false);
             }
 
             var summary = result.Summary;
-            await context.Host.Output.WriteLineAsync($"Snapshot {result.SnapshotId} saved").ConfigureAwait(false);
+            if (result.SnapshotId is { } snapshotId)
+            {
+                await context.Host.Output.WriteLineAsync($"Snapshot {snapshotId} saved").ConfigureAwait(false);
+            }
+
             await context.Host.Output.WriteLineAsync(
                 $"Files: {summary.Files}  Folders: {summary.Dirs}  Read: {Bytes(summary.BytesRead)}  Added: {Bytes(summary.BytesAdded)}  " +
                 $"Warnings: {summary.Warnings}  Duration: {summary.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s").ConfigureAwait(false);
-            return result.Outcome == RunOutcome.Succeeded ? ExitCode.Success : ExitCode.CompletedWithWarnings;
+            switch (result.Outcome)
+            {
+                case RunOutcome.Succeeded:
+                    return ExitCode.Success;
+                case RunOutcome.CompletedWithWarnings:
+                    return ExitCode.CompletedWithWarnings;
+                case RunOutcome.Cancelled:
+                    await context.Host.Error.WriteLineAsync("error: Cancelled. No snapshot was saved.").ConfigureAwait(false);
+                    return ExitCode.Cancelled;
+                default:
+                    await context.Host.Error.WriteLineAsync($"error: The backup failed and no snapshot was saved: {result.Error}").ConfigureAwait(false);
+                    return ExitCode.Failure;
+            }
         });
         return command;
     }
@@ -127,6 +143,6 @@ internal static partial class BackupCommand
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Saved snapshot {SnapshotId} ({Outcome}); read {BytesRead} bytes, added {BytesAdded} bytes")]
-    private static partial void LogSnapshotSaved(ILogger logger, string snapshotId, RunOutcome outcome, long bytesRead, long bytesAdded);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Backup ended {Outcome} with snapshot {SnapshotId}; read {BytesRead} bytes, added {BytesAdded} bytes")]
+    private static partial void LogBackupEnded(ILogger logger, RunOutcome outcome, string? snapshotId, long bytesRead, long bytesAdded);
 }

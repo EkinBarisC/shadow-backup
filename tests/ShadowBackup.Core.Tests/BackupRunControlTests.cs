@@ -24,7 +24,7 @@ public sealed class BackupRunControlTests
         }
 
         Assert.Equal(RunOutcome.Succeeded, second.Outcome);
-        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId!, temp.Combine("restored")), Ct);
         TestData.AssertSameTree(source, temp.Combine("restored", "source"));
     }
 
@@ -69,7 +69,7 @@ public sealed class BackupRunControlTests
     }
 
     [Fact]
-    public async Task Cancelling_while_files_are_read_makes_no_snapshot_visible()
+    public async Task Cancelling_while_files_are_read_ends_the_run_cancelled_with_no_snapshot_visible()
     {
         using var temp = new TempDirectory();
         var source = await ChangeDetectionTests.CreateSourceAsync(temp);
@@ -77,9 +77,11 @@ public sealed class BackupRunControlTests
         var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => repository.BackupAsync(new BackupRequest([source]), new SyncProgress<BackupProgress>(_ => cts.Cancel()), cts.Token));
+        var result = await repository.BackupAsync(new BackupRequest([source]), new SyncProgress<BackupProgress>(_ => cts.Cancel()), cts.Token);
 
+        Assert.Equal(RunOutcome.Cancelled, result.Outcome);
+        Assert.Null(result.SnapshotId);
+        Assert.True(result.Summary.Files + result.Summary.BytesRead > 0, "The summary counts the work done before the cancel.");
         Assert.Empty(await backend.ListAsync("snapshots/", Ct).ToListAsync(Ct));
         await AssertRepositoryStillWorksAsync(repository, source, temp, "after-read-cancel");
     }
@@ -111,16 +113,9 @@ public sealed class BackupRunControlTests
             backend.Operations = 0;
             backend.CancelAt = (cancelAt, cts);
 
-            bool completed;
-            try
-            {
-                await repository.BackupAsync(new BackupRequest([source]), cts.Token);
-                completed = true;
-            }
-            catch (OperationCanceledException)
-            {
-                completed = false;
-            }
+            var result = await repository.BackupAsync(new BackupRequest([source]), cts.Token);
+            var completed = result.Outcome != RunOutcome.Cancelled;
+            Assert.Equal(completed, result.SnapshotId is not null);
 
             backend.CancelAt = null;
             var after = await backend.ListAsync("snapshots/", Ct).ToListAsync(Ct);
@@ -140,7 +135,7 @@ public sealed class BackupRunControlTests
     {
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
         Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
-        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine(target)), Ct);
+        await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine(target)), Ct);
         TestData.AssertSameTree(source, temp.Combine(target, "source"));
     }
 

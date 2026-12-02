@@ -20,7 +20,7 @@ public sealed class ChangeDetectionTests
         Assert.Equal(0, second.Summary.BytesRead);
         Assert.Equal(0, second.Summary.BytesAdded);
         Assert.Equal(first.Summary.Files, second.Summary.Files);
-        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId!, temp.Combine("restored")), Ct);
         TestData.AssertSameTree(source, temp.Combine("restored", "source"));
     }
 
@@ -37,7 +37,7 @@ public sealed class ChangeDetectionTests
         var second = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
         Assert.Equal("edited notes".Length + "brand new".Length, second.Summary.BytesRead);
-        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId!, temp.Combine("restored")), Ct);
         TestData.AssertSameTree(source, temp.Combine("restored", "source"));
     }
 
@@ -56,7 +56,7 @@ public sealed class ChangeDetectionTests
         var second = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
         Assert.Equal(5, second.Summary.BytesRead);
-        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, temp.Combine("restored")), Ct);
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId!, temp.Combine("restored")), Ct);
         Assert.Equal("NOTES", await File.ReadAllTextAsync(temp.Combine("restored", "source", "sub", "notes.txt"), Ct));
     }
 
@@ -101,8 +101,8 @@ public sealed class ChangeDetectionTests
         var second = await repository.BackupAsync(new BackupRequest([source]) { ForceReread = true }, Ct);
         var snapshots = new Snapshots.SnapshotStore(repository.Backend, repository.Keys);
 
-        Assert.Null((await snapshots.ReadAsync(first.SnapshotId, Ct)).Parent);
-        Assert.Equal(first.SnapshotId, (await snapshots.ReadAsync(second.SnapshotId, Ct)).Parent);
+        Assert.Null((await snapshots.ReadAsync(first.SnapshotId!, Ct)).Parent);
+        Assert.Equal(first.SnapshotId!, (await snapshots.ReadAsync(second.SnapshotId!, Ct)).Parent);
     }
 
     [Fact]
@@ -119,8 +119,8 @@ public sealed class ChangeDetectionTests
 
         Assert.True(first.Summary.BytesRead > 0, "A plan's first backup has no parent, even if a manual one of the same folder exists.");
         Assert.Equal(0, second.Summary.BytesRead);
-        Assert.Equal(first.SnapshotId, (await snapshots.ReadAsync(second.SnapshotId, Ct)).Parent);
-        Assert.NotEqual(manual.SnapshotId, (await snapshots.ReadAsync(first.SnapshotId, Ct)).Parent);
+        Assert.Equal(first.SnapshotId!, (await snapshots.ReadAsync(second.SnapshotId!, Ct)).Parent);
+        Assert.NotEqual(manual.SnapshotId!, (await snapshots.ReadAsync(first.SnapshotId!, Ct)).Parent);
     }
 
     internal static async Task<string> CreateSourceAsync(TempDirectory temp)

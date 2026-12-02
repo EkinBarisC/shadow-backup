@@ -131,7 +131,7 @@ public sealed class SelectiveRestoreTests
         await backend.DeleteAsync(pack, Ct);
         await backend.PutIfAbsentAsync(pack, bytes, Ct);
 
-        var result = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
+        var result = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId!, temp.Combine("restored")), Ct);
 
         Assert.Equal(RunOutcome.Failed, result.Outcome);
         Assert.Equal(1, result.Summary.FilesFailed);
@@ -208,7 +208,7 @@ public sealed class SelectiveRestoreTests
         await File.WriteAllBytesAsync(Path.Combine(music, "song.mp3"), TestData.Random(3_000, seed: 2), Ct);
         var repository = await TestRepository.InitSmallAsync(new InMemoryStorageBackend(), "pw", Ct);
         var backup = await repository.BackupAsync(new BackupRequest([documents, music]), Ct);
-        return (repository, backup.SnapshotId);
+        return (repository, backup.SnapshotId!);
     }
 
     /// <summary>Records reports synchronously (unlike Progress&lt;T&gt;, which posts them).</summary>

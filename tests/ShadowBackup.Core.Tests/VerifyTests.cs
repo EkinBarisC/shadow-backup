@@ -67,9 +67,9 @@ public sealed class VerifyTests
 
         string[] files = [Path.Join("docs", "a.bin"), Path.Join("docs", "sub", "b.bin"), Path.Join("docs", "c.bin")];
         Assert.All(files, file => Assert.Contains(affected, a => a.Path == file));
-        Assert.Contains(new VerifyAffected(backups[0].SnapshotId, Path.Join("docs", "a.bin")), affected);
-        Assert.Contains(new VerifyAffected(backups[1].SnapshotId, Path.Join("docs", "a.bin")), affected);
-        Assert.DoesNotContain(new VerifyAffected(backups[0].SnapshotId, Path.Join("docs", "c.bin")), affected);
+        Assert.Contains(new VerifyAffected(backups[0].SnapshotId!, Path.Join("docs", "a.bin")), affected);
+        Assert.Contains(new VerifyAffected(backups[1].SnapshotId!, Path.Join("docs", "a.bin")), affected);
+        Assert.DoesNotContain(new VerifyAffected(backups[0].SnapshotId!, Path.Join("docs", "c.bin")), affected);
     }
 
     [Fact]
@@ -150,9 +150,9 @@ public sealed class VerifyTests
 
         var result = await repository.VerifyAsync(new VerifyRequest(), Ct);
 
-        Assert.Equal([new VerifyAffected(backups[0].SnapshotId, null)], Assert.Single(result.Problems, p => p.Subject == snapshot).Affected);
+        Assert.Equal([new VerifyAffected(backups[0].SnapshotId!, null)], Assert.Single(result.Problems, p => p.Subject == snapshot).Affected);
         Assert.Contains(result.Problems, p => p.Subject.StartsWith("index/", StringComparison.Ordinal));
-        Assert.Contains(result.Problems, p => p.Affected.Contains(new VerifyAffected(backups[1].SnapshotId, null)));
+        Assert.Contains(result.Problems, p => p.Affected.Contains(new VerifyAffected(backups[1].SnapshotId!, null)));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class VerifyTests
         await File.WriteAllBytesAsync(file, TestData.Random(20_000, seed: 4), Ct);
         var backend = new RecordingBackend(new InMemoryStorageBackend()) { FailPut = name => name.StartsWith("index/", StringComparison.Ordinal) };
         var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
-        await Assert.ThrowsAsync<IOException>(() => repository.BackupAsync(new BackupRequest([file]), Ct));
+        Assert.Equal(RunOutcome.Failed, (await repository.BackupAsync(new BackupRequest([file]), Ct)).Outcome);
 
         var result = await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct);
 

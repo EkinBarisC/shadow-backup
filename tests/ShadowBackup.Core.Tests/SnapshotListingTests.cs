@@ -187,6 +187,6 @@ public sealed class SnapshotListingTests
         await File.WriteAllTextAsync(Path.Combine(source, "sub", "deeper", "c.txt"), "gamma", Ct);
         var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
-        return (repository, backup.SnapshotId, source);
+        return (repository, backup.SnapshotId!, source);
     }
 }

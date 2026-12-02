@@ -115,8 +115,8 @@ public sealed class ForgetTests
         repository.TimeZone = TimeZoneInfo.Utc;
         var first = await repository.BackupAsync(new BackupRequest([source]), Ct);
         var store = new SnapshotStore(repository.Backend, repository.Keys);
-        var template = await store.ReadAsync(first.SnapshotId, Ct);
-        await repository.Backend.DeleteAsync(RepositoryLayout.SnapshotName(first.SnapshotId), Ct);
+        var template = await store.ReadAsync(first.SnapshotId!, Ct);
+        await repository.Backend.DeleteAsync(RepositoryLayout.SnapshotName(first.SnapshotId!), Ct);
 
         var ids = new string[days];
         for (var day = 0; day < days; day++)

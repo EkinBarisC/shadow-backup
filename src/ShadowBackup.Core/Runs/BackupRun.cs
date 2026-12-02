@@ -18,7 +18,8 @@ namespace ShadowBackup.Runs;
 /// bottom-up as soon as their children have IDs; then packs and the index are flushed, and only then is the snapshot
 /// written. Links are never followed. Files unchanged since the Parent snapshot reuse its content without being read
 /// (<see cref="IChangeSource"/>). Cancellation before the snapshot write leaves no snapshot; the first failing stage
-/// fails the run with its error.
+/// fails the run with its error. <see cref="RunAsync"/> throws both; the caller turns them into a Cancelled or Failed
+/// result with <see cref="EndedWithoutSnapshot"/>.
 /// </summary>
 internal sealed class BackupRun(
     Chunker chunker,
@@ -40,6 +41,7 @@ internal sealed class BackupRun(
     private long _bytesRead;
     private long _bytesReused;
     private ExcludeMatcher _excludes = new([]);
+    private BlobWriter? _writer;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
@@ -81,6 +83,24 @@ internal sealed class BackupRun(
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
     }
 
+    /// <summary>
+    /// The result of a run that ended without a snapshot (Failed or Cancelled), with the work <paramref name="run"/> did
+    /// until then; <paramref name="run"/> is <see langword="null"/> when it ended before the run started.
+    /// </summary>
+    public static BackupResult EndedWithoutSnapshot(BackupRun? run, RunOutcome outcome, string? error, TimeSpan duration)
+    {
+        if (run is null)
+        {
+            return new BackupResult(outcome, null, new BackupSummary(0, 0, 0, 0, 0, duration), []) { Error = error };
+        }
+
+        lock (run._lock)
+        {
+            var summary = new BackupSummary(run._files, run._dirs, run._bytesRead, run._writer?.BytesAdded ?? 0, run._warnings.Count, duration);
+            return new BackupResult(outcome, null, summary, [.. run._warnings]) { Error = error };
+        }
+    }
+
     private static string ProgramName =>
         $"ShadowBackup/{typeof(BackupRun).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"}";
 
@@ -97,6 +117,7 @@ internal sealed class BackupRun(
         // Not disposed: folder tasks of a failed run may still release it after this returns.
         var pendingFolders = new SemaphoreSlim(options.PendingFolders);
         var writer = startWriter(scope);
+        _writer = writer;
         var files = Channel.CreateBounded<FileJob>(new BoundedChannelOptions(options.Readers * 2) { SingleWriter = true });
         var readers = Enumerable.Range(0, options.Readers).Select(_ => scope.Run(token => ReadFilesAsync(files.Reader, writer, scope, token))).ToArray();
         try

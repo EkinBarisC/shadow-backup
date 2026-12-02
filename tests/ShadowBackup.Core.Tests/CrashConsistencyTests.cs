@@ -256,8 +256,8 @@ public sealed class CrashConsistencyTests
         private async Task CommitAsync(Repository repository)
         {
             var result = await repository.BackupAsync(new BackupRequest([_source]), Ct);
-            _expected[result.SnapshotId] = Copy(result.SnapshotId);
-            _committed.Add(result.SnapshotId);
+            _expected[result.SnapshotId!] = Copy(result.SnapshotId!);
+            _committed.Add(result.SnapshotId!);
         }
 
         private async Task WriteFileAsync(Random random, string name)

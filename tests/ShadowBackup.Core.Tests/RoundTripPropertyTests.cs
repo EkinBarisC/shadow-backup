@@ -74,7 +74,7 @@ public sealed class RoundTripPropertyTests
 
                 var first = await repository.BackupAsync(new BackupRequest([source]), ct);
                 var second = await repository.BackupAsync(new BackupRequest([source]), ct);
-                var restore = await repository.RestoreAsync(new RestoreRequest(first.SnapshotId, temp.Combine("restored")), ct);
+                var restore = await repository.RestoreAsync(new RestoreRequest(first.SnapshotId!, temp.Combine("restored")), ct);
 
                 TestData.AssertSameTree(source, temp.Combine("restored", "source"));
                 TestData.AssertSameMetadata(source, temp.Combine("restored", "source"));

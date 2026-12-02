@@ -52,8 +52,8 @@ public sealed class LockTests
             results = await Task.WhenAll(a.BackupAsync(new BackupRequest([first]), Ct), b.BackupAsync(new BackupRequest([second]), Ct));
         }
 
-        await a.RestoreAsync(new RestoreRequest(results[0].SnapshotId, temp.Combine("r1")), Ct);
-        await b.RestoreAsync(new RestoreRequest(results[1].SnapshotId, temp.Combine("r2")), Ct);
+        await a.RestoreAsync(new RestoreRequest(results[0].SnapshotId!, temp.Combine("r1")), Ct);
+        await b.RestoreAsync(new RestoreRequest(results[1].SnapshotId!, temp.Combine("r2")), Ct);
         TestData.AssertSameTree(first, temp.Combine("r1", "first"));
         TestData.AssertSameTree(second, temp.Combine("r2", "second"));
         Assert.Empty(await a.ListLocksAsync(Ct));
@@ -123,10 +123,11 @@ public sealed class LockTests
             await Task.Delay(20, Ct);
             current = await repository.ListLocksAsync(Ct);
         }
-        while (current.Any(l => l.Id == original.Id));
+        // A listing can come back empty when the lock it listed is replaced before it is read, so wait for one that saw
+        // the replacement.
+        while (current.Count == 0 || current.Any(l => l.Id == original.Id));
 
         // Mid-refresh, the next lock may already exist while the previous one is not yet deleted.
-        Assert.NotEmpty(current);
         Assert.All(current, l => Assert.True(l.Refreshed > original.Refreshed));
         Assert.All(current, l => Assert.Equal(original.Created, l.Created));
     }

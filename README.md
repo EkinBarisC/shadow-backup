@@ -2,7 +2,7 @@
 
 Encrypted, deduplicating, versioned backup for Windows. Think of it as Time Machine for a PC, built on .NET 10.
 
-> **Status: being rewritten from scratch.** The design is complete and documented. The code is starting with milestone M1. The original 2024 implementation is archived under the [`legacy`](../../tree/legacy) tag and branch.
+> **Status: being rewritten from scratch.** The design is complete and documented. Milestone M1 (engine and CLI, repository format v1) is done; M2 (Windows integration) is next. The original 2024 implementation is archived under the [`legacy`](../../tree/legacy) tag and branch.
 
 ## What it will do
 
@@ -30,7 +30,7 @@ Encrypted, deduplicating, versioned backup for Windows. Think of it as Time Mach
 
 - [Domain language](CONTEXT.md)
 - [Architecture decision records](docs/adr/README.md)
-- [Repository format (draft)](docs/format.md)
+- [Repository format v1 (normative)](docs/format.md)
 - [Roadmap](docs/roadmap.md)
 
 ## License

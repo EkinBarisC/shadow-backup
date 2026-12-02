@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Windows: the tests back up real folders through the ShadowBackup.Windows metadata provider. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The frozen format-v1 fixture repository (FormatFixtureTests). -->
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ShadowBackup.Core\ShadowBackup.Core.csproj" />
+    <ProjectReference Include="..\..\src\ShadowBackup.Windows\ShadowBackup.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

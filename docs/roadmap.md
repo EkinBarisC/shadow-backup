@@ -2,7 +2,10 @@
 
 Each milestone can be demoed on its own. The engine is made solid before the UI is built ([ADR 0002](adr/0002-rewrite-from-scratch.md)).
 
-## M1: Engine + CLI
+## M1: Engine + CLI — done
+
+Shipped December 2026. Repository format v1 is frozen and normative; a committed fixture repository guards it on every build.
+
 - Repository format v1 ([format.md](format.md)): FastCDC chunker, HMAC Blob IDs, AES-256-GCM, Argon2id key files, zstd, packs, indexes, snapshots, locks.
 - Local storage backend.
 - CLI commands: `init`, `backup`, `snapshots`, `ls`, `restore`, `verify`, `forget`, `prune`, `key passwd`, `key recovery`.

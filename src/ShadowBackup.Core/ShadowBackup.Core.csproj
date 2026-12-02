@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ShadowBackup</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="NSec.Cryptography" />
+    <PackageReference Include="ZstdSharp.Port" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShadowBackup.Core.Tests" />
+    <InternalsVisibleTo Include="ShadowBackup.Cli.Tests" />
+    <InternalsVisibleTo Include="ShadowBackup.Benchmarks" />
+  </ItemGroup>
+
+</Project>

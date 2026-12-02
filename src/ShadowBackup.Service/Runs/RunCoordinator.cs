@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Security.Principal;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +35,8 @@ internal sealed partial class RunCoordinator(
     public const string ManualTrigger = "manual";
 
     private const string BackupKind = "backup";
+
+    private const string RestoreKind = "restore";
 
     private readonly ConcurrentDictionary<Guid, RunHandle> _active = new();
     private volatile bool _stopping;
@@ -72,6 +75,50 @@ internal sealed partial class RunCoordinator(
             StartedAt = time.GetUtcNow(),
         };
 
+        var handle = await RecordStartAsync(record, BackupKind, cancellationToken).ConfigureAwait(false);
+
+        // Not awaited: the run outlives the call that started it. ExecuteBackupAsync never throws.
+        _ = Task.Run(() => ExecuteBackupAsync(handle, start), CancellationToken.None);
+        return handle;
+    }
+
+    /// <summary>
+    /// Records a new restore run and starts it in the background, as <see cref="StartBackupAsync"/> does. The restore
+    /// writes on <see cref="RestoreStart.Caller"/>'s token for the whole run; the run disposes that token when it ends.
+    /// </summary>
+    /// <exception cref="ServiceStoppingException">The service is stopping and starts no more runs.</exception>
+    public async Task<RunHandle> StartRestoreAsync(RestoreStart start, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        if (_stopping)
+        {
+            throw new ServiceStoppingException();
+        }
+
+        var record = new RunRecord
+        {
+            Id = Guid.NewGuid(),
+            Kind = RunKindValue.Restore,
+            Status = RunStatusValue.Running,
+            Trigger = start.Trigger,
+            OwnerSid = start.OwnerSid,
+            RepositoryId = start.Repository.Id,
+            RepositoryName = start.Repository.Name,
+            Sources = [.. start.Request.Paths],
+            SnapshotId = start.Request.SnapshotId,
+            TargetPath = start.Request.TargetPath,
+            StartedAt = time.GetUtcNow(),
+        };
+
+        var handle = await RecordStartAsync(record, RestoreKind, cancellationToken).ConfigureAwait(false);
+
+        // Not awaited, as for a backup. ExecuteRestoreAsync never throws.
+        _ = Task.Run(() => ExecuteRestoreAsync(handle, start), CancellationToken.None);
+        return handle;
+    }
+
+    private async Task<RunHandle> RecordStartAsync(RunRecord record, string kind, CancellationToken cancellationToken)
+    {
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
@@ -81,11 +128,8 @@ internal sealed partial class RunCoordinator(
 
         var handle = new RunHandle(record, metrics);
         _active[record.Id] = handle;
-        metrics.Started(BackupKind);
-        LogRunStarted(logger, record.Id, BackupKind, record.RepositoryName, record.OwnerSid, record.Trigger);
-
-        // Not awaited: the run outlives the call that started it. ExecuteBackupAsync never throws.
-        _ = Task.Run(() => ExecuteBackupAsync(handle, start), CancellationToken.None);
+        metrics.Started(kind);
+        LogRunStarted(logger, record.Id, kind, record.RepositoryName, record.OwnerSid, record.Trigger);
         return handle;
     }
 
@@ -224,6 +268,90 @@ internal sealed partial class RunCoordinator(
             record.Error = "The service stopped while the run was in progress. The next backup reuses the data it already stored.";
         }
 
+        await EndAsync(handle, BackupKind, queued, warnings).ConfigureAwait(false);
+    }
+
+    private async Task ExecuteRestoreAsync(RunHandle handle, RestoreStart start)
+    {
+        var record = handle.Started;
+        var warnings = new List<RunWarning>();
+        var queued = true;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var registered = scope.ServiceProvider.GetRequiredService<RegisteredRepositories>();
+
+            // Opened as the service (the key, the share); the repository stays reached as the service throughout.
+            using var opened = await registered.OpenAsync(start.Repository, handle.Token).ConfigureAwait(false);
+            var repository = opened.Repository;
+            repository.FileSystem = fileSystem;
+            repository.Logger = logger;
+            repository.LockWaitTimeout = start.LockWait;
+
+            metrics.Dequeued();
+            queued = false;
+
+            // Everything the restore writes, it writes as the caller: only where they could write themselves (ADR 0008).
+            var result = await WindowsIdentity.RunImpersonatedAsync(
+                start.Caller.AccessToken,
+                () => repository.RestoreAsync(start.Request, handle, handle.Token)).ConfigureAwait(false);
+
+            record.Status = result.Outcome switch
+            {
+                RunOutcome.Succeeded => RunStatusValue.Succeeded,
+                RunOutcome.CompletedWithWarnings => RunStatusValue.CompletedWithWarnings,
+                RunOutcome.Cancelled => RunStatusValue.Cancelled,
+                _ => RunStatusValue.Failed,
+            };
+            record.SnapshotId = result.SnapshotId;
+            if (result.Outcome == RunOutcome.Failed)
+            {
+                record.Error = $"{result.Summary.FilesFailed} file(s) or folder(s) could not be restored because their data in the repository is damaged.";
+            }
+
+            record.Files = result.Summary.Files;
+            record.Dirs = result.Summary.Dirs;
+            record.BytesWritten = result.Summary.BytesWritten;
+            record.FilesSkipped = result.Summary.FilesSkipped;
+            record.FilesFailed = result.Summary.FilesFailed;
+            record.DurationMs = (long)result.Summary.Duration.TotalMilliseconds;
+            warnings.AddRange(result.Warnings);
+        }
+        catch (OperationCanceledException) when (handle.Token.IsCancellationRequested)
+        {
+            record.Status = RunStatusValue.Cancelled;
+        }
+        catch (Exception ex) when (ExpectedFailure(ex, start.Repository) is { } message)
+        {
+            record.Status = RunStatusValue.Failed;
+            record.Error = message;
+        }
+#pragma warning disable CA1031 // A run's failure is recorded in its history, whatever it is; the service keeps going.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogRunCrashed(logger, record.Id, ex);
+            record.Status = RunStatusValue.Failed;
+            record.Error = $"Unexpected error: {ex.Message}";
+        }
+        finally
+        {
+            start.Caller.Dispose();
+        }
+
+        if (record.Status == RunStatusValue.Cancelled && handle.Interrupted)
+        {
+            record.Status = RunStatusValue.Interrupted;
+            record.Error = "The service stopped while the restore was in progress. Files restored so far stay; restore again to complete it.";
+        }
+
+        await EndAsync(handle, RestoreKind, queued, warnings).ConfigureAwait(false);
+    }
+
+    /// <summary>Records how a run ended with its warnings, takes it off the active runs and tells its watchers.</summary>
+    private async Task EndAsync(RunHandle handle, string kind, bool queued, List<RunWarning> warnings)
+    {
+        var record = handle.Started;
         record.EndedAt = time.GetUtcNow();
         record.WarningCount = warnings.Count;
         var warningRecords = warnings
@@ -232,7 +360,7 @@ internal sealed partial class RunCoordinator(
         await RecordEndAsync(record, warningRecords).ConfigureAwait(false);
 
         _active.TryRemove(record.Id, out _);
-        metrics.Ended(BackupKind, record.Status.ToString(), queued);
+        metrics.Ended(kind, record.Status.ToString(), queued);
         LogRunEnded(logger, record.Id, record.Status, record.SnapshotId, record.WarningCount);
         if (record.Status == RunStatusValue.Failed)
         {
@@ -260,7 +388,7 @@ internal sealed partial class RunCoordinator(
     }
 
     /// <summary>The message a run records for a failure that is not a bug: the repository or its key is not usable.</summary>
-    private static string? ExpectedFailure(Exception exception, RepositoryRegistration repository) => exception switch
+    internal static string? ExpectedFailure(Exception exception, RepositoryRegistration repository) => exception switch
     {
         RepositoryException or StorageException or StoredKeyMissingException or IOException or UnauthorizedAccessException => exception.Message,
         CryptographicException =>
@@ -303,6 +431,23 @@ internal sealed partial class RunCoordinator(
 /// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
 /// <param name="Trigger">What started it.</param>
 internal sealed record BackupStart(RepositoryRegistration Repository, BackupRequest Request, OwnerAccess Access, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger);
+
+/// <summary>What to restore from which registered repository, for whom, and how long to wait for a conflicting lock.</summary>
+/// <param name="Repository">The registered repository.</param>
+/// <param name="Request">The restore, naming the snapshot by its full ID (resolved among those the caller may see).</param>
+/// <param name="OwnerSid">The account the run belongs to: the caller.</param>
+/// <param name="Caller">
+/// The caller's own copy of their impersonation token: the restore writes on it for the whole run, which disposes it.
+/// </param>
+/// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
+/// <param name="Trigger">What started it.</param>
+internal sealed record RestoreStart(
+    RepositoryRegistration Repository,
+    RestoreRequest Request,
+    string OwnerSid,
+    WindowsIdentity Caller,
+    TimeSpan LockWait,
+    string Trigger = RunCoordinator.ManualTrigger);
 
 /// <summary>The service is stopping and starts no more runs.</summary>
 internal sealed class ServiceStoppingException : Exception

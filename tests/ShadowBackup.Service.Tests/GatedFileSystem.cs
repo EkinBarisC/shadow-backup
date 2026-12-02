@@ -6,7 +6,8 @@ namespace ShadowBackup.Service.Tests;
 /// <summary>
 /// The real Windows file system, except that reading the content of the files <paramref name="gated"/> picks waits
 /// until the test calls <see cref="Release"/> (or the run is cancelled). It holds a backup in the middle of its run, so a
-/// test can attach to it, cancel it or restart the service under it. Register it in place of the service's
+/// test can attach to it, cancel it or restart the service under it. Writing an alternate data stream of a gated file
+/// waits the same way, which holds a restore (of a file that has one). Register it in place of the service's
 /// <see cref="IFileSystemMetadata"/>.
 /// </summary>
 internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMetadata
@@ -24,6 +25,13 @@ internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMet
 
     /// <summary>Lets every waiting and later read through.</summary>
     public void Release() => _released.TrySetResult();
+
+    /// <summary>Marks the gate reached and waits until it is released.</summary>
+    internal async Task WaitAsync(CancellationToken cancellationToken)
+    {
+        _reached.TrySetResult();
+        await _released.Task.WaitAsync(cancellationToken);
+    }
 
     public Stream OpenRead(string path)
     {
@@ -45,7 +53,12 @@ internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMet
 
     public Stream OpenStream(string path, string name) => _inner.OpenStream(path, name);
 
-    public Stream CreateStream(string path, string name) => _inner.CreateStream(path, name);
+    /// <summary>Writing an alternate data stream of a gated file waits at the gate: it holds a restore mid-way.</summary>
+    public Stream CreateStream(string path, string name)
+    {
+        var stream = _inner.CreateStream(path, name);
+        return gated(path) ? new GatedWriteStream(stream, this) : stream;
+    }
 
     /// <summary>A file whose reads wait at the gate.</summary>
     private sealed class GatedStream(Stream inner, GatedFileSystem gate) : Stream
@@ -100,5 +113,62 @@ internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMet
 
             base.Dispose(disposing);
         }
+    }
+}
+
+/// <summary>A restored alternate data stream whose writes wait at the gate.</summary>
+internal sealed class GatedWriteStream(Stream inner, GatedFileSystem gate) : Stream
+{
+    public override bool CanRead => false;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => true;
+
+    public override long Length => inner.Length;
+
+    public override long Position
+    {
+        get => inner.Position;
+        set => throw new NotSupportedException();
+    }
+
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken);
+        await inner.WriteAsync(buffer, cancellationToken);
+    }
+
+    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        gate.WaitAsync(CancellationToken.None).GetAwaiter().GetResult();
+        inner.Write(buffer, offset, count);
+    }
+
+    public override void Flush() => inner.Flush();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override async ValueTask DisposeAsync()
+    {
+        await inner.DisposeAsync();
+        await base.DisposeAsync();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            inner.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

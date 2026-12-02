@@ -2,6 +2,11 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
 
+using ShadowBackup.Contracts;
+
+using BackupSummary = ShadowBackup.BackupSummary;
+using SnapshotPlan = ShadowBackup.SnapshotPlan;
+
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary><c>snapshots</c>: list the Snapshots in the repository, optionally filtered.</summary>
@@ -33,7 +38,6 @@ internal static class SnapshotsCommand
         };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var filter = new SnapshotFilter
             {
                 Paths = context.ParseResult.GetValue(paths) ?? [],
@@ -41,7 +45,17 @@ internal static class SnapshotsCommand
                 Plan = context.ParseResult.GetValue(plan),
             };
 
-            var snapshots = await repository.ListSnapshotsAsync(filter, cancellationToken).ConfigureAwait(false);
+            // A registered repository is listed by the service, which shows only the snapshots the caller may see.
+            IReadOnlyList<SnapshotInfo> snapshots;
+            if (context.ResolveRegisteredRepository() is { } registered)
+            {
+                snapshots = await ListInServiceAsync(context, registered, filter, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+                snapshots = await repository.ListSnapshotsAsync(filter, cancellationToken).ConfigureAwait(false);
+            }
 
             if (context.ParseResult.GetValue(json))
             {
@@ -56,6 +70,42 @@ internal static class SnapshotsCommand
         });
         return command;
     }
+
+    private static async Task<IReadOnlyList<SnapshotInfo>> ListInServiceAsync(
+        CommandContext context, string repository, SnapshotFilter filter, CancellationToken cancellationToken)
+    {
+        var request = new ListSnapshotsRequest { Repository = repository, Plan = filter.Plan ?? string.Empty };
+
+        // Paths are compared as full paths, so they are made full here: the service does not share this process's folder.
+        request.Paths.AddRange(filter.Paths.Select(Path.GetFullPath));
+        request.Tags.AddRange(filter.Tags);
+
+        using var channel = context.CreateServiceChannel();
+        var reply = await new Contracts.Snapshots.SnapshotsClient(channel).ListAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return [.. reply.Snapshots.Select(ToCore)];
+    }
+
+    private static SnapshotInfo ToCore(Snapshot snapshot) =>
+        new(
+            snapshot.Id,
+            snapshot.Time.ToDateTimeOffset(),
+            snapshot.Parent.Length > 0 ? snapshot.Parent : null,
+            snapshot.Host,
+            snapshot.Plan is { } plan ? new SnapshotPlan(Guid.Parse(plan.Id), plan.Name) : null,
+            [.. snapshot.Paths],
+            [.. snapshot.Tags],
+            snapshot.Outcome == SnapshotOutcome.CompletedWithWarnings ? RunOutcome.CompletedWithWarnings : RunOutcome.Succeeded,
+            new BackupSummary(
+                snapshot.Summary.Files,
+                snapshot.Summary.Dirs,
+                snapshot.Summary.BytesRead,
+                snapshot.Summary.BytesAdded,
+                (int)snapshot.Summary.Warnings,
+                snapshot.Summary.Duration?.ToTimeSpan() ?? TimeSpan.Zero))
+        {
+            OwnerSid = snapshot.OwnerSid.Length > 0 ? snapshot.OwnerSid : null,
+            ShadowCopy = snapshot.ShadowCopy,
+        };
 
     private static async Task WriteTableAsync(TextWriter output, IReadOnlyList<SnapshotInfo> snapshots)
     {

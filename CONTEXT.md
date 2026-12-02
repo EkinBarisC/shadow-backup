@@ -30,6 +30,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Run** | One execution of a plan (or a manual action). It has an outcome: **Succeeded**, **Completed with warnings**, **Failed** or **Cancelled**. |
 | **Backup** | A run that produces a new snapshot. |
 | **Restore** | Writing the contents of a snapshot (or part of one) to the original or another location. |
+| **Conflict policy** | What a restore does when a file already exists at the target: **skip** it, **overwrite** it, or **keep both** (restore under a new name such as `name (1).ext`). |
 | **Verify** | Checking repository integrity. *Structural* verify checks that indexes and packs agree. *Data* verify decrypts and authenticates blobs, all of them or a sample. |
 | **Retention policy** | The rules (GFS: hourly, daily, weekly, monthly, yearly, plus keep-last-N) that decide which snapshots of a plan are kept. |
 | **Forget** | Removing snapshots that fall outside the retention policy. This only deletes snapshot files. |

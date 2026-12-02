@@ -119,14 +119,37 @@ public sealed class Repository
         var marker = await ReadMarkerAsync(backend, cancellationToken).ConfigureAwait(false);
 
         byte[]? masterSecret = null;
+        var damaged = new List<RepositoryException>();
         await foreach (var name in backend.ListAsync(RepositoryLayout.KeysPrefix, cancellationToken).ConfigureAwait(false))
         {
-            var document = KeyFile.Parse(name, await backend.GetAsync(name, cancellationToken).ConfigureAwait(false));
+            var stored = await backend.GetAsync(name, cancellationToken).ConfigureAwait(false);
+            KeyFileDocument document;
+            try
+            {
+                document = KeyFile.Parse(name, stored);
+            }
+            catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
+            {
+                // A damaged key file must not lock out a credential whose own key file is intact.
+                damaged.Add(ex);
+                continue;
+            }
+
             masterSecret = KeyFile.TryUnwrap(document, credential);
             if (masterSecret is not null)
             {
                 break;
             }
+
+            if (document.Kind == credential.Kind.ToFormatString() && name != RepositoryLayout.KeyName(RepositoryLayout.ContentId(stored)))
+            {
+                damaged.Add(new RepositoryException(RepositoryError.Corrupt, $"Key file '{name}' is damaged: its contents do not match its name."));
+            }
+        }
+
+        if (masterSecret is null && damaged.Count > 0)
+        {
+            throw new RepositoryException(RepositoryError.Corrupt, string.Join(" ", damaged.Select(ex => ex.Message)), damaged[0]);
         }
 
         if (masterSecret is null)
@@ -161,7 +184,17 @@ public sealed class Repository
     /// repository fails the run and leaves no snapshot.
     /// </summary>
     /// <exception cref="RepositoryException"><see cref="RepositoryError.InvalidSource"/> or <see cref="RepositoryError.Corrupt"/>.</exception>
-    public async Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default)
+    public Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default) =>
+        BackupAsync(request, progress: null, cancellationToken);
+
+    /// <inheritdoc cref="BackupAsync(BackupRequest, CancellationToken)"/>
+    /// <param name="request">What to back up.</param>
+    /// <param name="progress">Receives counts so far after each file, folder and chunk; may be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the run with <see cref="OperationCanceledException"/>. A cancelled run leaves the repository valid and
+    /// no snapshot visible; packs it already uploaded stay until prune.
+    /// </param>
+    public async Task<BackupResult> BackupAsync(BackupRequest request, IProgress<BackupProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var held = await LockAsync(exclusive: false, "backup", cancellationToken).ConfigureAwait(false);
@@ -169,23 +202,56 @@ public sealed class Repository
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
         var writer = new BlobWriter(Backend, Keys, compressor, index, Config.PackTargetSize);
-        var run = new BackupRun(new Chunker(Keys.GearSeed, Config.Chunker), writer, new SnapshotStore(Backend, Keys));
+        var run = new BackupRun(
+            new Chunker(Keys.GearSeed, Config.Chunker),
+            writer,
+            new BlobReader(Backend, Keys, compressor, index),
+            index,
+            new SnapshotStore(Backend, Keys),
+            progress);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Restores a whole Snapshot into an empty or new target folder, verifying every blob it reads.</summary>
+    /// <summary>Restores a Snapshot, or the selected parts of it, verifying every blob it reads.</summary>
     /// <exception cref="RepositoryException">
-    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/>.
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.PathNotFound"/>,
+    /// <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/> (when the snapshot itself is damaged).
     /// </exception>
-    public async Task<RestoreResult> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken = default)
+    public Task<RestoreResult> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken = default) =>
+        RestoreAsync(request, progress: null, cancellationToken);
+
+    /// <summary>
+    /// Restores a Snapshot, or the selected parts of it (<see cref="RestoreRequest.Paths"/>), applying
+    /// <see cref="RestoreRequest.Conflicts"/> to entries that already exist. Every blob is authenticated as it is read:
+    /// a file whose data is damaged is not written, gets a warning naming it, and the restore continues and ends
+    /// <see cref="RunOutcome.Failed"/>. Cancelling ends the restore with <see cref="RunOutcome.Cancelled"/>; files
+    /// restored so far stay, and no partially written file is left behind.
+    /// </summary>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.PathNotFound"/>,
+    /// <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/> (when the snapshot itself is damaged).
+    /// </exception>
+    public async Task<RestoreResult> RestoreAsync(RestoreRequest request, IProgress<RestoreProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var held = await LockAsync(exclusive: false, "restore", cancellationToken).ConfigureAwait(false);
         await using var heldLock = held.ConfigureAwait(false);
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
-        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
+        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys), progress);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies the Repository: structurally always, and by decrypting blobs when <see cref="VerifyRequest.ReadData"/> is set.
+    /// Strictly read-only. Damage is reported as problems naming the affected snapshots and files, not thrown.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="VerifyRequest.ReadDataSubset"/> is not above 0 and at most 1.</exception>
+    public async Task<VerifyResult> VerifyAsync(VerifyRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var compressor = CreateCompressor();
+        return await new VerifyRun(Backend, Keys, compressor).RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Lists every Lock in the repository with its holder and whether it is stale.</summary>

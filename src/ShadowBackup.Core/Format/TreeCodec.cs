@@ -36,7 +36,9 @@ internal static class TreeCodec
         {
             if (!IsSafeName(node.Name)
                 || (node.Type == NodeType.File && node.Content is null)
-                || (node.Type == NodeType.Dir && node.Subtree is null))
+                || (node.Type == NodeType.Dir && node.Subtree is null)
+                || (node.Type is NodeType.Symlink or NodeType.Junction && string.IsNullOrEmpty(node.LinkTarget))
+                || !Enum.IsDefined(node.Type))
             {
                 throw new RepositoryException(RepositoryError.Corrupt, $"Tree {id} has an invalid node '{node.Name}'.");
             }

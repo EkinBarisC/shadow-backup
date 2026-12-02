@@ -61,6 +61,30 @@ internal sealed class SnapshotStore(IStorageBackend backend, RepositoryKeys keys
         return snapshots;
     }
 
+    /// <summary>
+    /// The Parent snapshot (docs/format.md §13.1): the latest snapshot of the same Plan, or for a manual backup
+    /// (<paramref name="plan"/> is <see langword="null"/>) the latest one from the same host with the same source paths.
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    public async Task<(string Id, SnapshotDocument Snapshot)?> FindParentAsync(
+        Guid? plan, string host, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        (string Id, SnapshotDocument Snapshot)? latest = null;
+        foreach (var (id, snapshot) in await ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var samePlan = plan is { } planId
+                ? snapshot.Plan?.Id == planId
+                : string.Equals(snapshot.Host, host, StringComparison.OrdinalIgnoreCase)
+                    && snapshot.Paths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
+            if (samePlan && (latest is null || snapshot.Time > latest.Value.Snapshot.Time))
+            {
+                latest = (id, snapshot);
+            }
+        }
+
+        return latest;
+    }
+
     public async Task<SnapshotDocument> ReadAsync(string id, CancellationToken cancellationToken)
     {
         var name = RepositoryLayout.SnapshotName(id);

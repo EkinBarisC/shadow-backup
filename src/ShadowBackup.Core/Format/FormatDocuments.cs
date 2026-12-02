@@ -85,14 +85,30 @@ internal sealed record TreeNode(string Name, NodeType Type)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? Mtime { get; init; }
 
+    /// <summary>NTFS change time (metadata or content changed); used for change detection.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Ctime { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Attributes { get; init; }
+
+    /// <summary>File ID (<c>0x</c> + 16 hex digits); used only for change detection, never restored.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FileId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BlobId>? Content { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BlobId? Subtree { get; init; }
+
+    /// <summary>A symlink's or junction's target, exactly as stored in the link.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LinkTarget { get; init; }
+
+    /// <summary><see langword="true"/> for a symlink whose target is relative to the link's folder; omitted otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Relative { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<NodeType>))]
@@ -103,6 +119,12 @@ internal enum NodeType
 
     [JsonStringEnumMemberName("dir")]
     Dir,
+
+    [JsonStringEnumMemberName("symlink")]
+    Symlink,
+
+    [JsonStringEnumMemberName("junction")]
+    Junction,
 }
 
 /// <summary>Encrypted lock, <c>locks/&lt;id&gt;</c> (docs/format.md §12).</summary>

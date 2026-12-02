@@ -31,7 +31,14 @@ internal sealed class BlobReader(IStorageBackend backend, RepositoryKeys keys, I
             throw Corrupt(id, $"is missing from pack {location.PackId}", ex);
         }
 
-        if (!Envelope.TryOpen(keys.EncKey, BlobWriter.ObjectTypeOf(type), envelope, out var stored))
+        return Open(keys, compressor, id, blob, envelope);
+    }
+
+    /// <summary>Authenticates and decompresses one blob envelope and checks it against its Blob ID and index entry.</summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Corrupt"/> if any check fails.</exception>
+    public static byte[] Open(RepositoryKeys keys, ICompressor compressor, BlobId id, IndexBlob blob, ReadOnlySpan<byte> envelope)
+    {
+        if (!Envelope.TryOpen(keys.EncKey, BlobWriter.ObjectTypeOf(blob.Type), envelope, out var stored))
         {
             throw Corrupt(id, "failed authentication");
         }

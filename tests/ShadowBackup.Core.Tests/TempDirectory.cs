@@ -17,9 +17,18 @@ internal sealed class TempDirectory : IDisposable
     {
         try
         {
+            // Restored read-only files would otherwise block the delete. Links are not followed.
+            foreach (var entry in TestData.Walk(Path))
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+                {
+                    entry.Attributes &= ~FileAttributes.ReadOnly;
+                }
+            }
+
             Directory.Delete(Path, recursive: true);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort; the OS temp cleaner gets the rest.
         }

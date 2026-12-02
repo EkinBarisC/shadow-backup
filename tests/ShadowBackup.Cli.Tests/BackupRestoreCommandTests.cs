@@ -31,6 +31,26 @@ public sealed partial class BackupRestoreCommandTests
     }
 
     [Fact]
+    public async Task Backup_skips_paths_matching_exclude_options()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("app");
+        Directory.CreateDirectory(Path.Combine(source, "node_modules"));
+        await File.WriteAllTextAsync(Path.Combine(source, "main.js"), "main", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "debug.log"), "noise", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "node_modules", "dep.js"), "dep", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        var backup = await cli.RunAsync("backup", source, "--exclude", @"**\node_modules", "-e", "*.log");
+        var snapshotId = SnapshotIdPattern().Match(backup.Output).Groups[1].Value;
+        await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("restored"));
+
+        Assert.Equal(ExitCode.Success, backup.ExitCode);
+        Assert.Equal(["main.js"], Directory.EnumerateFileSystemEntries(temp.Combine("restored", "app")).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public async Task A_backup_with_unreadable_files_completes_with_warnings_and_exit_code_3()
     {
         using var temp = new TempDirectory();
@@ -84,6 +104,40 @@ public sealed partial class BackupRestoreCommandTests
 
         Assert.Equal(ExitCode.Failure, result.ExitCode);
         Assert.Contains("No snapshot matches", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Restore_selects_paths_and_applies_the_conflict_policy()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "sub", "b.txt"), "beta", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+        var snapshotId = SnapshotIdPattern().Match((await cli.RunAsync("backup", source)).Output).Groups[1].Value;
+        var target = temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        await File.WriteAllTextAsync(Path.Combine(target, "Documents", "a.txt"), "mine", Ct);
+
+        var refused = await cli.RunAsync("restore", snapshotId, "-t", target, "--path", "Documents/a.txt");
+        var kept = await cli.RunAsync("restore", snapshotId, "-t", target, "--path", "Documents/a.txt", "--conflict", "keep-both");
+        var skipped = await cli.RunAsync("restore", snapshotId, "-t", target, "-p", "Documents/a.txt", "-p", "Documents/sub", "--conflict", "skip");
+        var missing = await cli.RunAsync("restore", snapshotId, "-t", target, "-p", "Documents/nope", "--conflict", "skip");
+        var invalid = await cli.RunAsync("restore", snapshotId, "-t", target, "--conflict", "replace");
+
+        Assert.Equal(ExitCode.Failure, refused.ExitCode);
+        Assert.Contains("--conflict", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Success, kept.ExitCode);
+        Assert.Equal("alpha", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "a (1).txt"), Ct));
+        Assert.Equal(ExitCode.Success, skipped.ExitCode);
+        Assert.Contains("Skipped: 1", skipped.Output, StringComparison.Ordinal);
+        Assert.Equal("mine", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "a.txt"), Ct));
+        Assert.Equal("beta", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "sub", "b.txt"), Ct));
+        Assert.Equal(ExitCode.Failure, missing.ExitCode);
+        Assert.Contains("Documents/nope", missing.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.UsageError, invalid.ExitCode);
     }
 
     [GeneratedRegex("Snapshot ([0-9a-f]{64}) saved")]

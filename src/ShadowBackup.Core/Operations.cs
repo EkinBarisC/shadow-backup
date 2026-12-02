@@ -21,9 +21,33 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     /// <summary>Free-form labels stored with the Snapshot.</summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
 
-    /// <summary>The Plan this backup runs for, recorded in the Snapshot; <see langword="null"/> for a manual backup.</summary>
+    /// <summary>
+    /// Patterns of paths never to back up, matched case-insensitively against full paths, for example <c>**\node_modules</c>.
+    /// <c>*</c> matches within a path segment, <c>?</c> one character and <c>**</c> any number of segments; a pattern
+    /// without a drive or leading separator matches at any depth. An excluded folder is skipped with all its contents.
+    /// </summary>
+    public IReadOnlyList<string> Excludes { get; init; } = [];
+
+    /// <summary>
+    /// Read every file even if it looks unchanged since the Parent snapshot, for users who do not trust timestamps.
+    /// The Parent snapshot is still recorded.
+    /// </summary>
+    public bool ForceReread { get; init; }
+
+    /// <summary>
+    /// The Plan this backup runs for, recorded in the Snapshot; <see langword="null"/> for a manual backup.
+    /// The Parent snapshot is the latest snapshot of this Plan.
+    /// </summary>
     public SnapshotPlan? Plan { get; init; }
 }
+
+/// <summary>Live progress of a backup Run; counts so far.</summary>
+/// <param name="Files">Files finished so far (read or reused unchanged from the Parent snapshot).</param>
+/// <param name="Dirs">Folders finished so far.</param>
+/// <param name="BytesRead">Bytes of file content read so far.</param>
+/// <param name="BytesReused">Bytes of file content reused from the Parent snapshot without being read.</param>
+/// <param name="CurrentPath">The file or folder being processed.</param>
+public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long BytesReused, string? CurrentPath);
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>
 /// <param name="Files">Files stored in the Snapshot.</param>
@@ -43,18 +67,110 @@ public sealed record BackupResult(RunOutcome Outcome, string SnapshotId, BackupS
 
 /// <summary>What to restore and where.</summary>
 /// <param name="SnapshotId">A Snapshot ID, or a prefix of one that matches exactly one Snapshot.</param>
-/// <param name="TargetPath">A folder that does not exist yet or is empty. Each top-level entry of the Snapshot is restored inside it.</param>
-public sealed record RestoreRequest(string SnapshotId, string TargetPath);
+/// <param name="TargetPath">
+/// The folder to restore into. Each top-level entry of the Snapshot (or each selected path) is restored inside it, at
+/// its path within the Snapshot. Without <see cref="Conflicts"/> it must not exist yet or be empty.
+/// </param>
+public sealed record RestoreRequest(string SnapshotId, string TargetPath)
+{
+    /// <summary>
+    /// Files or folders to restore, as paths within the Snapshot (for example <c>Documents/report.docx</c>; '/' or ''
+    /// separated, matched case-insensitively). Empty restores the whole Snapshot.
+    /// </summary>
+    public IReadOnlyList<string> Paths { get; init; } = [];
+
+    /// <summary>
+    /// What to do when a file being restored already exists in the target. Null refuses a target folder that is not
+    /// empty (<see cref="RepositoryError.TargetNotEmpty"/>); with a policy, existing folders are merged into.
+    /// </summary>
+    public ConflictPolicy? Conflicts { get; init; }
+}
+
+/// <summary>What a restore does when the target already has an entry where a file or folder is to be restored.</summary>
+public enum ConflictPolicy
+{
+    /// <summary>Leave the existing entry alone and do not restore that file (or folder).</summary>
+    Skip,
+
+    /// <summary>
+    /// Replace an existing file. The new content is fully written and verified before it replaces the old file. A folder
+    /// is never replaced by a file, nor a file by a folder; such an entry is skipped with a warning.
+    /// </summary>
+    Overwrite,
+
+    /// <summary>Restore next to the existing entry under a free name: <c>name (1).ext</c>, <c>name (2).ext</c>, ...</summary>
+    KeepBoth,
+}
 
 /// <param name="Files">Files restored.</param>
-/// <param name="Dirs">Folders restored.</param>
+/// <param name="Dirs">Folders created.</param>
 /// <param name="BytesWritten">Bytes of file content written.</param>
 /// <param name="Duration">Wall-clock duration of the restore.</param>
-public sealed record RestoreSummary(long Files, long Dirs, long BytesWritten, TimeSpan Duration);
+public sealed record RestoreSummary(long Files, long Dirs, long BytesWritten, TimeSpan Duration)
+{
+    /// <summary>Files not restored because of the conflict policy (or because a folder was in the way).</summary>
+    public long FilesSkipped { get; init; }
+
+    /// <summary>Files (and folders) not restored because their data in the Repository is damaged. Each has a warning.</summary>
+    public long FilesFailed { get; init; }
+}
+
+/// <summary>Restore progress, reported as data is written.</summary>
+/// <param name="FilesTotal">Files selected for restore.</param>
+/// <param name="BytesTotal">Bytes of file content selected for restore.</param>
+/// <param name="FilesDone">Files handled so far: restored, skipped or failed.</param>
+/// <param name="BytesDone">Bytes handled so far, including those of skipped and failed files.</param>
+/// <param name="CurrentPath">The path within the Snapshot being restored, if any.</param>
+public sealed record RestoreProgress(long FilesTotal, long BytesTotal, long FilesDone, long BytesDone, string? CurrentPath);
 
 /// <summary>The result of a restore.</summary>
-/// <param name="Outcome">How the restore ended.</param>
+/// <param name="Outcome">
+/// Succeeded; CompletedWithWarnings; Failed when some data could not be restored because it is damaged (the rest is
+/// restored); or Cancelled.
+/// </param>
 /// <param name="SnapshotId">The full ID of the restored Snapshot.</param>
 /// <param name="Summary">What was written.</param>
 /// <param name="Warnings">Every warning of the restore.</param>
 public sealed record RestoreResult(RunOutcome Outcome, string SnapshotId, RestoreSummary Summary, IReadOnlyList<RunWarning> Warnings);
+
+/// <summary>
+/// What to Verify. The structural check always runs: every file's name matches the SHA-256 of its contents, index and
+/// packs agree, and every blob a Snapshot references is indexed. <see cref="ReadData"/> adds the data check.
+/// </summary>
+public sealed record VerifyRequest
+{
+    /// <summary>Also decrypt and authenticate the blobs of every pack (or of a sample, see <see cref="ReadDataSubset"/>) and recompute their Blob IDs.</summary>
+    public bool ReadData { get; init; }
+
+    /// <summary>The share of packs whose blobs the data check reads, chosen at random: above 0, at most 1 (all of them).</summary>
+    public double ReadDataSubset { get; init; } = 1.0;
+}
+
+/// <summary>A file or folder of a Snapshot that a problem puts at risk.</summary>
+/// <param name="SnapshotId">The affected Snapshot.</param>
+/// <param name="Path">The path inside the Snapshot (top-level entry first); <see langword="null"/> when the whole Snapshot is affected.</param>
+public sealed record VerifyAffected(string SnapshotId, string? Path);
+
+/// <summary>Damage that Verify found.</summary>
+/// <param name="Subject">The damaged object: a repository file name (for example <c>data/ab/ab12…</c>) or <c>blob &lt;id&gt;</c>.</param>
+/// <param name="Message">What is wrong with it.</param>
+/// <param name="Affected">The Snapshots and files it puts at risk; empty when no Snapshot depends on it.</param>
+public sealed record VerifyProblem(string Subject, string Message, IReadOnlyList<VerifyAffected> Affected);
+
+/// <param name="Snapshots">Snapshot files checked.</param>
+/// <param name="IndexFiles">Index files checked.</param>
+/// <param name="Packs">Indexed packs checked against their content hash and header.</param>
+/// <param name="PacksDataRead">Packs whose blobs were all decrypted and authenticated.</param>
+/// <param name="BlobsRead">Blobs decrypted and authenticated (data check plus every tree blob).</param>
+/// <param name="UnreferencedPacks">Packs no index lists, left by an interrupted run; prune removes them.</param>
+/// <param name="Duration">Wall-clock duration.</param>
+public sealed record VerifySummary(int Snapshots, int IndexFiles, int Packs, int PacksDataRead, long BlobsRead, int UnreferencedPacks, TimeSpan Duration);
+
+/// <summary>The result of Verify. Verify never writes to the Repository.</summary>
+/// <param name="Problems">Every problem found; empty for an intact Repository.</param>
+/// <param name="Summary">What was checked.</param>
+public sealed record VerifyResult(IReadOnlyList<VerifyProblem> Problems, VerifySummary Summary)
+{
+    /// <summary>Whether Verify found no problem.</summary>
+    public bool IsIntact => Problems.Count == 0;
+}

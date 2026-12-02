@@ -97,7 +97,8 @@ public sealed class BackupRestoreTests
 
         var twice = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
-        Assert.Equal(300_000, twice.Summary.BytesRead);
+        // original.bin is unchanged since the parent and is not read again; the two copies are.
+        Assert.Equal(200_000, twice.Summary.BytesRead);
         // Only the changed trees are new; with real 1 MiB chunks their share is far smaller still.
         Assert.True(twice.Summary.BytesAdded < once.Summary.BytesAdded / 8, $"Added {twice.Summary.BytesAdded} of {once.Summary.BytesAdded} bytes for duplicated content.");
     }

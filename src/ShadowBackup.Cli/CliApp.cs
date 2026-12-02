@@ -16,6 +16,7 @@ internal static class CliApp
             globals.UseRecoveryKey,
             globals.Verbose,
             globals.LockWait,
+            globals.Offline,
         };
         root.Subcommands.Add(InitCommand.Create(host, globals));
         root.Subcommands.Add(KeyCommand.Create(host, globals));

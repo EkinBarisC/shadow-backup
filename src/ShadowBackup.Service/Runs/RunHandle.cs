@@ -178,4 +178,11 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
 }
 
 /// <summary>A run as it ended and was recorded in history, with every warning in order.</summary>
-internal sealed record FinishedRun(RunRecord Run, IReadOnlyList<RunWarningRecord> Warnings);
+internal sealed record FinishedRun(RunRecord Run, IReadOnlyList<RunWarningRecord> Warnings)
+{
+    /// <summary>
+    /// The event carrying what a verify, forget or prune found or did, sent to the clients watching it end; not part of
+    /// history, so a run replayed from history has none.
+    /// </summary>
+    public Contracts.RunEvent? Report { get; init; }
+}

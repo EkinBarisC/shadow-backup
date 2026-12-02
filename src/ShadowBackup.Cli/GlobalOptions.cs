@@ -17,6 +17,13 @@ internal sealed class GlobalOptions
         Recursive = true,
     };
 
+    public Option<bool> Offline { get; } = new("--offline")
+    {
+        Description = "Work on the repository folder in this process, without the Shadow Backup service (for recovery on a PC without it). "
+            + "--repo is always a folder then; snapshots made offline have no owner.",
+        Recursive = true,
+    };
+
     public Option<int> LockWait { get; } = new("--lock-wait")
     {
         Description = "Seconds to wait for a conflicting lock (e.g. a running prune) to be released before giving up. Default: 0, fail at once.",

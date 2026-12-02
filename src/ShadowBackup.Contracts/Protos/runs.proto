@@ -7,7 +7,8 @@ option csharp_namespace = "ShadowBackup.Contracts";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/duration.proto";
 
-// Runs: backups the service executes, their live progress and their history. A standard user sees and controls only
+// Runs: backups and repository maintenance (verify, forget, prune, key changes) the service executes, their live
+// progress and their history. A standard user sees and controls only
 // their own runs; administrators see and control every run.
 service Runs {
   // Starts a backup of the caller's sources into a registered repository and streams its events until it ends:
@@ -35,6 +36,19 @@ service Runs {
 
   // One run with every warning it recorded. Its owner or an administrator.
   rpc Get(GetRunRequest) returns (GetRunReply);
+
+  // Verifies a registered repository as a run and streams its events, as Backup does; RunEvent.verify carries the
+  // report just before the warnings and RunEvent.ended. Any member may call it; for a standard user, the paths a
+  // problem affects are shown only in the caller's own snapshots.
+  rpc Verify(StartVerifyRequest) returns (stream RunEvent);
+
+  // Applies a Retention policy as a run (RunEvent.forget carries the decisions). Any member may call it; a standard
+  // user's forget considers only the snapshots they own, an administrator's every snapshot.
+  rpc Forget(StartForgetRequest) returns (stream RunEvent);
+
+  // Prunes a registered repository as a run (RunEvent.prune carries the summary). Any member may call it: prune
+  // only removes data no snapshot references.
+  rpc Prune(StartPruneRequest) returns (stream RunEvent);
 }
 
 // What a run does.
@@ -42,6 +56,13 @@ enum RunKind {
   RUN_KIND_UNSPECIFIED = 0;
   RUN_KIND_BACKUP = 1;
   RUN_KIND_RESTORE = 2;
+  RUN_KIND_VERIFY = 3;
+  RUN_KIND_FORGET = 4;
+  RUN_KIND_PRUNE = 5;
+  // Repositories.ChangePassword.
+  RUN_KIND_CHANGE_PASSWORD = 6;
+  // Repositories.NewRecoveryKey.
+  RUN_KIND_NEW_RECOVERY_KEY = 7;
 }
 
 // What a restore does with an entry that already exists in the target (Core ConflictPolicy).
@@ -141,7 +162,131 @@ message RunEvent {
     // The run as it ended. Always the last event.
     RunInfo ended = 4;
     RestoreProgress restore_progress = 10;
+    // What a verify, forget or prune found or did; sent once, before the warnings, when the operation itself ran.
+    VerifyReport verify = 11;
+    ForgetReport forget = 12;
+    PruneReport prune = 13;
   }
+}
+
+message StartVerifyRequest {
+  // The registered repository's name or ID.
+  string repository = 1;
+  // Also decrypt and authenticate the blobs of read_data_subset of the packs.
+  bool read_data = 2;
+  // The share of packs to read with read_data, above 0 and at most 1; 0 means all.
+  double read_data_subset = 3;
+  uint32 lock_wait_seconds = 4;
+}
+
+// A GFS retention policy (Core RetentionPolicy). Each count is a number of periods; unset is unlimited, 0 turns
+// the rule off. At least one rule must keep something.
+message RetentionPolicy {
+  optional uint32 keep_last = 1;
+  optional uint32 keep_hourly = 2;
+  optional uint32 keep_daily = 3;
+  optional uint32 keep_weekly = 4;
+  optional uint32 keep_monthly = 5;
+  optional uint32 keep_yearly = 6;
+}
+
+message StartForgetRequest {
+  string repository = 1;
+  RetentionPolicy policy = 2;
+  // Only snapshots whose sources include every one of these fully qualified paths.
+  repeated string paths = 3;
+  // Only snapshots carrying every one of these tags.
+  repeated string tags = 4;
+  // Only snapshots of this plan (name or ID); empty for any.
+  string plan = 5;
+  bool dry_run = 6;
+  uint32 lock_wait_seconds = 7;
+}
+
+message StartPruneRequest {
+  string repository = 1;
+  // Repack a partly used pack only when more than this share of it is unused, from 0 to 1.
+  double waste_threshold = 2;
+  bool dry_run = 3;
+  uint32 lock_wait_seconds = 4;
+}
+
+// What a verify found (Core VerifyResult).
+message VerifyReport {
+  VerifySummary summary = 1;
+  repeated VerifyProblem problems = 2;
+  // Why verify could not read the repository; empty when it could.
+  string error = 3;
+}
+
+message VerifySummary {
+  int32 snapshots = 1;
+  int32 index_files = 2;
+  int32 packs = 3;
+  int32 packs_data_read = 4;
+  int64 blobs_read = 5;
+  int32 unreferenced_packs = 6;
+  google.protobuf.Duration duration = 7;
+}
+
+message VerifyProblem {
+  string subject = 1;
+  string message = 2;
+  repeated VerifyAffected affected = 3;
+}
+
+message VerifyAffected {
+  string snapshot_id = 1;
+  // The affected file or folder; empty when the whole snapshot is affected.
+  string path = 2;
+}
+
+// What a forget decided (Core ForgetResult).
+message ForgetReport {
+  bool dry_run = 1;
+  repeated RetentionGroup groups = 2;
+  // Why forget failed; empty when it did not.
+  string error = 3;
+}
+
+// One plan's, or one host-and-paths', snapshots and what the policy decided for each, oldest first.
+message RetentionGroup {
+  // Both empty when the group is a host-and-paths group.
+  string plan_id = 1;
+  string plan_name = 2;
+  optional string host = 3;
+  repeated string paths = 4;
+  repeated RetentionDecision decisions = 5;
+}
+
+message RetentionDecision {
+  string snapshot_id = 1;
+  // The snapshot's time, ISO 8601 with the offset it was recorded with.
+  string time = 2;
+  // Why it is kept (Core KeepReasons flags: last 1, hourly 2, daily 4, weekly 8, monthly 16, yearly 32); 0 = removed.
+  uint32 keep_reasons = 3;
+}
+
+// What a prune did, or would do in a dry run (Core PruneResult).
+message PruneReport {
+  bool dry_run = 1;
+  PruneSummary summary = 2;
+  // Why prune failed; empty when it did not.
+  string error = 3;
+}
+
+message PruneSummary {
+  int32 snapshots = 1;
+  int32 packs = 2;
+  int32 packs_deleted = 3;
+  int32 packs_repacked = 4;
+  int32 packs_written = 5;
+  int32 unreferenced_packs_deleted = 6;
+  int32 index_files_deleted = 7;
+  int64 blobs_unused = 8;
+  int64 bytes_repacked = 9;
+  int64 bytes_freed = 10;
+  google.protobuf.Duration duration = 11;
 }
 
 // A run, in progress or finished.

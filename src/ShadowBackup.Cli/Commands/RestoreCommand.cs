@@ -58,8 +58,8 @@ internal static partial class RestoreCommand
                 RestoreSecurityDescriptors = context.ParseResult.GetValue(restoreAcls),
             };
 
-            // A registered repository is restored by the service, as a run with history that writes as this account.
-            if (context.ResolveRegisteredRepository() is { } registered)
+            // Unless --offline, the repository is restored by the service, as a run with history that writes as this account.
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
                 return await RestoreInServiceAsync(context, registered, request, cancellationToken).ConfigureAwait(false);
             }

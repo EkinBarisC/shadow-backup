@@ -46,6 +46,12 @@ public sealed record SnapshotFilter
 
     /// <summary>A plan name (case-insensitive) or plan ID the snapshot must belong to.</summary>
     public string? Plan { get; init; }
+
+    /// <summary>
+    /// The SID the snapshot must record as its owner (case-insensitive). Snapshots without an owner (made before M2 or
+    /// offline) never match it.
+    /// </summary>
+    public string? OwnerSid { get; init; }
 }
 
 /// <summary>What part of a Snapshot's tree to list.</summary>

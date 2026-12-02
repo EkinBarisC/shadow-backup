@@ -189,6 +189,11 @@ internal enum RunKindValue
 {
     Backup = 1,
     Restore = 2,
+    Verify = 3,
+    Forget = 4,
+    Prune = 5,
+    ChangePassword = 6,
+    NewRecoveryKey = 7,
 }
 
 /// <summary>Where a run is, or how it ended. Stored as its number; never renumber.</summary>

@@ -36,9 +36,9 @@ internal static class LsCommand
                 Recursive = context.ParseResult.GetValue(recursive),
             };
 
-            // A registered repository is browsed through the service, which lists only a snapshot the caller may see.
+            // Unless --offline, the repository is browsed through the service, which lists only a snapshot the caller may see.
             TreeListing listing;
-            if (context.ResolveRegisteredRepository() is { } registered)
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
                 listing = await BrowseInServiceAsync(context, registered, request, cancellationToken).ConfigureAwait(false);
             }

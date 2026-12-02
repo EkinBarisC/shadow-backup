@@ -91,7 +91,8 @@ internal static partial class CommandAction
         return host.QueryInstalledService() switch
         {
             InstalledServiceState.NotInstalled =>
-                "The Shadow Backup service is not installed. Install it first (in a development checkout: scripts/dev-setup.ps1, elevated).",
+                "The Shadow Backup service is not installed. Install it first (in a development checkout: scripts/dev-setup.ps1, elevated), "
+                + "or work on a repository folder without it: add --offline.",
             InstalledServiceState.Running =>
                 $"The Shadow Backup service is running but does not answer on pipe {host.ServicePipeName}.",
             var state =>

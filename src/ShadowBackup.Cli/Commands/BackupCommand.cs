@@ -56,9 +56,8 @@ internal static partial class BackupCommand
                 IncludeCloudOnlyFiles = context.ParseResult.GetValue(includeCloudOnly),
             };
 
-            // A registered repository (named by its name or ID, not a path) is backed up by the service, as a run with
-            // history; --plan then names a plan saved in the service.
-            if (context.ResolveRegisteredRepository() is { } registered)
+            // The service backs up, as a run with history, unless --offline; --plan then names a plan saved in the service.
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
                 return await BackupInServiceAsync(context, registered, request, planName, cancellationToken).ConfigureAwait(false);
             }

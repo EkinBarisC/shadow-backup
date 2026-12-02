@@ -45,9 +45,9 @@ internal static class SnapshotsCommand
                 Plan = context.ParseResult.GetValue(plan),
             };
 
-            // A registered repository is listed by the service, which shows only the snapshots the caller may see.
+            // Unless --offline, the repository is listed by the service, which shows only the snapshots the caller may see.
             IReadOnlyList<SnapshotInfo> snapshots;
-            if (context.ResolveRegisteredRepository() is { } registered)
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
                 snapshots = await ListInServiceAsync(context, registered, filter, cancellationToken).ConfigureAwait(false);
             }

@@ -109,16 +109,7 @@ message PlanConditions {
   bool not_on_metered_connection = 2;
 }
 
-// A GFS retention policy (Core RetentionPolicy). Each count is a number of periods; unset is unlimited, 0 turns
-// the rule off. At least one rule must keep something.
-message RetentionPolicy {
-  optional uint32 keep_last = 1;
-  optional uint32 keep_hourly = 2;
-  optional uint32 keep_daily = 3;
-  optional uint32 keep_weekly = 4;
-  optional uint32 keep_monthly = 5;
-  optional uint32 keep_yearly = 6;
-}
+// RetentionPolicy is defined in runs.proto (forget runs use it too).
 
 // A saved plan.
 message PlanInfo {

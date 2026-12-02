@@ -60,7 +60,7 @@ public sealed class ServiceStatusCommandTests
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         await using var server = NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
 
-        var result = await new CliRunner().WithEnvironment(CliEnvironment.PipeVariable, pipeName).WithInstalledService(InstalledServiceState.Running)
+        var result = await new CliRunner().Online().WithEnvironment(CliEnvironment.PipeVariable, pipeName).WithInstalledService(InstalledServiceState.Running)
             .RunAsync("service", "status");
 
         Assert.Equal(ExitCode.Failure, result.ExitCode);
@@ -72,6 +72,6 @@ public sealed class ServiceStatusCommandTests
     private static CliRunner UnservedPipeCli(out string pipeName)
     {
         pipeName = $"ShadowBackup.Tests.{Guid.NewGuid():N}";
-        return new CliRunner().WithEnvironment(CliEnvironment.PipeVariable, pipeName);
+        return new CliRunner().Online().WithEnvironment(CliEnvironment.PipeVariable, pipeName);
     }
 }

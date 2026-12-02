@@ -326,6 +326,11 @@ internal static class RunsCommand
     {
         RunKind.Backup => "backup",
         RunKind.Restore => "restore",
+        RunKind.Verify => "verify",
+        RunKind.Forget => "forget",
+        RunKind.Prune => "prune",
+        RunKind.ChangePassword => "changePassword",
+        RunKind.NewRecoveryKey => "newRecoveryKey",
         _ => "unknown",
     };
 

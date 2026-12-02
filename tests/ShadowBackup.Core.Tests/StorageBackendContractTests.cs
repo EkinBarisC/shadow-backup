@@ -1,17 +1,30 @@
 using ShadowBackup.Storage;
+using ShadowBackup.Windows;
 
 namespace ShadowBackup.Tests;
 
-/// <summary>The <see cref="IStorageBackend"/> contract every backend must meet (docs/format.md §1, §2).</summary>
+/// <summary>
+/// The <see cref="IStorageBackend"/> contract every backend must meet (docs/format.md §1, §2). The SMB backend runs it on
+/// a loopback share (<see cref="LoopbackShare"/>), and is skipped where there is none.
+/// </summary>
 public sealed class StorageBackendContractTests : IDisposable
 {
     private readonly TempDirectory _temp = new();
+    private readonly List<IDisposable> _connections = [];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string> Backends => ["memory", "local"];
+    public static TheoryData<string> Backends => ["memory", "local", "smb"];
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        foreach (var connection in _connections)
+        {
+            connection.Dispose();
+        }
+
+        _temp.Dispose();
+    }
 
     [Theory]
     [MemberData(nameof(Backends))]
@@ -100,10 +113,33 @@ public sealed class StorageBackendContractTests : IDisposable
         Assert.Equal("content"u8.ToArray(), await new LocalFileSystemBackend(_temp.Path).GetAsync("data/ab/abc", Ct));
     }
 
-    private IStorageBackend Create(string kind) => kind switch
+    [Fact]
+    public async Task The_smb_backend_persists_objects_as_files_on_the_share_and_leaves_no_temporary_files()
     {
-        "memory" => new InMemoryStorageBackend(),
-        "local" => new LocalFileSystemBackend(_temp.Combine("repo")),
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
+        var backend = (SmbStorageBackend)Create("smb");
+
+        await backend.PutIfAbsentAsync("data/ab/abc", "content"u8.ToArray(), Ct);
+
+        Assert.Equal([_temp.Combine("repo", "data", "ab", "abc")], Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories));
+        Assert.Equal("content"u8.ToArray(), await new LocalFileSystemBackend(_temp.Combine("repo")).GetAsync("data/ab/abc", Ct));
+    }
+
+    private IStorageBackend Create(string kind)
+    {
+        switch (kind)
+        {
+            case "memory":
+                return new InMemoryStorageBackend();
+            case "local":
+                return new LocalFileSystemBackend(_temp.Combine("repo"));
+            case "smb":
+                var unc = LoopbackShare.UncPathOf(_temp.Combine("repo"));
+                Assert.SkipWhen(unc is null, LoopbackShare.SkipReason);
+                var backend = SmbStorageBackend.Connect(unc!);
+                _connections.Add(backend);
+                return backend;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+    }
 }

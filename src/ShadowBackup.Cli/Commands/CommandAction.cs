@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ShadowBackup.Cli.Logging;
+using ShadowBackup.Storage;
 
 namespace ShadowBackup.Cli.Commands;
 
@@ -34,7 +35,8 @@ internal static partial class CommandAction
         LogCommandStarted(logger, commandName);
         try
         {
-            var exitCode = await handler(new CommandContext(host, parseResult, globals, logger), cancellationToken).ConfigureAwait(false);
+            using var context = new CommandContext(host, parseResult, globals, logger);
+            var exitCode = await handler(context, cancellationToken).ConfigureAwait(false);
             LogCommandFinished(logger, commandName, exitCode);
             return exitCode;
         }
@@ -44,6 +46,11 @@ internal static partial class CommandAction
         }
         catch (RepositoryException ex)
         {
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Message).ConfigureAwait(false);
+        }
+        catch (StorageConnectionException ex)
+        {
+            // An unreachable share or refused credentials: the message says what to fix.
             return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Message).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)

@@ -2,8 +2,6 @@ using System.CommandLine;
 
 using Microsoft.Extensions.Logging;
 
-using ShadowBackup.Storage;
-
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary><c>init</c>: create a new encrypted repository in an empty folder.</summary>
@@ -21,7 +19,7 @@ internal static partial class InitCommand
         var path = context.ResolveRepositoryPath();
         var credential = context.ReadNewPassword();
 
-        var repository = await Repository.InitAsync(new LocalFileSystemBackend(path), credential, cancellationToken).ConfigureAwait(false);
+        var repository = await Repository.InitAsync(context.OpenBackend(path), credential, cancellationToken).ConfigureAwait(false);
 
         LogRepositoryCreated(context.Logger, repository.Id, path);
         await context.Host.Output.WriteLineAsync($"Created repository {repository.Id} at {path}").ConfigureAwait(false);

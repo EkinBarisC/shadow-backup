@@ -1,0 +1,96 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.Principal;
+
+namespace ShadowBackup.Testing;
+
+/// <summary>
+/// Reaches test folders over SMB through a loopback share, for the SMB backend tests. The admin share
+/// (<c>\\localhost\C$</c>) is used where it is reachable; otherwise an elevated process creates a temporary share over the
+/// test temp root (the elevated CI leg), removed when the process exits. With neither, the tests are skipped.
+/// </summary>
+[SupportedOSPlatform("windows")]
+internal static class LoopbackShare
+{
+    private static readonly Lazy<(string? UncRoot, string Reason)> Share = new(Find);
+
+    /// <summary>The root every <see cref="TempDirectory"/> lives under.</summary>
+    public static string TempRoot { get; } = Path.Combine(Path.GetTempPath(), "shadow-backup-tests");
+
+    /// <summary>Why <see cref="UncPathOf"/> returns null.</summary>
+    public static string SkipReason => Share.Value.Reason;
+
+    public static bool IsElevated
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+    }
+
+    /// <summary>
+    /// The UNC path of <paramref name="localPath"/> (under <see cref="TempRoot"/>) through the loopback share,
+    /// or null when no loopback share is available.
+    /// </summary>
+    public static string? UncPathOf(string localPath)
+    {
+        if (Share.Value.UncRoot is not { } root)
+        {
+            return null;
+        }
+
+        var relative = Path.GetRelativePath(TempRoot, Path.GetFullPath(localPath));
+        return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
+            ? throw new ArgumentException($"'{localPath}' is not under {TempRoot}.", nameof(localPath))
+            : Path.Join(root, relative);
+    }
+
+    /// <summary>Shares <paramref name="localPath"/> as <paramref name="name"/> (elevated only); returns false when it cannot.</summary>
+    public static bool TryCreateShare(string name, string localPath) =>
+        IsElevated && Net("share", $"{name}={localPath}", "/GRANT:Everyone,FULL") && Directory.Exists($@"\\localhost\{name}\");
+
+    public static void DeleteShare(string name) => Net("share", name, "/DELETE", "/Y");
+
+    private static (string?, string) Find()
+    {
+        Directory.CreateDirectory(TempRoot);
+        var adminShare = $@"\\localhost\{TempRoot[0]}$\{TempRoot[3..]}";
+        if (Directory.Exists(adminShare))
+        {
+            return (adminShare, string.Empty);
+        }
+
+        var name = $"sb-tests-{Environment.ProcessId}";
+        if (TryCreateShare(name, TempRoot))
+        {
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteShare(name);
+            return ($@"\\localhost\{name}", string.Empty);
+        }
+
+        return (null, IsElevated
+            ? $"No loopback SMB share: {adminShare} is not reachable and 'net share' failed."
+            : $"No loopback SMB share: {adminShare} is not reachable, and creating a share needs elevation.");
+    }
+
+    private static bool Net(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("net.exe")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start)!;
+        _ = process.StandardOutput.ReadToEnd();
+        _ = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0;
+    }
+}

@@ -30,6 +30,12 @@ public enum FaultKind
     Fail,
 
     /// <summary>
+    /// A transient error after the write reached the storage (an SMB reply lost on the wire): the operation takes effect,
+    /// the caller sees an <see cref="IOException"/>, and later operations work again. Reads behave like <see cref="Fail"/>.
+    /// </summary>
+    FailAfterWrite,
+
+    /// <summary>
     /// Power loss: the operation never completes and has no effect (an unacknowledged write vanishes), and every later
     /// operation fails as if the process were gone.
     /// </summary>
@@ -96,7 +102,7 @@ internal sealed class FaultInjectingBackend(IStorageBackend inner) : IStorageBac
     public async Task<bool> PutIfAbsentAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
     {
         var fault = Begin(StorageOperationKind.Put, name);
-        if (fault == FaultKind.PowerLossAfterWrite)
+        if (fault is FaultKind.PowerLossAfterWrite or FaultKind.FailAfterWrite)
         {
             await inner.PutIfAbsentAsync(name, content, cancellationToken);
         }
@@ -129,7 +135,7 @@ internal sealed class FaultInjectingBackend(IStorageBackend inner) : IStorageBac
     public async Task DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
         var fault = Begin(StorageOperationKind.Delete, name);
-        if (fault == FaultKind.PowerLossAfterWrite)
+        if (fault is FaultKind.PowerLossAfterWrite or FaultKind.FailAfterWrite)
         {
             await inner.DeleteAsync(name, cancellationToken);
         }
@@ -156,8 +162,13 @@ internal sealed class FaultInjectingBackend(IStorageBackend inner) : IStorageBac
             }
 
             Fired = true;
-            var effective = fault.Kind == FaultKind.PowerLossAfterWrite && !operation.IsWrite ? FaultKind.PowerLoss : fault.Kind;
-            _poweredOff = effective != FaultKind.Fail;
+            var effective = (fault.Kind, operation.IsWrite) switch
+            {
+                (FaultKind.PowerLossAfterWrite, false) => FaultKind.PowerLoss,
+                (FaultKind.FailAfterWrite, false) => FaultKind.Fail,
+                _ => fault.Kind,
+            };
+            _poweredOff = effective is FaultKind.PowerLoss or FaultKind.PowerLossAfterWrite;
             return effective;
         }
     }
@@ -166,7 +177,7 @@ internal sealed class FaultInjectingBackend(IStorageBackend inner) : IStorageBac
     {
         if (fault is { } kind)
         {
-            throw new IOException(kind == FaultKind.Fail ? "Injected storage failure." : "Simulated power loss.");
+            throw new IOException(kind is FaultKind.Fail or FaultKind.FailAfterWrite ? "Injected storage failure." : "Simulated power loss.");
         }
     }
 }

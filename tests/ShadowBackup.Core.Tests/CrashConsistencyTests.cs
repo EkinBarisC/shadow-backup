@@ -12,6 +12,10 @@ namespace ShadowBackup.Tests;
 /// snapshot it holds restores byte-for-byte (the last committed one always survives), that a repeat of the operation
 /// finishes the job, and that prune removes whatever the interrupted run left behind.
 /// <para>
+/// The suite also runs through a <see cref="RetryingStorageBackend"/>, as the SMB backend does: a transient fault is then
+/// ridden out and the run succeeds, and a power cut (a connection lost for good) still keeps every guarantee.
+/// </para>
+/// <para>
 /// Deterministic per seed: the seed fixes the repository keys (so chunk boundaries and packs), the source data and the
 /// faults. Set <c>SHADOW_BACKUP_FAULT_SEED</c> (comma-separated) to run other seeds; a failure names its seed.
 /// </para>
@@ -64,10 +68,18 @@ public sealed class CrashConsistencyTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public async Task No_fault_at_any_point_damages_the_repository_or_its_committed_snapshots(Operation operation, int seed)
+    public Task No_fault_at_any_point_damages_the_repository_or_its_committed_snapshots(Operation operation, int seed) =>
+        RunFaultsAsync(operation, seed, retrying: false);
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public Task Through_the_retrying_wrapper_transient_faults_are_ridden_out_and_no_fault_damages_the_repository(Operation operation, int seed) =>
+        RunFaultsAsync(operation, seed, retrying: true);
+
+    private static async Task RunFaultsAsync(Operation operation, int seed, bool retrying)
     {
         using var temp = new TempDirectory();
-        var scenario = await Scenario.BuildAsync(temp, operation, seed);
+        var scenario = await Scenario.BuildAsync(temp, operation, seed, retrying);
         var trace = await scenario.CleanTraceAsync();
         Assert.True(trace.Count(op => op.IsWrite) >= 2, $"only {trace.Count} operations");
 
@@ -87,7 +99,7 @@ public sealed class CrashConsistencyTests
             catch (Exception ex)
             {
                 throw new XunitException(
-                    $"Crash-consistency failure: {operation}, seed {seed}, fault #{i}: {fault} ({trace[fault.At]} in a clean run). "
+                    $"Crash-consistency failure{(retrying ? " (retrying)" : string.Empty)}: {operation}, seed {seed}, fault #{i}: {fault} ({trace[fault.At]} in a clean run). "
                     + $"Re-run with {SeedVariable}={seed}.",
                     ex);
             }
@@ -126,6 +138,11 @@ public sealed class CrashConsistencyTests
         await Assert.ThrowsAsync<IOException>(() => backend.DeleteAsync("a", Ct));
         await Assert.ThrowsAsync<IOException>(() => backend.PutIfAbsentAsync("e", new byte[] { 5 }, Ct));
         Assert.Equal(["c"], await PruneTests.NamesAsync(backend.Inner));
+
+        backend.Arm(new Fault(0, FaultKind.FailAfterWrite));
+        await Assert.ThrowsAsync<IOException>(() => backend.PutIfAbsentAsync("f", new byte[] { 6 }, Ct));
+        await backend.PutIfAbsentAsync("g", new byte[] { 7 }, Ct);
+        Assert.Equal(["c", "f", "g"], await PruneTests.NamesAsync(backend.Inner));
     }
 
     private static IEnumerable<int> Seeds()
@@ -147,16 +164,18 @@ public sealed class CrashConsistencyTests
         private readonly InMemoryStorageBackend _pristine = new();
         private readonly TempDirectory _temp;
         private readonly Operation _operation;
+        private readonly bool _retrying;
         private readonly string _source;
         private RecoveryKey _recoveryKey = null!;
 
         /// <summary>The source as of the backup under test: what a snapshot it (or a repeat of it) writes must hold.</summary>
         private string? _pending;
 
-        private Scenario(TempDirectory temp, Operation operation)
+        private Scenario(TempDirectory temp, Operation operation, bool retrying)
         {
             _temp = temp;
             _operation = operation;
+            _retrying = retrying;
             _source = temp.Combine("src");
         }
 
@@ -164,9 +183,9 @@ public sealed class CrashConsistencyTests
             ? BackupPipelineOptions.Default with { IndexEveryPacks = 2 }
             : BackupPipelineOptions.Default with { Readers = 1, Hashers = 1, Sealers = 1, Uploaders = 1, IndexEveryPacks = 2 };
 
-        public static async Task<Scenario> BuildAsync(TempDirectory temp, Operation operation, int seed)
+        public static async Task<Scenario> BuildAsync(TempDirectory temp, Operation operation, int seed, bool retrying = false)
         {
-            var scenario = new Scenario(temp, operation);
+            var scenario = new Scenario(temp, operation, retrying);
             await scenario.BuildAsync(new Random(seed));
             return scenario;
         }
@@ -175,7 +194,7 @@ public sealed class CrashConsistencyTests
         public async Task<IReadOnlyList<StorageOperation>> CleanTraceAsync()
         {
             var backend = new FaultInjectingBackend(await CopyAsync(_pristine));
-            var repository = await OpenAsync(backend, "pw");
+            var repository = await OpenAsync(Through(backend), "pw");
             backend.Arm(null);
             await RunAsync(repository);
             return backend.Trace;
@@ -185,14 +204,24 @@ public sealed class CrashConsistencyTests
         {
             var copy = await CopyAsync(_pristine);
             var backend = new FaultInjectingBackend(copy);
-            var repository = await OpenAsync(backend, "pw");
+            var repository = await OpenAsync(Through(backend), "pw");
             backend.Arm(fault);
-            try
+            if (_retrying && fault.Kind is FaultKind.Fail or FaultKind.FailAfterWrite)
             {
-                await RunAsync(repository);
+                // A transient fault is retried away: the run does not even notice.
+                var outcome = await RunAsync(repository);
+                Assert.True(backend.Fired);
+                Assert.True(outcome is RunOutcome.Succeeded or RunOutcome.CompletedWithWarnings, $"the run ended {outcome}");
             }
-            catch (Exception) when (backend.Fired)
+            else
             {
+                try
+                {
+                    await RunAsync(repository);
+                }
+                catch (Exception) when (backend.Fired)
+                {
+                }
             }
 
             // Restart: the crashed process is gone, and its locks are removed once stale.
@@ -280,14 +309,27 @@ public sealed class CrashConsistencyTests
             return target;
         }
 
-        private Task RunAsync(Repository repository) => _operation switch
+        /// <summary>The backend the engine sees: the fault injector, through the retrying wrapper when the suite asks for it.</summary>
+        private IStorageBackend Through(FaultInjectingBackend backend) =>
+            _retrying ? new RetryingStorageBackend(backend, ex => ex is IOException, new RetryPolicy(3, TimeSpan.Zero, TimeSpan.Zero)) : backend;
+
+        private async Task<RunOutcome> RunAsync(Repository repository)
         {
-            Operation.Backup or Operation.ParallelBackup => repository.BackupAsync(new BackupRequest([_source]), Ct),
-            Operation.Forget => repository.ForgetAsync(new ForgetRequest(KeepLast1), Ct),
-            Operation.Prune => repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct),
-            Operation.ChangePassword => repository.ChangePasswordAsync(Credential.FromPassword("pw2"), TestRepository.FastKdf, Ct),
-            _ => throw new ArgumentOutOfRangeException(nameof(repository)),
-        };
+            switch (_operation)
+            {
+                case Operation.Backup or Operation.ParallelBackup:
+                    return (await repository.BackupAsync(new BackupRequest([_source]), Ct)).Outcome;
+                case Operation.Forget:
+                    return (await repository.ForgetAsync(new ForgetRequest(KeepLast1), Ct)).Outcome;
+                case Operation.Prune:
+                    return (await repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct)).Outcome;
+                case Operation.ChangePassword:
+                    await repository.ChangePasswordAsync(Credential.FromPassword("pw2"), TestRepository.FastKdf, Ct);
+                    return RunOutcome.Succeeded;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(repository));
+            }
+        }
 
         /// <summary>
         /// Some credential still opens the repository (the old or new password; the recovery key always), structural and

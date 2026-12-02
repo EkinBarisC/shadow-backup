@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using ShadowBackup.Cli.Logging;
 using ShadowBackup.Contracts;
+using ShadowBackup.Storage;
 
 namespace ShadowBackup.Cli.Commands;
 
@@ -37,7 +38,8 @@ internal static partial class CommandAction
         LogCommandStarted(logger, commandName);
         try
         {
-            var exitCode = await handler(new CommandContext(host, parseResult, globals, logger), cancellationToken).ConfigureAwait(false);
+            using var context = new CommandContext(host, parseResult, globals, logger);
+            var exitCode = await handler(context, cancellationToken).ConfigureAwait(false);
             LogCommandFinished(logger, commandName, exitCode);
             return exitCode;
         }
@@ -52,6 +54,11 @@ internal static partial class CommandAction
         catch (RpcException ex) when (ServiceChannel.ClassifyFailure(ex) is var failure && failure != ServiceConnectionFailure.None)
         {
             return await FailAsync(host, logger, ex, ExitCode.Failure, ServiceUnreachableMessage(failure, host)).ConfigureAwait(false);
+        }
+        catch (StorageConnectionException ex)
+        {
+            // An unreachable share or refused credentials: the message says what to fix.
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Message).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
         {

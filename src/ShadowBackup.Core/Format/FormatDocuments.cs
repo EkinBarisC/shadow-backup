@@ -97,6 +97,15 @@ internal enum NodeType
     Dir,
 }
 
+/// <summary>Encrypted lock, <c>locks/&lt;id&gt;</c> (docs/format.md §12).</summary>
+/// <param name="Exclusive">Exclusive (prune) or shared (backup, restore, forget).</param>
+/// <param name="Host">Machine name of the holder.</param>
+/// <param name="Pid">Process ID of the holder.</param>
+/// <param name="Operation">What the holder is doing, e.g. <c>backup</c>.</param>
+/// <param name="Time">When the lock was first taken.</param>
+/// <param name="Refreshed">When the holder last refreshed it; staleness is judged from this.</param>
+internal sealed record LockDocument(bool Exclusive, string Host, int Pid, string Operation, DateTimeOffset Time, DateTimeOffset Refreshed);
+
 /// <summary>Source-generated JSON for every format document: camelCase, compact, no comments or trailing commas.</summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -108,6 +117,7 @@ internal enum NodeType
 [JsonSerializable(typeof(IndexDocument))]
 [JsonSerializable(typeof(SnapshotDocument))]
 [JsonSerializable(typeof(TreeDocument))]
+[JsonSerializable(typeof(LockDocument))]
 internal sealed partial class FormatJson : JsonSerializerContext
 {
     /// <summary>Parses a format document, mapping any malformed input to <see cref="JsonException"/>.</summary>

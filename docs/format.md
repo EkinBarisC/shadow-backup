@@ -192,9 +192,11 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 { "exclusive": false, "host": "DESKTOP-1", "pid": 1234, "operation": "backup", "time": "...", "refreshed": "..." }
 ```
 
-- The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one.
-- A lock is **stale** if it has not been refreshed for 30 minutes. A stale lock is removed only if it was created by the same host with a dead PID, or after explicit user confirmation.
-- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist.
+- The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one. `time` stays the time the lock was first taken; `refreshed` is the time of the latest write. Both are UTC.
+- A lock is **stale** if its `refreshed` time is more than 30 minutes before the reader's clock. A stale lock is removed only if it was created by the same host (machine name, compared case-insensitively) with a dead PID, or after explicit user confirmation (`locks --remove`). A lock that is not stale is removed only when the user forces it.
+- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist. Backup, restore and forget take a shared lock; prune takes an exclusive one.
+- Acquiring, since the backend has no compare-and-swap: list the locks and stop if a conflicting one is held (after removing conflicting locks that are stale with a dead same-host PID); write the new lock; list again, and if a conflicting lock is now present, delete the new lock and treat the repository as locked. Two racing acquirers may both back off, but never both proceed. A caller may poll and retry until a wait timeout instead of failing at once.
+- Releasing deletes the lock. A process that crashes leaves its lock, which turns stale after 30 minutes.
 
 ## 13. Operation protocols
 

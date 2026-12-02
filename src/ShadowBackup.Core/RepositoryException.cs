@@ -58,4 +58,10 @@ public enum RepositoryError
 
     /// <summary>A restore target exists and is not empty.</summary>
     TargetNotEmpty,
+
+    /// <summary>A conflicting Lock is held: an exclusive one, or shared ones when an exclusive lock was requested.</summary>
+    Locked,
+
+    /// <summary>No lock (or more than one) matches the given ID or prefix.</summary>
+    LockNotFound,
 }

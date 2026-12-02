@@ -27,7 +27,7 @@ internal static partial class VerifyCommand
                 ReadData = subsetText is not null || context.ParseResult.GetValue(readData),
                 ReadDataSubset = subsetText is null ? 1.0 : ParseSubset(subsetText),
             };
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
 
             var result = await repository.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
 

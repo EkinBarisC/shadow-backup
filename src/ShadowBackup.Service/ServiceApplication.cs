@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging.EventLog;
 
@@ -7,7 +8,9 @@ using Serilog.Events;
 using Serilog.Formatting.Compact;
 
 using ShadowBackup.Contracts;
+using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Rpc;
+using ShadowBackup.Service.State;
 
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
@@ -23,7 +26,12 @@ internal static partial class ServiceApplication
     public const string EventLogSource = "Shadow Backup";
 
     /// <summary>The service, configured from appsettings.json, the environment and <paramref name="args"/>.</summary>
-    public static WebApplication Create(string[] args)
+    /// <param name="args">The command line; <c>--ShadowBackup:Key=value</c> overrides a setting.</param>
+    /// <param name="configureServices">
+    /// Runs after the service's own registrations, so it can replace them (tests swap in a fake <see cref="TimeProvider"/>
+    /// or system-event source).
+    /// </param>
+    public static WebApplication Create(string[] args, Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -36,6 +44,10 @@ internal static partial class ServiceApplication
         var settings = builder.Configuration.GetSection(ServiceSettings.SectionName).Get<ServiceSettings>() ?? new ServiceSettings();
         builder.Services.AddSingleton(settings);
         builder.Services.AddWindowsService(options => options.ServiceName = ServiceEndpoint.ServiceName);
+
+        // Nothing in these folders is trusted until only SYSTEM and Administrators can write there (ADR 0012).
+        StateFolder.Secure(settings.DataDirectory);
+        StateFolder.Secure(settings.VssStateDirectory);
         ConfigureLogging(builder.Logging, settings);
 
         builder.WebHost.UseNamedPipes(options =>
@@ -47,15 +59,31 @@ internal static partial class ServiceApplication
         builder.WebHost.ConfigureKestrel(kestrel =>
             kestrel.ListenNamedPipe(settings.PipeName, listen => listen.Protocols = HttpProtocols.Http2));
 
-        builder.Services.AddGrpc();
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddDbContext<StateDbContext>(options => options.UseSqlite($"Data Source={settings.DatabasePath};Pooling=False"));
+        builder.Services.AddSingleton<KeyProtector>();
+        builder.Services.AddScoped<RegisteredRepositories>();
+
+        // Every call goes through the authorization layer; each handler declares what its caller must be (ADR 0008).
+        builder.Services.AddGrpc(options => options.Interceptors.Add<AuthorizationInterceptor>());
+        configureServices?.Invoke(builder.Services);
 
         var app = builder.Build();
+        MigrateState(app.Services);
         app.MapGrpcService<ServiceInfoRpc>();
+        app.MapGrpcService<RepositoriesRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         app.Lifetime.ApplicationStarted.Register(() => LogStarted(logger, ServiceInfoRpc.ProductVersion, settings.PipeName, settings.DataDirectory));
         app.Lifetime.ApplicationStopping.Register(() => LogStopping(logger));
         return app;
+    }
+
+    /// <summary>Brings the state database up to the latest migration, creating it on first start.</summary>
+    private static void MigrateState(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<StateDbContext>().Database.Migrate();
     }
 
     /// <summary>
@@ -65,6 +93,7 @@ internal static partial class ServiceApplication
     private static void ConfigureLogging(ILoggingBuilder logging, ServiceSettings settings)
     {
         logging.ClearProviders();
+        logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
         if (!WindowsServiceHelpers.IsWindowsService())
         {
             logging.AddSimpleConsole();
@@ -75,6 +104,7 @@ internal static partial class ServiceApplication
             .MinimumLevel.Information()
             .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
             .MinimumLevel.Override("Grpc", LogEventLevel.Warning)
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
             .WriteTo.File(
                 new CompactJsonFormatter(),
                 Path.Combine(settings.LogDirectory, "service-.log"),

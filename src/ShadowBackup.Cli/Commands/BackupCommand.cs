@@ -41,7 +41,7 @@ internal static partial class BackupCommand
         var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread, includeCloudOnly, plan };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new BackupRequest(context.ParseResult.GetValue(sources) ?? [])
             {
                 Tags = context.ParseResult.GetValue(tags) ?? [],

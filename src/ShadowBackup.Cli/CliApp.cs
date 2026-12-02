@@ -28,6 +28,7 @@ internal static class CliApp
         root.Subcommands.Add(ForgetCommand.Create(host, globals));
         root.Subcommands.Add(PruneCommand.Create(host, globals));
         root.Subcommands.Add(ServiceCommand.Create(host, globals));
+        root.Subcommands.Add(RepoCommand.Create(host, globals));
 
         var parseResult = root.Parse(args);
         if (parseResult.Errors.Count > 0)

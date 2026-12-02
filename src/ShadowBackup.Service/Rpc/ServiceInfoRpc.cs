@@ -3,6 +3,7 @@ using System.Reflection;
 using Grpc.Core;
 
 using ShadowBackup.Contracts;
+using ShadowBackup.Service.Authorization;
 
 namespace ShadowBackup.Service.Rpc;
 
@@ -12,6 +13,7 @@ internal sealed partial class ServiceInfoRpc(ILogger<ServiceInfoRpc> logger) : S
     /// <summary>The product version without the source-revision suffix ("0.1.0", not "0.1.0+abc123").</summary>
     public static string ProductVersion { get; } = ReadProductVersion();
 
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
     public override Task<GetInfoReply> GetInfo(GetInfoRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

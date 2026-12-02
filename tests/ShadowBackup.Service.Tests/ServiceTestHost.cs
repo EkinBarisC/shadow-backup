@@ -1,6 +1,7 @@
 using Grpc.Net.Client;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 
 using ShadowBackup.Contracts;
 
@@ -14,6 +15,8 @@ internal sealed class ServiceTestHost : IAsyncDisposable
 {
     private readonly TempDirectory _dataDirectory = new();
     private readonly List<GrpcChannel> _channels = [];
+    private string[] _args = [];
+    private Action<IServiceCollection>? _configureServices;
     private WebApplication? _app;
 
     private ServiceTestHost()
@@ -26,23 +29,32 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     /// <summary>The service's data folder (<c>%ProgramData%\ShadowBackup</c> in production).</summary>
     public string DataDirectory => _dataDirectory.Path;
 
+    /// <summary>Where this instance's Vss.Net records its sets (<c>%ProgramData%\Vss.Net</c> in production).</summary>
+    public string VssStateDirectory => Path.Combine(_dataDirectory.Path, "Vss.Net");
+
     /// <summary>The running service's container.</summary>
     public IServiceProvider Services => _app?.Services ?? throw new InvalidOperationException("The service is not running.");
 
     /// <summary>Builds and starts the service. <paramref name="settings"/> override configuration keys, for example <c>ShadowBackup:PipeName</c>.</summary>
-    public static async Task<ServiceTestHost> StartAsync(params string[] settings)
+    public static Task<ServiceTestHost> StartAsync(params string[] settings) => StartAsync(configureServices: null, settings);
+
+    /// <summary>
+    /// Builds and starts the service with <paramref name="configureServices"/> applied after its own registrations, so
+    /// a test can replace them (a fake <see cref="TimeProvider"/>, a fake system-event source).
+    /// </summary>
+    public static async Task<ServiceTestHost> StartAsync(Action<IServiceCollection>? configureServices, params string[] settings)
     {
-        var host = new ServiceTestHost();
+        var host = new ServiceTestHost { _configureServices = configureServices };
         try
         {
-            string[] args =
+            host._args =
             [
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.PipeName)}={host.PipeName}",
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.DataDirectory)}={host.DataDirectory}",
+                $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.VssStateDirectory)}={host.VssStateDirectory}",
                 .. settings.Select(setting => $"--{setting}"),
             ];
-            host._app = ServiceApplication.Create(args);
-            await host._app.StartAsync(TestContext.Current.CancellationToken);
+            await host.StartAppAsync();
             return host;
         }
         catch
@@ -51,6 +63,16 @@ internal sealed class ServiceTestHost : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>Stops the service and starts a new instance on the same pipe and data folder, as after a reboot.</summary>
+    public async Task RestartAsync()
+    {
+        await StopAppAsync();
+        await StartAppAsync();
+    }
+
+    /// <summary>Stops the service but keeps its data folder, so a test can inspect what it left behind.</summary>
+    public Task StopAsync() => StopAppAsync();
 
     /// <summary>A channel to this instance through the real client connection code.</summary>
     public GrpcChannel CreateChannel()
@@ -62,22 +84,36 @@ internal sealed class ServiceTestHost : IAsyncDisposable
 
     public ServiceInfo.ServiceInfoClient ServiceInfoClient() => new(CreateChannel());
 
+    public Repositories.RepositoriesClient RepositoriesClient() => new(CreateChannel());
+
     /// <summary>The CLI, pointed at this instance.</summary>
     public CliRunner Cli() => new CliRunner().WithEnvironment(CliEnvironment.PipeVariable, PipeName);
 
     public async ValueTask DisposeAsync()
+    {
+        await StopAppAsync();
+        _dataDirectory.Dispose();
+    }
+
+    private async Task StartAppAsync()
+    {
+        _app = ServiceApplication.Create(_args, _configureServices);
+        await _app.StartAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task StopAppAsync()
     {
         foreach (var channel in _channels)
         {
             channel.Dispose();
         }
 
+        _channels.Clear();
         if (_app is not null)
         {
             await _app.StopAsync(CancellationToken.None);
             await _app.DisposeAsync();
+            _app = null;
         }
-
-        _dataDirectory.Dispose();
     }
 }

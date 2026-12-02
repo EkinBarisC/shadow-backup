@@ -33,7 +33,7 @@ internal static class SnapshotsCommand
         };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var filter = new SnapshotFilter
             {
                 Paths = context.ParseResult.GetValue(paths) ?? [],

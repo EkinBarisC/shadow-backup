@@ -28,7 +28,7 @@ internal static class LsCommand
         var command = new Command("ls", "List the files and folders of a snapshot.") { snapshot, path, recursive, json };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new TreeListRequest(context.ParseResult.GetValue(snapshot)!)
             {
                 Path = context.ParseResult.GetValue(path),

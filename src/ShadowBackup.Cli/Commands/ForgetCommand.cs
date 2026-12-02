@@ -73,7 +73,7 @@ internal static partial class ForgetCommand
                 DryRun = parse.GetValue(dryRun),
             };
 
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var result = await repository.ForgetAsync(request, cancellationToken).ConfigureAwait(false);
             LogForgot(context.Logger, result.Outcome, result.Kept, result.Removed, result.DryRun);
             await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);

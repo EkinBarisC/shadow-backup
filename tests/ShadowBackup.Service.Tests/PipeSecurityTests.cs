@@ -119,6 +119,24 @@ public sealed class PipeSecurityTests
         Assert.Equal(ServiceConnectionFailure.AccessDenied, ServiceChannel.ClassifyFailure(failure));
     }
 
+    [Fact]
+    public async Task A_client_sends_nothing_to_a_pipe_server_that_is_not_the_service_account()
+    {
+        // A fake service: a standard user's process serving the pipe while the real service is not running.
+        var pipeName = $"ShadowBackup.Tests.{Guid.NewGuid():N}";
+        await using var fake = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var accepted = fake.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+        using var channel = ServiceChannel.Create(pipeName, TimeSpan.FromSeconds(2));
+
+        var failure = await Assert.ThrowsAsync<RpcException>(async () =>
+            await new ServiceInfo.ServiceInfoClient(channel).GetInfoAsync(new GetInfoRequest(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(ServiceConnectionFailure.NotTheService, ServiceChannel.ClassifyFailure(failure));
+        await accepted;
+        var received = new byte[64];
+        Assert.Equal(0, await fake.ReadAsync(received, TestContext.Current.CancellationToken));
+    }
+
     private static async Task<List<PipeAccessRule>> ReadPipeRulesAsync(string pipeName)
     {
         await using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);

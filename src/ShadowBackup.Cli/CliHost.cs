@@ -24,6 +24,9 @@ internal sealed class CliHost(TextWriter output, TextWriter error, Func<string, 
     /// <summary>How long a call waits for the service's pipe before reporting the service unreachable.</summary>
     public TimeSpan ServiceConnectTimeout { get; init; } = ServiceChannel.DefaultConnectTimeout;
 
+    /// <summary>The account the service must run as before anything is sent to it: LocalSystem, as installed.</summary>
+    public System.Security.Principal.SecurityIdentifier ServiceAccount { get; init; } = ServiceChannel.LocalSystem;
+
     /// <summary>
     /// Takes the VSS shadow copies <c>backup</c> reads its sources from; <see langword="null"/> reads live files without
     /// trying (and without a warning).

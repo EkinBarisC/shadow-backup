@@ -48,6 +48,24 @@ internal sealed class CliRunner
         return this;
     }
 
+    private System.Security.Principal.SecurityIdentifier _serviceAccount = CurrentUser();
+
+    /// <summary>
+    /// The account the CLI requires the service to run as. Default: this test's own, as the in-process test service
+    /// runs (the real CLI requires LocalSystem).
+    /// </summary>
+    public CliRunner WithServiceAccount(System.Security.Principal.SecurityIdentifier account)
+    {
+        _serviceAccount = account;
+        return this;
+    }
+
+    private static System.Security.Principal.SecurityIdentifier CurrentUser()
+    {
+        using var current = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return current.User!;
+    }
+
     private Vss.Net.VssRequester? _shadowCopies;
 
     /// <summary>
@@ -96,6 +114,7 @@ internal sealed class CliRunner
             Progress = progress,
             QueryInstalledService = () => _installedService,
             ShadowCopies = _shadowCopies,
+            ServiceAccount = _serviceAccount,
 
             // Nothing but a test pipe nobody serves ever waits this long.
             ServiceConnectTimeout = TimeSpan.FromSeconds(1),

@@ -3,8 +3,9 @@ using System.Text.Json;
 namespace ShadowBackup.Cli.Tests;
 
 /// <summary>
-/// The offline <c>backup</c> command reads its sources from a VSS shadow copy when it can, and otherwise reads live
-/// files and completes with a warning naming the cause. Each test runs in the role it describes and skips in the other.
+/// The offline <c>backup</c> command, elevated, reads its sources from a VSS shadow copy when it can, and otherwise reads live
+/// files and completes with a warning naming the cause. Not elevated it reads live files without trying VSS, as in M1.
+/// Each test runs in the role it describes and skips in the other.
 /// </summary>
 public sealed class ShadowCopyBackupCommandTests : IDisposable
 {
@@ -39,7 +40,7 @@ public sealed class ShadowCopyBackupCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Not_elevated_backup_reads_live_files_and_completes_with_a_warning_naming_the_cause()
+    public async Task Not_elevated_backup_reads_live_files_without_trying_VSS_and_succeeds_exactly_as_in_M1()
     {
         Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
         var source = Documents();
@@ -48,9 +49,8 @@ public sealed class ShadowCopyBackupCommandTests : IDisposable
         var backup = await cli.RunAsync("backup", source);
         var listed = await cli.RunAsync("snapshots", "--json");
 
-        Assert.Equal(ExitCode.CompletedWithWarnings, backup.ExitCode);
-        Assert.Contains("warning: Read the live files, not a shadow copy", backup.Error, StringComparison.Ordinal);
-        Assert.Contains("elevated", backup.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Success, backup.ExitCode);
+        Assert.DoesNotContain("warning", backup.Error, StringComparison.Ordinal);
         Assert.Contains("Snapshot ", backup.Output, StringComparison.Ordinal);
         Assert.False(OnlySnapshot(listed).GetProperty("shadowCopy").GetBoolean());
     }

@@ -62,7 +62,7 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
     public GrpcChannel CreateServiceChannel() =>
         IsOffline
             ? throw CliException.Usage("This command needs the Shadow Backup service; it has no offline mode. Run it without --offline.")
-            : ServiceChannel.Create(Host.ServicePipeName, Host.ServiceConnectTimeout);
+            : ServiceChannel.Create(Host.ServicePipeName, Host.ServiceConnectTimeout, Host.ServiceAccount);
 
     /// <summary>The repository folder from <c>--repo</c>, else the environment.</summary>
     public string ResolveRepositoryPath() =>

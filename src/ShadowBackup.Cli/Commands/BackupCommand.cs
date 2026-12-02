@@ -69,8 +69,9 @@ internal static partial class BackupCommand
             var progress = context.Host.Progress is { } writer ? new ProgressLine(writer) : null;
             try
             {
-                // One shadow copy set for all sources, deleted when the run ends; without VSS, live files and a warning.
-                result = context.Host.ShadowCopies is { } shadowCopies
+                // Elevated: one shadow copy set for all sources, deleted when the run ends; if VSS fails, live files and a
+                // warning. Not elevated VSS cannot work, so live files without trying, exactly as in M1.
+                result = context.Host.ShadowCopies is { } shadowCopies && CanTakeShadowCopies()
                     ? await ShadowCopySources.BackupAsync(repository, shadowCopies, request, progress, cancellationToken).ConfigureAwait(false)
                     : await repository.BackupAsync(request, progress, cancellationToken).ConfigureAwait(false);
             }
@@ -82,6 +83,18 @@ internal static partial class BackupCommand
             return await WriteResultAsync(context, result).ConfigureAwait(false);
         });
         return command;
+    }
+
+    /// <summary>
+    /// Whether this process may take VSS shadow copies: elevated, as an administrator or a backup operator. IsInRole
+    /// checks enabled groups only, so a non-elevated administrator (whose Administrators group is deny-only) may not.
+    /// </summary>
+    private static bool CanTakeShadowCopies()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var principal = new System.Security.Principal.WindowsPrincipal(identity);
+        return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)
+            || principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.BackupOperator);
     }
 
     /// <summary>

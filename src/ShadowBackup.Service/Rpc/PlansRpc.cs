@@ -140,7 +140,7 @@ internal sealed partial class PlansRpc(
 
         // While the plan runs, this becomes its one follow-up run (shared with any other request meanwhile), and the
         // call waits for it to start. The run and its snapshot belong to the plan's owner, whoever asked for it.
-        var requested = runner.Request(new PlanRun(plan.Id, RunCoordinator.ManualTrigger, RunPriority.Normal, TimeSpan.FromSeconds(request.LockWaitSeconds)));
+        var requested = runner.Request(new PlanRun(plan.Id, RunTrigger.Manual, RunPriority.Normal, TimeSpan.FromSeconds(request.LockWaitSeconds)));
         RunHandle run;
         try
         {

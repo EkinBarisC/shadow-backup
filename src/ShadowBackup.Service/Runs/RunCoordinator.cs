@@ -31,13 +31,6 @@ internal sealed partial class RunCoordinator(
     ILogger<RunCoordinator> logger,
     VssRequester? shadowCopies = null) : IHostedService
 {
-    /// <summary>What <see cref="RunRecord.Trigger"/> says for a run a client asked for.</summary>
-    public const string ManualTrigger = "manual";
-
-    private const string BackupKind = "backup";
-
-    private const string RestoreKind = "restore";
-
     private readonly ConcurrentDictionary<Guid, RunHandle> _active = new();
     private volatile bool _stopping;
 
@@ -75,7 +68,7 @@ internal sealed partial class RunCoordinator(
             StartedAt = time.GetUtcNow(),
         };
 
-        var handle = await RecordStartAsync(record, BackupKind, cancellationToken).ConfigureAwait(false);
+        var handle = await RecordStartAsync(record, cancellationToken).ConfigureAwait(false);
 
         // Not awaited: the run outlives the call that started it. ExecuteBackupAsync never throws.
         _ = Task.Run(() => ExecuteBackupAsync(handle, start), CancellationToken.None);
@@ -110,7 +103,7 @@ internal sealed partial class RunCoordinator(
             StartedAt = time.GetUtcNow(),
         };
 
-        var handle = await RecordStartAsync(record, RestoreKind, cancellationToken).ConfigureAwait(false);
+        var handle = await RecordStartAsync(record, cancellationToken).ConfigureAwait(false);
 
         // Not awaited, as for a backup. ExecuteRestoreAsync never throws.
         _ = Task.Run(() => ExecuteRestoreAsync(handle, start), CancellationToken.None);
@@ -146,14 +139,14 @@ internal sealed partial class RunCoordinator(
             StartedAt = time.GetUtcNow(),
         };
 
-        var handle = await RecordStartAsync(record, KindName(start.Kind), cancellationToken).ConfigureAwait(false);
+        var handle = await RecordStartAsync(record, cancellationToken).ConfigureAwait(false);
 
         // Not awaited, as for a backup. ExecuteRunAsync never throws.
         _ = Task.Run(() => ExecuteRunAsync(handle, start, work), CancellationToken.None);
         return handle;
     }
 
-    private async Task<RunHandle> RecordStartAsync(RunRecord record, string kind, CancellationToken cancellationToken)
+    private async Task<RunHandle> RecordStartAsync(RunRecord record, CancellationToken cancellationToken)
     {
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -164,7 +157,8 @@ internal sealed partial class RunCoordinator(
 
         var handle = new RunHandle(record, metrics);
         _active[record.Id] = handle;
-        metrics.Started(kind);
+        metrics.Started(record.Kind);
+        var kind = RunMetrics.NameOf(record.Kind);
         LogRunStarted(logger, record.Id, kind, record.RepositoryName, record.OwnerSid, record.Trigger);
         return handle;
     }
@@ -224,8 +218,8 @@ internal sealed partial class RunCoordinator(
         var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
         db.Runs.Add(record);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        var kind = KindName(record.Kind);
-        metrics.Skipped(kind);
+        metrics.Skipped(record.Kind);
+        var kind = RunMetrics.NameOf(record.Kind);
         LogRunSkipped(logger, record.Id, kind, record.RepositoryName, reason);
         return record;
     }
@@ -325,7 +319,7 @@ internal sealed partial class RunCoordinator(
             queued = false;
             var result = shadowCopies is null
                 ? await repository.BackupAsync(request, handle, handle.Token).ConfigureAwait(false)
-                : await ShadowCopySources.BackupAsync(repository, shadowCopies, request, handle, handle.Token).ConfigureAwait(false);
+                : await BackupThroughShadowCopyAsync(repository, shadowCopies, request, record.Id, handle).ConfigureAwait(false);
 
             record.Status = result.Outcome switch
             {
@@ -371,7 +365,7 @@ internal sealed partial class RunCoordinator(
             record.Error = "The service stopped while the run was in progress. The next backup reuses the data it already stored.";
         }
 
-        await EndAsync(handle, BackupKind, queued, warnings).ConfigureAwait(false);
+        await EndAsync(handle, queued, warnings).ConfigureAwait(false);
     }
 
     private async Task ExecuteRestoreAsync(RunHandle handle, RestoreStart start)
@@ -448,7 +442,7 @@ internal sealed partial class RunCoordinator(
             record.Error = "The service stopped while the restore was in progress. Files restored so far stay; restore again to complete it.";
         }
 
-        await EndAsync(handle, RestoreKind, queued, warnings).ConfigureAwait(false);
+        await EndAsync(handle, queued, warnings).ConfigureAwait(false);
     }
 
     private async Task ExecuteRunAsync(RunHandle handle, RunStart start, RunWork work)
@@ -512,27 +506,14 @@ internal sealed partial class RunCoordinator(
             record.Error = "The service stopped while the run was in progress.";
         }
 
-        await EndAsync(handle, KindName(start.Kind), queued, warnings, report).ConfigureAwait(false);
+        await EndAsync(handle, queued, warnings, report).ConfigureAwait(false);
     }
-
-    /// <summary>The run kind's name in metrics and logs.</summary>
-    private static string KindName(RunKindValue kind) => kind switch
-    {
-        RunKindValue.Backup => BackupKind,
-        RunKindValue.Restore => RestoreKind,
-        RunKindValue.Verify => "verify",
-        RunKindValue.Forget => "forget",
-        RunKindValue.Prune => "prune",
-        RunKindValue.ChangePassword => "change-password",
-        RunKindValue.NewRecoveryKey => "new-recovery-key",
-        _ => "unknown",
-    };
 
     /// <summary>
     /// Records how a run ended with its warnings, takes it off the active runs and tells its watchers (with
     /// <paramref name="report"/>, what a verify, forget or prune found or did).
     /// </summary>
-    private async Task EndAsync(RunHandle handle, string kind, bool queued, List<RunWarning> warnings, Contracts.RunEvent? report = null)
+    private async Task EndAsync(RunHandle handle, bool queued, List<RunWarning> warnings, Contracts.RunEvent? report = null)
     {
         var record = handle.Started;
         record.EndedAt = time.GetUtcNow();
@@ -543,7 +524,7 @@ internal sealed partial class RunCoordinator(
         await RecordEndAsync(record, warningRecords).ConfigureAwait(false);
 
         _active.TryRemove(record.Id, out _);
-        metrics.Ended(kind, record.Status.ToString(), queued);
+        metrics.Ended(record.Kind, record.Status, queued);
         LogRunEnded(logger, record.Id, record.Status, record.SnapshotId, record.WarningCount);
         if (record.Status == RunStatusValue.Failed)
         {
@@ -570,6 +551,25 @@ internal sealed partial class RunCoordinator(
         }
     }
 
+    /// <summary>
+    /// The backup read through one shadow copy set taken for the run. Each source read live instead (VSS unavailable or
+    /// failed, or not on a local volume) is logged as an error, so the fallback reaches the Event Log (story 42).
+    /// </summary>
+    private async Task<BackupResult> BackupThroughShadowCopyAsync(
+        Repository repository, VssRequester requester, BackupRequest request, Guid runId, RunHandle handle)
+    {
+        var sources = await ShadowCopySources.TakeAsync(requester, request.Sources, handle.Token).ConfigureAwait(false);
+        await using (sources.ConfigureAwait(false))
+        {
+            foreach (var warning in sources.Warnings)
+            {
+                LogShadowCopyFallback(logger, runId, warning.Path, warning.Message);
+            }
+
+            return await repository.BackupAsync(sources.ApplyTo(request), handle, handle.Token).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>The message a run records for a failure that is not a bug: the repository or its key is not usable.</summary>
     internal static string? ExpectedFailure(Exception exception, RepositoryRegistration repository) => exception switch
     {
@@ -593,6 +593,9 @@ internal sealed partial class RunCoordinator(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Run {RunId} into repository {Repository} failed: {Error}")]
     private static partial void LogRunFailed(ILogger logger, Guid runId, string repository, string? error);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Run {RunId} reads {Source} live, without a shadow copy: {Reason}")]
+    private static partial void LogShadowCopyFallback(ILogger logger, Guid runId, string? source, string reason);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Run {RunId} failed with an unexpected error")]
     private static partial void LogRunCrashed(ILogger logger, Guid runId, Exception exception);
@@ -622,7 +625,7 @@ internal sealed record BackupStart(
     BackupRequest Request,
     OwnerAccess Access,
     TimeSpan LockWait,
-    string Trigger = RunCoordinator.ManualTrigger,
+    string Trigger = RunTrigger.Manual,
     RunPriority Priority = RunPriority.Normal);
 
 /// <summary>The CPU and IO priority a run executes at (ADR 0015).</summary>
@@ -650,7 +653,7 @@ internal sealed record RestoreStart(
     string OwnerSid,
     WindowsIdentity Caller,
     TimeSpan LockWait,
-    string Trigger = RunCoordinator.ManualTrigger);
+    string Trigger = RunTrigger.Manual);
 
 /// <summary>What a run is, whose it is, which registered repository it works on and how long it waits for a lock.</summary>
 /// <param name="Kind">What it does.</param>
@@ -658,7 +661,7 @@ internal sealed record RestoreStart(
 /// <param name="OwnerSid">The account the run belongs to.</param>
 /// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
 /// <param name="Trigger">What started it.</param>
-internal sealed record RunStart(RunKindValue Kind, RepositoryRegistration Repository, string OwnerSid, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger)
+internal sealed record RunStart(RunKindValue Kind, RepositoryRegistration Repository, string OwnerSid, TimeSpan LockWait, string Trigger = RunTrigger.Manual)
 {
     /// <summary>The plan it runs for (the forget after a plan's backup); <see langword="null"/> for none.</summary>
     public SnapshotPlan? Plan { get; init; }

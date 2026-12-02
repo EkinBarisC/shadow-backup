@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 
+using ShadowBackup.Service.State;
+
 namespace ShadowBackup.Service.Runs;
 
 /// <summary>
@@ -33,9 +35,9 @@ internal sealed class RunMetrics
     }
 
     /// <summary>A run was accepted: it is active and queued.</summary>
-    public void Started(string kind)
+    public void Started(RunKindValue kind)
     {
-        _started.Add(1, new KeyValuePair<string, object?>("kind", kind));
+        _started.Add(1, Tag(kind));
         _active.Add(1);
         _queued.Add(1);
     }
@@ -44,7 +46,7 @@ internal sealed class RunMetrics
     public void Dequeued() => _queued.Add(-1);
 
     /// <summary>A run ended with <paramref name="status"/>; <paramref name="wasQueued"/> when it never left the queue.</summary>
-    public void Ended(string kind, string status, bool wasQueued)
+    public void Ended(RunKindValue kind, RunStatusValue status, bool wasQueued)
     {
         if (wasQueued)
         {
@@ -52,12 +54,11 @@ internal sealed class RunMetrics
         }
 
         _active.Add(-1);
-        _ended.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("status", status));
+        _ended.Add(1, Tag(kind), Tag(status));
     }
 
     /// <summary>A scheduled run was held back by a condition: it ended Skipped without starting.</summary>
-    public void Skipped(string kind) =>
-        _ended.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("status", "Skipped"));
+    public void Skipped(RunKindValue kind) => _ended.Add(1, Tag(kind), Tag(RunStatusValue.Skipped));
 
     public void BytesRead(long bytes) => _bytesRead.Add(bytes);
 
@@ -66,4 +67,21 @@ internal sealed class RunMetrics
         _files.Add(files);
         _bytesAdded.Add(bytesAdded);
     }
+
+    /// <summary>The run kind's name in metrics and logs.</summary>
+    public static string NameOf(RunKindValue kind) => kind switch
+    {
+        RunKindValue.Backup => "backup",
+        RunKindValue.Restore => "restore",
+        RunKindValue.Verify => "verify",
+        RunKindValue.Forget => "forget",
+        RunKindValue.Prune => "prune",
+        RunKindValue.ChangePassword => "change-password",
+        RunKindValue.NewRecoveryKey => "new-recovery-key",
+        _ => "unknown",
+    };
+
+    private static KeyValuePair<string, object?> Tag(RunKindValue kind) => new("kind", NameOf(kind));
+
+    private static KeyValuePair<string, object?> Tag(RunStatusValue status) => new("status", status.ToString());
 }

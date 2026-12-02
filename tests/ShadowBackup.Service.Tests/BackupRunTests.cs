@@ -83,6 +83,28 @@ public sealed partial class BackupRunTests : IDisposable
     }
 
     [Fact]
+    public async Task A_shadow_copy_fallback_in_a_service_run_is_logged_as_an_error_so_it_reaches_the_Event_Log()
+    {
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
+        await using var service = await ServiceTestHost.StartAsync();
+        var source = CreateSource("Documents");
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        await service.Cli().RunAsync("backup", source, "--repo", "laptop");
+        var runId = Assert.Single((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs).Id;
+        await service.StopAsync();
+
+        var logFile = Assert.Single(Directory.GetFiles(Path.Combine(service.DataDirectory, "logs"), "service-*.log"));
+        var errors = File.ReadAllLines(logFile)
+            .Select(line => JsonDocument.Parse(line).RootElement)
+            .Where(e => e.TryGetProperty("@l", out var level) && level.GetString() is "Error" or "Fatal")
+            .ToList();
+        Assert.Contains(errors, e =>
+            e.TryGetProperty("RunId", out var id) && id.GetString() == runId
+            && e.GetProperty("@mt").GetString()!.Contains("shadow copy", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task An_elevated_service_reads_from_a_shadow_copy_and_records_shadowCopy_and_the_owner()
     {
         Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);

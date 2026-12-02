@@ -27,6 +27,15 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     /// <summary>The pipe this instance listens on: unique per host, so tests run in parallel.</summary>
     public string PipeName { get; } = $"ShadowBackup.Tests.{Guid.NewGuid():N}";
 
+    /// <summary>The account this in-process service runs as (the test's own; LocalSystem when installed), which clients verify.</summary>
+    public static System.Security.Principal.SecurityIdentifier ServiceAccount { get; } = CurrentUser();
+
+    private static System.Security.Principal.SecurityIdentifier CurrentUser()
+    {
+        using var current = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return current.User!;
+    }
+
     /// <summary>The service's data folder (<c>%ProgramData%\ShadowBackup</c> in production).</summary>
     public string DataDirectory => _dataDirectory.Path;
 
@@ -78,7 +87,7 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     /// <summary>A channel to this instance through the real client connection code.</summary>
     public GrpcChannel CreateChannel()
     {
-        var channel = ServiceChannel.Create(PipeName);
+        var channel = ServiceChannel.Create(PipeName, serviceAccount: ServiceAccount);
         _channels.Add(channel);
         return channel;
     }

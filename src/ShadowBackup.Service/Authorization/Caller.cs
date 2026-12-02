@@ -2,6 +2,8 @@ using System.Security.Principal;
 
 using Grpc.Core;
 
+using ShadowBackup.Service.State;
+
 namespace ShadowBackup.Service.Authorization;
 
 /// <summary>
@@ -35,6 +37,9 @@ internal sealed class Caller : IDisposable
 
     public bool IsAdministrator { get; }
 
+    /// <summary>The owner SID whatever the caller lists is limited to: their own, or <see langword="null"/> (everyone's) for an administrator.</summary>
+    public string? OwnerFilter => IsAdministrator ? null : Sid.Value;
+
     /// <summary>The caller of the current call.</summary>
     /// <exception cref="InvalidOperationException">The interceptor did not run for this call.</exception>
     public static Caller Of(ServerCallContext context)
@@ -66,4 +71,15 @@ internal sealed class Caller : IDisposable
     public void Dispose() => Identity.Dispose();
 
     public override string ToString() => Sid.Value;
+}
+
+internal static class OwnedQueries
+{
+    /// <summary>The records <paramref name="caller"/> may see: their own, or all of them for an administrator.</summary>
+    public static IQueryable<T> VisibleTo<T>(this IQueryable<T> records, Caller caller)
+        where T : class, IOwned
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        return caller.OwnerFilter is { } sid ? records.Where(r => r.OwnerSid == sid) : records;
+    }
 }

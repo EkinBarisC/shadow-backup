@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using ShadowBackup.Contracts;
 using ShadowBackup.Storage;
 
@@ -65,6 +67,34 @@ public sealed class RetentionAndMaintenanceTests : IDisposable
         });
         Assert.Equal([0, 1, 1], forgets.Select(f => f.ForgetSummary.Removed));
         Assert.Matches(@"(?m)^[0-9a-f]{8} .+ forget +Succeeded .+ laptop +1 snapshot removed, 1 kept", table.Output);
+    }
+
+    [Fact]
+    public async Task No_forget_runs_after_a_plan_backup_that_completed_with_warnings()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        var documents = CreateSource("Documents");
+        await CliAsync(service, ["plan", "create", "Docs", documents, "--repo", "laptop", .. KeepOnlyTheLast]);
+        await CliAsync(service, "plan", "run", "Docs");
+        await WaitForForgetsAsync(service, "Docs", 1);
+        var locked = Path.Combine(documents, "locked.txt");
+        File.WriteAllText(locked, "in use");
+
+        CliResult withWarnings;
+        using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            withWarnings = await service.Cli().RunAsync("plan", "run", "Docs");
+        }
+
+        await WaitUntilIdleAsync(service, "Docs");
+
+        Assert.Equal(ExitCode.CompletedWithWarnings, withWarnings.ExitCode);
+        Assert.Equal(2, (await ListSnapshotsAsync(path)).Count(s => s.Plan?.Name == "Docs"));
+        var runs = await RunsAsync(service);
+        Assert.Equal([RunKind.Backup, RunKind.Forget, RunKind.Backup], runs.Select(r => r.Kind));
+        Assert.Equal(RunStatus.CompletedWithWarnings, runs[^1].Status);
     }
 
     [Fact]
@@ -282,6 +312,19 @@ public sealed class RetentionAndMaintenanceTests : IDisposable
                 return forgets;
             }
 
+            await Task.Delay(20, timeout.Token);
+        }
+    }
+
+    /// <summary>Waits until the plan has no run in progress, including the forget that may follow its backup.</summary>
+    private static async Task WaitUntilIdleAsync(ServiceTestHost service, string plan)
+    {
+        var plans = await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct);
+        var planId = Guid.Parse(plans.Plans.Single(p => p.Definition.Name == plan).Id);
+        var runner = service.Services.GetRequiredService<Runs.PlanRunner>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (runner.IsRunning(planId))
+        {
             await Task.Delay(20, timeout.Token);
         }
     }

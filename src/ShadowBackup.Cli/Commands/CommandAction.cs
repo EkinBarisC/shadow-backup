@@ -88,6 +88,12 @@ internal static partial class CommandAction
                 + "Ask an administrator to add it, then sign out and back in.";
         }
 
+        if (failure == ServiceConnectionFailure.NotTheService)
+        {
+            return $"Refused to talk to the process serving pipe {host.ServicePipeName}: it is not the Shadow Backup service "
+                + "(it does not run as the service account), so nothing was sent to it. Make sure the real service is running.";
+        }
+
         return host.QueryInstalledService() switch
         {
             InstalledServiceState.NotInstalled =>

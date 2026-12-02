@@ -155,6 +155,14 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
             progress?.Report(new PruneProgress(PrunePhase.Mark, ++read, null));
             foreach (var node in nodes)
             {
+                if (node.Type == NodeType.Unknown)
+                {
+                    // Its data could be referenced by properties this version cannot read: deleting anything might lose it.
+                    throw new RepositoryException(
+                        RepositoryError.UnsupportedFormat,
+                        $"Tree {tree} holds node '{node.Name}': {TreeCodec.UnknownTypeMessage(node)} Nothing was pruned; use a newer version to prune this repository.");
+                }
+
                 if (node.Subtree is { } subtree && used.Add(subtree))
                 {
                     pending.Push(subtree);
@@ -163,6 +171,16 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
                 foreach (var blob in node.Content ?? [])
                 {
                     used.Add(blob);
+                }
+
+                // A later v1 writer's property may reference blobs (docs/format.md §15): keep every indexed one, and walk
+                // trees among them. A string that only looks like a Blob ID costs nothing.
+                foreach (var blob in node.UnknownReferences ?? [])
+                {
+                    if (index.TryGet(blob, out var location) && used.Add(blob) && location.Blob.Type == BlobType.Tree)
+                    {
+                        pending.Push(blob);
+                    }
                 }
             }
         }

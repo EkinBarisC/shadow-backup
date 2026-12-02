@@ -79,7 +79,7 @@ internal sealed class TreeLister(BlobReader reader, SnapshotStore snapshots)
         NodeType.File => new TreeEntry(path, TreeEntryType.File, node.Size, node.Mtime),
         NodeType.Symlink => new TreeEntry(path, TreeEntryType.Symlink, null, node.Mtime) { LinkTarget = node.LinkTarget },
         NodeType.Junction => new TreeEntry(path, TreeEntryType.Junction, null, node.Mtime) { LinkTarget = node.LinkTarget },
-        _ => throw new RepositoryException(RepositoryError.Corrupt, $"'{path}' has a node of unknown type."),
+        _ => throw new RepositoryException(RepositoryError.UnsupportedFormat, $"'{path}' cannot be listed: {TreeCodec.UnknownTypeMessage(node)}"),
     };
 
     private static RepositoryException NotFound(string path) =>

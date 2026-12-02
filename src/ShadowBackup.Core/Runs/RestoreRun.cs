@@ -202,7 +202,9 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
                 case NodeType.Symlink or NodeType.Junction:
                     break;
                 default:
-                    _warnings.Add(new RunWarning(relative, "Not restored: this kind of entry is not supported yet."));
+                    // A node type from a newer writer (docs/format.md §15): its data may be anywhere, so the entry counts as failed.
+                    _failed++;
+                    _warnings.Add(new RunWarning(relative, $"Not restored: {TreeCodec.UnknownTypeMessage(node)}"));
                     break;
             }
         }
@@ -249,7 +251,10 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         return new DirectoryInfo(path);
     }
 
-    /// <summary>Applies <paramref name="node"/>'s metadata; a failure is a warning, the content stays restored.</summary>
+    /// <summary>
+    /// Applies <paramref name="node"/>'s metadata to a restored entry; a failure is a warning, the content stays restored.
+    /// Metadata this version does not know (properties a later v1 writer added, docs/format.md §15) is one warning per entry.
+    /// </summary>
     private void TryApplyMetadata(FileSystemInfo info, TreeNode node, string relative)
     {
         try
@@ -259,6 +264,13 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _warnings.Add(new RunWarning(relative, $"Restored, but its timestamps or attributes could not be set: {ex.Message}"));
+        }
+
+        if (node.UnknownProperties is { Count: > 0 } unknown)
+        {
+            _warnings.Add(new RunWarning(
+                relative,
+                $"Restored without its {string.Join(", ", unknown)} metadata: the snapshot was written by a newer version of shadow-backup and this version cannot restore it."));
         }
     }
 

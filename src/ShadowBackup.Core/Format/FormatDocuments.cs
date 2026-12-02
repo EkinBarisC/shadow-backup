@@ -109,22 +109,63 @@ internal sealed record TreeNode(string Name, NodeType Type)
     /// <summary><see langword="true"/> for a symlink whose target is relative to the link's folder; omitted otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Relative { get; init; }
+
+    /// <summary>
+    /// Names of properties a later v1 writer added that this version does not know (docs/format.md §15), sorted ordinally;
+    /// <see langword="null"/> if there are none. Set by <see cref="TreeCodec.Decode"/>; never written, so a node this version
+    /// encodes records only what it captures.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<string>? UnknownProperties { get; init; }
+
+    /// <summary>
+    /// Every string in the values of <see cref="UnknownProperties"/> that has the form of a Blob ID, in the order found;
+    /// <see langword="null"/> if none. Prune keeps the indexed ones, since a later writer's property may reference blobs
+    /// (docs/format.md §15). Not every one need be a blob.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<BlobId>? UnknownReferences { get; init; }
+
+    /// <summary>The <c>type</c> as stored when <see cref="Type"/> is <see cref="NodeType.Unknown"/>; set by <see cref="TreeCodec.Decode"/>.</summary>
+    [JsonIgnore]
+    public string? UnknownType { get; init; }
+
+    /// <summary>Receives unknown properties while parsing; <see cref="TreeCodec.Decode"/> moves their names to <see cref="UnknownProperties"/> and clears it.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<NodeType>))]
+[JsonConverter(typeof(NodeTypeConverter))]
 internal enum NodeType
 {
-    [JsonStringEnumMemberName("file")]
+    /// <summary>A type this version does not know; read only, never written (docs/format.md §15). See <see cref="TreeNode.UnknownType"/>.</summary>
+    Unknown = -1,
     File,
-
-    [JsonStringEnumMemberName("dir")]
     Dir,
-
-    [JsonStringEnumMemberName("symlink")]
     Symlink,
-
-    [JsonStringEnumMemberName("junction")]
     Junction,
+}
+
+/// <summary>The node <c>type</c> strings of docs/format.md §10; a type this version does not know reads as <see cref="NodeType.Unknown"/>.</summary>
+internal sealed class NodeTypeConverter : JsonConverter<NodeType>
+{
+    public override NodeType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType != JsonTokenType.String ? throw new JsonException("A node type is a string.")
+        : reader.ValueTextEquals("file"u8) ? NodeType.File
+        : reader.ValueTextEquals("dir"u8) ? NodeType.Dir
+        : reader.ValueTextEquals("symlink"u8) ? NodeType.Symlink
+        : reader.ValueTextEquals("junction"u8) ? NodeType.Junction
+        : NodeType.Unknown;
+
+    public override void Write(Utf8JsonWriter writer, NodeType value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value switch
+        {
+            NodeType.File => "file",
+            NodeType.Dir => "dir",
+            NodeType.Symlink => "symlink",
+            NodeType.Junction => "junction",
+            _ => throw new JsonException($"Node type {value} cannot be written."),
+        });
 }
 
 /// <summary>Encrypted lock, <c>locks/&lt;id&gt;</c> (docs/format.md §12).</summary>

@@ -158,9 +158,10 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 - Timestamps are ISO 8601 with 100 ns precision and a `+00:00` offset. `attributes` is the numeric Windows file-attribute mask.
 - A `name` is one path segment: never empty, `.` or `..`, and without `/`, `\`, `:` or NUL. Readers reject other names.
 - The snapshot's root tree holds one node per backup source, named after the source's last path segment (a drive root after its letter).
-- `fileId` is used only for change detection and is never restored.
+- `fileId` is used only for change detection and is never restored. It is the 64-bit NTFS file index (`GetFileInformationByHandle`) as `0x` plus 16 lowercase hex digits. `ctime` is the NTFS change time (`FILE_BASIC_INFO.ChangeTime`), which moves on any content or metadata change even when `mtime` is set back.
+- File metadata (`btime`, `mtime`, `ctime`, `attributes`, `fileId`) is taken before the content is read, so a file that changes while it is read looks changed to the next run.
 - `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
-- Implemented so far: `file` and `dir` nodes with `size`, `btime`, `mtime`, `attributes`, `content` and `subtree`. The other properties and node types arrive with the tickets that need them; links are currently skipped with a warning and never followed.
+- Implemented so far: `file` nodes with `size`, `btime`, `mtime`, `ctime`, `attributes`, `fileId` and `content`; `dir` nodes with `btime`, `mtime`, `attributes` and `subtree`. The other properties and node types arrive with the tickets that need them; links are currently skipped with a warning and never followed.
 - Security descriptors are stored as blobs (self-relative binary form), so identical ACLs deduplicate across files.
 
 ## 11. Snapshots (`snapshots/<id>`, encrypted, JSON)
@@ -184,6 +185,7 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 - Snapshots are encrypted JSON without compression; they are small.
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
+- `parent` is the Parent snapshot the run compared against (§13.1), or `null` for the first backup of the plan or sources. It is informational: restore never needs it.
 - `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
 - Not written yet: `ownerSid` and `shadowCopy` (omitted until their tickets).
 
@@ -203,15 +205,18 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 ### 13.1 Backup (shared lock)
 
-1. Load the index and the parent snapshot.
+1. Load the index and the parent snapshot. The parent is the latest snapshot (by `time`) of the same `plan` (by `id`). For a manual backup (no plan) it is the latest snapshot with the same `host` and the same `paths` in the same order, compared case-insensitively.
 2. Walk the sources inside one VSS snapshot set. For each file:
-   - If size, mtime, ctime and fileId match the parent, reuse the parent's `content`.
+   - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step.
    - Otherwise, chunk the file, compute Blob IDs, and queue only the blobs not already in the index.
+   - A file that cannot be read is left out of the snapshot and recorded as a warning; the run's outcome becomes `completedWithWarnings`.
 3. Fill packs, then upload each pack when full.
 4. After the packs are durable, write an index file for them.
 5. Write tree blobs bottom-up, using the same pack and index flow.
 6. Write the snapshot file. **The snapshot only becomes visible at this point.**
 7. Release the lock.
+
+Cancellation is honoured up to step 6; the snapshot write itself is never interrupted. A cancelled run therefore leaves no snapshot, only packs and possibly an index that the next run or prune deals with.
 
 If the run is interrupted, the uploaded packs and indexes stay. The next run finds those blobs in the index and does not upload them again (resume).
 

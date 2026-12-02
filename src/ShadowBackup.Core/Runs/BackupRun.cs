@@ -10,14 +10,22 @@ namespace ShadowBackup.Runs;
 /// <summary>
 /// One backup Run (docs/format.md §13.1): walks the sources, stores file chunks and trees bottom-up through a
 /// <see cref="BlobWriter"/>, flushes packs and the index, and only then writes the snapshot.
-/// Links are never followed.
+/// Links are never followed. Files unchanged since the Parent snapshot reuse its content without being read
+/// (<see cref="IChangeSource"/>). Cancellation before the snapshot write leaves no snapshot.
 /// </summary>
-internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStore snapshots)
+internal sealed class BackupRun(
+    Chunker chunker,
+    BlobWriter writer,
+    BlobReader reader,
+    RepositoryIndex index,
+    SnapshotStore snapshots,
+    IProgress<BackupProgress>? progress)
 {
     private readonly List<RunWarning> _warnings = [];
     private long _files;
     private long _dirs;
     private long _bytesRead;
+    private long _bytesReused;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
@@ -25,13 +33,20 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
         var stopwatch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
         var sources = ResolveSources(request.Sources);
+        var host = Environment.MachineName;
+        var paths = sources.Select(source => source.Info.FullName).ToList();
+
+        var parent = await snapshots.FindParentAsync(request.Plan?.Id, host, paths, cancellationToken).ConfigureAwait(false);
+        var changes = parent is { } found && !request.ForceReread
+            ? await ParentSnapshotChangeSource.OpenAsync(reader, index, found.Snapshot.Tree, cancellationToken).ConfigureAwait(false)
+            : ReadEverythingChangeSource.Instance;
 
         var roots = new List<TreeNode>();
         foreach (var (name, info) in sources)
         {
             var node = info is DirectoryInfo directory
-                ? await BackupDirectoryAsync(name, directory, cancellationToken).ConfigureAwait(false)
-                : await BackupFileAsync(name, (FileInfo)info, cancellationToken).ConfigureAwait(false);
+                ? await BackupDirectoryAsync(name, directory, changes, cancellationToken).ConfigureAwait(false)
+                : await BackupFileAsync(name, (FileInfo)info, changes, cancellationToken).ConfigureAwait(false);
             if (node is not null)
             {
                 roots.Add(node);
@@ -41,14 +56,18 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
         var rootTree = await writer.AddAsync(BlobType.Tree, TreeCodec.Encode(roots), cancellationToken).ConfigureAwait(false);
         await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
 
+        // Last point to cancel. The snapshot write itself is not interrupted, so a cancelled run never leaves a
+        // visible snapshot and a run that wrote one never reports cancellation.
+        cancellationToken.ThrowIfCancellationRequested();
+
         var outcome = _warnings.Count == 0 ? RunOutcome.Succeeded : RunOutcome.CompletedWithWarnings;
         var summary = new BackupSummary(_files, _dirs, _bytesRead, writer.BytesAdded, _warnings.Count, stopwatch.Elapsed);
         var snapshot = new SnapshotDocument(
             Time: started,
             Tree: rootTree,
-            Parent: null,
-            Host: Environment.MachineName,
-            Paths: [.. sources.Select(source => source.Info.FullName)],
+            Parent: parent?.Id,
+            Host: host,
+            Paths: paths,
             Tags: [.. request.Tags],
             Outcome: outcome == RunOutcome.Succeeded ? "succeeded" : "completedWithWarnings",
             Summary: new SnapshotSummary(summary.Files, summary.Dirs, summary.BytesRead, summary.BytesAdded, summary.Warnings, (long)summary.Duration.TotalMilliseconds),
@@ -56,7 +75,7 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
         {
             Plan = request.Plan is { } plan ? new SnapshotPlanDocument(plan.Id, plan.Name) : null,
         };
-        var snapshotId = await snapshots.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        var snapshotId = await snapshots.WriteAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
     }
 
@@ -97,8 +116,9 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
         return sources;
     }
 
-    private async Task<TreeNode> BackupDirectoryAsync(string name, DirectoryInfo directory, CancellationToken cancellationToken)
+    private async Task<TreeNode> BackupDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, CancellationToken cancellationToken)
     {
+        changes = await changes.EnterAsync(name, cancellationToken).ConfigureAwait(false);
         var nodes = new List<TreeNode>();
         IEnumerable<FileSystemInfo> entries;
         try
@@ -121,8 +141,8 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
             }
 
             var node = entry is DirectoryInfo subdirectory
-                ? await BackupDirectoryAsync(entry.Name, subdirectory, cancellationToken).ConfigureAwait(false)
-                : await BackupFileAsync(entry.Name, (FileInfo)entry, cancellationToken).ConfigureAwait(false);
+                ? await BackupDirectoryAsync(entry.Name, subdirectory, changes, cancellationToken).ConfigureAwait(false)
+                : await BackupFileAsync(entry.Name, (FileInfo)entry, changes, cancellationToken).ConfigureAwait(false);
             if (node is not null)
             {
                 nodes.Add(node);
@@ -131,6 +151,7 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
 
         var subtree = await writer.AddAsync(BlobType.Tree, TreeCodec.Encode(nodes), cancellationToken).ConfigureAwait(false);
         _dirs++;
+        Report(directory.FullName);
 
         // Enumeration metadata comes from the parent's directory index, which NTFS updates lazily for folders;
         // re-read it so unchanged folders always produce identical trees.
@@ -145,10 +166,58 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
     }
 
     /// <summary>
-    /// Stores a file's chunks; returns <see langword="null"/> with a warning if it cannot be read.
+    /// Reuses the Parent snapshot's content if the change source says the file is unchanged, else stores its chunks;
+    /// returns <see langword="null"/> with a warning if it cannot be read.
     /// Only reading the source is caught: a failure to write to the repository fails the run.
     /// </summary>
-    private async Task<TreeNode?> BackupFileAsync(string name, FileInfo file, CancellationToken cancellationToken)
+    private async Task<TreeNode?> BackupFileAsync(string name, FileInfo file, IChangeSource changes, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        FileState state;
+        try
+        {
+            // Metadata is taken before the content: if the file changes while it is read, the next run sees a newer state.
+            state = FileState.Read(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn(file.FullName, $"Cannot read file: {ex.Message}");
+            return null;
+        }
+
+        var content = changes.FindUnchanged(name, state);
+        long size;
+        if (content is not null)
+        {
+            size = state.Size;
+            _bytesReused += size;
+        }
+        else
+        {
+            var read = await ReadFileAsync(file, cancellationToken).ConfigureAwait(false);
+            if (read is null)
+            {
+                return null;
+            }
+
+            (content, size) = read.Value;
+        }
+
+        _files++;
+        Report(file.FullName);
+        return new TreeNode(name, NodeType.File)
+        {
+            Size = size,
+            Btime = state.Btime,
+            Mtime = state.Mtime,
+            Ctime = state.Ctime,
+            Attributes = (int)state.Attributes,
+            FileId = state.FileId,
+            Content = content,
+        };
+    }
+
+    private async Task<(IReadOnlyList<BlobId> Content, long Size)?> ReadFileAsync(FileInfo file, CancellationToken cancellationToken)
     {
         var content = new List<BlobId>();
         long size = 0;
@@ -185,22 +254,17 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
 
                     content.Add(await writer.AddAsync(BlobType.Data, chunks.Current, cancellationToken).ConfigureAwait(false));
                     size += chunks.Current.Length;
+                    _bytesRead += chunks.Current.Length;
+                    Report(file.FullName);
                 }
             }
         }
 
-        _files++;
-        _bytesRead += size;
-        file.Refresh();
-        return new TreeNode(name, NodeType.File)
-        {
-            Size = size,
-            Btime = Utc(file.CreationTimeUtc),
-            Mtime = Utc(file.LastWriteTimeUtc),
-            Attributes = (int)file.Attributes,
-            Content = content,
-        };
+        return (content, size);
     }
+
+    private void Report(string currentPath) =>
+        progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, currentPath));
 
     private void Warn(string path, string message) => _warnings.Add(new RunWarning(path, message));
 

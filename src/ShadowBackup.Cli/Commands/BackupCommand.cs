@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Diagnostics;
 using System.Globalization;
 
 using Microsoft.Extensions.Logging;
@@ -20,16 +21,30 @@ internal static partial class BackupCommand
             Description = "A label to store with the snapshot. Repeat for several.",
             AllowMultipleArgumentsPerToken = false,
         };
-        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags };
+        var forceReread = new Option<bool>("--force-reread")
+        {
+            Description = "Read every file, even those unchanged since the previous snapshot of the same sources.",
+        };
+        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, forceReread };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
             var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new BackupRequest(context.ParseResult.GetValue(sources) ?? [])
             {
                 Tags = context.ParseResult.GetValue(tags) ?? [],
+                ForceReread = context.ParseResult.GetValue(forceReread),
             };
 
-            var result = await repository.BackupAsync(request, cancellationToken).ConfigureAwait(false);
+            BackupResult result;
+            var progress = context.Host.Progress is { } writer ? new ProgressLine(writer) : null;
+            try
+            {
+                result = await repository.BackupAsync(request, progress, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                progress?.Complete();
+            }
 
             LogSnapshotSaved(context.Logger, result.SnapshotId, result.Outcome, result.Summary.BytesRead, result.Summary.BytesAdded);
             foreach (var warning in result.Warnings)
@@ -60,6 +75,50 @@ internal static partial class BackupCommand
         }
 
         return unit == 0 ? $"{bytes} B" : $"{value.ToString("0.0", CultureInfo.InvariantCulture)} {units[unit]}";
+    }
+
+    /// <summary>One self-overwriting terminal line, redrawn at most every 200 ms; the final state is always drawn.</summary>
+    private sealed class ProgressLine(TextWriter writer) : IProgress<BackupProgress>
+    {
+        private const int Width = 100;
+        private readonly Stopwatch _sinceDraw = new();
+        private BackupProgress? _last;
+
+        public void Report(BackupProgress value)
+        {
+            _last = value;
+            if (!_sinceDraw.IsRunning || _sinceDraw.ElapsedMilliseconds >= 200)
+            {
+                Draw(value);
+            }
+        }
+
+        public void Complete()
+        {
+            if (_last is { } last)
+            {
+                Draw(last with { CurrentPath = null });
+                writer.WriteLine();
+                writer.Flush();
+            }
+        }
+
+        private void Draw(BackupProgress value)
+        {
+            _sinceDraw.Restart();
+            var line = $"{value.Files} files, {value.Dirs} folders, read {Bytes(value.BytesRead)}, unchanged {Bytes(value.BytesReused)}";
+            if (value.CurrentPath is { } path)
+            {
+                var room = Width - line.Length - 2;
+                if (room > 4)
+                {
+                    line += "  " + (path.Length <= room ? path : string.Concat("...", path.AsSpan(path.Length - (room - 3))));
+                }
+            }
+
+            writer.Write("\r" + line.PadRight(Width));
+            writer.Flush();
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Saved snapshot {SnapshotId} ({Outcome}); read {BytesRead} bytes, added {BytesAdded} bytes")]

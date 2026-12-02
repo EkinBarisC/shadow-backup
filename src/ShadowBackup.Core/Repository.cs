@@ -184,7 +184,17 @@ public sealed class Repository
     /// repository fails the run and leaves no snapshot.
     /// </summary>
     /// <exception cref="RepositoryException"><see cref="RepositoryError.InvalidSource"/> or <see cref="RepositoryError.Corrupt"/>.</exception>
-    public async Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default)
+    public Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default) =>
+        BackupAsync(request, progress: null, cancellationToken);
+
+    /// <inheritdoc cref="BackupAsync(BackupRequest, CancellationToken)"/>
+    /// <param name="request">What to back up.</param>
+    /// <param name="progress">Receives counts so far after each file, folder and chunk; may be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the run with <see cref="OperationCanceledException"/>. A cancelled run leaves the repository valid and
+    /// no snapshot visible; packs it already uploaded stay until prune.
+    /// </param>
+    public async Task<BackupResult> BackupAsync(BackupRequest request, IProgress<BackupProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var held = await LockAsync(exclusive: false, "backup", cancellationToken).ConfigureAwait(false);
@@ -192,7 +202,13 @@ public sealed class Repository
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
         var writer = new BlobWriter(Backend, Keys, compressor, index, Config.PackTargetSize);
-        var run = new BackupRun(new Chunker(Keys.GearSeed, Config.Chunker), writer, new SnapshotStore(Backend, Keys));
+        var run = new BackupRun(
+            new Chunker(Keys.GearSeed, Config.Chunker),
+            writer,
+            new BlobReader(Backend, Keys, compressor, index),
+            index,
+            new SnapshotStore(Backend, Keys),
+            progress);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 

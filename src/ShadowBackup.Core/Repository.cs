@@ -58,6 +58,9 @@ public sealed class Repository
     /// <summary>Host, PID, clock and timing used for locks; tests replace it.</summary>
     internal LockEnvironment LockEnvironment { get; set; } = LockEnvironment.Current;
 
+    /// <summary>Parallelism and memory limits of the backup pipeline; tests and benchmarks replace it.</summary>
+    internal BackupPipelineOptions BackupPipeline { get; set; } = BackupPipelineOptions.Default;
+
     private LockManager Locks => new(Backend, Keys, LockEnvironment);
 
     /// <summary>Creates a new repository on an empty destination, protected by <paramref name="credential"/>.</summary>
@@ -201,14 +204,15 @@ public sealed class Repository
         await using var heldLock = held.ConfigureAwait(false);
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
-        var writer = new BlobWriter(Backend, Keys, compressor, index, Config.PackTargetSize);
+        var pipeline = BackupPipeline;
         var run = new BackupRun(
             new Chunker(Keys.GearSeed, Config.Chunker),
-            writer,
+            scope => BlobWriter.Start(Backend, Keys, CreateCompressor, index, Config.PackTargetSize, scope, pipeline),
             new BlobReader(Backend, Keys, compressor, index),
             index,
             new SnapshotStore(Backend, Keys),
-            progress);
+            progress,
+            pipeline);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 

@@ -25,10 +25,15 @@ internal sealed class PackBuilder(BlobType type)
 
     public IReadOnlyList<IndexBlob> Blobs => _blobs;
 
-    public void Add(BlobId id, ReadOnlySpan<byte> envelope, bool compressed, int rawLength)
+    public void Add(BlobId id, ReadOnlySpan<byte> envelope, bool compressed, int rawLength) =>
+        AddOwned(id, envelope.ToArray(), compressed, rawLength);
+
+    /// <summary>Like <see cref="Add"/>, but keeps <paramref name="envelope"/> without copying it; the caller must not change it.</summary>
+    public void AddOwned(BlobId id, byte[] envelope, bool compressed, int rawLength)
     {
+        ArgumentNullException.ThrowIfNull(envelope);
         _blobs.Add(new IndexBlob(id, Type, Length, envelope.Length, compressed, rawLength));
-        _envelopes.Add(envelope.ToArray());
+        _envelopes.Add(envelope);
         Length += envelope.Length;
     }
 

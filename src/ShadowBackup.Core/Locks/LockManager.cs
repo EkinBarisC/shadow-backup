@@ -1,5 +1,8 @@
 using System.Globalization;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using ShadowBackup.Crypto;
 using ShadowBackup.Format;
 using ShadowBackup.Storage;
@@ -11,7 +14,7 @@ namespace ShadowBackup.Locks;
 /// so acquiring is "check, write, check again": a holder that sees a conflict after writing deletes its own lock and
 /// backs off. Two racing acquirers may both back off, but never both proceed.
 /// </summary>
-internal sealed class LockManager(IStorageBackend backend, RepositoryKeys keys, LockEnvironment environment)
+internal sealed class LockManager(IStorageBackend backend, RepositoryKeys keys, LockEnvironment environment, ILogger? logger = null)
 {
     public LockEnvironment Environment => environment;
 
@@ -45,7 +48,7 @@ internal sealed class LockManager(IStorageBackend backend, RepositoryKeys keys, 
 
                 if (conflict is null)
                 {
-                    return new RepositoryLock(this, name, document);
+                    return new RepositoryLock(this, name, document, logger ?? NullLogger.Instance);
                 }
 
                 await backend.DeleteAsync(name, CancellationToken.None).ConfigureAwait(false);

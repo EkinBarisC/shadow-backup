@@ -123,6 +123,42 @@ public sealed class ChangeDetectionTests
         Assert.NotEqual(manual.SnapshotId!, (await snapshots.ReadAsync(first.SnapshotId!, Ct)).Parent);
     }
 
+    [Fact]
+    public async Task A_damaged_parent_tree_is_a_warning_and_its_files_are_read_again()
+    {
+        using var temp = new TempDirectory();
+        var source = await CreateSourceAsync(temp);
+        var backend = new InMemoryStorageBackend();
+        var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
+        var first = await repository.BackupAsync(new BackupRequest([source]), Ct);
+        await DamageEveryTreeAsync(repository, backend);
+
+        var second = await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        Assert.Equal(RunOutcome.CompletedWithWarnings, second.Outcome);
+        Assert.Contains(second.Warnings, w => w.Message.Contains("Parent snapshot", StringComparison.Ordinal));
+        Assert.Equal(first.Summary.BytesRead, second.Summary.BytesRead);
+    }
+
+    /// <summary>Flips a byte in the middle of every tree blob, so the Parent snapshot's trees fail authentication.</summary>
+    private static async Task DamageEveryTreeAsync(Repository repository, InMemoryStorageBackend backend)
+    {
+        using var compressor = new Compression.ZstdCompressor(3);
+        var index = await Packs.RepositoryIndex.LoadAsync(repository.Backend, repository.Keys, compressor, Ct);
+        foreach (var (packId, blobs) in index.Packs)
+        {
+            var name = Format.RepositoryLayout.PackName(packId);
+            var bytes = await backend.GetAsync(name, Ct);
+            foreach (var blob in blobs.Where(blob => blob.Type == Format.BlobType.Tree))
+            {
+                bytes[blob.Offset + (blob.Length / 2)] ^= 0x40;
+            }
+
+            await backend.DeleteAsync(name, Ct);
+            await backend.PutIfAbsentAsync(name, bytes, Ct);
+        }
+    }
+
     internal static async Task<string> CreateSourceAsync(TempDirectory temp)
     {
         var source = temp.Combine("source");

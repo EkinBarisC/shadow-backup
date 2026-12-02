@@ -28,7 +28,7 @@ internal static partial class KeyCommand
         await output.WriteLineAsync().ConfigureAwait(false);
         await output.WriteLineAsync($"    {recoveryKey.ToDisplayString()}").ConfigureAwait(false);
         await output.WriteLineAsync().ConfigureAwait(false);
-        await output.WriteLineAsync("It opens the repository if you forget the password. Without both, the backups cannot be read.").ConfigureAwait(false);
+        await output.WriteLineAsync("It opens the repository if you forget the password. Without both, the repository cannot be read.").ConfigureAwait(false);
     }
 
     private static async Task<ExitCode> ChangePasswordAsync(CommandContext context, CancellationToken cancellationToken)

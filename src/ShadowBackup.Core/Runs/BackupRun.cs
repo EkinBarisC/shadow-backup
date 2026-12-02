@@ -55,7 +55,7 @@ internal sealed class BackupRun(
 
         var parent = await snapshots.FindParentAsync(request.Plan?.Id, host, paths, cancellationToken).ConfigureAwait(false);
         var changes = parent is { } found && !request.ForceReread
-            ? await ParentSnapshotChangeSource.OpenAsync(reader, index, found.Snapshot.Tree, cancellationToken).ConfigureAwait(false)
+            ? await ParentSnapshotChangeSource.OpenAsync(reader, index, found.Snapshot.Tree, Warn, cancellationToken).ConfigureAwait(false)
             : ReadEverythingChangeSource.Instance;
 
         var (rootTree, bytesAdded) = await StoreAsync(sources, changes, cancellationToken).ConfigureAwait(false);
@@ -199,7 +199,7 @@ internal sealed class BackupRun(
     /// </summary>
     private async Task<Task<TreeNode?>> ScanDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, Walk walk)
     {
-        changes = await changes.EnterAsync(name, walk.Token).ConfigureAwait(false);
+        changes = await changes.EnterAsync(name, directory.FullName, walk.Token).ConfigureAwait(false);
         if (!TryReadSource(directory.FullName, "Cannot list folder", () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
         {
             entries = [];
@@ -443,7 +443,7 @@ internal sealed class BackupRun(
 
     private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {ex.Message}");
 
-    private void Warn(string path, string message)
+    private void Warn(string? path, string message)
     {
         lock (_lock)
         {

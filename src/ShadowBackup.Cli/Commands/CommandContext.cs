@@ -67,6 +67,7 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         var repository = await Repository.OpenAsync(new LocalFileSystemBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken).ConfigureAwait(false);
         repository.LockWaitTimeout = TimeSpan.FromSeconds(lockWait);
         repository.FileSystem = WindowsFileSystemMetadata.Instance;
+        repository.Logger = Logger;
         return repository;
     }
 

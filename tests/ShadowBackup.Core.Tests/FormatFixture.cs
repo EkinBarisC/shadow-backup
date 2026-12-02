@@ -56,28 +56,28 @@ internal static class FormatFixture
     /// Creates the source folder as it was for one snapshot: 0 = the scratch snapshot that was forgotten and pruned,
     /// 1 = the first kept snapshot, 2 = the second. Returns <see langword="false"/> if the symlink could not be created.
     /// </summary>
-    public static bool CreateSource(string root, int version)
+    public static bool CreateSource(string root, int snapshotNumber)
     {
         Directory.CreateDirectory(Path.Combine(root, "sub"));
         File.WriteAllText(Path.Combine(root, "readme.txt"), string.Concat(Enumerable.Repeat("Shadow Backup format v1 fixture.\r\n", 200)), Encoding.UTF8);
         var report = TestData.Random(40_000, seed: 1);
-        if (version == 2)
+        if (snapshotNumber == 2)
         {
             Array.Fill(report, (byte)0x5a, 20_000, 100);
         }
 
         File.WriteAllBytes(Path.Combine(root, "report.bin"), report);
-        if (version < 2)
+        if (snapshotNumber < 2)
         {
             File.WriteAllBytes(Path.Combine(root, "empty.txt"), []);
         }
 
-        if (version == 0)
+        if (snapshotNumber == 0)
         {
             File.WriteAllBytes(Path.Combine(root, "scratch.bin"), TestData.Random(30_000, seed: 3));
         }
 
-        if (version == 2)
+        if (snapshotNumber == 2)
         {
             File.WriteAllText(Path.Combine(root, "sub", "added.txt"), "Added in the second snapshot.\r\n", Encoding.UTF8);
         }
@@ -111,8 +111,8 @@ internal static class FormatFixture
 
     /// <summary>
     /// Writes a new fixture into the empty folder <paramref name="output"/>: three backups of <see cref="CreateSource"/>
-    /// (versions 0, 1, 2), host and paths replaced by <see cref="Host"/> and <see cref="SourcePath"/>, then forget
-    /// keep-last 2 (drops version 0) and prune with threshold 0. Returns the recovery key.
+    /// (snapshots 0, 1 and 2), host and paths replaced by <see cref="Host"/> and <see cref="SourcePath"/>, then forget
+    /// keep-last 2 (drops snapshot 0) and prune with threshold 0. Returns the recovery key.
     /// </summary>
     public static async Task<string> GenerateAsync(string output, TempDirectory temp, CancellationToken ct)
     {
@@ -122,7 +122,7 @@ internal static class FormatFixture
 
         var source = temp.Combine("Documents");
         string[] tags = ["scratch", "first", "second"];
-        for (var version = 0; version <= 2; version++)
+        for (var snapshotNumber = 0; snapshotNumber <= 2; snapshotNumber++)
         {
             if (Directory.Exists(source))
             {
@@ -138,8 +138,8 @@ internal static class FormatFixture
                 Directory.Delete(source, recursive: true);
             }
 
-            Assert.True(CreateSource(source, version), "The fixture needs a symlink; enable Developer Mode.");
-            var result = await repository.BackupAsync(new BackupRequest([source]) { Tags = [tags[version]] }, ct);
+            Assert.True(CreateSource(source, snapshotNumber), "The fixture needs a symlink; enable Developer Mode.");
+            var result = await repository.BackupAsync(new BackupRequest([source]) { Tags = [tags[snapshotNumber]] }, ct);
             Assert.Equal(RunOutcome.Succeeded, result.Outcome);
         }
 

@@ -133,6 +133,69 @@ public sealed class LockTests
     }
 
     [Fact]
+    public async Task A_failed_lock_refresh_is_logged_as_a_warning_and_retried()
+    {
+        var backend = new RecordingBackend(new InMemoryStorageBackend());
+        var repository = await TestRepository.InitAsync(backend, "pw", Ct);
+        var logger = new RecordingLogger();
+        repository.Logger = logger;
+        repository.LockEnvironment = repository.LockEnvironment with { RefreshInterval = TimeSpan.FromMilliseconds(20) };
+        await using var held = await repository.LockAsync(exclusive: false, "backup", Ct);
+        backend.FailPut = name => name.StartsWith(RepositoryLayout.LocksPrefix, StringComparison.Ordinal);
+
+        while (logger.Count < 2)
+        {
+            await Task.Delay(10, Ct);
+        }
+
+        backend.FailPut = _ => false;
+        var entry = logger.Entries[0];
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.Level);
+        Assert.Contains("Simulated write failure", entry.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Keeps every log entry; thread-safe because the lock refreshes on a background task.</summary>
+    private sealed class RecordingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        private readonly List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> _entries = [];
+
+        public int Count
+        {
+            get
+            {
+                lock (_entries)
+                {
+                    return _entries.Count;
+                }
+            }
+        }
+
+        public IReadOnlyList<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries
+        {
+            get
+            {
+                lock (_entries)
+                {
+                    return [.. _entries];
+                }
+            }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (_entries)
+            {
+                _entries.Add((logLevel, formatter(state, exception) + " " + exception?.Message));
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_stale_lock_of_a_dead_process_on_this_host_is_removed_automatically()
     {
         var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);

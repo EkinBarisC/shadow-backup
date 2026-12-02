@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using ShadowBackup.Chunking;
 using ShadowBackup.Compression;
 using ShadowBackup.Crypto;
@@ -69,7 +72,10 @@ public sealed class Repository
     /// <summary>Parallelism and memory limits of the backup pipeline; tests and benchmarks replace it.</summary>
     internal BackupPipelineOptions BackupPipeline { get; set; } = BackupPipelineOptions.Default;
 
-    private LockManager Locks => new(Backend, Keys, LockEnvironment);
+    private LockManager Locks => new(Backend, Keys, LockEnvironment, Logger);
+
+    /// <summary>Where the engine logs what is not part of a result, such as a lock refresh that failed and is retried.</summary>
+    public ILogger Logger { get; set; } = NullLogger.Instance;
 
     /// <summary>Creates a new repository on an empty destination, protected by <paramref name="credential"/>.</summary>
     /// <exception cref="RepositoryException">

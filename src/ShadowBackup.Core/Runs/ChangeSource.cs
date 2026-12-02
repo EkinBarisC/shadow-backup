@@ -10,8 +10,8 @@ namespace ShadowBackup.Runs;
 /// </summary>
 internal interface IChangeSource
 {
-    /// <summary>The change source for the subfolder <paramref name="name"/> of this folder.</summary>
-    ValueTask<IChangeSource> EnterAsync(string name, CancellationToken cancellationToken);
+    /// <summary>The change source for the subfolder <paramref name="name"/> of this folder, found at <paramref name="path"/> in the sources.</summary>
+    ValueTask<IChangeSource> EnterAsync(string name, string path, CancellationToken cancellationToken);
 
     /// <summary>The content of file <paramref name="name"/> if it is unchanged; <see langword="null"/> if it must be read.</summary>
     IReadOnlyList<BlobId>? FindUnchanged(string name, FileState current);
@@ -22,7 +22,7 @@ internal sealed class ReadEverythingChangeSource : IChangeSource
 {
     public static ReadEverythingChangeSource Instance { get; } = new();
 
-    public ValueTask<IChangeSource> EnterAsync(string name, CancellationToken cancellationToken) => ValueTask.FromResult<IChangeSource>(this);
+    public ValueTask<IChangeSource> EnterAsync(string name, string path, CancellationToken cancellationToken) => ValueTask.FromResult<IChangeSource>(this);
 
     public IReadOnlyList<BlobId>? FindUnchanged(string name, FileState current) => null;
 }
@@ -30,28 +30,31 @@ internal sealed class ReadEverythingChangeSource : IChangeSource
 /// <summary>
 /// Compares files with the same path in the Parent snapshot: a file is unchanged if its size, last-write time,
 /// change time and file ID all match and all of its content is still indexed. Parent trees are loaded lazily,
-/// one folder at a time, as the walk enters them.
+/// one folder at a time, as the walk enters them. A parent tree that cannot be read only costs speed (its files are read
+/// again), but it is reported through <c>warn</c> (path, message): it means the repository is damaged.
 /// </summary>
 internal sealed class ParentSnapshotChangeSource : IChangeSource
 {
     private readonly BlobReader _reader;
     private readonly RepositoryIndex _index;
+    private readonly Action<string?, string> _warn;
     private readonly Dictionary<string, TreeNode> _nodes;
 
-    private ParentSnapshotChangeSource(BlobReader reader, RepositoryIndex index, IReadOnlyList<TreeNode> nodes)
+    private ParentSnapshotChangeSource(BlobReader reader, RepositoryIndex index, Action<string?, string> warn, IReadOnlyList<TreeNode> nodes)
     {
         _reader = reader;
         _index = index;
+        _warn = warn;
         _nodes = nodes.ToDictionary(node => node.Name, StringComparer.Ordinal);
     }
 
     /// <summary>The change source for the parent's root tree (one node per source).</summary>
-    public static async Task<IChangeSource> OpenAsync(BlobReader reader, RepositoryIndex index, BlobId rootTree, CancellationToken cancellationToken) =>
-        await LoadAsync(reader, index, rootTree, cancellationToken).ConfigureAwait(false);
+    public static async Task<IChangeSource> OpenAsync(BlobReader reader, RepositoryIndex index, BlobId rootTree, Action<string?, string> warn, CancellationToken cancellationToken) =>
+        await LoadAsync(reader, index, rootTree, path: null, warn, cancellationToken).ConfigureAwait(false);
 
-    public async ValueTask<IChangeSource> EnterAsync(string name, CancellationToken cancellationToken) =>
+    public async ValueTask<IChangeSource> EnterAsync(string name, string path, CancellationToken cancellationToken) =>
         _nodes.TryGetValue(name, out var node) && node.Type == NodeType.Dir && node.Subtree is { } subtree
-            ? await LoadAsync(_reader, _index, subtree, cancellationToken).ConfigureAwait(false)
+            ? await LoadAsync(_reader, _index, subtree, path, _warn, cancellationToken).ConfigureAwait(false)
             : ReadEverythingChangeSource.Instance;
 
     public IReadOnlyList<BlobId>? FindUnchanged(string name, FileState current) =>
@@ -65,16 +68,17 @@ internal sealed class ParentSnapshotChangeSource : IChangeSource
             ? content
             : null;
 
-    /// <summary>An unreadable parent tree only costs speed: its files are read again.</summary>
-    private static async Task<IChangeSource> LoadAsync(BlobReader reader, RepositoryIndex index, BlobId tree, CancellationToken cancellationToken)
+    private static async Task<IChangeSource> LoadAsync(
+        BlobReader reader, RepositoryIndex index, BlobId tree, string? path, Action<string?, string> warn, CancellationToken cancellationToken)
     {
         try
         {
             var plaintext = await reader.ReadAsync(tree, BlobType.Tree, cancellationToken).ConfigureAwait(false);
-            return new ParentSnapshotChangeSource(reader, index, TreeCodec.Decode(tree, plaintext));
+            return new ParentSnapshotChangeSource(reader, index, warn, TreeCodec.Decode(tree, plaintext));
         }
         catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
         {
+            warn(path, $"The Parent snapshot's tree for this folder is damaged, so its files were read again; run verify. {ex.Message}");
             return ReadEverythingChangeSource.Instance;
         }
     }

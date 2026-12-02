@@ -86,13 +86,13 @@ public sealed class FormatFixtureTests
     [Theory]
     [InlineData(1, FirstSnapshot)]
     [InlineData(2, SecondSnapshot)]
-    public async Task The_fixture_restores_each_snapshot_exactly(int version, string snapshotId)
+    public async Task The_fixture_restores_each_snapshot_exactly(int snapshotNumber, string snapshotId)
     {
         using var temp = new TempDirectory();
         TestData.SkipUnlessSymlinksAreSupported(temp.Path);
         var repository = await FormatFixture.OpenCopyAsync(temp, Ct);
         var expected = temp.Combine("expected", "Documents");
-        Assert.True(FormatFixture.CreateSource(expected, version));
+        Assert.True(FormatFixture.CreateSource(expected, snapshotNumber));
 
         var result = await repository.RestoreAsync(new RestoreRequest(snapshotId, temp.Combine("restored")), Ct);
 
@@ -124,10 +124,10 @@ public sealed class FormatFixtureTests
         var fresh = await Repository.InitAsync(
             new InMemoryStorageBackend(), Credential.FromPassword("pw"), TestRepository.FastKdf, TestRepository.SmallConfig,
             FormatFixture.RepositoryId, FormatFixture.MasterSecret(), Ct);
-        foreach (var version in new[] { 1, 2 })
+        foreach (var snapshotNumber in new[] { 1, 2 })
         {
-            var source = temp.Combine($"v{version}", "Documents");
-            FormatFixture.CreateSource(source, version);
+            var source = temp.Combine($"v{snapshotNumber}", "Documents");
+            FormatFixture.CreateSource(source, snapshotNumber);
             await fresh.BackupAsync(new BackupRequest([source]), Ct);
         }
 

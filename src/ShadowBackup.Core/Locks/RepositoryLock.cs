@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 using ShadowBackup.Format;
 
 namespace ShadowBackup.Locks;
@@ -6,17 +8,19 @@ namespace ShadowBackup.Locks;
 /// A held lock. It refreshes itself in the background every <see cref="LockEnvironment.RefreshInterval"/> by writing a
 /// new lock and deleting the old one, and is released (deleted) on dispose.
 /// </summary>
-internal sealed class RepositoryLock : IAsyncDisposable
+internal sealed partial class RepositoryLock : IAsyncDisposable
 {
     private readonly LockManager _manager;
+    private readonly ILogger _logger;
     private readonly LockDocument _document;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _refreshLoop;
     private volatile string _name;
 
-    internal RepositoryLock(LockManager manager, string name, LockDocument document)
+    internal RepositoryLock(LockManager manager, string name, LockDocument document, ILogger logger)
     {
         _manager = manager;
+        _logger = logger;
         _name = name;
         _document = document;
         _refreshLoop = RefreshLoopAsync(_stop.Token);
@@ -71,8 +75,12 @@ internal sealed class RepositoryLock : IAsyncDisposable
             }
             catch (Exception ex) when (ex is IOException or Storage.StorageConflictException or UnauthorizedAccessException)
             {
-                // A failed refresh is retried at the next interval; the lock only turns stale after several misses.
+                // Retried at the next interval; the lock only turns stale after several misses.
+                LogRefreshFailed(_logger, _name, interval, ex);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not refresh lock {LockName}; retrying in {Interval}")]
+    private static partial void LogRefreshFailed(ILogger logger, string lockName, TimeSpan interval, Exception exception);
 }

@@ -1,5 +1,7 @@
 using ShadowBackup.Contracts;
 
+using Vss.Net;
+
 namespace ShadowBackup.Cli;
 
 /// <summary>Everything the CLI touches outside the process: output streams, environment and the password prompt.</summary>
@@ -22,6 +24,12 @@ internal sealed class CliHost(TextWriter output, TextWriter error, Func<string, 
     /// <summary>How long a call waits for the service's pipe before reporting the service unreachable.</summary>
     public TimeSpan ServiceConnectTimeout { get; init; } = ServiceChannel.DefaultConnectTimeout;
 
+    /// <summary>
+    /// Takes the VSS shadow copies <c>backup</c> reads its sources from; <see langword="null"/> reads live files without
+    /// trying (and without a warning).
+    /// </summary>
+    public VssRequester? ShadowCopies { get; init; }
+
     public string? GetEnvironmentVariable(string name) => getEnvironmentVariable(name);
 
     /// <summary>The service's pipe name: <see cref="CliEnvironment.PipeVariable"/>, else the installed service's.</summary>
@@ -32,6 +40,9 @@ internal sealed class CliHost(TextWriter output, TextWriter error, Func<string, 
         new(Console.Out, Console.Error, Environment.GetEnvironmentVariable, new ConsolePasswordPrompt())
         {
             Progress = Console.IsErrorRedirected ? null : Console.Error,
+
+            // Not the service's name: the service deletes sets recorded under its name that it does not hold.
+            ShadowCopies = new VssRequester(new VssRequesterOptions { Name = "ShadowBackup.Cli" }),
         };
 }
 

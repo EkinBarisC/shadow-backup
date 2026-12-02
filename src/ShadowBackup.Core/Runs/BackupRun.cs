@@ -48,6 +48,10 @@ internal sealed class BackupRun(
     private long _bytesRead;
     private long _bytesReused;
     private ExcludeMatcher _excludes = new([]);
+    private Func<SourceEntry, string?>? _readGate;
+
+    /// <summary>The sources read somewhere else than where they are recorded (the source view), longest read path first.</summary>
+    private Source[] _mapped = [];
     private BlobWriter? _writer;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
@@ -55,10 +59,13 @@ internal sealed class BackupRun(
         ArgumentNullException.ThrowIfNull(request);
         var stopwatch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
-        var sources = ResolveSources(request.Sources);
+        var sources = ResolveSources(request.Sources, request.SourceView);
+        _mapped = [.. sources.Where(source => !string.Equals(source.Path, source.Info.FullName, StringComparison.OrdinalIgnoreCase)).OrderByDescending(source => source.Info.FullName.Length)];
         _excludes = new ExcludeMatcher(request.Excludes);
+        _readGate = request.ReadGate;
+        _warnings.AddRange(request.SourceWarnings);
         var host = Environment.MachineName;
-        var paths = sources.Select(source => source.Info.FullName).ToList();
+        var paths = sources.Select(source => source.Path).ToList();
 
         var parent = await snapshots.FindParentAsync(request.Plan?.Id, host, paths, cancellationToken).ConfigureAwait(false);
         var changes = parent is { } found && !request.ForceReread
@@ -85,6 +92,7 @@ internal sealed class BackupRun(
             Program: ProgramName)
         {
             Plan = request.Plan is { } plan ? new SnapshotPlanDocument(plan.Id, plan.Name) : null,
+            ShadowCopy = request.ShadowCopy ? true : null,
         };
         var snapshotId = await snapshots.WriteAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
@@ -116,7 +124,7 @@ internal sealed class BackupRun(
     /// no stage is running any more, also when it fails (the lock is released right after).
     /// </summary>
     private async Task<(BlobId RootTree, long BytesAdded)> StoreAsync(
-        List<(string Name, FileSystemInfo Info)> sources,
+        List<Source> sources,
         IChangeSource changes,
         CancellationToken cancellationToken)
     {
@@ -133,8 +141,13 @@ internal sealed class BackupRun(
             var roots = new List<Task<TreeNode?>>();
             try
             {
-                foreach (var (name, info) in sources)
+                foreach (var (name, _, info) in sources)
                 {
+                    if (!MayRead(info))
+                    {
+                        continue;
+                    }
+
                     roots.Add(info is DirectoryInfo directory
                         ? await ScanDirectoryAsync(name, directory, changes, walk).ConfigureAwait(false)
                         : await ScanFileAsync(name, (FileInfo)info, changes, walk).ConfigureAwait(false));
@@ -165,20 +178,35 @@ internal sealed class BackupRun(
         }
     }
 
-    /// <summary>Each source becomes a top-level node named after its last path segment (a drive root after its letter).</summary>
-    private static List<(string Name, FileSystemInfo Info)> ResolveSources(IReadOnlyList<string> paths)
+    /// <summary>
+    /// Each source becomes a top-level node named after its last path segment (a drive root after its letter). Its
+    /// <see cref="Source.Info"/> is where it is read: through <paramref name="view"/> if it maps the source.
+    /// </summary>
+    private static List<Source> ResolveSources(IReadOnlyList<string> paths, IReadOnlyDictionary<string, string>? view)
     {
         if (paths.Count == 0)
         {
             throw new RepositoryException(RepositoryError.InvalidSource, "No sources given.");
         }
 
-        var sources = new List<(string Name, FileSystemInfo Info)>();
+        var readPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (source, readPath) in view ?? new Dictionary<string, string>())
+        {
+            readPaths[FullPath(source)] = readPath;
+        }
+
+        var sources = new List<Source>();
         foreach (var path in paths)
         {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            FileSystemInfo info = Directory.Exists(full) ? new DirectoryInfo(full)
-                : File.Exists(full) ? new FileInfo(full)
+            var full = FullPath(path);
+
+            // A volume root keeps its separator (C:\), and so does what it maps to: without it a device path names the
+            // device, not its root folder.
+            var read = readPaths.TryGetValue(full, out var mapped)
+                ? Path.EndsInDirectorySeparator(full) ? Path.GetFullPath(mapped).TrimEnd('\\', '/') + Path.DirectorySeparatorChar : FullPath(mapped)
+                : full;
+            FileSystemInfo info = Directory.Exists(read) ? new DirectoryInfo(read)
+                : File.Exists(read) ? new FileInfo(read)
                 : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.");
             var name = Path.GetFileName(full);
             if (name.Length == 0)
@@ -193,7 +221,7 @@ internal sealed class BackupRun(
                     $"Source '{path}' has the same name as another source; back them up in separate snapshots or pick their parent folder.");
             }
 
-            sources.Add((name, info));
+            sources.Add(new Source(name, full, info));
         }
 
         return sources;
@@ -217,9 +245,14 @@ internal sealed class BackupRun(
         foreach (var entry in entries)
         {
             walk.Token.ThrowIfCancellationRequested();
-            if (_excludes.IsExcluded(entry.FullName))
+            if (_excludes.IsExcluded(Recorded(entry.FullName)))
             {
                 // Never stored, so never carried over from the Parent snapshot either.
+                continue;
+            }
+
+            if (!MayRead(entry))
+            {
                 continue;
             }
 
@@ -471,8 +504,77 @@ internal sealed class BackupRun(
         lock (_lock)
         {
             change();
-            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, currentPath));
+            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath)));
         }
+    }
+
+    /// <summary>
+    /// Asks <see cref="BackupRequest.ReadGate"/> whether the entry may be read. A refusal is a warning with its reason;
+    /// a gate that cannot answer (the entry cannot be inspected) is a warning too, and the entry is skipped either way.
+    /// </summary>
+    private bool MayRead(FileSystemInfo entry)
+    {
+        if (_readGate is not { } gate)
+        {
+            return true;
+        }
+
+        var path = Recorded(entry.FullName);
+        if (!TryReadSource(entry.FullName, CannotReadFile, () => gate(new SourceEntry(path, entry.FullName, entry is DirectoryInfo)), out var refusal))
+        {
+            return false;
+        }
+
+        if (refusal is not null)
+        {
+            Warn(path, refusal);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The original path of <paramref name="path"/>, a path the run reads: the same path for a live source, else
+    /// rebased from where a source is read (through the source view) onto where it is recorded.
+    /// </summary>
+    private string Recorded(string path)
+    {
+        foreach (var source in _mapped)
+        {
+            var read = source.Info.FullName;
+            if (!path.StartsWith(read, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var rest = path.AsSpan(read.Length);
+            if (rest.IsEmpty)
+            {
+                return source.Path;
+            }
+
+            if (Path.EndsInDirectorySeparator(read) || rest[0] is '\\' or '/')
+            {
+                return Path.Join(source.Path.AsSpan(), rest.TrimStart(['\\', '/']));
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary>Replaces every read path in an error message by the original path, so no view path ever shows.</summary>
+    private string RecordedMessage(string message)
+    {
+        foreach (var source in _mapped)
+        {
+            message = message.Replace(
+                Path.TrimEndingDirectorySeparator(source.Info.FullName),
+                Path.TrimEndingDirectorySeparator(source.Path),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        return message;
     }
 
     /// <summary>
@@ -496,17 +598,24 @@ internal sealed class BackupRun(
 
     private static bool IsSourceError(Exception ex) => ex is IOException or UnauthorizedAccessException;
 
-    private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {ex.Message}");
+    private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {RecordedMessage(ex.Message)}");
 
+    /// <summary>Records a warning; <paramref name="path"/> may be a path the run reads, and is recorded as the original path.</summary>
     private void Warn(string? path, string message)
     {
+        var recorded = path is null ? null : Recorded(path);
         lock (_lock)
         {
-            _warnings.Add(new RunWarning(path, message));
+            _warnings.Add(new RunWarning(recorded, message));
         }
     }
 
+    private static string FullPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
     private static DateTimeOffset Utc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+
+    /// <summary>A source: its top-level name, its original full path (recorded) and where it is read (<see cref="Info"/>).</summary>
+    private sealed record Source(string Name, string Path, FileSystemInfo Info);
 
     /// <summary>What the scan stage works with: the writer, the readers' queue, the folder throttle and the pipeline token.</summary>
     private sealed record Walk(BlobWriter Writer, ChannelWriter<FileJob> Files, SemaphoreSlim PendingFolders, CancellationToken Token);

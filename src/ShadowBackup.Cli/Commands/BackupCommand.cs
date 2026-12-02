@@ -4,6 +4,8 @@ using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Windows;
+
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary><c>backup</c>: store one or more folders or files as a new Snapshot.</summary>
@@ -50,7 +52,10 @@ internal static partial class BackupCommand
             var progress = context.Host.Progress is { } writer ? new ProgressLine(writer) : null;
             try
             {
-                result = await repository.BackupAsync(request, progress, cancellationToken).ConfigureAwait(false);
+                // One shadow copy set for all sources, deleted when the run ends; without VSS, live files and a warning.
+                result = context.Host.ShadowCopies is { } shadowCopies
+                    ? await ShadowCopySources.BackupAsync(repository, shadowCopies, request, progress, cancellationToken).ConfigureAwait(false)
+                    : await repository.BackupAsync(request, progress, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -58,10 +63,7 @@ internal static partial class BackupCommand
             }
 
             LogBackupEnded(context.Logger, result.Outcome, result.SnapshotId, result.Summary.BytesRead, result.Summary.BytesAdded);
-            foreach (var warning in result.Warnings)
-            {
-                await context.Host.Error.WriteLineAsync($"warning: {warning.Path}: {warning.Message}").ConfigureAwait(false);
-            }
+            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
 
             var summary = result.Summary;
             if (result.SnapshotId is { } snapshotId)

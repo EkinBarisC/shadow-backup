@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ShadowBackup.Core\ShadowBackup.Core.csproj" />
+    <ProjectReference Include="..\Vss.Net\Vss.Net.csproj" />
   </ItemGroup>
 
 </Project>

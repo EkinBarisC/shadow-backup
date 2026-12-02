@@ -72,19 +72,7 @@ internal static partial class BackupCommand
             await context.Host.Output.WriteLineAsync(
                 $"Files: {summary.Files}  Folders: {summary.Dirs}  Read: {Bytes(summary.BytesRead)}  Added: {Bytes(summary.BytesAdded)}  " +
                 $"Warnings: {summary.Warnings}  Duration: {summary.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s").ConfigureAwait(false);
-            switch (result.Outcome)
-            {
-                case RunOutcome.Succeeded:
-                    return ExitCode.Success;
-                case RunOutcome.CompletedWithWarnings:
-                    return ExitCode.CompletedWithWarnings;
-                case RunOutcome.Cancelled:
-                    await context.Host.Error.WriteLineAsync("error: Cancelled. No snapshot was saved.").ConfigureAwait(false);
-                    return ExitCode.Cancelled;
-                default:
-                    await context.Host.Error.WriteLineAsync($"error: The backup failed and no snapshot was saved: {result.Error}").ConfigureAwait(false);
-                    return ExitCode.Failure;
-            }
+            return await context.ExitCodeForAsync(result.Outcome, $"The backup failed and no snapshot was saved: {result.Error}").ConfigureAwait(false);
         });
         return command;
     }

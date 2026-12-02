@@ -12,8 +12,9 @@ namespace ShadowBackup.Runs;
 /// Verify (docs/format.md §13.4). Strictly read-only: it only lists, gets and range-gets. It never stops at the first
 /// problem; damaged blobs are traced back to the snapshots and files that reference them.
 /// </summary>
-internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, ICompressor compressor)
+internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, ICompressor compressor, IProgress<VerifyProgress>? progress)
 {
+    private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private readonly List<ProblemBuilder> _problems = [];
     private readonly Dictionary<string, ProblemBuilder> _problemsBySubject = new(StringComparer.Ordinal);
 
@@ -35,7 +36,6 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.ReadDataSubset, nameof(request));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(request.ReadDataSubset, 1.0, nameof(request));
-        var stopwatch = Stopwatch.StartNew();
 
         await VerifyKeyFilesAsync(cancellationToken).ConfigureAwait(false);
         await LoadIndexAsync(cancellationToken).ConfigureAwait(false);
@@ -43,9 +43,17 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
         _reader = new BlobReader(backend, keys, compressor, _index);
         await VerifySnapshotsAsync(cancellationToken).ConfigureAwait(false);
 
-        var summary = new VerifySummary(_snapshots, _indexFiles, _packs, _packsDataRead, _blobsRead, _unreferencedPacks, stopwatch.Elapsed);
-        return new VerifyResult([.. _problems.Select(problem => problem.Build())], summary);
+        return Result(_problems.Count == 0 ? RunOutcome.Succeeded : RunOutcome.Failed, error: null);
     }
+
+    /// <summary>The result with what was checked and found so far: at the end, or when the run is cancelled or fails.</summary>
+    public VerifyResult Result(RunOutcome outcome, string? error)
+    {
+        var summary = new VerifySummary(_snapshots, _indexFiles, _packs, _packsDataRead, _blobsRead, _unreferencedPacks, _stopwatch.Elapsed);
+        return new VerifyResult(outcome, [.. _problems.Select(problem => problem.Build())], summary, []) { Error = error };
+    }
+
+    private void Report() => progress?.Report(new VerifyProgress(_index.Packs.Count, _packs, _snapshots));
 
     private async Task VerifyKeyFilesAsync(CancellationToken cancellationToken)
     {
@@ -116,6 +124,7 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
             {
                 var missing = Problem(name, "is missing, but the index lists it");
                 MarkDamaged(entries, missing);
+                Report();
                 continue;
             }
 
@@ -133,6 +142,8 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
             {
                 VerifyBlobs(name, pack, entries);
             }
+
+            Report();
         }
     }
 
@@ -200,6 +211,7 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
             }
 
             await VerifyTreeAsync(id, snapshot.Tree, null, cancellationToken).ConfigureAwait(false);
+            Report();
         }
     }
 

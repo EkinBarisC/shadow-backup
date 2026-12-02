@@ -217,73 +217,98 @@ public sealed class Repository
     /// Ends the run <see cref="RunOutcome.Cancelled"/>. A cancelled run leaves the repository valid and no snapshot
     /// visible; packs it already uploaded are reused by the next backup or removed by prune.
     /// </param>
-    public async Task<BackupResult> BackupAsync(BackupRequest request, IProgress<BackupProgress>? progress, CancellationToken cancellationToken = default)
+    public Task<BackupResult> BackupAsync(BackupRequest request, IProgress<BackupProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var stopwatch = Stopwatch.StartNew();
-        RepositoryLock? held = null;
         BackupRun? run = null;
-        BackupResult result;
+        return RunOperationAsync(
+            new OperationLock(Exclusive: false, "backup"),
+            async () =>
+            {
+                using var compressor = CreateCompressor();
+                var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+                var pipeline = BackupPipeline;
+                run = new BackupRun(
+                    new Chunker(Keys.GearSeed, Config.Chunker),
+                    scope => BlobWriter.Start(Backend, Keys, CreateCompressor, index, Config.PackTargetSize, scope, pipeline),
+                    new BlobReader(Backend, Keys, compressor, index),
+                    index,
+                    new SnapshotStore(Backend, Keys),
+                    progress,
+                    pipeline,
+                    FileSystem);
+                return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+            },
+            (outcome, error) => BackupRun.EndedWithoutSnapshot(run, outcome, error, stopwatch.Elapsed),
+            (result, warning) => result with
+            {
+                Outcome = WithWarning(result.Outcome),
+                Summary = result.Summary with { Warnings = result.Summary.Warnings + 1 },
+                Warnings = [.. result.Warnings, warning],
+            },
+            cancellationToken);
+    }
+
+    /// <summary>The lock a long-running operation takes: shared (backup, restore, forget) or exclusive (prune).</summary>
+    private sealed record OperationLock(bool Exclusive, string Operation);
+
+    /// <summary>
+    /// Runs a long-running operation, under <paramref name="operationLock"/> if given. Cancellation and failures to read
+    /// or write the repository end it with a Cancelled or Failed result from <paramref name="ended"/>; typed errors
+    /// (<see cref="RepositoryException"/>, invalid arguments) are thrown. A lock that cannot be released afterwards (for
+    /// example because the destination went away) stays until it is stale, and becomes a warning on the result.
+    /// </summary>
+    private async Task<TResult> RunOperationAsync<TResult>(
+        OperationLock? operationLock,
+        Func<Task<TResult>> run,
+        Func<RunOutcome, string?, TResult> ended,
+        Func<TResult, RunWarning, TResult> withWarning,
+        CancellationToken cancellationToken)
+    {
+        RepositoryLock? held = null;
+        TResult result;
         try
         {
-            held = await LockAsync(exclusive: false, "backup", cancellationToken).ConfigureAwait(false);
-            using var compressor = CreateCompressor();
-            var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
-            var pipeline = BackupPipeline;
-            run = new BackupRun(
-                new Chunker(Keys.GearSeed, Config.Chunker),
-                scope => BlobWriter.Start(Backend, Keys, CreateCompressor, index, Config.PackTargetSize, scope, pipeline),
-                new BlobReader(Backend, Keys, compressor, index),
-                index,
-                new SnapshotStore(Backend, Keys),
-                progress,
-                pipeline,
-                FileSystem);
-            result = await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+            if (operationLock is not null)
+            {
+                held = await LockAsync(operationLock.Exclusive, operationLock.Operation, cancellationToken).ConfigureAwait(false);
+            }
+
+            result = await run().ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            result = BackupRun.EndedWithoutSnapshot(run, RunOutcome.Cancelled, error: null, stopwatch.Elapsed);
+            result = ended(RunOutcome.Cancelled, null);
         }
-        catch (Exception ex) when (IsStorageFailure(ex))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StorageException)
         {
-            // Unreadable sources are warnings inside the run, so what arrives here is a failure to use the repository.
-            result = BackupRun.EndedWithoutSnapshot(run, RunOutcome.Failed, ex.Message, stopwatch.Elapsed);
+            // Unreadable backup sources are warnings inside the run, so what arrives here is a failure to use the repository.
+            result = ended(RunOutcome.Failed, ex.Message);
         }
         catch (Exception) when (held is not null)
         {
-            // Typed errors (an invalid source, corruption) are thrown, after the lock is released.
             await held.DisposeAsync().ConfigureAwait(false);
             throw;
         }
 
-        return held is null ? result : await ReleaseAsync(held, result).ConfigureAwait(false);
-    }
+        if (held is null)
+        {
+            return result;
+        }
 
-    private static bool IsStorageFailure(Exception ex) => ex is IOException or UnauthorizedAccessException or StorageException;
-
-    /// <summary>
-    /// Releases a backup's lock. If that fails (for example because the destination went away), the lock is left
-    /// behind until it turns stale; the run's result stands, with a warning saying so.
-    /// </summary>
-    private static async Task<BackupResult> ReleaseAsync(RepositoryLock held, BackupResult result)
-    {
         try
         {
             await held.DisposeAsync().ConfigureAwait(false);
             return result;
         }
-        catch (Exception ex) when (IsStorageFailure(ex))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StorageException)
         {
-            var warning = new RunWarning(null, $"The repository lock could not be released and stays until it is stale: {ex.Message}");
-            return result with
-            {
-                Outcome = result.Outcome == RunOutcome.Succeeded ? RunOutcome.CompletedWithWarnings : result.Outcome,
-                Summary = result.Summary with { Warnings = result.Summary.Warnings + 1 },
-                Warnings = [.. result.Warnings, warning],
-            };
+            return withWarning(result, new RunWarning(null, $"The repository lock could not be released and stays until it is stale: {ex.Message}"));
         }
     }
+
+    private static RunOutcome WithWarning(RunOutcome outcome) => outcome == RunOutcome.Succeeded ? RunOutcome.CompletedWithWarnings : outcome;
 
     /// <summary>Restores a Snapshot, or the selected parts of it, verifying every blob it reads.</summary>
     /// <exception cref="RepositoryException">
@@ -327,31 +352,47 @@ public sealed class Repository
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="VerifyRequest.ReadDataSubset"/> is not above 0 and at most 1.</exception>
     /// <exception cref="RepositoryException"><see cref="RepositoryError.Locked"/> if a prune is running or ran meanwhile.</exception>
-    public async Task<VerifyResult> VerifyAsync(VerifyRequest request, CancellationToken cancellationToken = default)
+    public Task<VerifyResult> VerifyAsync(VerifyRequest request, CancellationToken cancellationToken = default) =>
+        VerifyAsync(request, progress: null, cancellationToken);
+
+    /// <inheritdoc cref="VerifyAsync(VerifyRequest, CancellationToken)"/>
+    /// <param name="request">What to verify.</param>
+    /// <param name="progress">Receives counts after each pack and each snapshot checked; may be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Ends Verify <see cref="RunOutcome.Cancelled"/>, with the problems found so far.</param>
+    public async Task<VerifyResult> VerifyAsync(VerifyRequest request, IProgress<VerifyProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await Locks.WaitWhileExclusivelyLockedAsync(LockWaitTimeout, cancellationToken).ConfigureAwait(false);
-        var indexFiles = await ListNamesAsync(RepositoryLayout.IndexPrefix, cancellationToken).ConfigureAwait(false);
         using var compressor = CreateCompressor();
-        VerifyResult result;
-        try
-        {
-            result = await new VerifyRun(Backend, Keys, compressor).RunAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (StorageObjectNotFoundException ex)
-        {
-            // An object listed moments ago is gone: only a prune deletes data while verify runs.
-            if (await WasPrunedAsync(indexFiles, cancellationToken).ConfigureAwait(false))
+        var run = new VerifyRun(Backend, Keys, compressor, progress);
+        return await RunOperationAsync(
+            operationLock: null,
+            async () =>
             {
-                throw PrunedDuringVerify(ex);
-            }
+                await Locks.WaitWhileExclusivelyLockedAsync(LockWaitTimeout, cancellationToken).ConfigureAwait(false);
+                var indexFiles = await ListNamesAsync(RepositoryLayout.IndexPrefix, cancellationToken).ConfigureAwait(false);
+                VerifyResult result;
+                try
+                {
+                    result = await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+                catch (StorageObjectNotFoundException ex)
+                {
+                    // An object listed moments ago is gone: only a prune deletes data while verify runs.
+                    if (await WasPrunedAsync(indexFiles, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw PrunedDuringVerify(ex);
+                    }
 
-            throw;
-        }
+                    throw;
+                }
 
-        return result.IsIntact || !await WasPrunedAsync(indexFiles, cancellationToken).ConfigureAwait(false)
-            ? result
-            : throw PrunedDuringVerify(null);
+                return result.IsIntact || !await WasPrunedAsync(indexFiles, cancellationToken).ConfigureAwait(false)
+                    ? result
+                    : throw PrunedDuringVerify(null);
+            },
+            run.Result,
+            (result, warning) => result with { Outcome = WithWarning(result.Outcome), Warnings = [.. result.Warnings, warning] },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<bool> WasPrunedAsync(HashSet<string> indexFilesBefore, CancellationToken cancellationToken) =>
@@ -430,24 +471,38 @@ public sealed class Repository
     /// </summary>
     /// <exception cref="ArgumentException">The policy is invalid or would keep nothing.</exception>
     /// <exception cref="RepositoryException"><see cref="RepositoryError.Locked"/> or <see cref="RepositoryError.Corrupt"/>.</exception>
-    public async Task<ForgetResult> ForgetAsync(ForgetRequest request, CancellationToken cancellationToken = default)
+    public Task<ForgetResult> ForgetAsync(ForgetRequest request, CancellationToken cancellationToken = default) =>
+        ForgetAsync(request, progress: null, cancellationToken);
+
+    /// <inheritdoc cref="ForgetAsync(ForgetRequest, CancellationToken)"/>
+    /// <param name="request">The policy and which snapshots it applies to.</param>
+    /// <param name="progress">Receives counts after each snapshot deleted; may be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Ends Forget <see cref="RunOutcome.Cancelled"/>; snapshots deleted so far stay deleted.</param>
+    public Task<ForgetResult> ForgetAsync(ForgetRequest request, IProgress<ForgetProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         request.Policy.Validate();
-        if (request.DryRun)
-        {
-            return new ForgetResult(await EvaluateRetentionAsync(request, cancellationToken).ConfigureAwait(false), DryRun: true);
-        }
+        IReadOnlyList<RetentionGroup> groups = [];
+        return RunOperationAsync(
+            request.DryRun ? null : new OperationLock(Exclusive: false, "forget"),
+            async () =>
+            {
+                groups = await EvaluateRetentionAsync(request, cancellationToken).ConfigureAwait(false);
+                if (!request.DryRun)
+                {
+                    var removed = groups.SelectMany(group => group.Decisions).Where(decision => !decision.Keep).ToList();
+                    for (var i = 0; i < removed.Count; i++)
+                    {
+                        await Backend.DeleteAsync(RepositoryLayout.SnapshotName(removed[i].Snapshot.Id), cancellationToken).ConfigureAwait(false);
+                        progress?.Report(new ForgetProgress(removed.Count, i + 1));
+                    }
+                }
 
-        var held = await LockAsync(exclusive: false, "forget", cancellationToken).ConfigureAwait(false);
-        await using var heldLock = held.ConfigureAwait(false);
-        var groups = await EvaluateRetentionAsync(request, cancellationToken).ConfigureAwait(false);
-        foreach (var decision in groups.SelectMany(group => group.Decisions).Where(decision => !decision.Keep))
-        {
-            await Backend.DeleteAsync(RepositoryLayout.SnapshotName(decision.Snapshot.Id), cancellationToken).ConfigureAwait(false);
-        }
-
-        return new ForgetResult(groups, DryRun: false);
+                return new ForgetResult(RunOutcome.Succeeded, groups, request.DryRun, []);
+            },
+            (outcome, error) => new ForgetResult(outcome, groups, request.DryRun, []) { Error = error },
+            (result, warning) => result with { Outcome = WithWarning(result.Outcome), Warnings = [.. result.Warnings, warning] },
+            cancellationToken);
     }
 
     /// <summary>
@@ -462,7 +517,14 @@ public sealed class Repository
     /// <see cref="RepositoryError.Locked"/>, or <see cref="RepositoryError.Corrupt"/> when data a snapshot needs cannot be
     /// read (nothing is deleted then).
     /// </exception>
-    public async Task<PruneResult> PruneAsync(PruneRequest request, CancellationToken cancellationToken = default)
+    public Task<PruneResult> PruneAsync(PruneRequest request, CancellationToken cancellationToken = default) =>
+        PruneAsync(request, progress: null, cancellationToken);
+
+    /// <inheritdoc cref="PruneAsync(PruneRequest, CancellationToken)"/>
+    /// <param name="request">The waste threshold and whether this is a dry run.</param>
+    /// <param name="progress">Receives the current phase and its counts; may be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Ends the prune <see cref="RunOutcome.Cancelled"/>; the next prune finishes the job.</param>
+    public async Task<PruneResult> PruneAsync(PruneRequest request, IProgress<PruneProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.WasteThreshold is not (>= 0 and <= 1))
@@ -471,15 +533,13 @@ public sealed class Repository
         }
 
         using var compressor = CreateCompressor();
-        var run = new PruneRun(Backend, Keys, compressor, Config.PackTargetSize);
-        if (request.DryRun)
-        {
-            return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-
-        var held = await LockAsync(exclusive: true, "prune", cancellationToken).ConfigureAwait(false);
-        await using var heldLock = held.ConfigureAwait(false);
-        return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        var run = new PruneRun(Backend, Keys, compressor, Config.PackTargetSize, progress);
+        return await RunOperationAsync(
+            request.DryRun ? null : new OperationLock(Exclusive: true, "prune"),
+            () => run.RunAsync(request, cancellationToken),
+            (outcome, error) => run.Ended(outcome, request.DryRun, error),
+            (result, warning) => result with { Outcome = WithWarning(result.Outcome), Warnings = [.. result.Warnings, warning] },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<RetentionGroup>> EvaluateRetentionAsync(ForgetRequest request, CancellationToken cancellationToken) =>

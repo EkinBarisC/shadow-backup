@@ -139,12 +139,6 @@ public sealed class BackupRunControlTests
         TestData.AssertSameTree(source, temp.Combine(target, "source"));
     }
 
-    /// <summary>Calls back synchronously, unlike <see cref="Progress{T}"/>, so tests see every report in order.</summary>
-    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
-    }
-
     /// <summary>Counts storage operations and cancels a token when a chosen one starts; the operation itself still runs.</summary>
     private sealed class CancellingBackend(IStorageBackend inner) : IStorageBackend
     {

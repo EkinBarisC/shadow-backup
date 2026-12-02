@@ -26,10 +26,15 @@ public sealed class ForgetTests
         var (repository, source, ids) = await RepositoryWithDailySnapshotsAsync(temp, days: 4);
         var before = await NamesAsync(repository.Backend);
 
-        var result = await repository.ForgetAsync(new ForgetRequest(KeepDaily2), Ct);
+        var reports = new List<ForgetProgress>();
+
+        var result = await repository.ForgetAsync(new ForgetRequest(KeepDaily2), new SyncProgress<ForgetProgress>(reports.Add), Ct);
 
         Assert.False(result.DryRun);
+        Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+        Assert.Empty(result.Warnings);
         Assert.Equal((2, 2), (result.Kept, result.Removed));
+        Assert.Equal([new ForgetProgress(2, 1), new ForgetProgress(2, 2)], reports);
         var after = await NamesAsync(repository.Backend);
         Assert.Equal(before.Except([RepositoryLayout.SnapshotName(ids[0]), RepositoryLayout.SnapshotName(ids[1])]), after);
         Assert.Equal(ids[2..], (await repository.ListSnapshotsAsync(cancellationToken: Ct)).Select(s => s.Id));
@@ -42,6 +47,20 @@ public sealed class ForgetTests
 
         var verify = await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct);
         Assert.True(verify.IsIntact, string.Join(Environment.NewLine, verify.Problems));
+        Assert.Empty(await repository.ListLocksAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_cancelled_forget_ends_cancelled_after_the_snapshots_deleted_so_far()
+    {
+        using var temp = new TempDirectory();
+        var (repository, _, ids) = await RepositoryWithDailySnapshotsAsync(temp, days: 4);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var result = await repository.ForgetAsync(new ForgetRequest(KeepDaily2), new SyncProgress<ForgetProgress>(_ => cts.Cancel()), cts.Token);
+
+        Assert.Equal(RunOutcome.Cancelled, result.Outcome);
+        Assert.Equal(ids[1..], (await repository.ListSnapshotsAsync(cancellationToken: Ct)).Select(s => s.Id));
         Assert.Empty(await repository.ListLocksAsync(Ct));
     }
 

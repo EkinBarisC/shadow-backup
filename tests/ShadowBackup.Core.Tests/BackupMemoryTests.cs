@@ -78,12 +78,6 @@ public sealed class BackupMemoryTests
         }
     }
 
-    /// <summary>Calls back synchronously on the reporting thread.</summary>
-    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
-    }
-
     /// <summary>
     /// Accepts packs slowly and without keeping them: the backend's own storage does not count as backup memory, and
     /// a slow upload makes the reading stages run ahead unless backpressure stops them.

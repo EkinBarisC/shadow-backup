@@ -75,7 +75,14 @@ internal static partial class ForgetCommand
 
             var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var result = await repository.ForgetAsync(request, cancellationToken).ConfigureAwait(false);
-            LogForgot(context.Logger, result.Kept, result.Removed, result.DryRun);
+            LogForgot(context.Logger, result.Outcome, result.Kept, result.Removed, result.DryRun);
+            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
+            if (result.Outcome is RunOutcome.Cancelled or RunOutcome.Failed)
+            {
+                return await context.ExitCodeForAsync(
+                    result.Outcome,
+                    $"Forget failed; some snapshots the policy removes may remain, run it again: {result.Error}").ConfigureAwait(false);
+            }
 
             if (parse.GetValue(json))
             {
@@ -86,7 +93,7 @@ internal static partial class ForgetCommand
                 await WriteTextAsync(context.Host.Output, result).ConfigureAwait(false);
             }
 
-            return ExitCode.Success;
+            return result.Outcome == RunOutcome.CompletedWithWarnings ? ExitCode.CompletedWithWarnings : ExitCode.Success;
         });
         return command;
     }
@@ -216,6 +223,6 @@ internal static partial class ForgetCommand
         writer.WriteEndObject();
     });
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Forget kept {Kept} and removed {Removed} snapshots (dry run: {DryRun})")]
-    private static partial void LogForgot(ILogger logger, int kept, int removed, bool dryRun);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forget ended {Outcome}: kept {Kept} and removed {Removed} snapshots (dry run: {DryRun})")]
+    private static partial void LogForgot(ILogger logger, RunOutcome outcome, int kept, int removed, bool dryRun);
 }

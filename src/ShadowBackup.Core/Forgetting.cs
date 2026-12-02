@@ -81,6 +81,11 @@ public sealed record RetentionDecision(SnapshotInfo Snapshot, KeepReasons Reason
 /// <param name="Decisions">One decision per snapshot of the group, oldest first.</param>
 public sealed record RetentionGroup(SnapshotPlan? Plan, string? Host, IReadOnlyList<string> Paths, IReadOnlyList<RetentionDecision> Decisions);
 
+/// <summary>Forget progress, reported after each snapshot file it deletes.</summary>
+/// <param name="SnapshotsToDelete">Snapshots the policy removes.</param>
+/// <param name="SnapshotsDeleted">Snapshots deleted so far.</param>
+public sealed record ForgetProgress(int SnapshotsToDelete, int SnapshotsDeleted);
+
 /// <summary>What Forget should do.</summary>
 /// <param name="Policy">The retention policy applied to each group.</param>
 public sealed record ForgetRequest(RetentionPolicy Policy)
@@ -92,11 +97,19 @@ public sealed record ForgetRequest(RetentionPolicy Policy)
     public bool DryRun { get; init; }
 }
 
-/// <summary>The outcome of Forget: the decision for every considered snapshot, by group.</summary>
+/// <summary>The result of Forget: the decision for every considered snapshot, by group.</summary>
+/// <param name="Outcome">
+/// Succeeded; Failed when a snapshot could not be deleted (see <see cref="Error"/>); Cancelled. After Failed or
+/// Cancelled some snapshots the policy removes may still exist: run forget again.
+/// </param>
 /// <param name="Groups">The groups, in the order of their oldest snapshot.</param>
 /// <param name="DryRun">True if nothing was deleted.</param>
-public sealed record ForgetResult(IReadOnlyList<RetentionGroup> Groups, bool DryRun)
+/// <param name="Warnings">Every warning of the run.</param>
+public sealed record ForgetResult(RunOutcome Outcome, IReadOnlyList<RetentionGroup> Groups, bool DryRun, IReadOnlyList<RunWarning> Warnings)
 {
+    /// <summary>Why the forget Failed; <see langword="null"/> for any other outcome.</summary>
+    public string? Error { get; init; }
+
     /// <summary>Snapshots kept.</summary>
     public int Kept => Groups.Sum(group => group.Decisions.Count(decision => decision.Keep));
 

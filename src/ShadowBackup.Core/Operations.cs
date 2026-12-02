@@ -173,11 +173,25 @@ public sealed record VerifyProblem(string Subject, string Message, IReadOnlyList
 /// <param name="Duration">Wall-clock duration.</param>
 public sealed record VerifySummary(int Snapshots, int IndexFiles, int Packs, int PacksDataRead, long BlobsRead, int UnreferencedPacks, TimeSpan Duration);
 
+/// <summary>Verify progress, reported after each pack and each snapshot it checks.</summary>
+/// <param name="Packs">Indexed packs to check.</param>
+/// <param name="PacksChecked">Packs checked so far.</param>
+/// <param name="SnapshotsChecked">Snapshots whose trees were checked so far (after all packs).</param>
+public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsChecked);
+
 /// <summary>The result of Verify. Verify never writes to the Repository.</summary>
-/// <param name="Problems">Every problem found; empty for an intact Repository.</param>
+/// <param name="Outcome">
+/// Succeeded when the Repository is intact; Failed when Verify found problems, or could not read the Repository (see
+/// <see cref="Error"/>); Cancelled.
+/// </param>
+/// <param name="Problems">Every problem found (so far, if the run did not finish); empty for an intact Repository.</param>
 /// <param name="Summary">What was checked.</param>
-public sealed record VerifyResult(IReadOnlyList<VerifyProblem> Problems, VerifySummary Summary)
+/// <param name="Warnings">Every warning of the run.</param>
+public sealed record VerifyResult(RunOutcome Outcome, IReadOnlyList<VerifyProblem> Problems, VerifySummary Summary, IReadOnlyList<RunWarning> Warnings)
 {
-    /// <summary>Whether Verify found no problem.</summary>
-    public bool IsIntact => Problems.Count == 0;
+    /// <summary>Why Verify could not finish reading the Repository; <see langword="null"/> otherwise.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>Whether Verify ran to the end and found no problem.</summary>
+    public bool IsIntact => Outcome is RunOutcome.Succeeded or RunOutcome.CompletedWithWarnings && Problems.Count == 0;
 }

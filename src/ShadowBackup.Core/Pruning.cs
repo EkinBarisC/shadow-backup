@@ -45,6 +45,34 @@ public sealed record PruneSummary(
     TimeSpan Duration);
 
 /// <summary>The result of Prune.</summary>
+/// <param name="Outcome">
+/// Succeeded; Failed when the repository could not be read or written (see <see cref="Error"/>); Cancelled. A prune
+/// that did not finish leaves every snapshot intact, and the next prune finishes the job; its summary counts are zero.
+/// </param>
 /// <param name="Summary">What was (or would be) removed and rewritten.</param>
 /// <param name="DryRun">Whether nothing was changed.</param>
-public sealed record PruneResult(PruneSummary Summary, bool DryRun);
+/// <param name="Warnings">Every warning of the run.</param>
+public sealed record PruneResult(RunOutcome Outcome, PruneSummary Summary, bool DryRun, IReadOnlyList<RunWarning> Warnings)
+{
+    /// <summary>Why the prune Failed; <see langword="null"/> for any other outcome.</summary>
+    public string? Error { get; init; }
+}
+
+/// <summary>The steps of a prune, in order (docs/format.md §13.3).</summary>
+public enum PrunePhase
+{
+    /// <summary>Reading every snapshot's trees to find the blobs still in use.</summary>
+    Mark,
+
+    /// <summary>Writing the still-used blobs of wasteful packs into new packs.</summary>
+    Repack,
+
+    /// <summary>Deleting superseded index files and packs nothing uses any more.</summary>
+    Delete,
+}
+
+/// <summary>Prune progress.</summary>
+/// <param name="Phase">The current step.</param>
+/// <param name="Done">Trees read, packs written or files deleted so far in this step.</param>
+/// <param name="Total">How many there are in this step; <see langword="null"/> while marking, where it is not known up front.</param>
+public sealed record PruneProgress(PrunePhase Phase, int Done, int? Total);

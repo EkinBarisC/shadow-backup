@@ -17,12 +17,41 @@ public sealed class VerifyTests
 
         Assert.Empty(structural.Problems);
         Assert.True(structural.IsIntact);
+        Assert.Equal(RunOutcome.Succeeded, structural.Outcome);
+        Assert.Empty(structural.Warnings);
         Assert.Equal(2, structural.Summary.Snapshots);
         Assert.Equal(0, structural.Summary.PacksDataRead);
         Assert.Empty(full.Problems);
         Assert.Equal(full.Summary.Packs, full.Summary.PacksDataRead);
         Assert.True(full.Summary.BlobsRead > 0);
         Assert.Equal(2, backups.Length);
+    }
+
+    [Fact]
+    public async Task Verify_reports_progress_over_every_pack_and_snapshot()
+    {
+        using var temp = new TempDirectory();
+        var (repository, _, _) = await TwoSnapshotsAsync(temp);
+        var reports = new List<VerifyProgress>();
+
+        var result = await repository.VerifyAsync(new VerifyRequest(), new SyncProgress<VerifyProgress>(reports.Add), Ct);
+
+        Assert.True(reports.Count > 3);
+        Assert.Equal(reports.OrderBy(r => r.PacksChecked).ThenBy(r => r.SnapshotsChecked), reports);
+        Assert.Equal((result.Summary.Packs, result.Summary.Packs, result.Summary.Snapshots), (reports[^1].Packs, reports[^1].PacksChecked, reports[^1].SnapshotsChecked));
+    }
+
+    [Fact]
+    public async Task A_cancelled_verify_ends_cancelled_and_is_not_reported_intact()
+    {
+        using var temp = new TempDirectory();
+        var (repository, _, _) = await TwoSnapshotsAsync(temp);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var result = await repository.VerifyAsync(new VerifyRequest(), new SyncProgress<VerifyProgress>(_ => cts.Cancel()), cts.Token);
+
+        Assert.Equal(RunOutcome.Cancelled, result.Outcome);
+        Assert.False(result.IsIntact);
     }
 
     [Fact]
@@ -60,6 +89,7 @@ public sealed class VerifyTests
 
             var result = await repository.VerifyAsync(new VerifyRequest(), Ct);
 
+            Assert.Equal(RunOutcome.Failed, result.Outcome);
             var problem = Assert.Single(result.Problems, p => p.Subject == pack);
             Assert.NotEmpty(problem.Affected);
             affected.AddRange(problem.Affected);

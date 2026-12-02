@@ -14,14 +14,22 @@ namespace ShadowBackup.Runs;
 /// dry run, which stops after planning). Nothing is deleted until the new index file that supersedes every old one is
 /// durable, and anything that cannot be read while marking or repacking aborts the run before that point.
 /// </summary>
-internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICompressor compressor, int packTargetSize)
+internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICompressor compressor, int packTargetSize, IProgress<PruneProgress>? progress)
 {
+    private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+
     /// <summary>A pack's encrypted header envelope and trailing length, on top of its blob envelopes (docs/format.md §8).</summary>
     private static long PackOverhead(int blobs) => Envelope.Overhead + ((long)blobs * PackBuilder.HeaderEntrySize) + 4;
 
+    /// <summary>
+    /// The result of a prune that did not finish (Failed or Cancelled). The protocol makes that safe: the next prune
+    /// finishes the job. The summary counts are zero because the plan was not carried out.
+    /// </summary>
+    public PruneResult Ended(RunOutcome outcome, bool dryRun, string? error) =>
+        new(outcome, new PruneSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, _stopwatch.Elapsed), dryRun, []) { Error = error };
+
     public async Task<PruneResult> RunAsync(PruneRequest request, CancellationToken cancellationToken)
     {
-        var stopwatch = Stopwatch.StartNew();
 
         var documents = await LoadIndexFilesAsync(cancellationToken).ConfigureAwait(false);
         var index = RepositoryIndex.FromDocuments(documents);
@@ -56,14 +64,16 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
             await backend.PutIfAbsentAsync(RepositoryLayout.IndexName(newIndex), stored, cancellationToken).ConfigureAwait(false);
 
             // 5. Delete: old index files first, then the packs only they referenced.
-            foreach (var id in documents.Keys.Where(id => id != newIndex))
+            List<string> deletions =
+            [
+                .. documents.Keys.Where(id => id != newIndex).Select(RepositoryLayout.IndexName),
+                .. plan.Deleted.Concat(plan.Repacked).Select(RepositoryLayout.PackName),
+                .. unreferenced,
+            ];
+            for (var i = 0; i < deletions.Count; i++)
             {
-                await backend.DeleteAsync(RepositoryLayout.IndexName(id), cancellationToken).ConfigureAwait(false);
-            }
-
-            foreach (var name in plan.Deleted.Concat(plan.Repacked).Select(RepositoryLayout.PackName).Concat(unreferenced))
-            {
-                await backend.DeleteAsync(name, cancellationToken).ConfigureAwait(false);
+                await backend.DeleteAsync(deletions[i], cancellationToken).ConfigureAwait(false);
+                progress?.Report(new PruneProgress(PrunePhase.Delete, i + 1, deletions.Count));
             }
         }
 
@@ -78,8 +88,8 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
             BlobsUnused: plan.BlobsUnused,
             BytesRepacked: plan.NewPacks.Sum(pack => pack.Sum(blob => (long)blob.Blob.Length)),
             BytesFreed: plan.BytesRemoved - plan.NewPacks.Sum(pack => pack.Sum(blob => (long)blob.Blob.Length) + PackOverhead(pack.Count)),
-            Duration: stopwatch.Elapsed);
-        return new PruneResult(summary, request.DryRun);
+            Duration: _stopwatch.Elapsed);
+        return new PruneResult(RunOutcome.Succeeded, summary, request.DryRun, []);
     }
 
     private async Task<Dictionary<string, IndexDocument>> LoadIndexFilesAsync(CancellationToken cancellationToken)
@@ -137,10 +147,12 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
             }
         }
 
+        var read = 0;
         while (pending.TryPop(out var tree))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var nodes = TreeCodec.Decode(tree, await reader.ReadAsync(tree, BlobType.Tree, cancellationToken).ConfigureAwait(false));
+            progress?.Report(new PruneProgress(PrunePhase.Mark, ++read, null));
             foreach (var node in nodes)
             {
                 if (node.Subtree is { } subtree && used.Add(subtree))
@@ -280,6 +292,7 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
             var newId = RepositoryLayout.ContentId(stored);
             await backend.PutIfAbsentAsync(RepositoryLayout.PackName(newId), stored, cancellationToken).ConfigureAwait(false);
             written.Add(new IndexPack(newId, [.. builder.Blobs]));
+            progress?.Report(new PruneProgress(PrunePhase.Repack, written.Count, layout.Count));
         }
 
         return written;

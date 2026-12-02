@@ -16,6 +16,36 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
 
     public ILogger Logger { get; } = logger;
 
+    /// <summary>Writes each warning of a run to standard error.</summary>
+    public async Task WriteWarningsAsync(IEnumerable<RunWarning> warnings)
+    {
+        foreach (var warning in warnings)
+        {
+            await Host.Error.WriteLineAsync(warning.Path is null ? $"warning: {warning.Message}" : $"warning: {warning.Path}: {warning.Message}").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The exit code for a run's outcome. For a Cancelled or Failed run it also writes the error:
+    /// <paramref name="failure"/> for Failed.
+    /// </summary>
+    public async Task<ExitCode> ExitCodeForAsync(RunOutcome outcome, string failure)
+    {
+        switch (outcome)
+        {
+            case RunOutcome.Succeeded:
+                return ExitCode.Success;
+            case RunOutcome.CompletedWithWarnings:
+                return ExitCode.CompletedWithWarnings;
+            case RunOutcome.Cancelled:
+                await Host.Error.WriteLineAsync("error: Cancelled.").ConfigureAwait(false);
+                return ExitCode.Cancelled;
+            default:
+                await Host.Error.WriteLineAsync($"error: {failure}").ConfigureAwait(false);
+                return ExitCode.Failure;
+        }
+    }
+
     /// <summary>The repository folder from <c>--repo</c>, else the environment.</summary>
     public string ResolveRepositoryPath() =>
         NonEmpty(ParseResult.GetValue(globals.Repository))

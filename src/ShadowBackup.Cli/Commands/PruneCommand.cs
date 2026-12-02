@@ -37,7 +37,14 @@ internal static partial class PruneCommand
             var result = await repository.PruneAsync(request, cancellationToken).ConfigureAwait(false);
 
             var summary = result.Summary;
-            LogPruned(context.Logger, summary.PacksDeleted, summary.PacksRepacked, summary.PacksWritten, summary.UnreferencedPacksDeleted, summary.BytesFreed, result.DryRun);
+            LogPruned(context.Logger, result.Outcome, summary.PacksDeleted, summary.PacksRepacked, summary.PacksWritten, summary.UnreferencedPacksDeleted, summary.BytesFreed, result.DryRun);
+            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
+            if (result.Outcome is RunOutcome.Cancelled or RunOutcome.Failed)
+            {
+                // Safe by design: the next prune finishes the job.
+                return await context.ExitCodeForAsync(result.Outcome, $"Prune failed; run it again to finish: {result.Error}").ConfigureAwait(false);
+            }
+
             var output = context.Host.Output;
             var verb = result.DryRun ? "would be " : "";
             await output.WriteLineAsync($"{Count(summary.Snapshots, "snapshot")} kept, {Count(summary.Packs, "pack")} found.").ConfigureAwait(false);
@@ -46,7 +53,7 @@ internal static partial class PruneCommand
                 + $"{Count(summary.UnreferencedPacksDeleted, "unreferenced pack")} {verb}deleted.").ConfigureAwait(false);
             var bytes = $"{BackupCommand.Bytes(summary.BytesFreed)}, rewrote {BackupCommand.Bytes(summary.BytesRepacked)}.";
             await output.WriteLineAsync(result.DryRun ? $"Dry run: would free {bytes.Replace("rewrote", "rewrite", StringComparison.Ordinal)}" : $"Freed {bytes}").ConfigureAwait(false);
-            return ExitCode.Success;
+            return result.Outcome == RunOutcome.CompletedWithWarnings ? ExitCode.CompletedWithWarnings : ExitCode.Success;
         });
         return command;
     }
@@ -62,6 +69,6 @@ internal static partial class PruneCommand
 
     private static string Count(long count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Prune: {Deleted} packs deleted, {Repacked} repacked into {Written}, {Unreferenced} unreferenced deleted, {BytesFreed} bytes freed (dry run: {DryRun})")]
-    private static partial void LogPruned(ILogger logger, int deleted, int repacked, int written, int unreferenced, long bytesFreed, bool dryRun);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Prune ended {Outcome}: {Deleted} packs deleted, {Repacked} repacked into {Written}, {Unreferenced} unreferenced deleted, {BytesFreed} bytes freed (dry run: {DryRun})")]
+    private static partial void LogPruned(ILogger logger, RunOutcome outcome, int deleted, int repacked, int written, int unreferenced, long bytesFreed, bool dryRun);
 }

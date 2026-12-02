@@ -24,10 +24,18 @@ public sealed class PruneTests
         var (repository, source, kept) = await RepositoryWithForgottenDataAsync(temp, new InMemoryStorageBackend());
         var before = await StoredBytesAsync(repository.Backend, RepositoryLayout.DataPrefix);
 
-        var result = await repository.PruneAsync(new PruneRequest(), Ct);
+        var reports = new List<PruneProgress>();
+
+        var result = await repository.PruneAsync(new PruneRequest(), new SyncProgress<PruneProgress>(reports.Add), Ct);
 
         Assert.False(result.DryRun);
+        Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+        Assert.Empty(result.Warnings);
         Assert.True(result.Summary.PacksDeleted > 0);
+        Assert.Equal(reports.OrderBy(r => r.Phase), reports);
+        Assert.Equal(PrunePhase.Mark, reports[0].Phase);
+        Assert.Equal(PrunePhase.Delete, reports[^1].Phase);
+        Assert.Equal(reports[^1].Total, reports[^1].Done);
         var after = await StoredBytesAsync(repository.Backend, RepositoryLayout.DataPrefix);
         Assert.True(after < before, $"{after} >= {before}");
         Assert.Equal(before - after, result.Summary.BytesFreed);
@@ -195,7 +203,12 @@ public sealed class PruneTests
         {
             var copy = await CopyAsync(pristine);
             var crashing = new ObservingBackend(copy) { CrashAtWrite = crashAt };
-            await Assert.ThrowsAsync<IOException>(() => OpenAndPruneAsync(crashing));
+            var crashed = await OpenAndPruneAsync(crashing);
+            // A crash at the last write, the lock release, leaves a finished prune and a lock that stays until stale.
+            Assert.True(
+                crashed.Outcome == RunOutcome.Failed && crashed.Error is not null
+                || crashed.Outcome == RunOutcome.CompletedWithWarnings && crashAt == counting.Writes - 1,
+                $"crash at write {crashAt}: {crashed.Outcome}");
 
             // The crashed process's lock stays behind; a user would remove it once it is stale.
             foreach (var name in (await NamesAsync(copy)).Where(n => n.StartsWith(RepositoryLayout.LocksPrefix, StringComparison.Ordinal)))
@@ -212,7 +225,7 @@ public sealed class PruneTests
             Assert.Equal(0, (await repository.PruneAsync(new PruneRequest { WasteThreshold = 0, DryRun = true }, Ct)).Summary.BlobsUnused);
         }
 
-        static async Task OpenAndPruneAsync(IStorageBackend backend) =>
+        static async Task<PruneResult> OpenAndPruneAsync(IStorageBackend backend) =>
             await (await OpenAsync(backend)).PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct);
     }
 

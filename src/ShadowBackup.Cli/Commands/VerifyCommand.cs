@@ -55,13 +55,17 @@ internal static partial class VerifyCommand
                 }
             }
 
-            if (!result.IsIntact)
+            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
+            if (result.IsIntact)
             {
-                throw new CliException(ExitCode.Failure, $"Verify found {Count(result.Problems.Count, "problem")}.");
+                await output.WriteLineAsync("No problems found.").ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync("No problems found.").ConfigureAwait(false);
-            return ExitCode.Success;
+            return await context.ExitCodeForAsync(
+                result.Outcome,
+                result.Error is { } error
+                    ? $"Verify could not read the repository: {error}"
+                    : $"Verify found {Count(result.Problems.Count, "problem")}.").ConfigureAwait(false);
         });
         return command;
     }

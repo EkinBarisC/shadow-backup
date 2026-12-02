@@ -45,13 +45,18 @@ public sealed class VerifyTests
     public async Task A_flipped_byte_in_any_pack_is_found_by_structural_verify_and_names_the_affected_snapshots_and_files()
     {
         using var temp = new TempDirectory();
-        var (_, backend, backups) = await TwoSnapshotsAsync(temp);
+        var (original, backend, backups) = await TwoSnapshotsAsync(temp);
+        var blobOffsets = await BlobMiddlesByPackAsync(original);
         var affected = new List<VerifyAffected>();
 
         foreach (var pack in await backend.ListAsync("data/", Ct).ToListAsync(Ct))
         {
             var (copy, repository) = await CopyAsync(backend);
-            await FlipByteAsync(copy, pack, position: 20);
+            // Every blob of the pack, since the order of blobs within a pack is not fixed.
+            foreach (var position in blobOffsets[pack])
+            {
+                await FlipByteAsync(copy, pack, position);
+            }
 
             var result = await repository.VerifyAsync(new VerifyRequest(), Ct);
 
@@ -257,6 +262,16 @@ public sealed class VerifyTests
         }
 
         return packs.MaxBy(p => p.Length).Name;
+    }
+
+    /// <summary>For each pack, a position in the middle of each of its blobs, from the repository's index.</summary>
+    private static async Task<Dictionary<string, int[]>> BlobMiddlesByPackAsync(Repository repository)
+    {
+        using var compressor = new Compression.ZstdCompressor(3);
+        var index = await Packs.RepositoryIndex.LoadAsync(repository.Backend, repository.Keys, compressor, Ct);
+        return index.Packs.ToDictionary(
+            pack => Format.RepositoryLayout.PackName(pack.Key),
+            pack => pack.Value.Select(blob => checked((int)(blob.Offset + (blob.Length / 2)))).ToArray());
     }
 
     private static async Task FlipByteAsync(InMemoryStorageBackend backend, string name, int position)

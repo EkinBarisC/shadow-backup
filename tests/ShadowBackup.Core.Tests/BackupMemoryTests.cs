@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 
+using ShadowBackup.Runs;
 using ShadowBackup.Storage;
 
 namespace ShadowBackup.Tests;
@@ -15,8 +16,20 @@ public sealed class BackupMemoryTests
     private const long InputSize = 1024L * 1024 * 1024;
     private const long MeasureEvery = 64L * 1024 * 1024;
 
-    // Default pipeline: 64 MiB buffer budget + read buffers + open and finished 32 MiB packs, with room for GC slack.
+    // With the pipeline below, the worst case in flight is ~200 MiB: 32 MiB buffer budget, up to as much again in sealed
+    // copies, one 8 MiB read buffer, and 32 MiB packs being built, finished, queued and uploaded. The limit leaves room
+    // for GC slack but stays far below the 1 GiB input.
     private const long AllowedGrowth = 256L * 1024 * 1024;
+
+    // Fixed rather than BackupPipelineOptions.Default, whose worker counts (and so its memory) grow with the core count;
+    // with the default, the peak depends on timing and on the machine.
+    private static readonly BackupPipelineOptions Pipeline = new(
+        Readers: 1,
+        Hashers: 1,
+        Sealers: 2,
+        Uploaders: 1,
+        BufferBudget: 32L * 1024 * 1024,
+        PendingFolders: 16);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -28,6 +41,7 @@ public sealed class BackupMemoryTests
         Directory.CreateDirectory(source);
         await WriteIncompressibleFileAsync(Path.Combine(source, "large.bin"), InputSize);
         var repository = await TestRepository.InitAsync(new PackDiscardingBackend(new InMemoryStorageBackend()), "pw", Ct);
+        repository.BackupPipeline = Pipeline;
 
         var baseline = GC.GetTotalMemory(forceFullCollection: true);
         long peak = 0;

@@ -101,7 +101,7 @@ public sealed class BackupRestoreFailureTests
     }
 
     [Fact]
-    public async Task Restore_fails_loudly_naming_the_file_whose_data_was_tampered_with()
+    public async Task Restore_fails_loudly_naming_the_file_whose_data_was_tampered_with_and_writes_none_of_it()
     {
         using var temp = new TempDirectory();
         var backend = new InMemoryStorageBackend();
@@ -121,11 +121,12 @@ public sealed class BackupRestoreFailureTests
         await backend.DeleteAsync(pack, Ct);
         await backend.PutIfAbsentAsync(pack, bytes, Ct);
 
-        var error = await Assert.ThrowsAsync<RepositoryException>(
-            () => repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct));
+        var restore = await repository.RestoreAsync(new RestoreRequest(backup.SnapshotId, temp.Combine("restored")), Ct);
 
-        Assert.Equal(RepositoryError.Corrupt, error.Error);
-        Assert.Contains("report.bin", error.Message, StringComparison.Ordinal);
+        Assert.Equal(RunOutcome.Failed, restore.Outcome);
+        Assert.Equal(1, restore.Summary.FilesFailed);
+        Assert.Equal("report.bin", Assert.Single(restore.Warnings).Path);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temp.Combine("restored")));
     }
 
     private static async Task<(Repository Repository, BackupResult Backup)> BackUpOneFileAsync(TempDirectory temp)

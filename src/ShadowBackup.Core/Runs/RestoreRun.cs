@@ -6,12 +6,32 @@ using ShadowBackup.Snapshots;
 
 namespace ShadowBackup.Runs;
 
-/// <summary>Restores a whole snapshot into an empty target folder. Every blob is verified as it is read.</summary>
-internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots)
+/// <summary>
+/// Restores a Snapshot, or selected paths of it, into a target folder. Every blob is authenticated as it is read; a file
+/// whose data is damaged is reported by path and not written, and the restore carries on with the rest.
+/// </summary>
+/// <remarks>
+/// Two passes: the first reads every selected tree (checking the selection and measuring totals for progress), the
+/// second writes. Files are written to a hidden temporary file next to their destination and moved into place only once
+/// every chunk has been verified, so a damaged, failed or cancelled file never leaves partial content behind and
+/// <see cref="ConflictPolicy.Overwrite"/> never destroys the old file before the new one is complete.
+/// </remarks>
+internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IProgress<RestoreProgress>? progress)
 {
+    private const string TempSuffix = ".sb-restore";
+
+    private readonly Dictionary<BlobId, IReadOnlyList<TreeNode>?> _trees = [];
+    private readonly List<RunWarning> _warnings = [];
+    private ConflictPolicy _policy;
     private long _files;
     private long _dirs;
     private long _bytesWritten;
+    private long _skipped;
+    private long _failed;
+    private long _filesTotal;
+    private long _bytesTotal;
+    private long _filesDone;
+    private long _bytesDone;
 
     public async Task<RestoreResult> RunAsync(RestoreRequest request, CancellationToken cancellationToken)
     {
@@ -19,65 +39,365 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots)
         var stopwatch = Stopwatch.StartNew();
         var snapshotId = await snapshots.ResolveAsync(request.SnapshotId, cancellationToken).ConfigureAwait(false);
         var snapshot = await snapshots.ReadAsync(snapshotId, cancellationToken).ConfigureAwait(false);
+        var selection = Selection.Parse(request.Paths);
 
         var target = Path.GetFullPath(request.TargetPath);
-        if (Directory.Exists(target) ? Directory.EnumerateFileSystemEntries(target).Any() : File.Exists(target))
+        if (request.Conflicts is null && (Directory.Exists(target) ? Directory.EnumerateFileSystemEntries(target).Any() : File.Exists(target)))
         {
-            throw new RepositoryException(RepositoryError.TargetNotEmpty, $"The restore target '{request.TargetPath}' is not an empty folder.");
+            throw new RepositoryException(
+                RepositoryError.TargetNotEmpty,
+                $"The restore target '{request.TargetPath}' is not an empty folder. Choose a conflict policy to restore into it.");
         }
 
-        Directory.CreateDirectory(target);
-        await RestoreTreeAsync(snapshot.Tree, target, cancellationToken).ConfigureAwait(false);
+        if (File.Exists(target))
+        {
+            throw new RepositoryException(RepositoryError.TargetNotEmpty, $"The restore target '{request.TargetPath}' is a file.");
+        }
 
-        var summary = new RestoreSummary(_files, _dirs, _bytesWritten, stopwatch.Elapsed);
-        return new RestoreResult(RunOutcome.Succeeded, snapshotId, summary, []);
+        _policy = request.Conflicts ?? ConflictPolicy.Skip;
+        var cancelled = false;
+        try
+        {
+            await LoadTreesAsync(snapshot.Tree, string.Empty, selection, cancellationToken).ConfigureAwait(false);
+            var missing = selection.Unmatched().ToList();
+            if (missing.Count > 0)
+            {
+                throw new RepositoryException(
+                    RepositoryError.PathNotInSnapshot,
+                    $"Snapshot {snapshotId} does not contain {string.Join(", ", missing.Select(path => $"'{path}'"))}.");
+            }
+
+            (_filesTotal, _bytesTotal) = Measure(snapshot.Tree, selection);
+            Report(null);
+            Directory.CreateDirectory(target);
+            await RestoreTreeAsync(snapshot.Tree, target, string.Empty, selection, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            cancelled = true;
+        }
+
+        var outcome = cancelled ? RunOutcome.Cancelled
+            : _failed > 0 ? RunOutcome.Failed
+            : _warnings.Count > 0 ? RunOutcome.CompletedWithWarnings
+            : RunOutcome.Succeeded;
+        var summary = new RestoreSummary(_files, _dirs, _bytesWritten, stopwatch.Elapsed) { FilesSkipped = _skipped, FilesFailed = _failed };
+        return new RestoreResult(outcome, snapshotId, summary, _warnings);
     }
 
-    private async Task RestoreTreeAsync(BlobId treeId, string folder, CancellationToken cancellationToken)
+    /// <summary>Reads (and caches) every tree the selection reaches, marking which selected paths exist.</summary>
+    private async Task LoadTreesAsync(BlobId treeId, string relativePath, Selection selection, CancellationToken cancellationToken)
     {
-        var nodes = TreeCodec.Decode(treeId, await reader.ReadAsync(treeId, BlobType.Tree, cancellationToken).ConfigureAwait(false));
+        var nodes = await TryReadTreeAsync(treeId, relativePath, cancellationToken).ConfigureAwait(false);
+        if (nodes is null)
+        {
+            // Damaged folder: already reported; do not also call its selected descendants missing.
+            selection.MarkAllMatched();
+            return;
+        }
+
         foreach (var node in nodes)
         {
+            var child = selection.Child(node.Name);
+            if (child is null)
+            {
+                continue;
+            }
+
+            child.Matched = true;
+            if (node.Type == NodeType.Dir)
+            {
+                await LoadTreesAsync(node.Subtree!.Value, Path.Join(relativePath, node.Name), child, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<TreeNode>?> TryReadTreeAsync(BlobId treeId, string relativePath, CancellationToken cancellationToken)
+    {
+        if (_trees.TryGetValue(treeId, out var cached))
+        {
+            return cached;
+        }
+
+        IReadOnlyList<TreeNode>? nodes = null;
+        try
+        {
+            nodes = TreeCodec.Decode(treeId, await reader.ReadAsync(treeId, BlobType.Tree, cancellationToken).ConfigureAwait(false));
+        }
+        catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
+        {
+            _failed++;
+            _warnings.Add(new RunWarning(relativePath.Length == 0 ? null : relativePath, $"Folder not restored: {ex.Message}"));
+        }
+
+        _trees[treeId] = nodes;
+        return nodes;
+    }
+
+    /// <summary>Files and bytes the selection covers below a loaded tree.</summary>
+    private (long Files, long Bytes) Measure(BlobId treeId, Selection selection)
+    {
+        long files = 0, bytes = 0;
+        foreach (var node in _trees.GetValueOrDefault(treeId) ?? [])
+        {
+            var child = selection.Child(node.Name);
+            if (child is null)
+            {
+                continue;
+            }
+
+            if (node.Type == NodeType.Dir)
+            {
+                var (f, b) = Measure(node.Subtree!.Value, child);
+                files += f;
+                bytes += b;
+            }
+            else if (node.Type == NodeType.File && child.All)
+            {
+                files++;
+                bytes += node.Size ?? 0;
+            }
+        }
+
+        return (files, bytes);
+    }
+
+    private async Task RestoreTreeAsync(BlobId treeId, string folder, string relativePath, Selection selection, CancellationToken cancellationToken)
+    {
+        foreach (var node in _trees.GetValueOrDefault(treeId) ?? [])
+        {
             cancellationToken.ThrowIfCancellationRequested();
+            var child = selection.Child(node.Name);
+            if (child is null)
+            {
+                continue;
+            }
+
             var path = Path.Join(folder, node.Name);
+            var relative = Path.Join(relativePath, node.Name);
             switch (node.Type)
             {
                 case NodeType.Dir:
-                    Directory.CreateDirectory(path);
-                    _dirs++;
-                    await RestoreTreeAsync(node.Subtree!.Value, path, cancellationToken).ConfigureAwait(false);
+                    var subfolder = PrepareFolder(path, relative, node.Subtree!.Value, child);
+                    if (subfolder is not null)
+                    {
+                        await RestoreTreeAsync(node.Subtree!.Value, subfolder, relative, child, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    break;
+                case NodeType.File when child.All:
+                    await RestoreFileAsync(node, path, relative, cancellationToken).ConfigureAwait(false);
                     break;
                 case NodeType.File:
-                    await RestoreFileAsync(node.Content!, path, cancellationToken).ConfigureAwait(false);
                     break;
                 default:
-                    throw new RepositoryException(RepositoryError.Corrupt, $"Tree {treeId} has a node of unknown type.");
+                    _warnings.Add(new RunWarning(relative, "Not restored: this kind of entry is not supported yet."));
+                    break;
             }
         }
     }
 
-    private async Task RestoreFileAsync(IReadOnlyList<BlobId> content, string path, CancellationToken cancellationToken)
+    /// <summary>Returns the folder to restore a directory node into, or null if the conflict policy skips it.</summary>
+    private string? PrepareFolder(string path, string relative, BlobId subtree, Selection selection)
     {
-        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
-        await using (stream.ConfigureAwait(false))
+        if (Directory.Exists(path))
         {
-            foreach (var blobId in content)
-            {
-                byte[] chunk;
-                try
-                {
-                    chunk = await reader.ReadAsync(blobId, BlobType.Data, cancellationToken).ConfigureAwait(false);
-                }
-                catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
-                {
-                    throw new RepositoryException(RepositoryError.Corrupt, $"Cannot restore '{path}': {ex.Message}", ex);
-                }
+            return path;
+        }
 
-                await stream.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
-                _bytesWritten += chunk.Length;
+        if (File.Exists(path))
+        {
+            switch (_policy)
+            {
+                case ConflictPolicy.KeepBoth:
+                    path = FreeName(path, keepExtension: false);
+                    break;
+                case ConflictPolicy.Overwrite:
+                    _warnings.Add(new RunWarning(relative, "Not restored: a file with this name is in the way."));
+                    SkipFolder(subtree, selection, relative);
+                    return null;
+                default:
+                    SkipFolder(subtree, selection, relative);
+                    return null;
             }
         }
 
+        Directory.CreateDirectory(path);
+        _dirs++;
+        return path;
+    }
+
+    private void SkipFolder(BlobId subtree, Selection selection, string relative)
+    {
+        var (files, bytes) = Measure(subtree, selection);
+        _skipped += files;
+        _filesDone += files;
+        _bytesDone += bytes;
+        Report(relative);
+    }
+
+    private async Task RestoreFileAsync(TreeNode node, string path, string relative, CancellationToken cancellationToken)
+    {
+        var size = node.Size ?? 0;
+        var replace = false;
+        if (File.Exists(path) || Directory.Exists(path))
+        {
+            if (_policy == ConflictPolicy.KeepBoth)
+            {
+                path = FreeName(path, keepExtension: true);
+            }
+            else if (_policy == ConflictPolicy.Overwrite && !Directory.Exists(path))
+            {
+                replace = true;
+            }
+            else
+            {
+                if (_policy == ConflictPolicy.Overwrite)
+                {
+                    _warnings.Add(new RunWarning(relative, "Not restored: a folder with this name is in the way."));
+                }
+
+                _skipped++;
+                FileDone(relative, size, 0);
+                return;
+            }
+        }
+
+        var temp = Path.Join(Path.GetDirectoryName(path), $".{Path.GetFileName(path)}.{Guid.NewGuid():N}{TempSuffix}");
+        long written = 0;
+        try
+        {
+            var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                foreach (var blobId in node.Content!)
+                {
+                    var chunk = await reader.ReadAsync(blobId, BlobType.Data, cancellationToken).ConfigureAwait(false);
+                    await stream.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                    written += chunk.Length;
+                    _bytesDone += chunk.Length;
+                    Report(relative);
+                }
+            }
+
+            File.Move(temp, path, overwrite: replace);
+        }
+        catch (Exception ex) when (ex is RepositoryException { Error: RepositoryError.Corrupt } or IOException or UnauthorizedAccessException)
+        {
+            TryDelete(temp);
+            _failed++;
+            _warnings.Add(new RunWarning(relative, $"Not restored: {ex.Message}"));
+            FileDone(relative, size, written);
+            return;
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
+        }
+
         _files++;
+        _bytesWritten += written;
+        FileDone(relative, size, written);
+    }
+
+    private void FileDone(string relative, long size, long bytesAlreadyCounted)
+    {
+        _filesDone++;
+        _bytesDone += Math.Max(0, size - bytesAlreadyCounted);
+        Report(relative);
+    }
+
+    private void Report(string? relative) =>
+        progress?.Report(new RestoreProgress(_filesTotal, _bytesTotal, _filesDone, _bytesDone, relative));
+
+    /// <summary><c>name (1).ext</c>, <c>name (2).ext</c>, ...: the first name not taken by a file or folder.</summary>
+    private static string FreeName(string path, bool keepExtension)
+    {
+        var folder = Path.GetDirectoryName(path);
+        var name = Path.GetFileName(path);
+        var stem = keepExtension ? Path.GetFileNameWithoutExtension(name) : name;
+        var extension = keepExtension ? Path.GetExtension(name) : string.Empty;
+        for (var i = 1; ; i++)
+        {
+            var candidate = Path.Join(folder, $"{stem} ({i}){extension}");
+            if (!File.Exists(candidate) && !Directory.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>The selected paths as a trie of names. <see cref="All"/> marks a node whose whole subtree is selected.</summary>
+    private sealed class Selection
+    {
+        private readonly Dictionary<string, Selection> _children = new(StringComparer.OrdinalIgnoreCase);
+
+        private Selection(string path) => Path = path;
+
+        public string Path { get; }
+
+        public bool All { get; private set; }
+
+        public bool Matched { get; set; }
+
+        public static Selection Parse(IReadOnlyList<string> paths)
+        {
+            var root = new Selection(string.Empty) { All = paths.Count == 0, Matched = true };
+            foreach (var path in paths)
+            {
+                var segments = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+                if (segments.Any(segment => !TreeCodec.IsSafeName(segment)))
+                {
+                    throw new RepositoryException(RepositoryError.PathNotInSnapshot, $"'{path}' is not a valid path within a snapshot.");
+                }
+
+                var node = root;
+                for (var i = 0; i < segments.Length && !node.All; i++)
+                {
+                    if (!node._children.TryGetValue(segments[i], out var child))
+                    {
+                        child = new Selection(string.Join('/', segments[..(i + 1)]));
+                        node._children.Add(segments[i], child);
+                    }
+
+                    node = child;
+                }
+
+                node.All = true;
+                node._children.Clear();
+            }
+
+            return root;
+        }
+
+        /// <summary>The selection for an entry of this folder, or null if the entry is not selected.</summary>
+        public Selection? Child(string name) => All ? this : _children.GetValueOrDefault(name);
+
+        public void MarkAllMatched()
+        {
+            Matched = true;
+            foreach (var child in _children.Values)
+            {
+                child.MarkAllMatched();
+            }
+        }
+
+        public IEnumerable<string> Unmatched() =>
+            _children.Values.SelectMany(child => child.Matched ? child.Unmatched() : [child.Path]);
     }
 }

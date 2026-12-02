@@ -86,6 +86,40 @@ public sealed partial class BackupRestoreCommandTests
         Assert.Contains("No snapshot matches", result.Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Restore_selects_paths_and_applies_the_conflict_policy()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "sub", "b.txt"), "beta", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+        var snapshotId = SnapshotIdPattern().Match((await cli.RunAsync("backup", source)).Output).Groups[1].Value;
+        var target = temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        await File.WriteAllTextAsync(Path.Combine(target, "Documents", "a.txt"), "mine", Ct);
+
+        var refused = await cli.RunAsync("restore", snapshotId, "-t", target, "--path", "Documents/a.txt");
+        var kept = await cli.RunAsync("restore", snapshotId, "-t", target, "--path", "Documents/a.txt", "--conflict", "keep-both");
+        var skipped = await cli.RunAsync("restore", snapshotId, "-t", target, "-p", "Documents/a.txt", "-p", "Documents/sub", "--conflict", "skip");
+        var missing = await cli.RunAsync("restore", snapshotId, "-t", target, "-p", "Documents/nope", "--conflict", "skip");
+        var invalid = await cli.RunAsync("restore", snapshotId, "-t", target, "--conflict", "replace");
+
+        Assert.Equal(ExitCode.Failure, refused.ExitCode);
+        Assert.Contains("--conflict", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Success, kept.ExitCode);
+        Assert.Equal("alpha", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "a (1).txt"), Ct));
+        Assert.Equal(ExitCode.Success, skipped.ExitCode);
+        Assert.Contains("Skipped: 1", skipped.Output, StringComparison.Ordinal);
+        Assert.Equal("mine", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "a.txt"), Ct));
+        Assert.Equal("beta", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "sub", "b.txt"), Ct));
+        Assert.Equal(ExitCode.Failure, missing.ExitCode);
+        Assert.Contains("Documents/nope", missing.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.UsageError, invalid.ExitCode);
+    }
+
     [GeneratedRegex("Snapshot ([0-9a-f]{64}) saved")]
     private static partial Regex SnapshotIdPattern();
 }

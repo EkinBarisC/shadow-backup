@@ -1,25 +1,19 @@
+using System.Runtime.Versioning;
 using System.Security.Principal;
 
 namespace ShadowBackup.Testing;
 
 /// <summary>
-/// Tests that need administrator rights (VSS, SeBackup/SeRestore, creating shares, S4U) run in the elevated CI leg and
-/// skip dynamically elsewhere; tests of what a standard user sees skip when elevated.
+/// Whether the test process runs elevated. Tests that need administrator rights (VSS, SMB shares, backup and
+/// restore privileges, S4U) skip themselves dynamically: <c>Assert.SkipUnless(Elevation.IsElevated, Elevation.Required)</c>.
 /// </summary>
+[SupportedOSPlatform("windows")]
 internal static class Elevation
 {
-    public static bool IsElevated
-    {
-        get
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-        }
-    }
+    public const string Required = "Needs an elevated (administrator) process; it runs in the elevated CI leg.";
 
-    public static void SkipUnlessElevated() =>
-        Assert.SkipUnless(IsElevated, "Needs an elevated (administrator) process.");
+    public const string MustNotBe = "Checks the behaviour for a standard user; it runs in the non-elevated CI leg.";
 
-    public static void SkipWhenElevated() =>
-        Assert.SkipWhen(IsElevated, "Checks what a standard user sees; this process is elevated.");
+    public static bool IsElevated { get; } =
+        new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 }

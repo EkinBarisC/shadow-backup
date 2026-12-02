@@ -6,6 +6,7 @@ internal sealed class CliRunner
     private readonly Dictionary<string, string> _environment = new(StringComparer.Ordinal);
     private readonly Queue<string> _typedPasswords = new();
     private bool _interactive;
+    private InstalledServiceState _installedService = InstalledServiceState.NotInstalled;
 
     public CliRunner WithEnvironment(string name, string value)
     {
@@ -24,6 +25,13 @@ internal sealed class CliRunner
             _typedPasswords.Enqueue(password);
         }
 
+        return this;
+    }
+
+    /// <summary>What the service control manager reports about the installed service. Default: not installed.</summary>
+    public CliRunner WithInstalledService(InstalledServiceState state)
+    {
+        _installedService = state;
         return this;
     }
 
@@ -52,6 +60,10 @@ internal sealed class CliRunner
             new ScriptedPrompt(this))
         {
             Progress = progress,
+            QueryInstalledService = () => _installedService,
+
+            // Nothing but a test pipe nobody serves ever waits this long.
+            ServiceConnectTimeout = TimeSpan.FromSeconds(1),
         };
 
         var exitCode = await CliApp.RunAsync(args, host, TestContext.Current.CancellationToken);

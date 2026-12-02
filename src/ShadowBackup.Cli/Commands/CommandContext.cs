@@ -1,15 +1,23 @@
 using System.CommandLine;
 
+using Grpc.Net.Client;
+
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
 
 namespace ShadowBackup.Cli.Commands;
 
-/// <summary>What a command handler needs: the parsed command line, the host, a logger and the shared resolution rules.</summary>
-internal sealed class CommandContext(CliHost host, ParseResult parseResult, GlobalOptions globals, ILogger logger)
+/// <summary>
+/// What a command handler needs: the parsed command line, the host, a logger and the shared resolution rules.
+/// Disposing it releases the storage backends it opened (an SMB share connected for the command).
+/// </summary>
+internal sealed class CommandContext(CliHost host, ParseResult parseResult, GlobalOptions globals, ILogger logger) : IDisposable
 {
+    private readonly List<IDisposable> _backends = [];
+
     public CliHost Host { get; } = host;
 
     public ParseResult ParseResult { get; } = parseResult;
@@ -46,6 +54,12 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         }
     }
 
+    /// <summary>
+    /// A channel to the service. A call that cannot reach it throws an <see cref="Grpc.Core.RpcException"/> that
+    /// <see cref="CommandAction"/> turns into a message saying why (not installed, not running, not a member).
+    /// </summary>
+    public GrpcChannel CreateServiceChannel() => ServiceChannel.Create(Host.ServicePipeName, Host.ServiceConnectTimeout);
+
     /// <summary>The repository folder from <c>--repo</c>, else the environment.</summary>
     public string ResolveRepositoryPath() =>
         NonEmpty(ParseResult.GetValue(globals.Repository))
@@ -64,11 +78,38 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
             throw CliException.Usage("--lock-wait must not be negative.");
         }
 
-        var repository = await Repository.OpenAsync(new LocalFileSystemBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken).ConfigureAwait(false);
+        var repository = await Repository.OpenAsync(OpenBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken).ConfigureAwait(false);
         repository.LockWaitTimeout = TimeSpan.FromSeconds(lockWait);
         repository.FileSystem = WindowsFileSystemMetadata.Instance;
         repository.Logger = Logger;
         return repository;
+    }
+
+    /// <summary>
+    /// The storage backend for a repository folder: the SMB backend for a UNC path (<c>\\nas\backups\pc</c>, connected
+    /// with the current account), else the local backend.
+    /// </summary>
+    /// <exception cref="StorageConnectionException">The share cannot be reached or refuses the current account.</exception>
+    public IStorageBackend OpenBackend(string path)
+    {
+        if (!SmbStorageBackend.IsUncPath(path))
+        {
+            return new LocalFileSystemBackend(path);
+        }
+
+        var backend = SmbStorageBackend.Connect(path);
+        _backends.Add(backend);
+        return backend;
+    }
+
+    public void Dispose()
+    {
+        foreach (var backend in _backends)
+        {
+            backend.Dispose();
+        }
+
+        _backends.Clear();
     }
 
     /// <summary>

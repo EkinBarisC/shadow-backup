@@ -1,4 +1,4 @@
-namespace ShadowBackup.Testing;
+namespace ShadowBackup.Tests;
 
 /// <summary>Deterministic test content and folder-tree comparison.</summary>
 internal static class TestData

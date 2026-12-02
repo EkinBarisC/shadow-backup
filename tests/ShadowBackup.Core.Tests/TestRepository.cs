@@ -3,7 +3,7 @@ using ShadowBackup.Format;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
 
-namespace ShadowBackup.Testing;
+namespace ShadowBackup.Tests;
 
 /// <summary>Creates repositories with cheap key-derivation parameters so tests stay fast.</summary>
 internal static class TestRepository

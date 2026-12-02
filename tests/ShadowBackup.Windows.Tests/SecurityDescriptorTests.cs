@@ -105,7 +105,7 @@ public sealed class SecurityDescriptorTests
     [Fact]
     public async Task A_descriptor_whose_owner_a_standard_user_cannot_set_is_a_warning_and_the_file_is_still_restored()
     {
-        Elevation.SkipWhenElevated();
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
         using var temp = new TempDirectory();
         var source = SystemOwnedFile();
         var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
@@ -123,7 +123,7 @@ public sealed class SecurityDescriptorTests
     [Fact]
     public async Task An_administrator_restores_a_descriptor_with_another_owner_using_the_restore_privilege()
     {
-        Elevation.SkipUnlessElevated();
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
         using var temp = new TempDirectory();
         var source = SystemOwnedFile();
         var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);

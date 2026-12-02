@@ -158,11 +158,17 @@ namespace ShadowBackup.Service.State.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PathOnVolume")
+                        .HasColumnType("TEXT");
+
                     b.Property<byte[]>("ProtectedMasterKey")
                         .HasColumnType("BLOB");
 
                     b.Property<byte[]>("ProtectedShareCredential")
                         .HasColumnType("BLOB");
+
+                    b.Property<Guid?>("VolumeId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 

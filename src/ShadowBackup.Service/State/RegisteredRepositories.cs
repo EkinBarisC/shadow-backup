@@ -45,7 +45,7 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
             throw StoredKeyMissingException.For(registration.Name);
         }
 
-        var backend = ConnectBackend(registration.Path, ShareCredentialOf(registration));
+        var backend = ConnectBackend(CurrentPath(registration), ShareCredentialOf(registration));
         try
         {
             var masterKey = protector.Unprotect(registration.ProtectedMasterKey);
@@ -73,6 +73,35 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
             (backend as IDisposable)?.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Records the volume a local or external destination lives on (<see cref="RepositoryRegistration.VolumeId"/>), if
+    /// not recorded yet; returns whether it is known now. A share has none.
+    /// </summary>
+    public static bool CaptureVolume(RepositoryRegistration registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        if (registration.VolumeId is null && registration.DestinationKind != DestinationKind.Smb && VolumeLocation.Of(registration.Path) is { } location)
+        {
+            registration.VolumeId = location.VolumeId;
+            registration.PathOnVolume = location.PathOnVolume;
+        }
+
+        return registration.VolumeId is not null;
+    }
+
+    /// <summary>
+    /// Where the destination is reached now: through its volume's current drive letter or mounted folder when its volume
+    /// is known and connected (an external disk may come back with another letter), else its registered path.
+    /// </summary>
+    public static string CurrentPath(RepositoryRegistration registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        return registration.VolumeId is { } volume
+            && new VolumeLocation(volume, registration.PathOnVolume ?? string.Empty).CurrentPath() is { } current
+            ? current
+            : registration.Path;
     }
 
     /// <summary>

@@ -1,8 +1,13 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using ShadowBackup.Chunking;
+using ShadowBackup.Compression;
 using ShadowBackup.Crypto;
 using ShadowBackup.Format;
+using ShadowBackup.Packs;
+using ShadowBackup.Runs;
+using ShadowBackup.Snapshots;
 using ShadowBackup.Storage;
 
 namespace ShadowBackup;
@@ -38,17 +43,19 @@ public sealed class Repository
     /// <see cref="RepositoryError.AlreadyARepository"/> or <see cref="RepositoryError.DestinationNotEmpty"/>.
     /// </exception>
     public static Task<Repository> InitAsync(IStorageBackend backend, Credential credential, CancellationToken cancellationToken = default) =>
-        InitAsync(backend, credential, KdfParameters.Default, cancellationToken);
+        InitAsync(backend, credential, KdfParameters.Default, RepositoryConfig.Default, cancellationToken);
 
-    /// <summary>Like the public overload, but with explicit key-derivation parameters (tests use cheap ones).</summary>
+    /// <summary>Like the public overload, but with explicit key-derivation parameters and config (tests use cheap or small ones).</summary>
     internal static async Task<Repository> InitAsync(
         IStorageBackend backend,
         Credential credential,
         KdfParameters kdf,
+        RepositoryConfig config,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(credential);
+        ArgumentNullException.ThrowIfNull(config);
         await EnsureEmptyDestinationAsync(backend, cancellationToken).ConfigureAwait(false);
 
         var id = Guid.NewGuid();
@@ -56,7 +63,6 @@ public sealed class Repository
         try
         {
             var keys = RepositoryKeys.Derive(masterSecret, id);
-            var config = RepositoryConfig.Default;
 
             // The marker is written last: until it exists the destination is not a repository,
             // so an interrupted init never leaves something that looks like one.
@@ -123,6 +129,40 @@ public sealed class Repository
             CryptographicOperations.ZeroMemory(masterSecret);
         }
     }
+
+    /// <summary>
+    /// Backs up <see cref="BackupRequest.Sources"/> into a new Snapshot. The snapshot becomes visible only after every
+    /// pack and index it references is durable. Unreadable files become warnings; a failure to write to the
+    /// repository fails the run and leaves no snapshot.
+    /// </summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.InvalidSource"/> or <see cref="RepositoryError.Corrupt"/>.</exception>
+    public async Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var compressor = CreateCompressor();
+        var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+        var writer = new BlobWriter(Backend, Keys, compressor, index, Config.PackTargetSize);
+        var run = new BackupRun(new Chunker(Keys.GearSeed, Config.Chunker), writer, new SnapshotStore(Backend, Keys));
+        return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Restores a whole Snapshot into an empty or new target folder, verifying every blob it reads.</summary>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/>.
+    /// </exception>
+    public async Task<RestoreResult> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var compressor = CreateCompressor();
+        var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
+        return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private ZstdCompressor CreateCompressor() =>
+        Config.Compression.Alg == "zstd"
+            ? new ZstdCompressor(Config.Compression.Level)
+            : throw new RepositoryException(RepositoryError.Corrupt, $"The repository config names an unsupported compression '{Config.Compression.Alg}'.");
 
     private static async Task EnsureEmptyDestinationAsync(IStorageBackend backend, CancellationToken cancellationToken)
     {

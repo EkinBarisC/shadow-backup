@@ -49,4 +49,13 @@ public enum RepositoryError
 
     /// <summary>A repository file is malformed or fails authentication.</summary>
     Corrupt,
+
+    /// <summary>No snapshot (or more than one) matches the given ID or prefix.</summary>
+    SnapshotNotFound,
+
+    /// <summary>A backup source does not exist, or two sources share a name.</summary>
+    InvalidSource,
+
+    /// <summary>A restore target exists and is not empty.</summary>
+    TargetNotEmpty,
 }

@@ -12,7 +12,18 @@ internal static class RepositoryLayout
     public const string ConfigName = "config";
     public const string KeysPrefix = "keys/";
 
+    public const string SnapshotsPrefix = "snapshots/";
+    public const string IndexPrefix = "index/";
+    public const string DataPrefix = "data/";
+
     public static string KeyName(string id) => KeysPrefix + id;
+
+    public static string SnapshotName(string id) => SnapshotsPrefix + id;
+
+    public static string IndexName(string id) => IndexPrefix + id;
+
+    /// <summary><c>data/&lt;first two hex chars&gt;/&lt;id&gt;</c>.</summary>
+    public static string PackName(string id) => $"{DataPrefix}{id[..2]}/{id}";
 
     /// <summary>Content-addressed ID: lowercase hex SHA-256 of the stored bytes.</summary>
     public static string ContentId(ReadOnlySpan<byte> stored) => Convert.ToHexStringLower(SHA256.HashData(stored));

@@ -1,0 +1,205 @@
+using System.Diagnostics;
+
+using ShadowBackup.Chunking;
+using ShadowBackup.Format;
+using ShadowBackup.Packs;
+using ShadowBackup.Snapshots;
+
+namespace ShadowBackup.Runs;
+
+/// <summary>
+/// One backup Run (docs/format.md §13.1): walks the sources, stores file chunks and trees bottom-up through a
+/// <see cref="BlobWriter"/>, flushes packs and the index, and only then writes the snapshot.
+/// Links are never followed.
+/// </summary>
+internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStore snapshots)
+{
+    private readonly List<RunWarning> _warnings = [];
+    private long _files;
+    private long _dirs;
+    private long _bytesRead;
+
+    public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var stopwatch = Stopwatch.StartNew();
+        var started = DateTimeOffset.UtcNow;
+        var sources = ResolveSources(request.Sources);
+
+        var roots = new List<TreeNode>();
+        foreach (var (name, info) in sources)
+        {
+            var node = info is DirectoryInfo directory
+                ? await BackupDirectoryAsync(name, directory, cancellationToken).ConfigureAwait(false)
+                : await BackupFileAsync(name, (FileInfo)info, cancellationToken).ConfigureAwait(false);
+            if (node is not null)
+            {
+                roots.Add(node);
+            }
+        }
+
+        var rootTree = await writer.AddAsync(BlobType.Tree, TreeCodec.Encode(roots), cancellationToken).ConfigureAwait(false);
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+        var outcome = _warnings.Count == 0 ? RunOutcome.Succeeded : RunOutcome.CompletedWithWarnings;
+        var summary = new BackupSummary(_files, _dirs, _bytesRead, writer.BytesAdded, _warnings.Count, stopwatch.Elapsed);
+        var snapshot = new SnapshotDocument(
+            Time: started,
+            Tree: rootTree,
+            Parent: null,
+            Host: Environment.MachineName,
+            Paths: [.. sources.Select(source => source.Info.FullName)],
+            Tags: [.. request.Tags],
+            Outcome: outcome == RunOutcome.Succeeded ? "succeeded" : "completedWithWarnings",
+            Summary: new SnapshotSummary(summary.Files, summary.Dirs, summary.BytesRead, summary.BytesAdded, summary.Warnings, (long)summary.Duration.TotalMilliseconds),
+            Program: ProgramName);
+        var snapshotId = await snapshots.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
+    }
+
+    private static string ProgramName =>
+        $"ShadowBackup/{typeof(BackupRun).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"}";
+
+    /// <summary>Each source becomes a top-level node named after its last path segment (a drive root after its letter).</summary>
+    private static List<(string Name, FileSystemInfo Info)> ResolveSources(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+        {
+            throw new RepositoryException(RepositoryError.InvalidSource, "No sources given.");
+        }
+
+        var sources = new List<(string Name, FileSystemInfo Info)>();
+        foreach (var path in paths)
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            FileSystemInfo info = Directory.Exists(full) ? new DirectoryInfo(full)
+                : File.Exists(full) ? new FileInfo(full)
+                : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.");
+            var name = Path.GetFileName(full);
+            if (name.Length == 0)
+            {
+                name = full.TrimEnd(':', '\\', '/').Replace(":", "", StringComparison.Ordinal);
+            }
+
+            if (!TreeCodec.IsSafeName(name) || sources.Any(source => string.Equals(source.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new RepositoryException(
+                    RepositoryError.InvalidSource,
+                    $"Source '{path}' has the same name as another source; back them up in separate snapshots or pick their parent folder.");
+            }
+
+            sources.Add((name, info));
+        }
+
+        return sources;
+    }
+
+    private async Task<TreeNode> BackupDirectoryAsync(string name, DirectoryInfo directory, CancellationToken cancellationToken)
+    {
+        var nodes = new List<TreeNode>();
+        IEnumerable<FileSystemInfo> entries;
+        try
+        {
+            entries = [.. directory.EnumerateFileSystemInfos()];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn(directory.FullName, $"Cannot list folder: {ex.Message}");
+            entries = [];
+        }
+
+        foreach (var entry in entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entry.LinkTarget is not null || entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                Warn(entry.FullName, "Skipped a link or reparse point (links are not backed up yet and are never followed).");
+                continue;
+            }
+
+            var node = entry is DirectoryInfo subdirectory
+                ? await BackupDirectoryAsync(entry.Name, subdirectory, cancellationToken).ConfigureAwait(false)
+                : await BackupFileAsync(entry.Name, (FileInfo)entry, cancellationToken).ConfigureAwait(false);
+            if (node is not null)
+            {
+                nodes.Add(node);
+            }
+        }
+
+        var subtree = await writer.AddAsync(BlobType.Tree, TreeCodec.Encode(nodes), cancellationToken).ConfigureAwait(false);
+        _dirs++;
+
+        // Enumeration metadata comes from the parent's directory index, which NTFS updates lazily for folders;
+        // re-read it so unchanged folders always produce identical trees.
+        directory.Refresh();
+        return new TreeNode(name, NodeType.Dir)
+        {
+            Btime = Utc(directory.CreationTimeUtc),
+            Mtime = Utc(directory.LastWriteTimeUtc),
+            Attributes = (int)directory.Attributes,
+            Subtree = subtree,
+        };
+    }
+
+    /// <summary>
+    /// Stores a file's chunks; returns <see langword="null"/> with a warning if it cannot be read.
+    /// Only reading the source is caught: a failure to write to the repository fails the run.
+    /// </summary>
+    private async Task<TreeNode?> BackupFileAsync(string name, FileInfo file, CancellationToken cancellationToken)
+    {
+        var content = new List<BlobId>();
+        long size = 0;
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn(file.FullName, $"Cannot read file: {ex.Message}");
+            return null;
+        }
+
+        await using (stream.ConfigureAwait(false))
+        {
+            var chunks = chunker.ChunkAsync(stream, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            await using (chunks.ConfigureAwait(false))
+            {
+                while (true)
+                {
+                    try
+                    {
+                        if (!await chunks.MoveNextAsync().ConfigureAwait(false))
+                        {
+                            break;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Warn(file.FullName, $"Cannot read file: {ex.Message}");
+                        return null;
+                    }
+
+                    content.Add(await writer.AddAsync(BlobType.Data, chunks.Current, cancellationToken).ConfigureAwait(false));
+                    size += chunks.Current.Length;
+                }
+            }
+        }
+
+        _files++;
+        _bytesRead += size;
+        file.Refresh();
+        return new TreeNode(name, NodeType.File)
+        {
+            Size = size,
+            Btime = Utc(file.CreationTimeUtc),
+            Mtime = Utc(file.LastWriteTimeUtc),
+            Attributes = (int)file.Attributes,
+            Content = content,
+        };
+    }
+
+    private void Warn(string path, string message) => _warnings.Add(new RunWarning(path, message));
+
+    private static DateTimeOffset Utc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+}

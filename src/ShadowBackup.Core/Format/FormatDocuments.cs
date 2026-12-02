@@ -33,6 +33,70 @@ internal sealed record ChunkerConfig(string Alg, int Min, int Avg, int Max);
 
 internal sealed record CompressionConfig(string Alg, int Level);
 
+/// <summary>Encrypted, zstd-compressed index file, <c>index/&lt;id&gt;</c> (docs/format.md §9).</summary>
+internal sealed record IndexDocument(IReadOnlyList<string> Supersedes, IReadOnlyList<IndexPack> Packs);
+
+internal sealed record IndexPack(string Id, IReadOnlyList<IndexBlob> Blobs);
+
+/// <param name="Id">Blob ID.</param>
+/// <param name="Type">Data or tree.</param>
+/// <param name="Offset">Byte offset of the blob envelope in the pack.</param>
+/// <param name="Length">Stored length of the blob envelope inside the pack.</param>
+/// <param name="Compressed">Whether the plaintext was zstd-compressed before encryption.</param>
+/// <param name="RawLength">Length of the uncompressed plaintext.</param>
+internal sealed record IndexBlob(BlobId Id, BlobType Type, long Offset, int Length, bool Compressed, int RawLength);
+
+/// <summary>Encrypted snapshot, <c>snapshots/&lt;id&gt;</c> (docs/format.md §11).</summary>
+internal sealed record SnapshotDocument(
+    DateTimeOffset Time,
+    BlobId Tree,
+    string? Parent,
+    string Host,
+    IReadOnlyList<string> Paths,
+    IReadOnlyList<string> Tags,
+    string Outcome,
+    SnapshotSummary Summary,
+    string Program);
+
+internal sealed record SnapshotSummary(long Files, long Dirs, long BytesRead, long BytesAdded, long Warnings, long DurationMs);
+
+/// <summary>
+/// A tree blob (docs/format.md §10). Serialized deterministically: nodes sorted by name (ordinal),
+/// properties in declaration order, absent properties omitted, no whitespace.
+/// </summary>
+internal sealed record TreeDocument(IReadOnlyList<TreeNode> Nodes);
+
+internal sealed record TreeNode(string Name, NodeType Type)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Size { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Btime { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Mtime { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Attributes { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BlobId>? Content { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BlobId? Subtree { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<NodeType>))]
+internal enum NodeType
+{
+    [JsonStringEnumMemberName("file")]
+    File,
+
+    [JsonStringEnumMemberName("dir")]
+    Dir,
+}
+
 /// <summary>Source-generated JSON for every format document: camelCase, compact, no comments or trailing commas.</summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -41,6 +105,9 @@ internal sealed record CompressionConfig(string Alg, int Level);
 [JsonSerializable(typeof(RepositoryMarker))]
 [JsonSerializable(typeof(KeyFileDocument))]
 [JsonSerializable(typeof(RepositoryConfig))]
+[JsonSerializable(typeof(IndexDocument))]
+[JsonSerializable(typeof(SnapshotDocument))]
+[JsonSerializable(typeof(TreeDocument))]
 internal sealed partial class FormatJson : JsonSerializerContext
 {
     /// <summary>Parses a format document, mapping any malformed input to <see cref="JsonException"/>.</summary>

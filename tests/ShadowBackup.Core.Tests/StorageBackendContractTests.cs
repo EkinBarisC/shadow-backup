@@ -1,0 +1,109 @@
+using ShadowBackup.Storage;
+
+namespace ShadowBackup.Tests;
+
+/// <summary>The <see cref="IStorageBackend"/> contract every backend must meet (docs/format.md §1, §2).</summary>
+public sealed class StorageBackendContractTests : IDisposable
+{
+    private readonly TempDirectory _temp = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public static TheoryData<string> Backends => ["memory", "local"];
+
+    public void Dispose() => _temp.Dispose();
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task Put_if_absent_stores_once_accepts_identical_content_and_rejects_different_content(string kind)
+    {
+        var backend = Create(kind);
+
+        Assert.True(await backend.PutIfAbsentAsync("data/ab/abc", "one"u8.ToArray(), Ct));
+        Assert.False(await backend.PutIfAbsentAsync("data/ab/abc", "one"u8.ToArray(), Ct));
+        await Assert.ThrowsAsync<StorageConflictException>(() => backend.PutIfAbsentAsync("data/ab/abc", "two"u8.ToArray(), Ct));
+
+        Assert.Equal("one"u8.ToArray(), await backend.GetAsync("data/ab/abc", Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task Range_get_returns_the_requested_slice_and_rejects_ranges_outside_the_object(string kind)
+    {
+        var backend = Create(kind);
+        await backend.PutIfAbsentAsync("pack", "0123456789"u8.ToArray(), Ct);
+
+        Assert.Equal("3456"u8.ToArray(), await backend.GetRangeAsync("pack", 3, 4, Ct));
+        Assert.Empty(await backend.GetRangeAsync("pack", 10, 0, Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => backend.GetRangeAsync("pack", 8, 3, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task Reading_a_missing_object_throws_not_found(string kind)
+    {
+        var backend = Create(kind);
+
+        await Assert.ThrowsAsync<StorageObjectNotFoundException>(() => backend.GetAsync("snapshots/missing", Ct));
+        await Assert.ThrowsAsync<StorageObjectNotFoundException>(() => backend.GetRangeAsync("snapshots/missing", 0, 1, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task List_returns_names_under_a_prefix_in_ordinal_order(string kind)
+    {
+        var backend = Create(kind);
+        foreach (var name in new[] { "index/b", "data/ff/ff1", "index/a", "data/0a/0a1", "config" })
+        {
+            await backend.PutIfAbsentAsync(name, new byte[] { 1 }, Ct);
+        }
+
+        Assert.Equal(["data/0a/0a1", "data/ff/ff1"], await backend.ListAsync("data/", Ct).ToListAsync(Ct));
+        Assert.Equal(["config", "data/0a/0a1", "data/ff/ff1", "index/a", "index/b"], await backend.ListAsync("", Ct).ToListAsync(Ct));
+        Assert.Empty(await backend.ListAsync("locks/", Ct).ToListAsync(Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task Delete_removes_an_object_and_deleting_a_missing_one_is_not_an_error(string kind)
+    {
+        var backend = Create(kind);
+        await backend.PutIfAbsentAsync("locks/x", new byte[] { 1 }, Ct);
+
+        await backend.DeleteAsync("locks/x", Ct);
+        await backend.DeleteAsync("locks/x", Ct);
+
+        Assert.Empty(await backend.ListAsync("locks/", Ct).ToListAsync(Ct));
+        Assert.True(await backend.PutIfAbsentAsync("locks/x", new byte[] { 2 }, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task Names_that_could_escape_the_repository_are_rejected(string kind)
+    {
+        var backend = Create(kind);
+
+        foreach (var name in new[] { "../outside", "data/../../x", "C:/x", "data\\x", "/abs", "a//b" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => backend.PutIfAbsentAsync(name, new byte[] { 1 }, Ct));
+        }
+    }
+
+    [Fact]
+    public async Task The_local_backend_persists_objects_as_files_and_leaves_no_temporary_files()
+    {
+        var backend = new LocalFileSystemBackend(_temp.Path);
+
+        await backend.PutIfAbsentAsync("data/ab/abc", "content"u8.ToArray(), Ct);
+
+        Assert.Equal([_temp.Combine("data", "ab", "abc")], Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories));
+        Assert.Equal("content"u8.ToArray(), await new LocalFileSystemBackend(_temp.Path).GetAsync("data/ab/abc", Ct));
+    }
+
+    private IStorageBackend Create(string kind) => kind switch
+    {
+        "memory" => new InMemoryStorageBackend(),
+        "local" => new LocalFileSystemBackend(_temp.Combine("repo")),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+}

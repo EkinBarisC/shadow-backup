@@ -161,7 +161,7 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 - `fileId` is used only for change detection and is never restored.
 - `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
 - `symlink` and `junction` nodes record the link itself and are never followed: `linkTarget` is the target exactly as stored in the link (a junction's print name, e.g. `D:\Archive`), plus `btime`, `mtime` and `attributes` of the link; they have no `size`, `content` or `subtree`. `relative` is `true` for a symlink whose target is not fully qualified and omitted otherwise. Whether a symlink is a file or a directory symlink is the `0x10` (directory) bit of its `attributes`. Readers reject link nodes without a `linkTarget`. Other reparse points (for example cloud placeholders) are skipped with a warning.
-- Restore re-applies `btime`, `mtime` and the settable attribute bits (read-only, hidden, system, archive, temporary, offline, not-content-indexed); the others follow from how the entry is created. A folder gets its timestamps after its contents are restored. Links are recreated as links of the same kind with the same target, which is neither checked nor followed. A symlink that cannot be created (no create-symlink privilege or Developer Mode) is reported as a warning and the restore completes with warnings.
+- Restore re-applies `btime`, `mtime` and the settable attribute bits (read-only, hidden, system, archive, temporary, offline, not-content-indexed); the others follow from how the entry is created. A folder gets its timestamps after its contents are restored. Links are recreated as links of the same kind with the same target, which is neither checked nor followed. A symlink that cannot be created (no create-symlink privilege or Developer Mode) is reported as a warning and the restore completes with warnings. When restoring into a folder with a conflict policy, a folder that already existed keeps its own metadata, and an existing entry is never replaced by a link (keep-both restores the link under a free name).
 - Implemented so far: `file`, `dir`, `symlink` and `junction` nodes with `size`, `btime`, `mtime`, `attributes`, `content`, `subtree`, `linkTarget` and `relative`. `ctime`, `fileId`, `streams` and `securityDescriptor` arrive with the tickets that need them.
 - Security descriptors are stored as blobs (self-relative binary form), so identical ACLs deduplicate across files.
 
@@ -186,7 +186,8 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 - Snapshots are encrypted JSON without compression; they are small.
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
-- Not written yet: `ownerSid`, `plan` and `shadowCopy` (omitted until their tickets).
+- `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
+- Not written yet: `ownerSid` and `shadowCopy` (omitted until their tickets).
 
 ## 12. Locks (`locks/<id>`, encrypted, JSON)
 
@@ -194,9 +195,11 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 { "exclusive": false, "host": "DESKTOP-1", "pid": 1234, "operation": "backup", "time": "...", "refreshed": "..." }
 ```
 
-- The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one.
-- A lock is **stale** if it has not been refreshed for 30 minutes. A stale lock is removed only if it was created by the same host with a dead PID, or after explicit user confirmation.
-- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist.
+- The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one. `time` stays the time the lock was first taken; `refreshed` is the time of the latest write. Both are UTC.
+- A lock is **stale** if its `refreshed` time is more than 30 minutes before the reader's clock. A stale lock is removed only if it was created by the same host (machine name, compared case-insensitively) with a dead PID, or after explicit user confirmation (`locks --remove`). A lock that is not stale is removed only when the user forces it.
+- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist. Backup, restore and forget take a shared lock; prune takes an exclusive one.
+- Acquiring, since the backend has no compare-and-swap: list the locks and stop if a conflicting one is held (after removing conflicting locks that are stale with a dead same-host PID); write the new lock; list again, and if a conflicting lock is now present, delete the new lock and treat the repository as locked. Two racing acquirers may both back off, but never both proceed. A caller may poll and retry until a wait timeout instead of failing at once.
+- Releasing deletes the lock. A process that crashes leaves its lock, which turns stale after 30 minutes.
 
 ## 13. Operation protocols
 

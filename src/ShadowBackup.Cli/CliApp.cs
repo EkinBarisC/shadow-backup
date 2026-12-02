@@ -15,11 +15,15 @@ internal static class CliApp
             globals.Repository,
             globals.UseRecoveryKey,
             globals.Verbose,
+            globals.LockWait,
         };
         root.Subcommands.Add(InitCommand.Create(host, globals));
         root.Subcommands.Add(KeyCommand.Create(host, globals));
         root.Subcommands.Add(BackupCommand.Create(host, globals));
         root.Subcommands.Add(RestoreCommand.Create(host, globals));
+        root.Subcommands.Add(SnapshotsCommand.Create(host, globals));
+        root.Subcommands.Add(LsCommand.Create(host, globals));
+        root.Subcommands.Add(LocksCommand.Create(host, globals));
 
         var parseResult = root.Parse(args);
         if (parseResult.Errors.Count > 0)

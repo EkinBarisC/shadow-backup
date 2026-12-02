@@ -56,7 +56,15 @@ internal sealed record SnapshotDocument(
     IReadOnlyList<string> Tags,
     string Outcome,
     SnapshotSummary Summary,
-    string Program);
+    string Program)
+{
+    /// <summary>Absent for a manual backup. Optional on read: older snapshots have no <c>plan</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SnapshotPlanDocument? Plan { get; init; }
+}
+
+/// <summary>The Plan a snapshot was taken for (docs/format.md §11).</summary>
+internal sealed record SnapshotPlanDocument(Guid Id, string Name);
 
 internal sealed record SnapshotSummary(long Files, long Dirs, long BytesRead, long BytesAdded, long Warnings, long DurationMs);
 
@@ -111,6 +119,15 @@ internal enum NodeType
     Junction,
 }
 
+/// <summary>Encrypted lock, <c>locks/&lt;id&gt;</c> (docs/format.md §12).</summary>
+/// <param name="Exclusive">Exclusive (prune) or shared (backup, restore, forget).</param>
+/// <param name="Host">Machine name of the holder.</param>
+/// <param name="Pid">Process ID of the holder.</param>
+/// <param name="Operation">What the holder is doing, e.g. <c>backup</c>.</param>
+/// <param name="Time">When the lock was first taken.</param>
+/// <param name="Refreshed">When the holder last refreshed it; staleness is judged from this.</param>
+internal sealed record LockDocument(bool Exclusive, string Host, int Pid, string Operation, DateTimeOffset Time, DateTimeOffset Refreshed);
+
 /// <summary>Source-generated JSON for every format document: camelCase, compact, no comments or trailing commas.</summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -122,6 +139,7 @@ internal enum NodeType
 [JsonSerializable(typeof(IndexDocument))]
 [JsonSerializable(typeof(SnapshotDocument))]
 [JsonSerializable(typeof(TreeDocument))]
+[JsonSerializable(typeof(LockDocument))]
 internal sealed partial class FormatJson : JsonSerializerContext
 {
     /// <summary>Parses a format document, mapping any malformed input to <see cref="JsonException"/>.</summary>

@@ -1,0 +1,59 @@
+# Shadow Backup — Domain Language
+
+The ubiquitous language for code, docs, UI copy and issues. If a term here and a name in the code disagree, one of them is a bug.
+
+## Core storage
+
+| Term | Meaning |
+|---|---|
+| **Repository** | An encrypted, deduplicating store of backup data at a **Destination**. It holds packs, indexes, snapshots, keys and locks. One repository can serve many plans. |
+| **Destination** | Where a repository physically lives: a local or external disk, an SMB share, or later Azure Blob. Accessed through a **Storage backend**. |
+| **Storage backend** | `IStorageBackend`: the minimal object API (put-if-absent, get, range-get, list, delete) that the engine uses to talk to a destination. |
+| **Master key** | Random secret that every repository key is derived from. It never leaves memory unwrapped, except as DPAPI-protected material in the service store. |
+| **Key file** | A copy of the master key wrapped by a key derived with Argon2id from either the **password** or the **recovery key**. |
+| **Recovery key** | A one-time-shown, printable secret that can unwrap the master key when the password is lost. |
+| **Blob** | A unit of stored content, identified by its **Blob ID**. Two kinds: a **data blob** (a file chunk) and a **tree blob** (a directory listing). |
+| **Chunk** | A content-defined slice of a file produced by the **chunker** (FastCDC). Every chunk becomes one data blob. |
+| **Blob ID** | HMAC-SHA256 of the blob's plaintext, keyed per repository. Equal content gives an equal ID, which is how deduplication happens. |
+| **Pack** | A ~32 MiB file holding many encrypted blobs plus an encrypted header that lists them. It is the unit of upload. |
+| **Index** | Files mapping Blob ID → (pack, offset, length). Indexes let the engine find a blob without reading every pack. |
+| **Tree** | A directory listing, stored as a tree blob. It contains **Nodes**. |
+| **Node** | One entry in a tree: a file, directory, symlink or junction, with its metadata and either its content blob IDs or a subtree ID. |
+| **Snapshot** | An immutable, point-in-time record: a root tree plus metadata (time, plan, host, owner, parent). It can always be restored on its own. |
+| **Parent snapshot** | The previous snapshot of the same plan. It is used for change detection and never needed for restore. |
+| **Lock** | A file in the repository that marks an operation in progress. A shared lock is taken by backup; an exclusive lock is taken by prune. |
+
+## Operations
+
+| Term | Meaning |
+|---|---|
+| **Run** | One execution of a plan (or a manual action). It has an outcome: **Succeeded**, **Completed with warnings**, **Failed** or **Cancelled**. |
+| **Backup** | A run that produces a new snapshot. |
+| **Restore** | Writing the contents of a snapshot (or part of one) to the original or another location. |
+| **Verify** | Checking repository integrity. *Structural* verify checks that indexes and packs agree. *Data* verify decrypts and authenticates blobs, all of them or a sample. |
+| **Retention policy** | The rules (GFS: hourly, daily, weekly, monthly, yearly, plus keep-last-N) that decide which snapshots of a plan are kept. |
+| **Forget** | Removing snapshots that fall outside the retention policy. This only deletes snapshot files. |
+| **Prune** | Removing data that no snapshot references anymore: it repacks, writes new indexes, and only then deletes. Crash-safe by construction. |
+| **Warning** | A non-fatal problem recorded against a run, for example a skipped cloud placeholder or a VSS fallback. Warnings are never silent. |
+
+## Product
+
+| Term | Meaning |
+|---|---|
+| **Plan** | What to back up (sources and excludes), to which repository, when (triggers), and with what retention. Owned by one user (owner SID). |
+| **Source** | A folder or file selected for backup within a plan. |
+| **Exclude** | A pattern removed from a plan's sources (for example `**\node_modules`). |
+| **Trigger** | What starts a run: an interval, a daily or weekly time, drive-connect, or manual. |
+| **Catch-up** | Starting a missed scheduled run after boot or resume. |
+| **Condition** | A gate on a trigger, such as not on battery, not on a metered connection for cloud, or when idle. |
+| **Service** | `ShadowBackup.Service`, the LocalSystem Windows service that owns the engine, VSS, scheduling and state. |
+| **Client** | The GUI (`ShadowBackup.App`) or the CLI (`ShadowBackup.Cli`). Clients talk to the service over gRPC on a named pipe. |
+| **Shadow copy / VSS snapshot** | A Windows Volume Shadow Copy that a run reads from to get a consistent, unlocked view. Not to be confused with a backup **Snapshot**. |
+| **Cloud placeholder** | A OneDrive or Dropbox style file whose content is not stored locally. Skipped by default. |
+
+## Avoid
+
+- "Version" for a snapshot. Use **Snapshot**.
+- "Backup" as a noun for the repository. Use **Repository**.
+- "Job" or "task" for a plan. Use **Plan**; one execution of it is a **Run**.
+- "Incremental" or "full" as kinds of backup. Every snapshot is complete; deduplication makes it cheap.

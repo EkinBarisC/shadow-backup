@@ -1,25 +1,38 @@
 # Shadow Backup
 
-Shadow Backup is a Windows desktop application developed in .NET with C# and WPF. It utilizes the MVVM architecture with dependency injection and incorporates alphaVSS and alphaFS for backup operations.
+Encrypted, deduplicating, versioned backup for Windows. Think of it as Time Machine for a PC, built on .NET 10.
 
-## Introduction
-Shadow Backup is designed to provide a modern and user-friendly interface for managing backups on a Windows system. It supports both full and incremental backups, allowing users to efficiently manage their data.
+> **Status: being rewritten from scratch.** The design is complete and documented. The code is starting with milestone M1. The original 2024 implementation is archived under the [`legacy`](../../tree/legacy) tag and branch.
 
-## Features
-- **Backup Creation:** Easily create full or incremental backups of your data.
-- **Backup Restoration:** Restore backups to their original or a specified location.
-- **VSS Backup:** Create backups even on open files using VSS API.
-- **Logging:** Logs of operations to provide insights.
-- **Scheduling:** Perform backup operations at scheduled times without manual interaction.
+## What it will do
 
-## Installation
-1. Clone the repository.
-2. Open the solution in Visual Studio.
-3. Build the solution to restore NuGet packages.
-4. Run the application.
+- **Back up user folders** to an external disk, a NAS/SMB share, and later Azure Blob Storage.
+- **Every snapshot is complete:** content-defined chunking and deduplication make every run cheap, and there are no fragile incremental chains.
+- **Always encrypted:** AES-256-GCM with an Argon2id-protected key and a printable recovery key.
+- **Consistent snapshots of open files** via Volume Shadow Copy.
+- **Runs in the background:** as a Windows service, on a schedule, when a backup drive is plugged in, or after a missed run. A WinUI app and a CLI control it.
+- **Restore** any file or folder from any point in time, with a timeline, search and per-file history.
+- **Proven robust:** crash-consistency tests inject storage failures and power loss at random points.
 
-## Contributing
-Feel free to contribute to the development of Shadow Backup.
+## Architecture
+
+```
+ WinUI app (user) ─┐                       ┌─ VSS (in-house interop)
+                   ├─ gRPC / named pipe ─▶ Service (LocalSystem) ─┼─ Engine (ShadowBackup.Core)
+ CLI (user) ───────┘                       └─ SQLite state, scheduler, triggers
+                                                    │
+                                                    ▼
+                                    Repository on disk / SMB / Azure Blob
+                                    (packs, indexes, snapshots — all encrypted)
+```
+
+## Documentation
+
+- [Domain language](CONTEXT.md)
+- [Architecture decision records](docs/adr/README.md)
+- [Repository format (draft)](docs/format.md)
+- [Roadmap](docs/roadmap.md)
 
 ## License
-This project is licensed under the MIT License.
+
+MIT

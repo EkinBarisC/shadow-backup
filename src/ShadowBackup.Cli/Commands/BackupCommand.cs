@@ -30,7 +30,11 @@ internal static partial class BackupCommand
         {
             Description = "Read every file, even those unchanged since the previous snapshot of the same sources.",
         };
-        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread };
+        var plan = new Option<string?>("--plan")
+        {
+            Description = "The plan this backup runs for, recorded in the snapshot. Its parent is the latest snapshot of the same plan.",
+        };
+        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread, plan };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
             var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
@@ -39,6 +43,7 @@ internal static partial class BackupCommand
                 Tags = context.ParseResult.GetValue(tags) ?? [],
                 Excludes = context.ParseResult.GetValue(excludes) ?? [],
                 ForceReread = context.ParseResult.GetValue(forceReread),
+                Plan = context.ParseResult.GetValue(plan) is { } name ? PlanNamed(name) : null,
             };
 
             BackupResult result;
@@ -82,6 +87,22 @@ internal static partial class BackupCommand
             }
         });
         return command;
+    }
+
+    /// <summary>
+    /// The CLI has no stored plans (they arrive with the service), so a plan is identified by its name: the ID is derived
+    /// from the name, case-insensitively, and so is the same on every run and every machine.
+    /// </summary>
+    internal static SnapshotPlan PlanNamed(string name)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length == 0)
+        {
+            throw CliException.Usage("--plan must not be empty.");
+        }
+
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("shadow-backup plan:" + trimmed.ToUpperInvariant()));
+        return new SnapshotPlan(new Guid(hash.AsSpan(0, 16)), trimmed);
     }
 
     /// <summary>Human-readable binary size, e.g. <c>1.5 MiB</c>.</summary>

@@ -31,6 +31,31 @@ public sealed partial class BackupRestoreCommandTests
     }
 
     [Fact]
+    public async Task Backup_with_a_plan_records_it_and_each_backup_of_the_plan_has_the_previous_one_as_its_parent()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        var first = await cli.RunAsync("backup", source, "--plan", "Docs");
+        await cli.RunAsync("backup", source);
+        var second = await cli.RunAsync("backup", source, "--plan", "Docs");
+        var listed = await cli.RunAsync("snapshots", "--plan", "Docs", "--json");
+
+        Assert.Equal(ExitCode.Success, first.ExitCode);
+        using var json = System.Text.Json.JsonDocument.Parse(listed.Output);
+        var snapshots = json.RootElement.EnumerateArray().ToList();
+        Assert.Equal(2, snapshots.Count);
+        Assert.All(snapshots, s => Assert.Equal("Docs", s.GetProperty("plan").GetProperty("name").GetString()));
+        Assert.Equal(snapshots[0].GetProperty("plan").GetProperty("id").GetString(), snapshots[1].GetProperty("plan").GetProperty("id").GetString());
+        Assert.Equal(snapshots[0].GetProperty("id").GetString(), snapshots[1].GetProperty("parent").GetString());
+        Assert.Contains(snapshots[1].GetProperty("id").GetString()!, second.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_backup_that_cannot_write_to_the_repository_fails_with_the_error_and_saves_no_snapshot()
     {
         using var temp = new TempDirectory();

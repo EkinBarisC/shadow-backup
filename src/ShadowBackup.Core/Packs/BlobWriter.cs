@@ -1,72 +1,162 @@
+using System.Buffers;
+using System.Threading.Channels;
+
 using ShadowBackup.Compression;
 using ShadowBackup.Crypto;
 using ShadowBackup.Format;
+using ShadowBackup.Pipelines;
+using ShadowBackup.Runs;
 using ShadowBackup.Storage;
 
 namespace ShadowBackup.Packs;
 
 /// <summary>
-/// Stores blobs for one run: deduplicates against the index, compresses, encrypts, fills packs per blob type,
-/// uploads each pack when full, and finally writes one index file for the packs it uploaded
-/// (docs/format.md §13.1 steps 3–5). Not thread-safe.
+/// Stores the blobs of one run through parallel stages over bounded channels (docs/format.md §13.1 steps 3–5):
+/// hash (Blob ID, deduplicated against the index and the run), compress+encrypt, pack (per blob type), write
+/// (packs uploaded concurrently), and finally one index file for every pack of the run.
+/// <see cref="AddAsync"/> may be called from several threads; it waits while the chunk data in flight is at the
+/// <see cref="BackupPipelineOptions.BufferBudget"/>. Any stage failure fails the whole <see cref="PipelineScope"/>.
 /// </summary>
-internal sealed class BlobWriter(IStorageBackend backend, RepositoryKeys keys, ICompressor compressor, RepositoryIndex index, int packTargetSize)
+internal sealed class BlobWriter : IAsyncDisposable
 {
-    private readonly Dictionary<BlobType, PackBuilder> _open = [];
-    private readonly HashSet<BlobId> _pending = [];
-    private readonly List<IndexPack> _uploaded = [];
+    private readonly IStorageBackend _backend;
+    private readonly RepositoryKeys _keys;
+    private readonly Func<ICompressor> _createCompressor;
+    private readonly RepositoryIndex _index;
+    private readonly int _packTargetSize;
+    private readonly PipelineScope _scope;
+    private readonly MemoryBudget _budget;
+    private readonly Channel<PendingBlob> _toHash;
+    private readonly Channel<ClaimedBlob> _toSeal;
+    private readonly Channel<SealedBlob> _toPack;
+    private readonly Channel<FinishedPack> _toWrite;
+    private readonly Lock _lock = new();
+    private readonly HashSet<BlobId> _claimed = [];
+    private readonly List<IndexPack> _written = [];
+    private readonly Task[] _hashers;
+    private readonly Task[] _sealers;
+    private readonly Task _packer;
+    private readonly Task[] _uploaders;
+    private long _bytesAdded;
 
-    /// <summary>Stored bytes this run added to the repository: packs and index files.</summary>
-    public long BytesAdded { get; private set; }
-
-    /// <summary>Stores <paramref name="plaintext"/> unless a blob with the same ID exists, and returns its ID.</summary>
-    public async Task<BlobId> AddAsync(BlobType type, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken)
+    private BlobWriter(
+        IStorageBackend backend,
+        RepositoryKeys keys,
+        Func<ICompressor> createCompressor,
+        RepositoryIndex index,
+        int packTargetSize,
+        PipelineScope scope,
+        BackupPipelineOptions options)
     {
-        var id = BlobId.Compute(keys.MacKey, plaintext.Span);
-        if (index.Contains(id) || !_pending.Add(id))
-        {
-            return id;
-        }
+        _backend = backend;
+        _keys = keys;
+        _createCompressor = createCompressor;
+        _index = index;
+        _packTargetSize = packTargetSize;
+        _scope = scope;
+        _budget = new MemoryBudget(options.BufferBudget);
+        _toHash = Bounded<PendingBlob>(options.Hashers * 2);
+        _toSeal = Bounded<ClaimedBlob>(options.Sealers * 2);
+        _toPack = Bounded<SealedBlob>(options.Sealers * 2);
+        _toWrite = Bounded<FinishedPack>(1);
 
-        var compressed = compressor.TryCompress(plaintext.Span);
-        var envelope = Envelope.Seal(keys.EncKey, ObjectTypeOf(type), compressed ?? plaintext.Span);
-
-        if (!_open.TryGetValue(type, out var pack))
-        {
-            pack = new PackBuilder(type);
-            _open[type] = pack;
-        }
-
-        pack.Add(id, envelope, compressed is not null, plaintext.Length);
-        if (pack.Length >= packTargetSize)
-        {
-            await UploadAsync(pack, cancellationToken).ConfigureAwait(false);
-            _open.Remove(type);
-        }
-
-        return id;
+        // A failure anywhere closes the entry stage, so its workers drain the items still queued and cancel their IDs.
+        scope.Token.Register(() => _toHash.Writer.TryComplete());
+        _hashers = [.. Enumerable.Range(0, options.Hashers).Select(_ => scope.Run(HashAsync))];
+        _sealers = [.. Enumerable.Range(0, options.Sealers).Select(_ => scope.Run(SealAsync))];
+        _packer = scope.Run(PackAsync);
+        _uploaders = [.. Enumerable.Range(0, options.Uploaders).Select(_ => scope.Run(WriteAsync))];
     }
 
-    /// <summary>Uploads the partly filled packs, then the index file describing every pack of this run.</summary>
-    public async Task FlushAsync(CancellationToken cancellationToken)
+    /// <summary>Stored bytes this run added to the repository: packs and index files. Final after <see cref="CompleteAsync"/>.</summary>
+    public long BytesAdded => Interlocked.Read(ref _bytesAdded);
+
+    public static BlobWriter Start(
+        IStorageBackend backend,
+        RepositoryKeys keys,
+        Func<ICompressor> createCompressor,
+        RepositoryIndex index,
+        int packTargetSize,
+        PipelineScope scope,
+        BackupPipelineOptions options) =>
+        new(backend, keys, createCompressor, index, packTargetSize, scope, options);
+
+    /// <summary>
+    /// Queues <paramref name="plaintext"/> (copied, so the caller may reuse its buffer) and returns once it is queued.
+    /// The returned task completes with the blob's ID as soon as it is hashed; the blob is stored unless a blob with the
+    /// same ID exists or is already queued. It is cancelled if the pipeline fails first.
+    /// </summary>
+    public async ValueTask<Task<BlobId>> AddAsync(BlobType type, ReadOnlyMemory<byte> plaintext)
     {
-        foreach (var pack in _open.Values.ToList())
+        var token = _scope.Token;
+        long reserved;
+        try
         {
-            await UploadAsync(pack, cancellationToken).ConfigureAwait(false);
+            reserved = await _budget.AcquireAsync(plaintext.Length, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            _scope.ThrowIfFailed();
+            throw;
         }
 
-        _open.Clear();
-        if (_uploaded.Count == 0)
+        var buffer = ArrayPool<byte>.Shared.Rent(plaintext.Length);
+        plaintext.Span.CopyTo(buffer);
+        var blob = new PendingBlob(type, buffer, plaintext.Length, reserved, new TaskCompletionSource<BlobId>(TaskCreationOptions.RunContinuationsAsynchronously));
+        try
+        {
+            await _toHash.Writer.WriteAsync(blob, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ChannelClosedException)
+        {
+            Drop(blob);
+            _scope.ThrowIfFailed();
+            throw;
+        }
+
+        return blob.Id.Task;
+    }
+
+    /// <summary>
+    /// Stores everything queued: waits for every stage, uploads the partly filled packs, then writes the index file
+    /// describing every pack of this run. Throws the first stage failure.
+    /// </summary>
+    public async Task CompleteAsync()
+    {
+        _toHash.Writer.TryComplete();
+        await Task.WhenAll(_hashers).ConfigureAwait(false);
+        _toSeal.Writer.TryComplete();
+        await Task.WhenAll(_sealers).ConfigureAwait(false);
+        _toPack.Writer.TryComplete();
+        await _packer.ConfigureAwait(false);
+        _toWrite.Writer.TryComplete();
+        await Task.WhenAll(_uploaders).ConfigureAwait(false);
+        _scope.ThrowIfFailed();
+
+        if (_written.Count == 0)
         {
             return;
         }
 
         // Every pack above is durable at this point, so the index never points at missing data.
-        var document = new IndexDocument(Supersedes: [], Packs: [.. _uploaded]);
-        var stored = SealedDocument.Seal(keys.EncKey, ObjectType.Index, document, FormatJson.Default.IndexDocument, compressor);
-        await backend.PutIfAbsentAsync(RepositoryLayout.IndexName(RepositoryLayout.ContentId(stored)), stored, cancellationToken).ConfigureAwait(false);
-        BytesAdded += stored.Length;
-        _uploaded.Clear();
+        using var compressor = _createCompressor();
+        var document = new IndexDocument(Supersedes: [], Packs: [.. _written]);
+        var stored = SealedDocument.Seal(_keys.EncKey, ObjectType.Index, document, FormatJson.Default.IndexDocument, compressor);
+        await _backend.PutIfAbsentAsync(RepositoryLayout.IndexName(RepositoryLayout.ContentId(stored)), stored, _scope.Token).ConfigureAwait(false);
+        _bytesAdded += stored.Length;
+        foreach (var pack in _written)
+        {
+            _index.Add(pack.Id, pack.Blobs);
+        }
+
+        _written.Clear();
+    }
+
+    /// <summary>Stops the stages (if <see cref="CompleteAsync"/> did not finish them) and waits until none is running.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        _scope.Cancel();
+        await Task.WhenAll([.. _hashers, .. _sealers, _packer, .. _uploaders]).ConfigureAwait(false);
     }
 
     internal static ObjectType ObjectTypeOf(BlobType type) => type switch
@@ -76,14 +166,112 @@ internal sealed class BlobWriter(IStorageBackend backend, RepositoryKeys keys, I
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
-    private async Task UploadAsync(PackBuilder pack, CancellationToken cancellationToken)
+    private static Channel<T> Bounded<T>(int capacity) =>
+        Channel.CreateBounded<T>(new BoundedChannelOptions(Math.Max(1, capacity)) { FullMode = BoundedChannelFullMode.Wait });
+
+    /// <summary>Hash stage: assigns the Blob ID and lets only the first copy of each new blob through.</summary>
+    private async Task HashAsync(CancellationToken token)
     {
-        var stored = pack.Finish(keys.EncKey);
-        var packId = RepositoryLayout.ContentId(stored);
-        await backend.PutIfAbsentAsync(RepositoryLayout.PackName(packId), stored, cancellationToken).ConfigureAwait(false);
-        BytesAdded += stored.Length;
-        _uploaded.Add(new IndexPack(packId, [.. pack.Blobs]));
-        index.Add(packId, pack.Blobs);
-        _pending.ExceptWith(pack.Blobs.Select(blob => blob.Id));
+        // Drains until the channel is closed, even after a failure, so no caller waits forever for an ID.
+        await foreach (var blob in _toHash.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                var id = BlobId.Compute(_keys.MacKey, blob.Buffer.AsSpan(0, blob.Length));
+                blob.Id.TrySetResult(id);
+                bool claimed;
+                lock (_lock)
+                {
+                    // The index is only read while the run is in progress (CompleteAsync adds to it at the end).
+                    claimed = !_index.Contains(id) && _claimed.Add(id);
+                }
+
+                if (claimed)
+                {
+                    await _toSeal.Writer.WriteAsync(new ClaimedBlob(blob, id), token).ConfigureAwait(false);
+                }
+                else
+                {
+                    Drop(blob);
+                }
+            }
+            catch (Exception ex)
+            {
+                blob.Id.TrySetCanceled(CancellationToken.None);
+                Drop(blob);
+                _scope.Fail(ex);
+            }
+        }
     }
+
+    /// <summary>Compress+encrypt stage.</summary>
+    private async Task SealAsync(CancellationToken token)
+    {
+        using var compressor = _createCompressor();
+        await foreach (var (blob, id) in _toSeal.Reader.ReadAllAsync(token).ConfigureAwait(false))
+        {
+            var plaintext = blob.Buffer.AsSpan(0, blob.Length);
+            var compressed = compressor.TryCompress(plaintext);
+            var envelope = Envelope.Seal(_keys.EncKey, ObjectTypeOf(blob.Type), compressed ?? plaintext);
+            ArrayPool<byte>.Shared.Return(blob.Buffer);
+            await _toPack.Writer.WriteAsync(new SealedBlob(blob.Type, id, envelope, compressed is not null, blob.Length, blob.Reserved), token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Pack stage: one open pack per blob type, handed to the writers when it reaches the target size.</summary>
+    private async Task PackAsync(CancellationToken token)
+    {
+        var open = new Dictionary<BlobType, PackBuilder>();
+        await foreach (var blob in _toPack.Reader.ReadAllAsync(token).ConfigureAwait(false))
+        {
+            if (!open.TryGetValue(blob.Type, out var pack))
+            {
+                pack = new PackBuilder(blob.Type);
+                open[blob.Type] = pack;
+            }
+
+            pack.AddOwned(blob.Id, blob.Envelope, blob.Compressed, blob.RawLength);
+            _budget.Release(blob.Reserved);
+            if (pack.Length >= _packTargetSize)
+            {
+                open.Remove(blob.Type);
+                await _toWrite.Writer.WriteAsync(new FinishedPack(pack.Finish(_keys.EncKey), [.. pack.Blobs]), token).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var pack in open.Values)
+        {
+            await _toWrite.Writer.WriteAsync(new FinishedPack(pack.Finish(_keys.EncKey), [.. pack.Blobs]), token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Write stage: uploads packs; several run at once.</summary>
+    private async Task WriteAsync(CancellationToken token)
+    {
+        await foreach (var pack in _toWrite.Reader.ReadAllAsync(token).ConfigureAwait(false))
+        {
+            var packId = RepositoryLayout.ContentId(pack.Content);
+            await _backend.PutIfAbsentAsync(RepositoryLayout.PackName(packId), pack.Content, token).ConfigureAwait(false);
+            Interlocked.Add(ref _bytesAdded, pack.Content.Length);
+            lock (_lock)
+            {
+                _written.Add(new IndexPack(packId, pack.Blobs));
+            }
+        }
+    }
+
+    private void Drop(PendingBlob blob)
+    {
+        ArrayPool<byte>.Shared.Return(blob.Buffer);
+        _budget.Release(blob.Reserved);
+    }
+
+    private sealed record PendingBlob(BlobType Type, byte[] Buffer, int Length, long Reserved, TaskCompletionSource<BlobId> Id);
+
+    private sealed record ClaimedBlob(PendingBlob Blob, BlobId Id);
+
+    private sealed record SealedBlob(BlobType Type, BlobId Id, byte[] Envelope, bool Compressed, int RawLength, long Reserved);
+
+    private sealed record FinishedPack(byte[] Content, IReadOnlyList<IndexBlob> Blobs);
 }

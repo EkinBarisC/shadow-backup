@@ -2,7 +2,10 @@ using ShadowBackup.Storage;
 
 namespace ShadowBackup.Tests;
 
-/// <summary>Wraps a backend, records the order of successful writes, and can fail a chosen write.</summary>
+/// <summary>
+/// Wraps a backend, records the order of successful writes, and can fail a chosen write. Safe for the concurrent
+/// writes of the backup pipeline (<see cref="FailPut"/> is called under a lock).
+/// </summary>
 internal sealed class RecordingBackend(IStorageBackend inner) : IStorageBackend
 {
     public List<string> Puts { get; } = [];
@@ -12,13 +15,23 @@ internal sealed class RecordingBackend(IStorageBackend inner) : IStorageBackend
 
     public async Task<bool> PutIfAbsentAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
     {
-        if (FailPut(name))
+        bool fail;
+        lock (Puts)
+        {
+            fail = FailPut(name);
+        }
+
+        if (fail)
         {
             throw new IOException($"Simulated write failure for '{name}'.");
         }
 
         var written = await inner.PutIfAbsentAsync(name, content, cancellationToken);
-        Puts.Add(name);
+        lock (Puts)
+        {
+            Puts.Add(name);
+        }
+
         return written;
     }
 

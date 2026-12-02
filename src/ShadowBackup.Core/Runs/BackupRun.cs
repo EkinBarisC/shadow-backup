@@ -1,26 +1,33 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 
 using ShadowBackup.Chunking;
 using ShadowBackup.Format;
 using ShadowBackup.Packs;
+using ShadowBackup.Pipelines;
 using ShadowBackup.Snapshots;
 
 namespace ShadowBackup.Runs;
 
 /// <summary>
-/// One backup Run (docs/format.md §13.1): walks the sources, stores file chunks and trees bottom-up through a
-/// <see cref="BlobWriter"/>, flushes packs and the index, and only then writes the snapshot.
-/// Links are never followed. Files unchanged since the Parent snapshot reuse its content without being read
-/// (<see cref="IChangeSource"/>). Cancellation before the snapshot write leaves no snapshot.
+/// One backup Run (docs/format.md §13.1) as a staged pipeline over bounded channels:
+/// scan (this walker: metadata, change detection) → read+chunk (<see cref="BackupPipelineOptions.Readers"/> files at
+/// once) → hash → compress+encrypt → pack → write (the <see cref="BlobWriter"/> stages). Folder trees are stored
+/// bottom-up as soon as their children have IDs; then packs and the index are flushed, and only then is the snapshot
+/// written. Links are never followed. Files unchanged since the Parent snapshot reuse its content without being read
+/// (<see cref="IChangeSource"/>). Cancellation before the snapshot write leaves no snapshot; the first failing stage
+/// fails the run with its error.
 /// </summary>
 internal sealed class BackupRun(
     Chunker chunker,
-    BlobWriter writer,
+    Func<PipelineScope, BlobWriter> startWriter,
     BlobReader reader,
     RepositoryIndex index,
     SnapshotStore snapshots,
-    IProgress<BackupProgress>? progress)
+    IProgress<BackupProgress>? progress,
+    BackupPipelineOptions options)
 {
+    private readonly Lock _lock = new();
     private readonly List<RunWarning> _warnings = [];
     private long _files;
     private long _dirs;
@@ -43,27 +50,14 @@ internal sealed class BackupRun(
             ? await ParentSnapshotChangeSource.OpenAsync(reader, index, found.Snapshot.Tree, cancellationToken).ConfigureAwait(false)
             : ReadEverythingChangeSource.Instance;
 
-        var roots = new List<TreeNode>();
-        foreach (var (name, info) in sources)
-        {
-            var node = info is DirectoryInfo directory
-                ? await BackupDirectoryAsync(name, directory, changes, cancellationToken).ConfigureAwait(false)
-                : await BackupFileAsync(name, (FileInfo)info, changes, cancellationToken).ConfigureAwait(false);
-            if (node is not null)
-            {
-                roots.Add(node);
-            }
-        }
-
-        var rootTree = await writer.AddAsync(BlobType.Tree, TreeCodec.Encode(roots), cancellationToken).ConfigureAwait(false);
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        var (rootTree, bytesAdded) = await StoreAsync(sources, changes, cancellationToken).ConfigureAwait(false);
 
         // Last point to cancel. The snapshot write itself is not interrupted, so a cancelled run never leaves a
         // visible snapshot and a run that wrote one never reports cancellation.
         cancellationToken.ThrowIfCancellationRequested();
 
         var outcome = _warnings.Count == 0 ? RunOutcome.Succeeded : RunOutcome.CompletedWithWarnings;
-        var summary = new BackupSummary(_files, _dirs, _bytesRead, writer.BytesAdded, _warnings.Count, stopwatch.Elapsed);
+        var summary = new BackupSummary(_files, _dirs, _bytesRead, bytesAdded, _warnings.Count, stopwatch.Elapsed);
         var snapshot = new SnapshotDocument(
             Time: started,
             Tree: rootTree,
@@ -83,6 +77,59 @@ internal sealed class BackupRun(
 
     private static string ProgramName =>
         $"ShadowBackup/{typeof(BackupRun).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"}";
+
+    /// <summary>
+    /// Runs the pipeline over the sources: stores every file and tree, then the packs and the index. Returns only once
+    /// no stage is running any more, also when it fails (the lock is released right after).
+    /// </summary>
+    private async Task<(BlobId RootTree, long BytesAdded)> StoreAsync(
+        List<(string Name, FileSystemInfo Info)> sources,
+        IChangeSource changes,
+        CancellationToken cancellationToken)
+    {
+        using var scope = new PipelineScope(cancellationToken);
+        // Not disposed: folder tasks of a failed run may still release it after this returns.
+        var pendingFolders = new SemaphoreSlim(options.PendingFolders);
+        var writer = startWriter(scope);
+        var files = Channel.CreateBounded<FileJob>(new BoundedChannelOptions(options.Readers * 2) { SingleWriter = true });
+        var readers = Enumerable.Range(0, options.Readers).Select(_ => scope.Run(token => ReadFilesAsync(files.Reader, writer, scope, token))).ToArray();
+        try
+        {
+            var walk = new Walk(writer, files.Writer, pendingFolders, scope.Token);
+            var roots = new List<Task<TreeNode?>>();
+            try
+            {
+                foreach (var (name, info) in sources)
+                {
+                    roots.Add(info is DirectoryInfo directory
+                        ? await ScanDirectoryAsync(name, directory, changes, walk).ConfigureAwait(false)
+                        : await ScanFileAsync(name, (FileInfo)info, changes, walk).ConfigureAwait(false));
+                }
+            }
+            finally
+            {
+                files.Writer.TryComplete();
+            }
+
+            var nodes = await Task.WhenAll(roots).ConfigureAwait(false);
+            var rootTree = await (await writer.AddAsync(BlobType.Tree, TreeCodec.Encode([.. nodes.OfType<TreeNode>()])).ConfigureAwait(false)).ConfigureAwait(false);
+            await Task.WhenAll(readers).ConfigureAwait(false);
+            await writer.CompleteAsync().ConfigureAwait(false);
+            return (rootTree, writer.BytesAdded);
+        }
+        catch (Exception ex)
+        {
+            // Prefer the error that started the failure over the cancellations it caused.
+            scope.Fail(ex);
+            scope.ThrowIfFailed();
+            throw;
+        }
+        finally
+        {
+            await writer.DisposeAsync().ConfigureAwait(false);
+            await Task.WhenAll(readers).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>Each source becomes a top-level node named after its last path segment (a drive root after its letter).</summary>
     private static List<(string Name, FileSystemInfo Info)> ResolveSources(IReadOnlyList<string> paths)
@@ -118,10 +165,14 @@ internal sealed class BackupRun(
         return sources;
     }
 
-    private async Task<TreeNode> BackupDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, CancellationToken cancellationToken)
+    /// <summary>
+    /// Scans a folder and returns a task for its node, which completes once every child has its IDs and the folder's
+    /// tree is stored. The scan does not wait for that, but pauses while <see cref="BackupPipelineOptions.PendingFolders"/>
+    /// folders are pending, so memory stays bounded for any number of files.
+    /// </summary>
+    private async Task<Task<TreeNode?>> ScanDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, Walk walk)
     {
-        changes = await changes.EnterAsync(name, cancellationToken).ConfigureAwait(false);
-        var nodes = new List<TreeNode>();
+        changes = await changes.EnterAsync(name, walk.Token).ConfigureAwait(false);
         IEnumerable<FileSystemInfo> entries;
         try
         {
@@ -133,9 +184,10 @@ internal sealed class BackupRun(
             entries = [];
         }
 
+        var children = new List<Task<TreeNode?>>();
         foreach (var entry in entries)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            walk.Token.ThrowIfCancellationRequested();
             if (_excludes.IsExcluded(entry.FullName))
             {
                 // Never stored, so never carried over from the Parent snapshot either.
@@ -144,48 +196,56 @@ internal sealed class BackupRun(
 
             if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                var link = BackupLink(entry);
-                if (link is not null)
+                if (BackupLink(entry) is { } link)
                 {
-                    nodes.Add(link);
+                    children.Add(Task.FromResult<TreeNode?>(link));
                 }
 
                 continue;
             }
 
-            var node = entry is DirectoryInfo subdirectory
-                ? await BackupDirectoryAsync(entry.Name, subdirectory, changes, cancellationToken).ConfigureAwait(false)
-                : await BackupFileAsync(entry.Name, (FileInfo)entry, changes, cancellationToken).ConfigureAwait(false);
-            if (node is not null)
-            {
-                nodes.Add(node);
-            }
+            children.Add(entry is DirectoryInfo subdirectory
+                ? await ScanDirectoryAsync(entry.Name, subdirectory, changes, walk).ConfigureAwait(false)
+                : await ScanFileAsync(entry.Name, (FileInfo)entry, changes, walk).ConfigureAwait(false));
         }
 
-        var subtree = await writer.AddAsync(BlobType.Tree, TreeCodec.Encode(nodes), cancellationToken).ConfigureAwait(false);
-        _dirs++;
-        Report(directory.FullName);
+        await walk.PendingFolders.WaitAsync(walk.Token).ConfigureAwait(false);
+        return FinishDirectoryAsync(name, directory, children, walk);
+    }
 
-        // Enumeration metadata comes from the parent's directory index, which NTFS updates lazily for folders;
-        // re-read it so unchanged folders always produce identical trees.
-        directory.Refresh();
-        return new TreeNode(name, NodeType.Dir)
+    private async Task<TreeNode?> FinishDirectoryAsync(string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Walk walk)
+    {
+        try
         {
-            Btime = Utc(directory.CreationTimeUtc),
-            Mtime = Utc(directory.LastWriteTimeUtc),
-            Attributes = (int)directory.Attributes,
-            Subtree = subtree,
-        };
+            var nodes = await Task.WhenAll(children).ConfigureAwait(false);
+            var subtree = await (await walk.Writer.AddAsync(BlobType.Tree, TreeCodec.Encode([.. nodes.OfType<TreeNode>()])).ConfigureAwait(false)).ConfigureAwait(false);
+            Update(() => _dirs++, directory.FullName);
+
+            // Enumeration metadata comes from the parent's directory index, which NTFS updates lazily for folders;
+            // re-read it so unchanged folders always produce identical trees.
+            directory.Refresh();
+            return new TreeNode(name, NodeType.Dir)
+            {
+                Btime = Utc(directory.CreationTimeUtc),
+                Mtime = Utc(directory.LastWriteTimeUtc),
+                Attributes = (int)directory.Attributes,
+                Subtree = subtree,
+            };
+        }
+        finally
+        {
+            walk.PendingFolders.Release();
+        }
     }
 
     /// <summary>
-    /// Reuses the Parent snapshot's content if the change source says the file is unchanged, else stores its chunks;
-    /// returns <see langword="null"/> with a warning if it cannot be read.
+    /// Reuses the Parent snapshot's content if the change source says the file is unchanged, else queues it for the
+    /// readers. The node task completes with <see langword="null"/> (and a warning) if the file cannot be read.
     /// Only reading the source is caught: a failure to write to the repository fails the run.
     /// </summary>
-    private async Task<TreeNode?> BackupFileAsync(string name, FileInfo file, IChangeSource changes, CancellationToken cancellationToken)
+    private async ValueTask<Task<TreeNode?>> ScanFileAsync(string name, FileInfo file, IChangeSource changes, Walk walk)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        walk.Token.ThrowIfCancellationRequested();
         FileState state;
         try
         {
@@ -195,30 +255,39 @@ internal sealed class BackupRun(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Warn(file.FullName, $"Cannot read file: {ex.Message}");
+            return Task.FromResult<TreeNode?>(null);
+        }
+
+        if (changes.FindUnchanged(name, state) is { } content)
+        {
+            Update(
+                () =>
+                {
+                    _files++;
+                    _bytesReused += state.Size;
+                },
+                file.FullName);
+            return Task.FromResult<TreeNode?>(FileNode(name, state, content, state.Size));
+        }
+
+        var job = new FileJob(file, new TaskCompletionSource<FileContent?>(TaskCreationOptions.RunContinuationsAsynchronously));
+        await walk.Files.WriteAsync(job, walk.Token).ConfigureAwait(false);
+        return CompleteFileAsync(name, state, job.Result.Task);
+    }
+
+    private static async Task<TreeNode?> CompleteFileAsync(string name, FileState state, Task<FileContent?> read)
+    {
+        if (await read.ConfigureAwait(false) is not { } content)
+        {
             return null;
         }
 
-        var content = changes.FindUnchanged(name, state);
-        long size;
-        if (content is not null)
-        {
-            size = state.Size;
-            _bytesReused += size;
-        }
-        else
-        {
-            var read = await ReadFileAsync(file, cancellationToken).ConfigureAwait(false);
-            if (read is null)
-            {
-                return null;
-            }
+        var ids = await Task.WhenAll(content.Chunks).ConfigureAwait(false);
+        return FileNode(name, state, ids, content.Size);
+    }
 
-            (content, size) = read.Value;
-        }
-
-        _files++;
-        Report(file.FullName);
-        return new TreeNode(name, NodeType.File)
+    private static TreeNode FileNode(string name, FileState state, IReadOnlyList<BlobId> content, long size) =>
+        new(name, NodeType.File)
         {
             Size = size,
             Btime = state.Btime,
@@ -228,11 +297,28 @@ internal sealed class BackupRun(
             FileId = state.FileId,
             Content = content,
         };
+
+    /// <summary>Read+chunk stage worker. Drains the queue even after a failure, so no file node waits forever.</summary>
+    private async Task ReadFilesAsync(ChannelReader<FileJob> files, BlobWriter writer, PipelineScope scope, CancellationToken token)
+    {
+        await foreach (var job in files.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                job.Result.TrySetResult(await ReadFileAsync(job.File, writer, token).ConfigureAwait(false));
+            }
+            catch (Exception ex)
+            {
+                job.Result.TrySetCanceled(CancellationToken.None);
+                scope.Fail(ex);
+            }
+        }
     }
 
-    private async Task<(IReadOnlyList<BlobId> Content, long Size)?> ReadFileAsync(FileInfo file, CancellationToken cancellationToken)
+    private async Task<FileContent?> ReadFileAsync(FileInfo file, BlobWriter writer, CancellationToken token)
     {
-        var content = new List<BlobId>();
+        var content = new List<Task<BlobId>>();
         long size = 0;
         FileStream stream;
         try
@@ -247,7 +333,7 @@ internal sealed class BackupRun(
 
         await using (stream.ConfigureAwait(false))
         {
-            var chunks = chunker.ChunkAsync(stream, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            var chunks = chunker.ChunkAsync(stream, token).GetAsyncEnumerator(token);
             await using (chunks.ConfigureAwait(false))
             {
                 while (true)
@@ -265,15 +351,16 @@ internal sealed class BackupRun(
                         return null;
                     }
 
-                    content.Add(await writer.AddAsync(BlobType.Data, chunks.Current, cancellationToken).ConfigureAwait(false));
-                    size += chunks.Current.Length;
-                    _bytesRead += chunks.Current.Length;
-                    Report(file.FullName);
+                    var length = chunks.Current.Length;
+                    content.Add(await writer.AddAsync(BlobType.Data, chunks.Current).ConfigureAwait(false));
+                    size += length;
+                    Update(() => _bytesRead += length, file.FullName);
                 }
             }
         }
 
-        return (content, size);
+        Update(() => _files++, file.FullName);
+        return new FileContent(content, size);
     }
 
     /// <summary>
@@ -323,10 +410,31 @@ internal sealed class BackupRun(
         };
     }
 
-    private void Report(string currentPath) =>
-        progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, currentPath));
+    /// <summary>Changes the counters and reports them, serialized so reports never go backwards.</summary>
+    private void Update(Action change, string currentPath)
+    {
+        lock (_lock)
+        {
+            change();
+            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, currentPath));
+        }
+    }
 
-    private void Warn(string path, string message) => _warnings.Add(new RunWarning(path, message));
+    private void Warn(string path, string message)
+    {
+        lock (_lock)
+        {
+            _warnings.Add(new RunWarning(path, message));
+        }
+    }
 
     private static DateTimeOffset Utc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+
+    /// <summary>What the scan stage works with: the writer, the readers' queue, the folder throttle and the pipeline token.</summary>
+    private sealed record Walk(BlobWriter Writer, ChannelWriter<FileJob> Files, SemaphoreSlim PendingFolders, CancellationToken Token);
+
+    /// <summary>A file the readers must read and chunk; completes with its chunk IDs (still pending) and size, or null if unreadable.</summary>
+    private sealed record FileJob(FileInfo File, TaskCompletionSource<FileContent?> Result);
+
+    private sealed record FileContent(IReadOnlyList<Task<BlobId>> Chunks, long Size);
 }

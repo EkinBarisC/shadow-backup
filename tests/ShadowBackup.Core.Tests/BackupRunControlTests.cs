@@ -153,7 +153,13 @@ public sealed class BackupRunControlTests
     /// <summary>Counts storage operations and cancels a token when a chosen one starts; the operation itself still runs.</summary>
     private sealed class CancellingBackend(IStorageBackend inner) : IStorageBackend
     {
-        public int Operations { get; set; }
+        private int _operations;
+
+        public int Operations
+        {
+            get => Volatile.Read(ref _operations);
+            set => Volatile.Write(ref _operations, value);
+        }
 
         public (int At, CancellationTokenSource Source)? CancelAt { get; set; }
 
@@ -192,8 +198,8 @@ public sealed class BackupRunControlTests
 
         private void Tick()
         {
-            Operations++;
-            if (CancelAt is { } cancel && cancel.At == Operations)
+            var operation = Interlocked.Increment(ref _operations);
+            if (CancelAt is { } cancel && cancel.At == operation)
             {
                 cancel.Source.Cancel();
             }

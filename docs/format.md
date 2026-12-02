@@ -218,6 +218,8 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 6. Write the snapshot file. **The snapshot only becomes visible at this point.**
 7. Release the lock.
 
+Steps 2–5 may overlap. The implementation runs them as a pipeline over bounded queues (scan → read → chunk → hash → compress+encrypt → pack → upload), stores a folder's tree as soon as its children have IDs, and uploads several packs at once. Which pack a blob lands in, and the order in which packs are uploaded, are therefore not deterministic; readers must not rely on either. The ordering rules that matter still hold: an index file is written only after every pack it lists is durable, and the snapshot only after that index.
+
 Cancellation is honoured up to step 6; the snapshot write itself is never interrupted. A cancelled run therefore leaves no snapshot, only packs and possibly an index that the next run or prune deals with.
 
 If the run is interrupted, the uploaded packs and indexes stay. The next run finds those blobs in the index and does not upload them again (resume).

@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/ShadowBackup.Benchmarks/ShadowBackup.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/ShadowBackup.Cli/ShadowBackup.Cli.csproj" />
     <Project Path="src/ShadowBackup.Core/ShadowBackup.Core.csproj" />

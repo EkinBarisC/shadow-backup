@@ -41,6 +41,12 @@ internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMet
 
     public void CreateJunction(string path, string target) => _inner.CreateJunction(path, target);
 
+    public IReadOnlyList<string> ListStreams(string path) => _inner.ListStreams(path);
+
+    public Stream OpenStream(string path, string name) => _inner.OpenStream(path, name);
+
+    public Stream CreateStream(string path, string name) => _inner.CreateStream(path, name);
+
     /// <summary>A file whose reads wait at the gate.</summary>
     private sealed class GatedStream(Stream inner, GatedFileSystem gate) : Stream
     {

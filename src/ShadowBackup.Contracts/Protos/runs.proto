@@ -78,9 +78,11 @@ message StartBackupRequest {
   repeated string excludes = 4;
   bool force_reread = 5;
   bool include_cloud_only_files = 6;
-  // The plan the backup runs for, recorded in the snapshot; both empty for none. Its Parent is the plan's latest snapshot.
-  string plan_id = 7;
-  string plan_name = 8;
+  // A saved plan (its name or ID) the backup runs for, recorded in the snapshot; empty for none. It must be one the
+  // caller may manage, into the same repository. Its Parent is the plan's latest snapshot. To back up the plan's own
+  // sources, use Plans.Run.
+  string plan = 7;
+  reserved 8;
   // Seconds to wait for a conflicting repository lock before giving up; 0 fails at once.
   uint32 lock_wait_seconds = 9;
 }
@@ -143,14 +145,15 @@ message StartVerifyRequest {
   uint32 lock_wait_seconds = 4;
 }
 
-// A GFS Retention policy (Core RetentionPolicy). An unset count is unlimited.
+// A GFS retention policy (Core RetentionPolicy). Each count is a number of periods; unset is unlimited, 0 turns
+// the rule off. At least one rule must keep something.
 message RetentionPolicy {
-  optional int32 keep_last = 1;
-  optional int32 keep_hourly = 2;
-  optional int32 keep_daily = 3;
-  optional int32 keep_weekly = 4;
-  optional int32 keep_monthly = 5;
-  optional int32 keep_yearly = 6;
+  optional uint32 keep_last = 1;
+  optional uint32 keep_hourly = 2;
+  optional uint32 keep_daily = 3;
+  optional uint32 keep_weekly = 4;
+  optional uint32 keep_monthly = 5;
+  optional uint32 keep_yearly = 6;
 }
 
 message StartForgetRequest {
@@ -264,7 +267,7 @@ message RunInfo {
   repeated string sources = 7;
   // The plan it ran for; empty for none.
   string plan_name = 8;
-  // What started it: "manual" for now.
+  // What started it: "manual" for a client's request (Runs.Backup, Plans.Run).
   string trigger = 9;
   google.protobuf.Timestamp started_at = 10;
   // Unset while running.
@@ -277,6 +280,8 @@ message RunInfo {
   string error = 14;
   // How many warnings it recorded so far.
   uint32 warning_count = 15;
+  // The ID of the plan it ran for; empty for none.
+  string plan_id = 16;
 }
 
 // The numbers a backup records in its snapshot (Core BackupSummary).

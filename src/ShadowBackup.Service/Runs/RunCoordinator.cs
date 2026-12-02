@@ -58,6 +58,7 @@ internal sealed partial class RunCoordinator(
             start.Trigger)
         {
             Sources = start.Request.Sources,
+            PlanId = start.Request.Plan?.Id,
             PlanName = start.Request.Plan?.Name,
         };
         return StartRunAsync(run, (repository, handle, token) => BackupAsync(repository, start.Request, handle, token), cancellationToken);
@@ -89,6 +90,7 @@ internal sealed partial class RunCoordinator(
             RepositoryId = start.Repository.Id,
             RepositoryName = start.Repository.Name,
             Sources = [.. start.Sources],
+            PlanId = start.PlanId,
             PlanName = start.PlanName,
             StartedAt = time.GetUtcNow(),
         };
@@ -353,6 +355,9 @@ internal sealed record RunStart(RunKindValue Kind, RepositoryRegistration Reposi
     public IReadOnlyList<string> Sources { get; init; } = [];
 
     /// <summary>The plan it runs for, recorded in history.</summary>
+    public Guid? PlanId { get; init; }
+
+    /// <summary>The plan's name, recorded in history.</summary>
     public string? PlanName { get; init; }
 }
 

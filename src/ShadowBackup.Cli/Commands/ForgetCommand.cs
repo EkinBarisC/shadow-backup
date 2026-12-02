@@ -162,32 +162,32 @@ internal static partial class ForgetCommand
         var contract = new Contracts.RetentionPolicy();
         if (policy.KeepLast is { } last)
         {
-            contract.KeepLast = last;
+            contract.KeepLast = (uint)last;
         }
 
         if (policy.KeepHourly is { } hourly)
         {
-            contract.KeepHourly = hourly;
+            contract.KeepHourly = (uint)hourly;
         }
 
         if (policy.KeepDaily is { } daily)
         {
-            contract.KeepDaily = daily;
+            contract.KeepDaily = (uint)daily;
         }
 
         if (policy.KeepWeekly is { } weekly)
         {
-            contract.KeepWeekly = weekly;
+            contract.KeepWeekly = (uint)weekly;
         }
 
         if (policy.KeepMonthly is { } monthly)
         {
-            contract.KeepMonthly = monthly;
+            contract.KeepMonthly = (uint)monthly;
         }
 
         if (policy.KeepYearly is { } yearly)
         {
-            contract.KeepYearly = yearly;
+            contract.KeepYearly = (uint)yearly;
         }
 
         return contract;

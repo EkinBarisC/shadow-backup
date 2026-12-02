@@ -89,6 +89,8 @@ internal sealed class ServiceTestHost : IAsyncDisposable
 
     public Contracts.Runs.RunsClient RunsClient() => new(CreateChannel());
 
+    public Contracts.Plans.PlansClient PlansClient() => new(CreateChannel());
+
     /// <summary>
     /// A <c>configureServices</c> hook: backups read their sources live, without trying VSS and without the fallback
     /// warning (as the CLI runner does by default), so outcomes are the same elevated or not.

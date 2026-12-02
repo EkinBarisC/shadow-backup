@@ -70,6 +70,9 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         ?? NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RepositoryVariable))
         ?? throw CliException.Usage($"No repository given. Use --repo or set {CliEnvironment.RepositoryVariable}.");
 
+    /// <summary><c>--repo</c> as given on the command line (not the environment); <see langword="null"/> when absent.</summary>
+    public string? ExplicitRepository => NonEmpty(ParseResult.GetValue(globals.Repository));
+
     /// <summary>
     /// Offline mode (<c>--offline</c>): the command works on the repository folder in this process, exactly as in M1,
     /// and never contacts the service. <c>--repo</c> is always a folder then.
@@ -92,6 +95,17 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         }
 
         return IsPath(repository) ? await AttachAsync(Path.GetFullPath(repository), cancellationToken).ConfigureAwait(false) : repository;
+    }
+
+    /// <summary>
+    /// The registered repository <c>--repo</c> (else the environment) names by its name or ID; <see langword="null"/>
+    /// when it names a folder (<see cref="IsPath"/>). For commands that store a reference to a registered repository
+    /// (plans) and so never attach a folder implicitly.
+    /// </summary>
+    public string? ResolveRegisteredRepository()
+    {
+        var repository = ResolveRepositoryPath().Trim();
+        return IsPath(repository) ? null : repository;
     }
 
     /// <summary>Whether <c>--repo</c> text names a folder rather than a registered repository: a drive, a separator or a leading dot.</summary>

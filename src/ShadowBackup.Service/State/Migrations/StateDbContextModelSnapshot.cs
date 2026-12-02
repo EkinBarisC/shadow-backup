@@ -14,6 +14,104 @@ namespace ShadowBackup.Service.State.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("ShadowBackup.Service.State.PlanRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.PrimitiveCollection<string>("Excludes")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IncludeCloudOnlyFiles")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("KeepDaily")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("KeepHourly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("KeepLast")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("KeepMonthly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("KeepWeekly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("KeepYearly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<bool>("NotOnBattery")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("NotOnMeteredConnection")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OwnerSid")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Paused")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("Sources")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerSid", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Plans", (string)null);
+                });
+
+            modelBuilder.Entity("ShadowBackup.Service.State.PlanTriggerRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Days")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("IntervalMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MinuteOfDay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("PlanTriggers", (string)null);
+                });
+
             modelBuilder.Entity("ShadowBackup.Service.State.RepositoryRegistration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -85,6 +183,9 @@ namespace ShadowBackup.Service.State.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("PlanId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PlanName")
                         .HasColumnType("TEXT");
 
@@ -116,6 +217,8 @@ namespace ShadowBackup.Service.State.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
 
                     b.HasIndex("StartedAt");
 
@@ -151,6 +254,15 @@ namespace ShadowBackup.Service.State.Migrations
                     b.ToTable("RunWarnings", (string)null);
                 });
 
+            modelBuilder.Entity("ShadowBackup.Service.State.PlanTriggerRecord", b =>
+                {
+                    b.HasOne("ShadowBackup.Service.State.PlanRecord", null)
+                        .WithMany("Triggers")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ShadowBackup.Service.State.RunWarningRecord", b =>
                 {
                     b.HasOne("ShadowBackup.Service.State.RunRecord", null)
@@ -158,6 +270,11 @@ namespace ShadowBackup.Service.State.Migrations
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ShadowBackup.Service.State.PlanRecord", b =>
+                {
+                    b.Navigation("Triggers");
                 });
 #pragma warning restore 612, 618
         }

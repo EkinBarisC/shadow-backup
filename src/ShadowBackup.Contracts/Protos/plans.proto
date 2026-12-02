@@ -1,0 +1,187 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "runs.proto";
+
+// Plans: what to back up, into which repository, when, and with what retention. Each plan belongs to the account
+// that created it (its owner SID). A standard user sees and manages only their own plans; administrators see and
+// manage every plan. A plan is addressed by its name (among the caller's plans first), its ID, or a unique start of
+// its ID.
+service Plans {
+  // Saves a new plan owned by the caller. Without a retention policy it gets the default GFS policy (ADR 0015).
+  // A standard user's sources are checked as the caller (AccessCheck): sources they cannot read are rejected, each
+  // named. Any member may call it.
+  rpc Create(CreatePlanRequest) returns (CreatePlanReply);
+
+  // The caller's plans, or every plan for an administrator, by name. Any member may call it.
+  rpc List(ListPlansRequest) returns (ListPlansReply);
+
+  // One plan. Its owner or an administrator.
+  rpc Get(GetPlanRequest) returns (GetPlanReply);
+
+  // Replaces a plan's definition (sources are checked again, as by Create). Its owner or an administrator.
+  rpc Update(UpdatePlanRequest) returns (UpdatePlanReply);
+
+  // Stops a plan's triggers from starting runs; "run now" still works. Its owner or an administrator.
+  rpc Pause(PausePlanRequest) returns (PausePlanReply);
+
+  // Lets a paused plan's triggers start runs again. Its owner or an administrator.
+  rpc Resume(ResumePlanRequest) returns (ResumePlanReply);
+
+  // Deletes a plan. Its snapshots stay in the repository. Its owner or an administrator.
+  rpc Delete(DeletePlanRequest) returns (DeletePlanReply);
+
+  // "Back up now": starts a backup of the plan and streams its events as Runs.Backup does. The snapshot records the
+  // plan (name and ID) and the plan owner; its Parent is the plan's latest snapshot. Its owner or an administrator.
+  rpc Run(RunPlanRequest) returns (stream RunEvent);
+}
+
+// What a plan is: everything a client sets when creating or editing one.
+message PlanDefinition {
+  // Unique among the owner's plans (case-insensitive).
+  string name = 1;
+  // Fully qualified folders or files; each becomes a top-level entry of the snapshot.
+  repeated string sources = 2;
+  repeated string excludes = 3;
+  // The registered repository's name or ID.
+  string repository = 4;
+  repeated PlanTrigger triggers = 5;
+  PlanConditions conditions = 6;
+  // Unset: the default GFS policy (ADR 0015).
+  RetentionPolicy retention = 7;
+  // Also back up cloud files that are not stored on this PC, which downloads them.
+  bool include_cloud_only_files = 8;
+}
+
+// What starts a run of the plan, besides "run now".
+message PlanTrigger {
+  oneof kind {
+    IntervalTrigger interval = 1;
+    DailyTrigger daily = 2;
+    WeeklyTrigger weekly = 3;
+    DriveConnectTrigger drive_connect = 4;
+  }
+}
+
+// Every N minutes or hours (at least one minute).
+message IntervalTrigger {
+  google.protobuf.Duration every = 1;
+}
+
+// Every day at a local time.
+message DailyTrigger {
+  // Minutes after local midnight, 0 to 1439.
+  uint32 minute_of_day = 1;
+}
+
+// On some days of the week at a local time.
+message WeeklyTrigger {
+  // At least one day; each at most once.
+  repeated Weekday days = 1;
+  // Minutes after local midnight, 0 to 1439.
+  uint32 minute_of_day = 2;
+}
+
+// When the destination drive of the plan's repository is connected (recognized by volume GUID).
+message DriveConnectTrigger {}
+
+enum Weekday {
+  WEEKDAY_UNSPECIFIED = 0;
+  WEEKDAY_MONDAY = 1;
+  WEEKDAY_TUESDAY = 2;
+  WEEKDAY_WEDNESDAY = 3;
+  WEEKDAY_THURSDAY = 4;
+  WEEKDAY_FRIDAY = 5;
+  WEEKDAY_SATURDAY = 6;
+  WEEKDAY_SUNDAY = 7;
+}
+
+// Gates on the plan's triggers.
+message PlanConditions {
+  // Skip scheduled runs while on battery.
+  bool not_on_battery = 1;
+  // Skip scheduled runs on a metered connection; applies to cloud destinations only.
+  bool not_on_metered_connection = 2;
+}
+
+// RetentionPolicy is defined in runs.proto (forget runs use it too).
+
+// A saved plan.
+message PlanInfo {
+  string id = 1;
+  string owner_sid = 2;
+  // As saved; retention is always set.
+  PlanDefinition definition = 3;
+  string repository_id = 4;
+  // The repository's registered name now; empty if it is no longer registered.
+  string repository_name = 5;
+  bool paused = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message CreatePlanRequest {
+  PlanDefinition definition = 1;
+}
+
+message CreatePlanReply {
+  PlanInfo plan = 1;
+}
+
+message ListPlansRequest {}
+
+message ListPlansReply {
+  repeated PlanInfo plans = 1;
+}
+
+message GetPlanRequest {
+  string plan = 1;
+}
+
+message GetPlanReply {
+  PlanInfo plan = 1;
+}
+
+message UpdatePlanRequest {
+  string plan = 1;
+  // The whole new definition: it replaces the old one.
+  PlanDefinition definition = 2;
+}
+
+message UpdatePlanReply {
+  PlanInfo plan = 1;
+}
+
+message PausePlanRequest {
+  string plan = 1;
+}
+
+message PausePlanReply {
+  PlanInfo plan = 1;
+}
+
+message ResumePlanRequest {
+  string plan = 1;
+}
+
+message ResumePlanReply {
+  PlanInfo plan = 1;
+}
+
+message DeletePlanRequest {
+  string plan = 1;
+}
+
+message DeletePlanReply {
+  PlanInfo plan = 1;
+}
+
+message RunPlanRequest {
+  string plan = 1;
+  // Seconds to wait for a conflicting repository lock before giving up; 0 fails at once.
+  uint32 lock_wait_seconds = 2;
+}

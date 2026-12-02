@@ -42,25 +42,27 @@ internal static partial class BackupCommand
         };
         var plan = new Option<string?>("--plan")
         {
-            Description = "The plan this backup runs for, recorded in the snapshot. Its parent is the latest snapshot of the same plan.",
+            Description = "The plan this backup runs for, recorded in the snapshot. Its parent is the latest snapshot of the same plan. With a registered repository it names one of your saved plans ('plan run' backs up the plan's own sources).",
         };
         var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread, includeCloudOnly, plan };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
+            var planName = context.ParseResult.GetValue(plan);
             var request = new BackupRequest(context.ParseResult.GetValue(sources) ?? [])
             {
                 Tags = context.ParseResult.GetValue(tags) ?? [],
                 Excludes = context.ParseResult.GetValue(excludes) ?? [],
                 ForceReread = context.ParseResult.GetValue(forceReread),
                 IncludeCloudOnlyFiles = context.ParseResult.GetValue(includeCloudOnly),
-                Plan = context.ParseResult.GetValue(plan) is { } name ? PlanNamed(name) : null,
             };
 
-            // The service backs up, as a run with history, unless --offline.
+            // The service backs up, as a run with history, unless --offline; --plan then names a plan saved in the service.
             if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
-                return await BackupInServiceAsync(context, registered, request, cancellationToken).ConfigureAwait(false);
+                return await BackupInServiceAsync(context, registered, request, planName, cancellationToken).ConfigureAwait(false);
             }
+
+            request = request with { Plan = planName is null ? null : PlanNamed(planName) };
 
             using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             BackupResult result;
@@ -107,15 +109,15 @@ internal static partial class BackupCommand
     /// Starts the backup in the service and follows it to the end; Ctrl+C cancels the run in the service. Sources are
     /// sent fully qualified: the service does not share this process's current folder.
     /// </summary>
-    private static async Task<ExitCode> BackupInServiceAsync(CommandContext context, string repository, BackupRequest request, CancellationToken cancellationToken)
+    private static async Task<ExitCode> BackupInServiceAsync(
+        CommandContext context, string repository, BackupRequest request, string? plan, CancellationToken cancellationToken)
     {
         var start = new StartBackupRequest
         {
             Repository = repository,
             ForceReread = request.ForceReread,
             IncludeCloudOnlyFiles = request.IncludeCloudOnlyFiles,
-            PlanId = request.Plan?.Id.ToString("D") ?? string.Empty,
-            PlanName = request.Plan?.Name ?? string.Empty,
+            Plan = plan ?? string.Empty,
             LockWaitSeconds = (uint)context.LockWaitSeconds,
         };
         start.Sources.AddRange(request.Sources.Select(Path.GetFullPath));
@@ -132,8 +134,8 @@ internal static partial class BackupCommand
     }
 
     /// <summary>
-    /// The CLI has no stored plans (they arrive with the service), so a plan is identified by its name: the ID is derived
-    /// from the name, case-insensitively, and so is the same on every run and every machine.
+    /// A backup run in-process (a repository folder, no service) has no saved plans, so a plan is identified by its
+    /// name: the ID is derived from the name, case-insensitively, and so is the same on every run and every machine.
     /// </summary>
     internal static SnapshotPlan PlanNamed(string name)
     {

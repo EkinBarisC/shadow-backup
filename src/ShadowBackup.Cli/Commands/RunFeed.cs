@@ -4,13 +4,15 @@ using ShadowBackup.Contracts;
 
 using ContractWarning = ShadowBackup.Contracts.RunWarning;
 using CoreProgress = ShadowBackup.BackupProgress;
+using CoreRestoreProgress = ShadowBackup.RestoreProgress;
+using RestoreSummary = ShadowBackup.RestoreSummary;
 
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary>
-/// Follows a run's event feed from the service (<c>backup</c>, <c>verify</c>, <c>forget</c>, <c>prune</c>,
-/// <c>runs attach</c>): draws its live progress and collects its warnings and report until it ends, then writes the
-/// result the way the in-process command does, with the same exit codes.
+/// Follows a run's event feed from the service (<c>backup</c>, <c>restore</c>, <c>verify</c>, <c>forget</c>,
+/// <c>prune</c>, <c>runs attach</c>): draws its live progress and collects its warnings and report until it ends, then
+/// writes the result the way the in-process command does, with the same exit codes.
 /// </summary>
 internal static class RunFeed
 {
@@ -29,13 +31,17 @@ internal static class RunFeed
         return await FollowAsync(context, client, call.ResponseStream, cancelRunOnInterrupt: true, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Writes how any run ended, the way the command that runs it does (<c>runs attach</c>).</summary>
-    public static Task<ExitCode> WriteResultAsync(CommandContext context, FollowedRun run)
+    /// <summary>Writes how any run ended, the way the in-process command of its kind does (<c>runs attach</c>, <c>restore</c>).</summary>
+    /// <param name="context">The command.</param>
+    /// <param name="run">The run as it ended.</param>
+    /// <param name="restoreTarget">A restore's target as the user typed it; <see langword="null"/> for the run's own (full) path.</param>
+    public static Task<ExitCode> WriteResultAsync(CommandContext context, FollowedRun run, string? restoreTarget = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         return run.Run.Kind switch
         {
             RunKind.Backup => WriteBackupResultAsync(context, run),
+            RunKind.Restore => WriteRestoreResultAsync(context, run, restoreTarget ?? run.Run.Target),
             RunKind.Verify => VerifyCommand.WriteServiceResultAsync(context, run),
             RunKind.Forget => ForgetCommand.WriteServiceResultAsync(context, run, json: false),
             RunKind.Prune => PruneCommand.WriteServiceResultAsync(context, run),
@@ -95,6 +101,7 @@ internal static class RunFeed
         CancellationToken cancellationToken)
     {
         var progress = context.Host.Progress is { } writer ? new BackupCommand.ProgressLine(writer) : null;
+        var restoreProgress = new RestoreCommand.ProgressRenderer(context.Host.Error);
         var warnings = new List<RunWarning>();
         RunInfo? started = null;
         RunInfo? ended = null;
@@ -121,6 +128,9 @@ internal static class RunFeed
                         break;
                     case RunEvent.EventOneofCase.Progress:
                         progress?.Report(ToCore(next.Progress));
+                        break;
+                    case RunEvent.EventOneofCase.RestoreProgress:
+                        restoreProgress.Report(ToCore(next.RestoreProgress));
                         break;
                     case RunEvent.EventOneofCase.Warning:
                         warnings.Add(ToCore(next.Warning));
@@ -190,6 +200,62 @@ internal static class RunFeed
         };
         return await BackupCommand.WriteResultAsync(context, result).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Writes how a restore run ended exactly as an in-process restore does (warnings, what was restored where, the
+    /// summary line) and returns the M1 exit code. A run that ended before it began restoring writes only its error.
+    /// </summary>
+    public static async Task<ExitCode> WriteRestoreResultAsync(CommandContext context, FollowedRun run, string target)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var info = run.Run;
+        if (await WroteInterruptedAsync(context, run).ConfigureAwait(false))
+        {
+            return ExitCode.Failure;
+        }
+
+        if (info.RestoreSummary is not { } summary)
+        {
+            // Ended before the restore began (a missing path, a target it may not write to): only why, as in M1.
+            await context.WriteWarningsAsync(run.Warnings).ConfigureAwait(false);
+            return await context.ExitCodeForAsync(OutcomeOf(info), info.Error).ConfigureAwait(false);
+        }
+
+        var result = new RestoreResult(
+            OutcomeOf(info),
+            info.SnapshotId,
+            new RestoreSummary(summary.Files, summary.Dirs, summary.BytesWritten, summary.Duration?.ToTimeSpan() ?? TimeSpan.Zero)
+            {
+                FilesSkipped = summary.FilesSkipped,
+                FilesFailed = summary.FilesFailed,
+            },
+            run.Warnings);
+        return await RestoreCommand.WriteResultAsync(context, result, target).ConfigureAwait(false);
+    }
+
+    /// <summary>For a run the service stopped under: writes its warnings and why, and returns <see langword="true"/>.</summary>
+    private static async Task<bool> WroteInterruptedAsync(CommandContext context, FollowedRun run)
+    {
+        if (run.Run.Status != RunStatus.Interrupted)
+        {
+            return false;
+        }
+
+        await context.WriteWarningsAsync(run.Warnings).ConfigureAwait(false);
+        await context.Host.Error.WriteLineAsync($"error: The run was interrupted: {run.Run.Error}").ConfigureAwait(false);
+        return true;
+    }
+
+    private static RunOutcome OutcomeOf(RunInfo info) => info.Status switch
+    {
+        RunStatus.Succeeded => RunOutcome.Succeeded,
+        RunStatus.CompletedWithWarnings => RunOutcome.CompletedWithWarnings,
+        RunStatus.Cancelled => RunOutcome.Cancelled,
+        _ => RunOutcome.Failed,
+    };
+
+    private static CoreRestoreProgress ToCore(Contracts.RestoreProgress progress) =>
+        new(progress.FilesTotal, progress.BytesTotal, progress.FilesDone, progress.BytesDone, progress.CurrentPath.Length > 0 ? progress.CurrentPath : null);
 
     private static CoreProgress ToCore(Contracts.BackupProgress progress) =>
         new(progress.Files, progress.Dirs, progress.BytesRead, progress.BytesReused, progress.CurrentPath.Length > 0 ? progress.CurrentPath : null);

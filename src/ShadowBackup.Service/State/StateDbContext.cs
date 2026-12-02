@@ -148,7 +148,7 @@ internal sealed class RunRecord
 
     public int WarningCount { get; set; }
 
-    // The summary; all null when the run ended before it began backing up.
+    // The summary; all null when the run ended before it began its work. Files, Dirs and DurationMs are shared by every kind.
     public long? Files { get; set; }
 
     public long? Dirs { get; set; }
@@ -158,6 +158,16 @@ internal sealed class RunRecord
     public long? BytesAdded { get; set; }
 
     public long? DurationMs { get; set; }
+
+    /// <summary>A restore's target folder; <see langword="null"/> for other kinds.</summary>
+    public string? TargetPath { get; set; }
+
+    // A restore's numbers beyond Files, Dirs and DurationMs; all null when it ended before it began restoring.
+    public long? BytesWritten { get; set; }
+
+    public long? FilesSkipped { get; set; }
+
+    public long? FilesFailed { get; set; }
 }
 
 /// <summary>One warning of a run, in the order it was recorded.</summary>
@@ -178,6 +188,7 @@ internal sealed class RunWarningRecord
 internal enum RunKindValue
 {
     Backup = 1,
+    Restore = 2,
     Verify = 3,
     Forget = 4,
     Prune = 5,

@@ -89,7 +89,16 @@ internal static class RunsCommand
                 await output.WriteLineAsync($"Plan:       {info.PlanName}").ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync($"Sources:    {string.Join(", ", info.Sources)}").ConfigureAwait(false);
+            if (info.Kind == RunKind.Restore)
+            {
+                await output.WriteLineAsync($"Target:     {info.Target}").ConfigureAwait(false);
+                await output.WriteLineAsync($"Paths:      {(info.Sources.Count == 0 ? "everything" : string.Join(", ", info.Sources))}").ConfigureAwait(false);
+            }
+            else
+            {
+                await output.WriteLineAsync($"Sources:    {string.Join(", ", info.Sources)}").ConfigureAwait(false);
+            }
+
             await output.WriteLineAsync($"Started:    {LocalTime(info.StartedAt.ToDateTimeOffset())}").ConfigureAwait(false);
             if (info.EndedAt is { } ended)
             {
@@ -182,7 +191,9 @@ internal static class RunsCommand
     /// <summary>
     /// The <c>--json</c> shape of one run:
     /// <c>{ id, kind, status, trigger, ownerSid, repository: { id, name }, plan, sources, startedAt, endedAt, durationMs,
-    /// snapshotId, error, warningCount, summary: { files, dirs, bytesRead, bytesAdded, warnings, durationMs } | null }</c>,
+    /// snapshotId, error, warningCount, summary: { files, dirs, bytesRead, bytesAdded, warnings, durationMs } | null,
+    /// target | null, restoreSummary: { files, dirs, bytesWritten, filesSkipped, filesFailed, durationMs } | null }</c>
+    /// (a restore's <c>sources</c> are the paths it restored; empty for everything),
     /// plus <c>warnings: [ { path, message } ]</c> for <c>runs show</c>. Keep it stable: scripts depend on it.
     /// </summary>
     private static void WriteRun(Utf8JsonWriter writer, RunInfo run, RepeatedField<Contracts.RunWarning>? warnings)
@@ -236,6 +247,23 @@ internal static class RunsCommand
             writer.WriteNull("summary");
         }
 
+        WriteStringOrNull(writer, "target", run.Target);
+        if (run.RestoreSummary is { } restored)
+        {
+            writer.WriteStartObject("restoreSummary");
+            writer.WriteNumber("files", restored.Files);
+            writer.WriteNumber("dirs", restored.Dirs);
+            writer.WriteNumber("bytesWritten", restored.BytesWritten);
+            writer.WriteNumber("filesSkipped", restored.FilesSkipped);
+            writer.WriteNumber("filesFailed", restored.FilesFailed);
+            writer.WriteNumber("durationMs", (long)(restored.Duration?.ToTimeSpan() ?? TimeSpan.Zero).TotalMilliseconds);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("restoreSummary");
+        }
+
         if (warnings is not null)
         {
             writer.WriteStartArray("warnings");
@@ -278,6 +306,13 @@ internal static class RunsCommand
 
     private static string SummaryText(RunInfo run)
     {
+        if (run.RestoreSummary is { } restored)
+        {
+            var restoreWarnings = run.WarningCount == 1 ? "1 warning" : $"{run.WarningCount} warnings";
+            return $"{restored.Files} files, {restored.Dirs} folders, wrote {BackupCommand.Bytes(restored.BytesWritten)}, "
+                + $"{restored.FilesSkipped} skipped, {restored.FilesFailed} failed, {restoreWarnings}";
+        }
+
         if (run.Summary is not { } summary)
         {
             return run.Error.Length > 0 ? run.Error : "-";
@@ -290,6 +325,7 @@ internal static class RunsCommand
     private static string KindName(RunKind kind) => kind switch
     {
         RunKind.Backup => "backup",
+        RunKind.Restore => "restore",
         RunKind.Verify => "verify",
         RunKind.Forget => "forget",
         RunKind.Prune => "prune",

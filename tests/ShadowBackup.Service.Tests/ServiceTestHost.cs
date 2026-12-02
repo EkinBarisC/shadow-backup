@@ -89,6 +89,7 @@ internal sealed class ServiceTestHost : IAsyncDisposable
 
     public Contracts.Runs.RunsClient RunsClient() => new(CreateChannel());
 
+    public Contracts.Snapshots.SnapshotsClient SnapshotsClient() => new(CreateChannel());
     public Contracts.Plans.PlansClient PlansClient() => new(CreateChannel());
 
     /// <summary>

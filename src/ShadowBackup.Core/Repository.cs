@@ -173,18 +173,33 @@ public sealed class Repository
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Restores a whole Snapshot into an empty or new target folder, verifying every blob it reads.</summary>
+    /// <summary>Restores a Snapshot, or the selected parts of it, verifying every blob it reads.</summary>
     /// <exception cref="RepositoryException">
-    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/>.
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.PathNotFound"/>,
+    /// <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/> (when the snapshot itself is damaged).
     /// </exception>
-    public async Task<RestoreResult> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken = default)
+    public Task<RestoreResult> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken = default) =>
+        RestoreAsync(request, progress: null, cancellationToken);
+
+    /// <summary>
+    /// Restores a Snapshot, or the selected parts of it (<see cref="RestoreRequest.Paths"/>), applying
+    /// <see cref="RestoreRequest.Conflicts"/> to entries that already exist. Every blob is authenticated as it is read:
+    /// a file whose data is damaged is not written, gets a warning naming it, and the restore continues and ends
+    /// <see cref="RunOutcome.Failed"/>. Cancelling ends the restore with <see cref="RunOutcome.Cancelled"/>; files
+    /// restored so far stay, and no partially written file is left behind.
+    /// </summary>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.PathNotFound"/>,
+    /// <see cref="RepositoryError.TargetNotEmpty"/> or <see cref="RepositoryError.Corrupt"/> (when the snapshot itself is damaged).
+    /// </exception>
+    public async Task<RestoreResult> RestoreAsync(RestoreRequest request, IProgress<RestoreProgress>? progress, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var held = await LockAsync(exclusive: false, "restore", cancellationToken).ConfigureAwait(false);
         await using var heldLock = held.ConfigureAwait(false);
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
-        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
+        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys), progress);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 

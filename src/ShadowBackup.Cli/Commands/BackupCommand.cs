@@ -32,11 +32,15 @@ internal static partial class BackupCommand
         {
             Description = "Read every file, even those unchanged since the previous snapshot of the same sources.",
         };
+        var includeCloudOnly = new Option<bool>("--include-cloud-only-files")
+        {
+            Description = "Also back up cloud files that are not stored on this PC (OneDrive, Dropbox...), which downloads them. Without it they are skipped with a warning.",
+        };
         var plan = new Option<string?>("--plan")
         {
             Description = "The plan this backup runs for, recorded in the snapshot. Its parent is the latest snapshot of the same plan.",
         };
-        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread, plan };
+        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes, forceReread, includeCloudOnly, plan };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
             var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
@@ -45,6 +49,7 @@ internal static partial class BackupCommand
                 Tags = context.ParseResult.GetValue(tags) ?? [],
                 Excludes = context.ParseResult.GetValue(excludes) ?? [],
                 ForceReread = context.ParseResult.GetValue(forceReread),
+                IncludeCloudOnlyFiles = context.ParseResult.GetValue(includeCloudOnly),
                 Plan = context.ParseResult.GetValue(plan) is { } name ? PlanNamed(name) : null,
             };
 

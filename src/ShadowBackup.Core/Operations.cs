@@ -35,6 +35,12 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     public bool ForceReread { get; init; }
 
     /// <summary>
+    /// Also back up cloud placeholders whose content is not stored locally (OneDrive, Dropbox...), by reading them, which
+    /// downloads them. Off by default: such placeholders are skipped with a warning (ADR 0014).
+    /// </summary>
+    public bool IncludeCloudOnlyFiles { get; init; }
+
+    /// <summary>
     /// The Plan this backup runs for, recorded in the Snapshot; <see langword="null"/> for a manual backup.
     /// The Parent snapshot is the latest snapshot of this Plan.
     /// </summary>

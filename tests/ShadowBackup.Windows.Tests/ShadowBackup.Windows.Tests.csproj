@@ -4,6 +4,8 @@
     <!-- Backup→restore through ShadowBackup.Windows on real NTFS temp folders. -->
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>ShadowBackup.Windows.Tests</RootNamespace>
+    <!-- The Cloud Filter API test provider (CloudSyncRoot.cs) uses pointers and an unmanaged callback. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

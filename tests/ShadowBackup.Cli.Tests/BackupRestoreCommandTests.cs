@@ -31,6 +31,26 @@ public sealed partial class BackupRestoreCommandTests
     }
 
     [Fact]
+    public async Task Backup_skips_paths_matching_exclude_options()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("app");
+        Directory.CreateDirectory(Path.Combine(source, "node_modules"));
+        await File.WriteAllTextAsync(Path.Combine(source, "main.js"), "main", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "debug.log"), "noise", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "node_modules", "dep.js"), "dep", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        var backup = await cli.RunAsync("backup", source, "--exclude", @"**\node_modules", "-e", "*.log");
+        var snapshotId = SnapshotIdPattern().Match(backup.Output).Groups[1].Value;
+        await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("restored"));
+
+        Assert.Equal(ExitCode.Success, backup.ExitCode);
+        Assert.Equal(["main.js"], Directory.EnumerateFileSystemEntries(temp.Combine("restored", "app")).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public async Task A_backup_with_unreadable_files_completes_with_warnings_and_exit_code_3()
     {
         using var temp = new TempDirectory();

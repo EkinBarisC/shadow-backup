@@ -18,6 +18,7 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
     private long _files;
     private long _dirs;
     private long _bytesRead;
+    private ExcludeMatcher _excludes = new([]);
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
@@ -25,6 +26,7 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
         var stopwatch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
         var sources = ResolveSources(request.Sources);
+        _excludes = new ExcludeMatcher(request.Excludes);
 
         var roots = new List<TreeNode>();
         foreach (var (name, info) in sources)
@@ -111,9 +113,19 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (entry.LinkTarget is not null || entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (_excludes.IsExcluded(entry.FullName))
             {
-                Warn(entry.FullName, "Skipped a link or reparse point (links are not backed up yet and are never followed).");
+                continue;
+            }
+
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                var link = BackupLink(entry);
+                if (link is not null)
+                {
+                    nodes.Add(link);
+                }
+
                 continue;
             }
 
@@ -196,6 +208,41 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
             Mtime = Utc(file.LastWriteTimeUtc),
             Attributes = (int)file.Attributes,
             Content = content,
+        };
+    }
+
+    /// <summary>
+    /// Records a symlink or junction as a link node; it is never followed. Other reparse points are skipped with a warning.
+    /// </summary>
+    private TreeNode? BackupLink(FileSystemInfo entry)
+    {
+        LinkKind kind;
+        string? target;
+        try
+        {
+            kind = Links.GetKind(entry);
+            target = kind == LinkKind.None ? null : entry.LinkTarget;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn(entry.FullName, $"Cannot read link: {ex.Message}");
+            return null;
+        }
+
+        if (string.IsNullOrEmpty(target))
+        {
+            Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+            return null;
+        }
+
+        entry.Refresh();
+        return new TreeNode(entry.Name, kind == LinkKind.Symlink ? NodeType.Symlink : NodeType.Junction)
+        {
+            Btime = Utc(entry.CreationTimeUtc),
+            Mtime = Utc(entry.LastWriteTimeUtc),
+            Attributes = (int)entry.Attributes,
+            LinkTarget = target,
+            Relative = kind == LinkKind.Symlink && !Path.IsPathFullyQualified(target) ? true : null,
         };
     }
 

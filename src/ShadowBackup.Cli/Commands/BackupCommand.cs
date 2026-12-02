@@ -20,13 +20,19 @@ internal static partial class BackupCommand
             Description = "A label to store with the snapshot. Repeat for several.",
             AllowMultipleArgumentsPerToken = false,
         };
-        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags };
+        var excludes = new Option<string[]>("--exclude", "-e")
+        {
+            Description = "A path pattern never to back up, e.g. '**/node_modules' or '*.tmp' (case-insensitive; * within a segment, ** across segments). Repeat for several.",
+            AllowMultipleArgumentsPerToken = false,
+        };
+        var command = new Command("backup", "Back up folders or files into a new snapshot.") { sources, tags, excludes };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
             var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new BackupRequest(context.ParseResult.GetValue(sources) ?? [])
             {
                 Tags = context.ParseResult.GetValue(tags) ?? [],
+                Excludes = context.ParseResult.GetValue(excludes) ?? [],
             };
 
             var result = await repository.BackupAsync(request, cancellationToken).ConfigureAwait(false);

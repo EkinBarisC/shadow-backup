@@ -85,6 +85,14 @@ internal sealed record TreeNode(string Name, NodeType Type)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BlobId? Subtree { get; init; }
+
+    /// <summary>A symlink's or junction's target, exactly as stored in the link.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LinkTarget { get; init; }
+
+    /// <summary><see langword="true"/> for a symlink whose target is relative to the link's folder; omitted otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Relative { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<NodeType>))]
@@ -95,6 +103,12 @@ internal enum NodeType
 
     [JsonStringEnumMemberName("dir")]
     Dir,
+
+    [JsonStringEnumMemberName("symlink")]
+    Symlink,
+
+    [JsonStringEnumMemberName("junction")]
+    Junction,
 }
 
 /// <summary>Source-generated JSON for every format document: camelCase, compact, no comments or trailing commas.</summary>

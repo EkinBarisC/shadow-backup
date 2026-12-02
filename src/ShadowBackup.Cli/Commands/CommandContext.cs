@@ -1,7 +1,10 @@
 using System.CommandLine;
 
+using Grpc.Net.Client;
+
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
 
@@ -45,6 +48,12 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
                 return ExitCode.Failure;
         }
     }
+
+    /// <summary>
+    /// A channel to the service. A call that cannot reach it throws an <see cref="Grpc.Core.RpcException"/> that
+    /// <see cref="CommandAction"/> turns into a message saying why (not installed, not running, not a member).
+    /// </summary>
+    public GrpcChannel CreateServiceChannel() => ServiceChannel.Create(Host.ServicePipeName, Host.ServiceConnectTimeout);
 
     /// <summary>The repository folder from <c>--repo</c>, else the environment.</summary>
     public string ResolveRepositoryPath() =>

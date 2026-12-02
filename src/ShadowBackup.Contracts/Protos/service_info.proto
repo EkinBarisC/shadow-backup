@@ -23,7 +23,7 @@ message GetInfoReply {
   string version = 1;
   // The protocol version the service speaks. A client must not call anything else when it differs from its own.
   uint32 protocol_version = 2;
-  // Runs in progress right now. Empty until the run coordinator exists.
+  // Runs in progress right now: the caller's own, or every run for an administrator.
   repeated ActiveRun running = 3;
 }
 

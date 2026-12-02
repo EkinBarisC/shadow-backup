@@ -46,6 +46,21 @@ public sealed class SnapshotListingTests
     }
 
     [Fact]
+    public async Task The_owner_SID_is_stored_with_the_snapshot_and_left_out_without_one()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
+
+        await repository.BackupAsync(new BackupRequest([source]) { OwnerSid = "S-1-5-21-1-2-3-1001" }, Ct);
+        await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        var snapshots = await repository.ListSnapshotsAsync(cancellationToken: Ct);
+        Assert.Equal(["S-1-5-21-1-2-3-1001", null], snapshots.Select(s => s.OwnerSid));
+    }
+
+    [Fact]
     public async Task Snapshots_are_filtered_by_path_tag_and_plan()
     {
         using var temp = new TempDirectory();

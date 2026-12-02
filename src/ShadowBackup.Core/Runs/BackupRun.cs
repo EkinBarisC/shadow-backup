@@ -96,6 +96,7 @@ internal sealed class BackupRun(
         {
             Plan = request.Plan is { } plan ? new SnapshotPlanDocument(plan.Id, plan.Name) : null,
             ShadowCopy = request.ShadowCopy ? true : null,
+            OwnerSid = request.OwnerSid,
         };
         var snapshotId = await snapshots.WriteAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);

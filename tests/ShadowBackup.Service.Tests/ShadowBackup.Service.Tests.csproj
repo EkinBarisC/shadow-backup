@@ -18,6 +18,11 @@
   <ItemGroup>
     <!-- The CLI-to-service path: the same in-process CLI runner the M1 command tests use. -->
     <Compile Include="..\ShadowBackup.Cli.Tests\CliRunner.cs" Link="Cli\CliRunner.cs" />
+
+    <!-- Repositories with test parameters (fast key derivation, small packs) and random test files. -->
+    <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Shared\TestRepository.cs" />
+    <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Shared\TestData.cs" />
+    <Using Include="ShadowBackup.Tests" />
   </ItemGroup>
 
 </Project>

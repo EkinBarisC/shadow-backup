@@ -60,6 +60,15 @@ internal sealed class CliRunner
 
     public string ProgressText => _progress?.ToString() ?? string.Empty;
 
+    private CancellationToken _interrupt;
+
+    /// <summary>Simulates Ctrl+C: the command's cancellation token is cancelled with <paramref name="interrupt"/>.</summary>
+    public CliRunner WithInterrupt(CancellationToken interrupt)
+    {
+        _interrupt = interrupt;
+        return this;
+    }
+
     public async Task<CliResult> RunAsync(params string[] args)
     {
         using var output = new StringWriter();
@@ -79,7 +88,8 @@ internal sealed class CliRunner
             ServiceConnectTimeout = TimeSpan.FromSeconds(1),
         };
 
-        var exitCode = await CliApp.RunAsync(args, host, TestContext.Current.CancellationToken);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken, _interrupt);
+        var exitCode = await CliApp.RunAsync(args, host, cancellation.Token);
         return new CliResult((ExitCode)exitCode, output.ToString(), error.ToString());
     }
 

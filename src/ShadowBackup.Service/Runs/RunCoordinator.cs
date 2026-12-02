@@ -166,11 +166,19 @@ internal sealed partial class RunCoordinator(
             repository.Logger = logger;
             repository.LockWaitTimeout = start.LockWait;
 
+            // Before anything is read: a standard user's backup reads only what that user may read (ADR 0008).
+            using var account = start.Access.Acquire();
+            var request = account is null ? start.Request : start.Request with { ReadGate = ReadAccess.Gate(fileSystem, account) };
+            if (account is not null)
+            {
+                LogReadGated(logger, record.Id, account.Name);
+            }
+
             metrics.Dequeued();
             queued = false;
             var result = shadowCopies is null
-                ? await repository.BackupAsync(start.Request, handle, handle.Token).ConfigureAwait(false)
-                : await ShadowCopySources.BackupAsync(repository, shadowCopies, start.Request, handle, handle.Token).ConfigureAwait(false);
+                ? await repository.BackupAsync(request, handle, handle.Token).ConfigureAwait(false)
+                : await ShadowCopySources.BackupAsync(repository, shadowCopies, request, handle, handle.Token).ConfigureAwait(false);
 
             record.Status = result.Outcome switch
             {
@@ -263,6 +271,9 @@ internal sealed partial class RunCoordinator(
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} ({Kind}) into {Repository} started for {OwnerSid} ({Trigger})")]
     private static partial void LogRunStarted(ILogger logger, Guid runId, string kind, string repository, string ownerSid, string trigger);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} reads only what {Account} may read")]
+    private static partial void LogReadGated(ILogger logger, Guid runId, string account);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} ended {Status} with snapshot {SnapshotId} and {Warnings} warnings")]
     private static partial void LogRunEnded(ILogger logger, Guid runId, RunStatusValue status, string? snapshotId, int warnings);
 
@@ -288,9 +299,10 @@ internal sealed partial class RunCoordinator(
 /// <summary>What to back up, into which registered repository, and how long to wait for a conflicting lock.</summary>
 /// <param name="Repository">The registered repository.</param>
 /// <param name="Request">The backup, with <see cref="BackupRequest.OwnerSid"/> set to the account the run belongs to.</param>
+/// <param name="Access">What the run may read for that account: whether it is gated, and with which token.</param>
 /// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
 /// <param name="Trigger">What started it.</param>
-internal sealed record BackupStart(RepositoryRegistration Repository, BackupRequest Request, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger);
+internal sealed record BackupStart(RepositoryRegistration Repository, BackupRequest Request, OwnerAccess Access, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger);
 
 /// <summary>The service is stopping and starts no more runs.</summary>
 internal sealed class ServiceStoppingException : Exception

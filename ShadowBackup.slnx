@@ -4,13 +4,16 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/ShadowBackup.Cli/ShadowBackup.Cli.csproj" />
+    <Project Path="src/ShadowBackup.Contracts/ShadowBackup.Contracts.csproj" />
     <Project Path="src/ShadowBackup.Core/ShadowBackup.Core.csproj" />
+    <Project Path="src/ShadowBackup.Service/ShadowBackup.Service.csproj" />
     <Project Path="src/ShadowBackup.Windows/ShadowBackup.Windows.csproj" />
     <Project Path="src/Vss.Net/Vss.Net.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ShadowBackup.Cli.Tests/ShadowBackup.Cli.Tests.csproj" />
     <Project Path="tests/ShadowBackup.Core.Tests/ShadowBackup.Core.Tests.csproj" />
+    <Project Path="tests/ShadowBackup.Service.Tests/ShadowBackup.Service.Tests.csproj" />
     <Project Path="tests/Vss.Net.Tests/Vss.Net.Tests.csproj" />
   </Folder>
 </Solution>

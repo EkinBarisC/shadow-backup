@@ -50,7 +50,7 @@ internal static class FormatFixture
     }
 
     public static Task<Repository> OpenCopyAsync(TempDirectory temp, CancellationToken ct) =>
-        Repository.OpenAsync(new LocalFileSystemBackend(CopyTo(temp.Combine("repo"))), Credential.FromPassword(Password), ct);
+        TestRepository.OpenAsync(new LocalFileSystemBackend(CopyTo(temp.Combine("repo"))), Password, ct);
 
     /// <summary>
     /// Creates the source folder as it was for one snapshot: 0 = the scratch snapshot that was forgotten and pruned,

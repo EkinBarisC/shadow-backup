@@ -4,6 +4,7 @@ using System.Text.Json;
 using ShadowBackup.Chunking;
 using ShadowBackup.Compression;
 using ShadowBackup.Crypto;
+using ShadowBackup.FileSystem;
 using ShadowBackup.Format;
 using ShadowBackup.Locks;
 using ShadowBackup.Packs;
@@ -54,6 +55,12 @@ public sealed class Repository
     /// <see cref="RepositoryError.Locked"/>. Zero (the default) fails at once.
     /// </summary>
     public TimeSpan LockWaitTimeout { get; set; }
+
+    /// <summary>
+    /// Reads source metadata and creates links for backup and restore. The default, <see cref="PortableFileSystemMetadata"/>,
+    /// has no change time or file ID, so every backup reads every file; on Windows set the ShadowBackup.Windows provider.
+    /// </summary>
+    public IFileSystemMetadata FileSystem { get; set; } = PortableFileSystemMetadata.Instance;
 
     /// <summary>Host, PID, clock and timing used for locks; tests replace it.</summary>
     internal LockEnvironment LockEnvironment { get; set; } = LockEnvironment.Current;
@@ -224,7 +231,8 @@ public sealed class Repository
             index,
             new SnapshotStore(Backend, Keys),
             progress,
-            pipeline);
+            pipeline,
+            FileSystem);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
@@ -254,7 +262,7 @@ public sealed class Repository
         await using var heldLock = held.ConfigureAwait(false);
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
-        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys), progress);
+        var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys), progress, FileSystem);
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 

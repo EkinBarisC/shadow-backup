@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 
 using ShadowBackup.Chunking;
+using ShadowBackup.FileSystem;
 using ShadowBackup.Format;
 using ShadowBackup.Packs;
 using ShadowBackup.Pipelines;
@@ -25,8 +27,12 @@ internal sealed class BackupRun(
     RepositoryIndex index,
     SnapshotStore snapshots,
     IProgress<BackupProgress>? progress,
-    BackupPipelineOptions options)
+    BackupPipelineOptions options,
+    IFileSystemMetadata fileSystem)
 {
+    private const string CannotReadFile = "Cannot read file";
+    private const string CannotReadLink = "Cannot read link";
+
     private readonly Lock _lock = new();
     private readonly List<RunWarning> _warnings = [];
     private long _files;
@@ -173,14 +179,8 @@ internal sealed class BackupRun(
     private async Task<Task<TreeNode?>> ScanDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, Walk walk)
     {
         changes = await changes.EnterAsync(name, walk.Token).ConfigureAwait(false);
-        IEnumerable<FileSystemInfo> entries;
-        try
+        if (!TryReadSource(directory.FullName, "Cannot list folder", () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
         {
-            entries = [.. directory.EnumerateFileSystemInfos()];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Warn(directory.FullName, $"Cannot list folder: {ex.Message}");
             entries = [];
         }
 
@@ -246,15 +246,9 @@ internal sealed class BackupRun(
     private async ValueTask<Task<TreeNode?>> ScanFileAsync(string name, FileInfo file, IChangeSource changes, Walk walk)
     {
         walk.Token.ThrowIfCancellationRequested();
-        FileState state;
-        try
+        // Metadata is taken before the content: if the file changes while it is read, the next run sees a newer state.
+        if (!TryReadSource(file.FullName, CannotReadFile, () => FileState.Read(fileSystem, file.FullName), out var state))
         {
-            // Metadata is taken before the content: if the file changes while it is read, the next run sees a newer state.
-            state = FileState.Read(file);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Warn(file.FullName, $"Cannot read file: {ex.Message}");
             return Task.FromResult<TreeNode?>(null);
         }
 
@@ -320,14 +314,12 @@ internal sealed class BackupRun(
     {
         var content = new List<Task<BlobId>>();
         long size = 0;
-        FileStream stream;
-        try
+        if (!TryReadSource(
+            file.FullName,
+            CannotReadFile,
+            () => new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous),
+            out var stream))
         {
-            stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Warn(file.FullName, $"Cannot read file: {ex.Message}");
             return null;
         }
 
@@ -345,9 +337,9 @@ internal sealed class BackupRun(
                             break;
                         }
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    catch (Exception ex) when (IsSourceError(ex))
                     {
-                        Warn(file.FullName, $"Cannot read file: {ex.Message}");
+                        WarnSourceError(file.FullName, CannotReadFile, ex);
                         return null;
                     }
 
@@ -368,34 +360,21 @@ internal sealed class BackupRun(
     /// </summary>
     private TreeNode? BackupLink(FileSystemInfo entry)
     {
-        LinkKind kind;
-        string? target;
-        try
+        if (!TryReadSource(entry.FullName, CannotReadLink, () => fileSystem.GetLinkKind(entry.FullName), out var kind))
         {
-            kind = Links.GetKind(entry);
-            target = kind == LinkKind.None ? null : entry.LinkTarget;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Warn(entry.FullName, $"Cannot read link: {ex.Message}");
             return null;
         }
 
+        var target = kind == LinkKind.None ? null : entry.LinkTarget;
         if (string.IsNullOrEmpty(target))
         {
             Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
             return null;
         }
 
-        FileState state;
-        try
+        // The metadata is read from the link itself (never its target), like change detection does for files.
+        if (!TryReadSource(entry.FullName, CannotReadLink, () => FileState.Read(fileSystem, entry.FullName), out var state))
         {
-            // FileState opens the link itself (never its target), like change detection does for files.
-            state = FileState.Read(new FileInfo(entry.FullName));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Warn(entry.FullName, $"Cannot read link: {ex.Message}");
             return null;
         }
 
@@ -419,6 +398,29 @@ internal sealed class BackupRun(
             progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, currentPath));
         }
     }
+
+    /// <summary>
+    /// Runs <paramref name="read"/> against the sources. A source that cannot be read becomes a warning
+    /// (<paramref name="what"/> plus the error) and returns <see langword="false"/>; the run carries on without it.
+    /// </summary>
+    private bool TryReadSource<T>(string path, string what, Func<T> read, [MaybeNullWhen(false)] out T value)
+    {
+        try
+        {
+            value = read();
+            return true;
+        }
+        catch (Exception ex) when (IsSourceError(ex))
+        {
+            WarnSourceError(path, what, ex);
+            value = default;
+            return false;
+        }
+    }
+
+    private static bool IsSourceError(Exception ex) => ex is IOException or UnauthorizedAccessException;
+
+    private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {ex.Message}");
 
     private void Warn(string path, string message)
     {

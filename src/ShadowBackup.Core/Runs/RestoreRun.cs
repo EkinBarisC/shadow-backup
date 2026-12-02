@@ -1,5 +1,6 @@
 using System.Diagnostics;
 
+using ShadowBackup.FileSystem;
 using ShadowBackup.Format;
 using ShadowBackup.Packs;
 using ShadowBackup.Snapshots;
@@ -16,7 +17,7 @@ namespace ShadowBackup.Runs;
 /// every chunk has been verified, so a damaged, failed or cancelled file never leaves partial content behind and
 /// <see cref="ConflictPolicy.Overwrite"/> never destroys the old file before the new one is complete.
 /// </remarks>
-internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IProgress<RestoreProgress>? progress)
+internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IProgress<RestoreProgress>? progress, IFileSystemMetadata fileSystem)
 {
     private const string TempSuffix = ".sb-restore";
 
@@ -242,9 +243,9 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
     }
 
-    private static DirectoryInfo CreateJunction(string path, string target)
+    private DirectoryInfo CreateJunction(string path, string target)
     {
-        Links.CreateJunction(path, target);
+        fileSystem.CreateJunction(path, target);
         return new DirectoryInfo(path);
     }
 

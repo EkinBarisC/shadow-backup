@@ -3,6 +3,7 @@ using System.CommandLine;
 using Microsoft.Extensions.Logging;
 
 using ShadowBackup.Storage;
+using ShadowBackup.Windows;
 
 namespace ShadowBackup.Cli.Commands;
 
@@ -35,6 +36,7 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
 
         var repository = await Repository.OpenAsync(new LocalFileSystemBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken).ConfigureAwait(false);
         repository.LockWaitTimeout = TimeSpan.FromSeconds(lockWait);
+        repository.FileSystem = WindowsFileSystemMetadata.Instance;
         return repository;
     }
 

@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Windows</RootNamespace>
+    <!-- LibraryImport-generated marshalling for the kernel32 P/Invokes (NativeMethods.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShadowBackup.Core\ShadowBackup.Core.csproj" />
+  </ItemGroup>
+
+</Project>

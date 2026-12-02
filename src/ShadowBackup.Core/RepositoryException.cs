@@ -58,4 +58,7 @@ public enum RepositoryError
 
     /// <summary>A restore target exists and is not empty.</summary>
     TargetNotEmpty,
+
+    /// <summary>A path inside a snapshot does not exist, or names a file where a folder is needed.</summary>
+    PathNotFound,
 }

@@ -172,6 +172,31 @@ public sealed class Repository
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Lists the Snapshots that match <paramref name="filter"/>, oldest first.</summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Corrupt"/> if a snapshot cannot be read.</exception>
+    public async Task<IReadOnlyList<SnapshotInfo>> ListSnapshotsAsync(SnapshotFilter? filter = null, CancellationToken cancellationToken = default)
+    {
+        var snapshots = await new SnapshotStore(Backend, Keys).ReadAllAsync(cancellationToken).ConfigureAwait(false);
+        return [.. snapshots
+            .Select(entry => SnapshotListing.ToInfo(entry.Id, entry.Snapshot))
+            .Where(info => filter is null || SnapshotListing.Matches(info, filter))
+            .OrderBy(info => info.Time)
+            .ThenBy(info => info.Id, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Lists the files and folders of a Snapshot, optionally under one folder and recursively.</summary>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.PathNotFound"/> or <see cref="RepositoryError.Corrupt"/>.
+    /// </exception>
+    public async Task<TreeListing> ListTreeAsync(TreeListRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var compressor = CreateCompressor();
+        var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+        var lister = new TreeLister(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
+        return await lister.ListAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
     private ZstdCompressor CreateCompressor() =>
         Config.Compression.Alg == "zstd"
             ? new ZstdCompressor(Config.Compression.Level)

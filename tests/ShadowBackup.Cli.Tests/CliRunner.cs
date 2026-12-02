@@ -29,15 +29,30 @@ internal sealed class CliRunner
 
     public List<string> Prompts { get; } = [];
 
+    private System.Text.StringBuilder? _progress;
+
+    /// <summary>Simulates an interactive terminal: live progress is captured in <see cref="ProgressText"/>.</summary>
+    public CliRunner WithProgress()
+    {
+        _progress = new System.Text.StringBuilder();
+        return this;
+    }
+
+    public string ProgressText => _progress?.ToString() ?? string.Empty;
+
     public async Task<CliResult> RunAsync(params string[] args)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
+        using var progress = _progress is null ? null : new StringWriter(_progress);
         var host = new CliHost(
             output,
             error,
             name => _environment.GetValueOrDefault(name),
-            new ScriptedPrompt(this));
+            new ScriptedPrompt(this))
+        {
+            Progress = progress,
+        };
 
         var exitCode = await CliApp.RunAsync(args, host, TestContext.Current.CancellationToken);
         return new CliResult((ExitCode)exitCode, output.ToString(), error.ToString());

@@ -62,3 +62,44 @@ internal sealed class PackBuilder(BlobType type)
         return pack;
     }
 }
+
+/// <summary>Reads the encrypted header of a complete pack (docs/format.md §8).</summary>
+internal static class PackReader
+{
+    /// <summary>Returns the header entries, or <see langword="null"/> if the header is truncated, fails authentication or is malformed.</summary>
+    public static IReadOnlyList<IndexBlob>? TryReadHeader(ReadOnlySpan<byte> encKey, ReadOnlySpan<byte> pack)
+    {
+        if (pack.Length < 4)
+        {
+            return null;
+        }
+
+        var headerLength = BinaryPrimitives.ReadUInt32LittleEndian(pack[^4..]);
+        if (headerLength > (uint)(pack.Length - 4)
+            || !Envelope.TryOpen(encKey, ObjectType.PackHeader, pack.Slice(pack.Length - 4 - (int)headerLength, (int)headerLength), out var header)
+            || header.Length % PackBuilder.HeaderEntrySize != 0)
+        {
+            return null;
+        }
+
+        var entries = new List<IndexBlob>(header.Length / PackBuilder.HeaderEntrySize);
+        for (var offset = 0; offset < header.Length; offset += PackBuilder.HeaderEntrySize)
+        {
+            var entry = header.AsSpan(offset, PackBuilder.HeaderEntrySize);
+            if (entry[0] > 1 || entry[1] > 1)
+            {
+                return null;
+            }
+
+            entries.Add(new IndexBlob(
+                BlobId.FromBytes(entry.Slice(2, BlobId.Size)),
+                (BlobType)entry[0],
+                (long)BinaryPrimitives.ReadUInt64LittleEndian(entry[34..]),
+                (int)BinaryPrimitives.ReadUInt32LittleEndian(entry[42..]),
+                entry[1] == 1,
+                (int)BinaryPrimitives.ReadUInt32LittleEndian(entry[46..])));
+        }
+
+        return entries;
+    }
+}

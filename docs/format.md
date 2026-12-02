@@ -158,11 +158,12 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 - Timestamps are ISO 8601 with 100 ns precision and a `+00:00` offset. `attributes` is the numeric Windows file-attribute mask.
 - A `name` is one path segment: never empty, `.` or `..`, and without `/`, `\`, `:` or NUL. Readers reject other names.
 - The snapshot's root tree holds one node per backup source, named after the source's last path segment (a drive root after its letter).
-- `fileId` is used only for change detection and is never restored.
+- `fileId` is used only for change detection and is never restored. It is the 64-bit NTFS file index (`GetFileInformationByHandle`) as `0x` plus 16 lowercase hex digits. `ctime` is the NTFS change time (`FILE_BASIC_INFO.ChangeTime`), which moves on any content or metadata change even when `mtime` is set back.
+- File metadata (`btime`, `mtime`, `ctime`, `attributes`, `fileId`) is taken before the content is read, so a file that changes while it is read looks changed to the next run.
 - `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
 - `symlink` and `junction` nodes record the link itself and are never followed: `linkTarget` is the target exactly as stored in the link (a junction's print name, e.g. `D:\Archive`), plus `btime`, `mtime` and `attributes` of the link; they have no `size`, `content` or `subtree`. `relative` is `true` for a symlink whose target is not fully qualified and omitted otherwise. Whether a symlink is a file or a directory symlink is the `0x10` (directory) bit of its `attributes`. Readers reject link nodes without a `linkTarget`. Other reparse points (for example cloud placeholders) are skipped with a warning.
 - Restore re-applies `btime`, `mtime` and the settable attribute bits (read-only, hidden, system, archive, temporary, offline, not-content-indexed); the others follow from how the entry is created. A folder gets its timestamps after its contents are restored. Links are recreated as links of the same kind with the same target, which is neither checked nor followed. A symlink that cannot be created (no create-symlink privilege or Developer Mode) is reported as a warning and the restore completes with warnings. When restoring into a folder with a conflict policy, a folder that already existed keeps its own metadata, and an existing entry is never replaced by a link (keep-both restores the link under a free name).
-- Implemented so far: `file`, `dir`, `symlink` and `junction` nodes with `size`, `btime`, `mtime`, `attributes`, `content`, `subtree`, `linkTarget` and `relative`. `ctime`, `fileId`, `streams` and `securityDescriptor` arrive with the tickets that need them.
+- Implemented so far: `file` nodes with `size`, `btime`, `mtime`, `ctime`, `attributes`, `fileId` and `content`; `dir` nodes with `btime`, `mtime`, `attributes` and `subtree`; `symlink` and `junction` nodes with `btime`, `mtime`, `attributes`, `linkTarget` and `relative`. `streams` and `securityDescriptor` arrive with the tickets that need them.
 - Security descriptors are stored as blobs (self-relative binary form), so identical ACLs deduplicate across files.
 
 ## 11. Snapshots (`snapshots/<id>`, encrypted, JSON)
@@ -186,6 +187,7 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 - Snapshots are encrypted JSON without compression; they are small.
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
+- `parent` is the Parent snapshot the run compared against (§13.1), or `null` for the first backup of the plan or sources. It is informational: restore never needs it.
 - `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
 - Not written yet: `ownerSid` and `shadowCopy` (omitted until their tickets).
 
@@ -205,15 +207,18 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 ### 13.1 Backup (shared lock)
 
-1. Load the index and the parent snapshot.
+1. Load the index and the parent snapshot. The parent is the latest snapshot (by `time`) of the same `plan` (by `id`). For a manual backup (no plan) it is the latest snapshot with the same `host` and the same `paths` in the same order, compared case-insensitively.
 2. Walk the sources inside one VSS snapshot set. For each file:
-   - If size, mtime, ctime and fileId match the parent, reuse the parent's `content`.
+   - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step.
    - Otherwise, chunk the file, compute Blob IDs, and queue only the blobs not already in the index.
+   - A file that cannot be read is left out of the snapshot and recorded as a warning; the run's outcome becomes `completedWithWarnings`.
 3. Fill packs, then upload each pack when full.
 4. After the packs are durable, write an index file for them.
 5. Write tree blobs bottom-up, using the same pack and index flow.
 6. Write the snapshot file. **The snapshot only becomes visible at this point.**
 7. Release the lock.
+
+Cancellation is honoured up to step 6; the snapshot write itself is never interrupted. A cancelled run therefore leaves no snapshot, only packs and possibly an index that the next run or prune deals with.
 
 If the run is interrupted, the uploaded packs and indexes stay. The next run finds those blobs in the index and does not upload them again (resume).
 
@@ -236,7 +241,13 @@ A crash before step 5 leaves extra, unreferenced data. A crash during step 5 lea
 ### 13.4 Verify
 
 - **Structural:** check that the index and the pack listing agree, that every blob referenced by a snapshot is indexed, and that every pack file's name matches the SHA-256 of its contents.
-- **Data:** decrypt and authenticate blobs, then recompute their Blob IDs. Runs on all blobs or a random sample (`--read-data-subset`).
+  - Every content-addressed file (key files, indexes, snapshots, packs) is hashed against its name, so a flipped byte anywhere is found even where authentication alone would not see it (key files are plaintext).
+  - Each indexed pack's header is decrypted and compared with its index entries. A pack whose hash does not match has all of its blobs authenticated, to find which ones are damaged.
+  - Every snapshot's trees are read (and so authenticated) to find the blobs it references.
+  - Packs that no index lists are counted, not reported as problems: they are the valid leftovers of an interrupted run (§13.1, §13.3).
+- **Data:** decrypt and authenticate blobs, then recompute their Blob IDs. Runs on all blobs or a random sample (`--read-data-subset`); the sample is a random share of the packs, each read in full.
+- Verify is strictly read-only (list, get and range-get only) and does not stop at the first problem. Each problem names the damaged object and the snapshots and files that depend on it.
+- Opening a repository tolerates a damaged key file of either kind as long as the credential's own key file unwraps; if none unwraps and a key file of that kind is damaged (malformed, or its contents do not match its name), the open fails as corrupt rather than as a wrong credential.
 
 ## 14. Open questions (resolve before M1 is final)
 

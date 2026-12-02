@@ -59,6 +59,25 @@ public sealed class ExcludeTests
                 .Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task A_path_excluded_after_an_earlier_backup_is_not_carried_over_from_the_parent()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Projects");
+        await WriteAsync(source, "main.js");
+        await WriteAsync(source, "node_modules", "dep.js");
+        await WriteAsync(source, "debug.log");
+        var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
+        await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        var second = await repository.BackupAsync(new BackupRequest([source]) { Excludes = ["node_modules", "*.log"] }, Ct);
+        var restored = temp.Combine("restored");
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, restored), Ct);
+
+        Assert.Equal(["main.js"], Directory.EnumerateFileSystemEntries(Path.Combine(restored, "Projects")).Select(Path.GetFileName));
+        Assert.Equal(1, second.Summary.Files);
+    }
+
     private static async Task WriteAsync(string root, params string[] segments)
     {
         var path = Path.Combine([root, .. segments]);

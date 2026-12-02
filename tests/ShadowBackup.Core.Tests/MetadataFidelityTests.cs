@@ -71,6 +71,30 @@ public sealed class MetadataFidelityTests
     }
 
     [Fact]
+    public async Task A_file_replaced_by_a_link_after_the_parent_snapshot_is_stored_as_the_link()
+    {
+        using var temp = new TempDirectory();
+        var outside = temp.Combine("Archive");
+        Directory.CreateDirectory(outside);
+        await File.WriteAllTextAsync(Path.Combine(outside, "old.bin"), "outside", Ct);
+        var source = temp.Combine("Work");
+        Directory.CreateDirectory(Path.Combine(source, "Old"));
+        await File.WriteAllTextAsync(Path.Combine(source, "Old", "old.bin"), "inside", Ct);
+        var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
+        await repository.BackupAsync(new BackupRequest([source]), Ct);
+        Directory.Delete(Path.Combine(source, "Old"), recursive: true);
+        TestData.CreateJunction(Path.Combine(source, "Old"), outside);
+
+        var second = await repository.BackupAsync(new BackupRequest([source]), Ct);
+        var restored = temp.Combine("restored");
+        await repository.RestoreAsync(new RestoreRequest(second.SnapshotId, restored), Ct);
+
+        Assert.Equal(0, second.Summary.Files);
+        Assert.True(TestData.IsJunction(Path.Combine(restored, "Work", "Old")), "The folder from the parent snapshot was carried over.");
+        Assert.Equal(outside, new DirectoryInfo(Path.Combine(restored, "Work", "Old")).LinkTarget);
+    }
+
+    [Fact]
     public async Task Junctions_are_stored_as_junctions_never_followed_and_recreated_on_restore()
     {
         using var temp = new TempDirectory();

@@ -213,6 +213,7 @@ internal sealed partial class RepositoriesRpc(
         {
             existing.ProtectedMasterKey = protectedKey;
             existing.ProtectedShareCredential = protectedShare ?? existing.ProtectedShareCredential;
+            RegisteredRepositories.CaptureVolume(existing);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new AddRepositoryReply { Repository = ToInfo(existing), AlreadyRegistered = true };
         }
@@ -233,6 +234,9 @@ internal sealed partial class RepositoriesRpc(
             OwnerSid = caller.Sid.Value,
             AddedAt = time.GetUtcNow(),
         };
+
+        // The drive-connect trigger recognizes the disk by its volume GUID, never by its drive letter.
+        RegisteredRepositories.CaptureVolume(registration);
         db.Repositories.Add(registration);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return new AddRepositoryReply { Repository = ToInfo(registration) };

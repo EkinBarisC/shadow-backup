@@ -221,6 +221,13 @@ Current implementation: the backup writes a single index file after all of its p
 
 Delete the snapshot files that the retention policy no longer keeps. No data is removed.
 
+1. Take a shared lock, then read every snapshot (optionally narrowed by a path, tag or plan filter).
+2. Group the snapshots: by `plan.id` when present, otherwise by `host` plus the set of `paths` (both compared case-insensitively). Groups are evaluated independently, so unrelated data sets never thin each other out.
+3. In each group, walk the snapshots newest first (ties by ID). `keep-last N` keeps the first N. Each period rule (`hourly`, `daily`, `weekly` = ISO week starting Monday, `monthly`, `yearly`) keeps the first snapshot it sees in each new period until it has kept N periods; periods without snapshots do not count. Periods are computed in the local time zone of the machine running forget. A count may be unlimited. A snapshot is kept if any rule keeps it; a policy whose counts are all 0 is refused.
+4. Delete the snapshot files of the snapshots no rule keeps. A dry run stops after step 3, without taking the lock.
+
+Defaults: keep-last 0, hourly 24, daily 30, weekly 12, monthly 60, yearly unlimited (ADR 0015). A kept snapshot whose `parent` was forgotten keeps its dangling `parent`; it is only a hint for change detection.
+
 ### 13.3 Prune (exclusive lock)
 
 1. **Mark:** collect every blob reachable from the remaining snapshots.

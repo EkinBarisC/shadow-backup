@@ -231,7 +231,13 @@ A crash before step 5 leaves extra, unreferenced data. A crash during step 5 lea
 ### 13.4 Verify
 
 - **Structural:** check that the index and the pack listing agree, that every blob referenced by a snapshot is indexed, and that every pack file's name matches the SHA-256 of its contents.
-- **Data:** decrypt and authenticate blobs, then recompute their Blob IDs. Runs on all blobs or a random sample (`--read-data-subset`).
+  - Every content-addressed file (key files, indexes, snapshots, packs) is hashed against its name, so a flipped byte anywhere is found even where authentication alone would not see it (key files are plaintext).
+  - Each indexed pack's header is decrypted and compared with its index entries. A pack whose hash does not match has all of its blobs authenticated, to find which ones are damaged.
+  - Every snapshot's trees are read (and so authenticated) to find the blobs it references.
+  - Packs that no index lists are counted, not reported as problems: they are the valid leftovers of an interrupted run (§13.1, §13.3).
+- **Data:** decrypt and authenticate blobs, then recompute their Blob IDs. Runs on all blobs or a random sample (`--read-data-subset`); the sample is a random share of the packs, each read in full.
+- Verify is strictly read-only (list, get and range-get only) and does not stop at the first problem. Each problem names the damaged object and the snapshots and files that depend on it.
+- Opening a repository tolerates a damaged key file of either kind as long as the credential's own key file unwraps; if none unwraps and a key file of that kind is damaged (malformed, or its contents do not match its name), the open fails as corrupt rather than as a wrong credential.
 
 ## 14. Open questions (resolve before M1 is final)
 

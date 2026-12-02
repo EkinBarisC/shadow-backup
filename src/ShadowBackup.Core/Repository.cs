@@ -107,14 +107,37 @@ public sealed class Repository
         var marker = await ReadMarkerAsync(backend, cancellationToken).ConfigureAwait(false);
 
         byte[]? masterSecret = null;
+        var damaged = new List<RepositoryException>();
         await foreach (var name in backend.ListAsync(RepositoryLayout.KeysPrefix, cancellationToken).ConfigureAwait(false))
         {
-            var document = KeyFile.Parse(name, await backend.GetAsync(name, cancellationToken).ConfigureAwait(false));
+            var stored = await backend.GetAsync(name, cancellationToken).ConfigureAwait(false);
+            KeyFileDocument document;
+            try
+            {
+                document = KeyFile.Parse(name, stored);
+            }
+            catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
+            {
+                // A damaged key file must not lock out a credential whose own key file is intact.
+                damaged.Add(ex);
+                continue;
+            }
+
             masterSecret = KeyFile.TryUnwrap(document, credential);
             if (masterSecret is not null)
             {
                 break;
             }
+
+            if (document.Kind == credential.Kind.ToFormatString() && name != RepositoryLayout.KeyName(RepositoryLayout.ContentId(stored)))
+            {
+                damaged.Add(new RepositoryException(RepositoryError.Corrupt, $"Key file '{name}' is damaged: its contents do not match its name."));
+            }
+        }
+
+        if (masterSecret is null && damaged.Count > 0)
+        {
+            throw new RepositoryException(RepositoryError.Corrupt, string.Join(" ", damaged.Select(ex => ex.Message)), damaged[0]);
         }
 
         if (masterSecret is null)
@@ -170,6 +193,18 @@ public sealed class Repository
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
         var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
         return await run.RunAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies the Repository: structurally always, and by decrypting blobs when <see cref="VerifyRequest.ReadData"/> is set.
+    /// Strictly read-only. Damage is reported as problems naming the affected snapshots and files, not thrown.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="VerifyRequest.ReadDataSubset"/> is not above 0 and at most 1.</exception>
+    public async Task<VerifyResult> VerifyAsync(VerifyRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var compressor = CreateCompressor();
+        return await new VerifyRun(Backend, Keys, compressor).RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     private ZstdCompressor CreateCompressor() =>

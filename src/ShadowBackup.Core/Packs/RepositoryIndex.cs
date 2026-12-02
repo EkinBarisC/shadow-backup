@@ -15,8 +15,12 @@ internal sealed record BlobLocation(string PackId, IndexBlob Blob);
 internal sealed class RepositoryIndex
 {
     private readonly Dictionary<BlobId, BlobLocation> _blobs = [];
+    private readonly Dictionary<string, List<IndexBlob>> _packs = new(StringComparer.Ordinal);
 
     public int Count => _blobs.Count;
+
+    /// <summary>Every indexed pack with all of its index entries, including blobs also stored in another pack.</summary>
+    public IReadOnlyDictionary<string, List<IndexBlob>> Packs => _packs;
 
     public static async Task<RepositoryIndex> LoadAsync(IStorageBackend backend, RepositoryKeys keys, ICompressor compressor, CancellationToken cancellationToken)
     {
@@ -28,6 +32,12 @@ internal sealed class RepositoryIndex
             documents[id] = SealedDocument.Open(name, keys.EncKey, ObjectType.Index, stored, FormatJson.Default.IndexDocument, compressor);
         }
 
+        return FromDocuments(documents);
+    }
+
+    /// <summary>Merges index documents (keyed by index file ID), leaving out those some other document supersedes.</summary>
+    public static RepositoryIndex FromDocuments(IReadOnlyDictionary<string, IndexDocument> documents)
+    {
         var superseded = documents.Values.SelectMany(document => document.Supersedes).ToHashSet(StringComparer.Ordinal);
         var index = new RepositoryIndex();
         foreach (var (id, document) in documents.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -52,8 +62,15 @@ internal sealed class RepositoryIndex
 
     public void Add(string packId, IEnumerable<IndexBlob> blobs)
     {
+        if (!_packs.TryGetValue(packId, out var entries))
+        {
+            entries = [];
+            _packs[packId] = entries;
+        }
+
         foreach (var blob in blobs)
         {
+            entries.Add(blob);
             _blobs.TryAdd(blob.Id, new BlobLocation(packId, blob));
         }
     }

@@ -33,7 +33,7 @@ internal static partial class RestoreCommand
         var command = new Command("restore", "Restore a snapshot, or selected files and folders of it.") { snapshot, target, paths, conflict };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new RestoreRequest(context.ParseResult.GetValue(snapshot)!, context.ParseResult.GetValue(target)!)
             {
                 Paths = context.ParseResult.GetValue(paths) ?? [],

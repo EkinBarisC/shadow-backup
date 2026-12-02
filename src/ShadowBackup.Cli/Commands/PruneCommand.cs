@@ -32,7 +32,7 @@ internal static partial class PruneCommand
                 WasteThreshold = thresholdText is null ? PruneRequest.DefaultWasteThreshold : ParseThreshold(thresholdText),
                 DryRun = context.ParseResult.GetValue(dryRun),
             };
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
 
             var result = await repository.PruneAsync(request, cancellationToken).ConfigureAwait(false);
 

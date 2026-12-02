@@ -14,6 +14,17 @@ internal sealed class ServiceSettings
     public string DataDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ShadowBackup");
 
+    /// <summary>
+    /// Where Vss.Net records the shadow copy sets this service creates (<c>VssRequesterOptions.StateDirectory</c>), so
+    /// orphans can be deleted at startup. Defaults to <c>%ProgramData%\Vss.Net</c>. The service locks it down like
+    /// <see cref="DataDirectory"/>: a marker a standard user could plant there would make the service delete a set.
+    /// </summary>
+    public string VssStateDirectory { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Vss.Net");
+
     /// <summary>Where the rolling log files go: <c>logs</c> under <see cref="DataDirectory"/>.</summary>
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
+
+    /// <summary>The state database (ADR 0012): <c>state.db</c> under <see cref="DataDirectory"/>.</summary>
+    public string DatabasePath => Path.Combine(DataDirectory, "state.db");
 }

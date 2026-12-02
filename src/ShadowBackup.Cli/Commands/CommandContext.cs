@@ -123,8 +123,7 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
             return ReadPassword();
         }
 
-        var text = NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RecoveryKeyVariable))
-            ?? Prompt("Recovery key: ", CliEnvironment.RecoveryKeyVariable);
+        var text = ReadRecoveryKeyText();
         try
         {
             return Credential.FromRecoveryKey(text);
@@ -136,15 +135,22 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
     }
 
     /// <summary>The password of an existing repository: from the environment, else one echo-free prompt.</summary>
-    public Credential ReadPassword() =>
-        Credential.FromPassword(PasswordFromEnvironment(CliEnvironment.PasswordVariable) ?? Prompt("Repository password: ", CliEnvironment.PasswordVariable));
+    public Credential ReadPassword() => Credential.FromPassword(ReadPasswordText());
 
     /// <summary>A new password: from <paramref name="environmentVariable"/>, else typed twice at echo-free prompts.</summary>
-    public Credential ReadNewPassword(string environmentVariable = CliEnvironment.PasswordVariable)
+    public Credential ReadNewPassword(string environmentVariable = CliEnvironment.PasswordVariable) =>
+        Credential.FromPassword(ReadNewPasswordText(environmentVariable));
+
+    /// <summary>The text of <see cref="ReadPassword"/>, for a request to the service.</summary>
+    public string ReadPasswordText() =>
+        PasswordFromEnvironment(CliEnvironment.PasswordVariable) ?? Prompt("Repository password: ", CliEnvironment.PasswordVariable);
+
+    /// <summary>The text of <see cref="ReadNewPassword"/>, for a request to the service.</summary>
+    public string ReadNewPasswordText(string environmentVariable = CliEnvironment.PasswordVariable)
     {
         if (PasswordFromEnvironment(environmentVariable) is { } fromEnvironment)
         {
-            return Credential.FromPassword(fromEnvironment);
+            return fromEnvironment;
         }
 
         var password = Prompt("New repository password: ", environmentVariable);
@@ -153,8 +159,19 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
             throw new CliException(ExitCode.Failure, "The passwords do not match.");
         }
 
-        return Credential.FromPassword(password);
+        return password;
     }
+
+    /// <summary>The recovery key as typed: from the environment, else one echo-free prompt.</summary>
+    public string ReadRecoveryKeyText() =>
+        NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RecoveryKeyVariable)) ?? Prompt("Recovery key: ", CliEnvironment.RecoveryKeyVariable);
+
+    /// <summary>Whether <c>--recovery-key</c> was given: unlock with the recovery key instead of the password.</summary>
+    public bool UsesRecoveryKey => ParseResult.GetValue(globals.UseRecoveryKey);
+
+    /// <summary>The password of an SMB share: from the environment, else one echo-free prompt.</summary>
+    public string ReadSharePassword() =>
+        PasswordFromEnvironment(CliEnvironment.SharePasswordVariable) ?? Prompt("Share password: ", CliEnvironment.SharePasswordVariable);
 
     private string? PasswordFromEnvironment(string variable) => NonEmpty(Host.GetEnvironmentVariable(variable));
 

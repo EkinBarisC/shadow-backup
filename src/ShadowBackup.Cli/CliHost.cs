@@ -24,6 +24,9 @@ internal sealed class CliHost(TextWriter output, TextWriter error, Func<string, 
 
     public string? GetEnvironmentVariable(string name) => getEnvironmentVariable(name);
 
+    /// <summary>The password of the SMB share for <c>repo add --share-user</c>.</summary>
+    public const string SharePasswordVariable = "SHADOW_BACKUP_SHARE_PASSWORD";
+
     /// <summary>The service's pipe name: <see cref="CliEnvironment.PipeVariable"/>, else the installed service's.</summary>
     public string ServicePipeName =>
         GetEnvironmentVariable(CliEnvironment.PipeVariable) is { Length: > 0 } pipeName ? pipeName : ServiceEndpoint.DefaultPipeName;
@@ -46,6 +49,9 @@ internal static class CliEnvironment
 
     /// <summary>The new password for <c>key passwd</c>.</summary>
     public const string NewPasswordVariable = "SHADOW_BACKUP_NEW_PASSWORD";
+
+    /// <summary>The password of the SMB share for <c>repo add --share-user</c>.</summary>
+    public const string SharePasswordVariable = "SHADOW_BACKUP_SHARE_PASSWORD";
 
     /// <summary>The service's pipe name, for talking to a side-by-side or test instance. Defaults to the installed service's.</summary>
     public const string PipeVariable = "SHADOW_BACKUP_PIPE";

@@ -33,7 +33,7 @@ internal static partial class KeyCommand
 
     private static async Task<ExitCode> ChangePasswordAsync(CommandContext context, CancellationToken cancellationToken)
     {
-        var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+        using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
         var newPassword = context.ReadNewPassword(CliEnvironment.NewPasswordVariable);
 
         await repository.ChangePasswordAsync(newPassword, cancellationToken).ConfigureAwait(false);
@@ -45,7 +45,7 @@ internal static partial class KeyCommand
 
     private static async Task<ExitCode> RotateRecoveryKeyAsync(CommandContext context, CancellationToken cancellationToken)
     {
-        var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+        using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
 
         var recoveryKey = await repository.RotateRecoveryKeyAsync(cancellationToken).ConfigureAwait(false);
 

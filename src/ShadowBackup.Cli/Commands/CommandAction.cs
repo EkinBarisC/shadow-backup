@@ -55,6 +55,12 @@ internal static partial class CommandAction
         {
             return await FailAsync(host, logger, ex, ExitCode.Failure, ServiceUnreachableMessage(failure, host)).ConfigureAwait(false);
         }
+        catch (RpcException ex) when (ex.StatusCode is StatusCode.PermissionDenied or StatusCode.NotFound or StatusCode.InvalidArgument
+            or StatusCode.AlreadyExists or StatusCode.FailedPrecondition or StatusCode.Unauthenticated)
+        {
+            // The service refused the call and said why (a permission error, an unknown repository, a wrong password).
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Status.Detail).ConfigureAwait(false);
+        }
         catch (StorageConnectionException ex)
         {
             // An unreachable share or refused credentials: the message says what to fix.

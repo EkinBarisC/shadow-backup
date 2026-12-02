@@ -1,0 +1,126 @@
+using System.Net;
+using System.Security.Cryptography;
+
+using Microsoft.EntityFrameworkCore;
+
+using ShadowBackup.Storage;
+using ShadowBackup.Windows;
+
+namespace ShadowBackup.Service.State;
+
+/// <summary>
+/// The repositories registered with the service, and the one way the service opens them: with the DPAPI-protected
+/// master key it stored at registration, so no password is needed (scheduled runs, maintenance).
+/// </summary>
+internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector protector)
+{
+    /// <summary>The registration named <paramref name="nameOrId"/> (its name, case-insensitive, or its ID), if any.</summary>
+    public async Task<RepositoryRegistration?> FindAsync(string nameOrId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(nameOrId);
+        var trimmed = nameOrId.Trim();
+        if (Guid.TryParse(trimmed, out var id)
+            && await db.Repositories.FindAsync([id], cancellationToken).ConfigureAwait(false) is { } byId)
+        {
+            return byId;
+        }
+
+        return await db.Repositories.SingleOrDefaultAsync(r => r.Name == trimmed, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Opens a registered repository with its stored master key, connecting its share with the stored credential.
+    /// Dispose the result at the end of the run: it zeroes the key and disconnects the share.
+    /// </summary>
+    /// <exception cref="StoredKeyMissingException">The key was forgotten.</exception>
+    /// <exception cref="CryptographicException">The stored key cannot be unprotected on this machine and install.</exception>
+    /// <exception cref="StorageConnectionException">The share cannot be reached or refuses the credential.</exception>
+    /// <exception cref="RepositoryException">The destination no longer holds this repository, or it is damaged.</exception>
+    public async Task<OpenedRepository> OpenAsync(RepositoryRegistration registration, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        if (registration.ProtectedMasterKey is null)
+        {
+            throw StoredKeyMissingException.For(registration.Name);
+        }
+
+        var backend = ConnectBackend(registration.Path, ShareCredentialOf(registration));
+        try
+        {
+            var masterKey = protector.Unprotect(registration.ProtectedMasterKey);
+            try
+            {
+                var repository = await Repository.OpenWithMasterKeyAsync(backend, masterKey, cancellationToken).ConfigureAwait(false);
+                if (repository.Id != registration.Id)
+                {
+                    repository.Dispose();
+                    throw new RepositoryException(
+                        RepositoryError.NotARepository,
+                        $"The destination {registration.Path} now holds another repository ({repository.Id}), not '{registration.Name}' ({registration.Id}).");
+                }
+
+                return new OpenedRepository(repository, backend as IDisposable);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(masterKey);
+            }
+        }
+        catch
+        {
+            (backend as IDisposable)?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The storage backend for a destination: the SMB backend for a UNC path, connected with <paramref name="shareCredential"/>
+    /// (or the computer account), else the local backend.
+    /// </summary>
+    public static IStorageBackend ConnectBackend(string path, NetworkCredential? shareCredential) =>
+        SmbStorageBackend.IsUncPath(path) ? SmbStorageBackend.Connect(path, shareCredential) : new LocalFileSystemBackend(path);
+
+    private NetworkCredential? ShareCredentialOf(RepositoryRegistration registration)
+    {
+        if (registration.ProtectedShareCredential is null)
+        {
+            return null;
+        }
+
+        var (userName, password) = protector.UnprotectShareCredential(registration.ProtectedShareCredential);
+        return new NetworkCredential(userName, password);
+    }
+}
+
+/// <summary>A repository the service opened with its stored key. Disposing it zeroes the key and disconnects the share.</summary>
+internal sealed class OpenedRepository(Repository repository, IDisposable? connection) : IDisposable
+{
+    public Repository Repository { get; } = repository;
+
+    public void Dispose()
+    {
+        Repository.Dispose();
+        connection?.Dispose();
+    }
+}
+
+/// <summary>The service holds no key for a registered repository: it was forgotten.</summary>
+internal sealed class StoredKeyMissingException : Exception
+{
+    public StoredKeyMissingException()
+    {
+    }
+
+    public StoredKeyMissingException(string message)
+        : base(message)
+    {
+    }
+
+    public StoredKeyMissingException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public static StoredKeyMissingException For(string repositoryName) =>
+        new($"The service no longer holds the key of repository '{repositoryName}' (it was forgotten). Add the repository again with its password to store it.");
+}

@@ -19,7 +19,7 @@ internal static partial class InitCommand
         var path = context.ResolveRepositoryPath();
         var credential = context.ReadNewPassword();
 
-        var repository = await Repository.InitAsync(context.OpenBackend(path), credential, cancellationToken).ConfigureAwait(false);
+        using var repository = await Repository.InitAsync(context.OpenBackend(path), credential, cancellationToken).ConfigureAwait(false);
 
         LogRepositoryCreated(context.Logger, repository.Id, path);
         await context.Host.Output.WriteLineAsync($"Created repository {repository.Id} at {path}").ConfigureAwait(false);

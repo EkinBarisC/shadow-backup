@@ -12,6 +12,7 @@
     <!-- The repository and test-data helpers of the Core tests (they need Core's internals, which this project also sees). -->
     <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Shared\TestRepository.cs" />
     <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Shared\TestData.cs" />
+    <Compile Include="..\ShadowBackup.Core.Tests\SyncProgress.cs" Link="Shared\SyncProgress.cs" />
     <Using Include="ShadowBackup.Tests" />
   </ItemGroup>
 

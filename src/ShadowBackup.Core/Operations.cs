@@ -45,7 +45,39 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     /// The Parent snapshot is the latest snapshot of this Plan.
     /// </summary>
     public SnapshotPlan? Plan { get; init; }
+
+    /// <summary>
+    /// The source view: for each source (as given in <see cref="Sources"/>), the path the run actually reads it from,
+    /// such as the same folder inside a shadow copy. The Snapshot, its tree, warnings and progress always name the
+    /// original paths. A source without an entry is read where it is. <see langword="null"/> reads every source live.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? SourceView { get; init; }
+
+    /// <summary>
+    /// Whether every source is read from a shadow copy (through <see cref="SourceView"/>); recorded in the Snapshot as
+    /// <c>shadowCopy: true</c>. The caller that built the view decides it.
+    /// </summary>
+    public bool ShadowCopy { get; init; }
+
+    /// <summary>
+    /// Asked before each file, folder and link (the sources too) is read: <see langword="null"/> lets it be backed up,
+    /// a reason refuses it. A refused entry (a folder with all its contents) is skipped with the reason as a warning.
+    /// <see langword="null"/> reads everything the run can. It may be called from several threads at once.
+    /// </summary>
+    public Func<SourceEntry, string?>? ReadGate { get; init; }
+
+    /// <summary>
+    /// Warnings about the sources the caller found before the run, for example why they are not read from a shadow copy.
+    /// They are recorded first and count like the run's own: the run ends Completed with warnings.
+    /// </summary>
+    public IReadOnlyList<RunWarning> SourceWarnings { get; init; } = [];
 }
+
+/// <summary>An entry a backup is about to read, as <see cref="BackupRequest.ReadGate"/> sees it.</summary>
+/// <param name="Path">The original path, as the Snapshot records it.</param>
+/// <param name="ReadPath">Where the run reads it (through <see cref="BackupRequest.SourceView"/>); the same as <paramref name="Path"/> for a live source.</param>
+/// <param name="IsFolder">Whether it is a folder (refusing it skips everything in it).</param>
+public sealed record SourceEntry(string Path, string ReadPath, bool IsFolder);
 
 /// <summary>Live progress of a backup Run; counts so far.</summary>
 /// <param name="Files">Files finished so far (read or reused unchanged from the Parent snapshot).</param>

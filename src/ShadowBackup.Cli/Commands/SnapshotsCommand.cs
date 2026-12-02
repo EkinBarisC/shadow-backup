@@ -79,7 +79,7 @@ internal static class SnapshotsCommand
 
     /// <summary>
     /// The <c>--json</c> shape: an array, oldest first, of
-    /// <c>{ id, time, parent, host, plan: { id, name } | null, paths, tags, outcome, summary: { files, dirs, bytesRead, bytesAdded, warnings, durationMs } }</c>.
+    /// <c>{ id, time, parent, host, plan: { id, name } | null, paths, tags, outcome, shadowCopy, summary: { files, dirs, bytesRead, bytesAdded, warnings, durationMs } }</c>.
     /// Keep it stable: scripts depend on it.
     /// </summary>
     private static string ToJson(IReadOnlyList<SnapshotInfo> snapshots) => CliJson.Write(writer =>
@@ -107,6 +107,7 @@ internal static class SnapshotsCommand
             WriteStrings(writer, "paths", snapshot.Paths);
             WriteStrings(writer, "tags", snapshot.Tags);
             writer.WriteString("outcome", snapshot.Outcome == RunOutcome.CompletedWithWarnings ? "completedWithWarnings" : "succeeded");
+            writer.WriteBoolean("shadowCopy", snapshot.ShadowCopy);
             var summary = snapshot.Summary;
             writer.WriteStartObject("summary");
             writer.WriteNumber("files", summary.Files);

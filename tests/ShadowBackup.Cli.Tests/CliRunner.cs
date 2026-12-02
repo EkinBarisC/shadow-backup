@@ -35,6 +35,18 @@ internal sealed class CliRunner
         return this;
     }
 
+    private Vss.Net.VssRequester? _shadowCopies;
+
+    /// <summary>
+    /// Lets <c>backup</c> take VSS shadow copies, as the real CLI does, recording its sets under
+    /// <paramref name="stateDirectory"/>. Default: no shadow copies, live reads without a warning.
+    /// </summary>
+    public CliRunner WithShadowCopies(string stateDirectory)
+    {
+        _shadowCopies = new Vss.Net.VssRequester(new Vss.Net.VssRequesterOptions { Name = "ShadowBackup.Cli.Tests", StateDirectory = stateDirectory });
+        return this;
+    }
+
     public List<string> Prompts { get; } = [];
 
     private System.Text.StringBuilder? _progress;
@@ -61,6 +73,7 @@ internal sealed class CliRunner
         {
             Progress = progress,
             QueryInstalledService = () => _installedService,
+            ShadowCopies = _shadowCopies,
 
             // Nothing but a test pipe nobody serves ever waits this long.
             ServiceConnectTimeout = TimeSpan.FromSeconds(1),

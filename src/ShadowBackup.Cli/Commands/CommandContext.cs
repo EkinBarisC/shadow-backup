@@ -21,9 +21,22 @@ internal sealed class CommandContext(CliHost host, ParseResult parseResult, Glob
         ?? NonEmpty(Host.GetEnvironmentVariable(CliEnvironment.RepositoryVariable))
         ?? throw CliException.Usage($"No repository given. Use --repo or set {CliEnvironment.RepositoryVariable}.");
 
-    /// <summary>Opens the repository at <see cref="ResolveRepositoryPath"/> with <see cref="ReadCredential"/>.</summary>
-    public Task<Repository> OpenRepositoryAsync(CancellationToken cancellationToken) =>
-        Repository.OpenAsync(new LocalFileSystemBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken);
+    /// <summary>
+    /// Opens the repository at <see cref="ResolveRepositoryPath"/> with <see cref="ReadCredential"/>, waiting for
+    /// conflicting locks as long as <c>--lock-wait</c> says.
+    /// </summary>
+    public async Task<Repository> OpenRepositoryAsync(CancellationToken cancellationToken)
+    {
+        var lockWait = ParseResult.GetValue(globals.LockWait);
+        if (lockWait < 0)
+        {
+            throw CliException.Usage("--lock-wait must not be negative.");
+        }
+
+        var repository = await Repository.OpenAsync(new LocalFileSystemBackend(ResolveRepositoryPath()), ReadCredential(), cancellationToken).ConfigureAwait(false);
+        repository.LockWaitTimeout = TimeSpan.FromSeconds(lockWait);
+        return repository;
+    }
 
     /// <summary>
     /// The credential that unlocks an existing repository: the recovery key when <c>--recovery-key</c> is given

@@ -20,6 +20,9 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
 {
     /// <summary>Free-form labels stored with the Snapshot.</summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>The Plan this backup runs for, recorded in the Snapshot; <see langword="null"/> for a manual backup.</summary>
+    public SnapshotPlan? Plan { get; init; }
 }
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>

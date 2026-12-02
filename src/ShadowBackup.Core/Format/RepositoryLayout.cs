@@ -15,12 +15,15 @@ internal static class RepositoryLayout
     public const string SnapshotsPrefix = "snapshots/";
     public const string IndexPrefix = "index/";
     public const string DataPrefix = "data/";
+    public const string LocksPrefix = "locks/";
 
     public static string KeyName(string id) => KeysPrefix + id;
 
     public static string SnapshotName(string id) => SnapshotsPrefix + id;
 
     public static string IndexName(string id) => IndexPrefix + id;
+
+    public static string LockName(string id) => LocksPrefix + id;
 
     /// <summary><c>data/&lt;first two hex chars&gt;/&lt;id&gt;</c>.</summary>
     public static string PackName(string id) => $"{DataPrefix}{id[..2]}/{id}";

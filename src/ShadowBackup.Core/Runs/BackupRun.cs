@@ -52,7 +52,10 @@ internal sealed class BackupRun(Chunker chunker, BlobWriter writer, SnapshotStor
             Tags: [.. request.Tags],
             Outcome: outcome == RunOutcome.Succeeded ? "succeeded" : "completedWithWarnings",
             Summary: new SnapshotSummary(summary.Files, summary.Dirs, summary.BytesRead, summary.BytesAdded, summary.Warnings, (long)summary.Duration.TotalMilliseconds),
-            Program: ProgramName);
+            Program: ProgramName)
+        {
+            Plan = request.Plan is { } plan ? new SnapshotPlanDocument(plan.Id, plan.Name) : null,
+        };
         var snapshotId = await snapshots.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
     }

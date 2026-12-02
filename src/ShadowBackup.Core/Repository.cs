@@ -5,6 +5,7 @@ using ShadowBackup.Chunking;
 using ShadowBackup.Compression;
 using ShadowBackup.Crypto;
 using ShadowBackup.Format;
+using ShadowBackup.Locks;
 using ShadowBackup.Packs;
 using ShadowBackup.Runs;
 using ShadowBackup.Snapshots;
@@ -47,6 +48,17 @@ public sealed class Repository
     internal RepositoryKeys Keys { get; }
 
     internal RepositoryConfig Config { get; }
+
+    /// <summary>
+    /// How long an operation waits for a conflicting Lock to be released before failing with
+    /// <see cref="RepositoryError.Locked"/>. Zero (the default) fails at once.
+    /// </summary>
+    public TimeSpan LockWaitTimeout { get; set; }
+
+    /// <summary>Host, PID, clock and timing used for locks; tests replace it.</summary>
+    internal LockEnvironment LockEnvironment { get; set; } = LockEnvironment.Current;
+
+    private LockManager Locks => new(Backend, Keys, LockEnvironment);
 
     /// <summary>Creates a new repository on an empty destination, protected by <paramref name="credential"/>.</summary>
     /// <exception cref="RepositoryException">
@@ -175,6 +187,8 @@ public sealed class Repository
     public async Task<BackupResult> BackupAsync(BackupRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var held = await LockAsync(exclusive: false, "backup", cancellationToken).ConfigureAwait(false);
+        await using var heldLock = held.ConfigureAwait(false);
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
         var writer = new BlobWriter(Backend, Keys, compressor, index, Config.PackTargetSize);
@@ -189,6 +203,8 @@ public sealed class Repository
     public async Task<RestoreResult> RestoreAsync(RestoreRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var held = await LockAsync(exclusive: false, "restore", cancellationToken).ConfigureAwait(false);
+        await using var heldLock = held.ConfigureAwait(false);
         using var compressor = CreateCompressor();
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
         var run = new RestoreRun(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
@@ -205,6 +221,55 @@ public sealed class Repository
         ArgumentNullException.ThrowIfNull(request);
         using var compressor = CreateCompressor();
         return await new VerifyRun(Backend, Keys, compressor).RunAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Lists every Lock in the repository with its holder and whether it is stale.</summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Corrupt"/> if a lock fails authentication.</exception>
+    public Task<IReadOnlyList<LockInfo>> ListLocksAsync(CancellationToken cancellationToken = default) =>
+        Locks.ListAsync(cancellationToken);
+
+    /// <summary>
+    /// Removes a Lock left behind by a crashed process, given its ID or a unique prefix. A lock that is not stale is
+    /// refused unless <paramref name="force"/> is set, because its holder may still be running.
+    /// </summary>
+    /// <returns>The removed lock.</returns>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.LockNotFound"/>, or <see cref="RepositoryError.Locked"/> for a lock that is not stale.
+    /// </exception>
+    public Task<LockInfo> RemoveLockAsync(string idOrPrefix, bool force = false, CancellationToken cancellationToken = default) =>
+        Locks.RemoveAsync(idOrPrefix, force, cancellationToken);
+
+    /// <summary>
+    /// Takes a shared lock (backup, restore, forget) or an exclusive one (prune), waiting up to
+    /// <see cref="LockWaitTimeout"/>. Dispose the result to release it.
+    /// </summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Locked"/>.</exception>
+    internal Task<RepositoryLock> LockAsync(bool exclusive, string operation, CancellationToken cancellationToken) =>
+        Locks.AcquireAsync(exclusive, operation, LockWaitTimeout, cancellationToken);
+
+    /// <summary>Lists the Snapshots that match <paramref name="filter"/>, oldest first.</summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Corrupt"/> if a snapshot cannot be read.</exception>
+    public async Task<IReadOnlyList<SnapshotInfo>> ListSnapshotsAsync(SnapshotFilter? filter = null, CancellationToken cancellationToken = default)
+    {
+        var snapshots = await new SnapshotStore(Backend, Keys).ReadAllAsync(cancellationToken).ConfigureAwait(false);
+        return [.. snapshots
+            .Select(entry => SnapshotListing.ToInfo(entry.Id, entry.Snapshot))
+            .Where(info => filter is null || SnapshotListing.Matches(info, filter))
+            .OrderBy(info => info.Time)
+            .ThenBy(info => info.Id, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Lists the files and folders of a Snapshot, optionally under one folder and recursively.</summary>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.SnapshotNotFound"/>, <see cref="RepositoryError.PathNotFound"/> or <see cref="RepositoryError.Corrupt"/>.
+    /// </exception>
+    public async Task<TreeListing> ListTreeAsync(TreeListRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var compressor = CreateCompressor();
+        var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+        var lister = new TreeLister(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
+        return await lister.ListAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     private ZstdCompressor CreateCompressor() =>

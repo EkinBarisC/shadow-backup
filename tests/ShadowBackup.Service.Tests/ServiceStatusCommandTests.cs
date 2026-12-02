@@ -67,6 +67,23 @@ public sealed class ServiceStatusCommandTests
         Assert.Contains("\"Shadow Backup Users\"", result.Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_cli_refuses_a_fake_service_that_does_not_run_as_the_service_account()
+    {
+        // Anyone may serve the pipe name while the real service is stopped; the installed service runs as LocalSystem.
+        var pipeName = $"ShadowBackup.Tests.{Guid.NewGuid():N}";
+        await using var fake = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        _ = fake.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+
+        var result = await new CliRunner().Online().WithEnvironment(CliEnvironment.PipeVariable, pipeName)
+            .WithServiceAccount(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null))
+            .RunAsync("service", "status");
+
+        Assert.Equal(ExitCode.Failure, result.ExitCode);
+        Assert.Contains("is not the Shadow Backup service", result.Error, StringComparison.Ordinal);
+        Assert.Contains("nothing was sent", result.Error, StringComparison.Ordinal);
+    }
+
     private static CliRunner UnservedPipeCli() => UnservedPipeCli(out _);
 
     private static CliRunner UnservedPipeCli(out string pipeName)

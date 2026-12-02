@@ -17,7 +17,12 @@ internal static class ServicePipeSecurity
     public static PipeSecurity Create()
     {
         using var identity = WindowsIdentity.GetCurrent();
-        return Create(identity.User!, FindUsersGroup());
+        var security = Create(identity.User!, FindUsersGroup());
+
+        // Clients check the pipe's owner before sending anything (ServiceChannel), and only the service account can make
+        // itself the owner. Explicit, because an elevated administrator's objects default to the Administrators group.
+        security.SetOwner(identity.User!);
+        return security;
     }
 
     /// <summary>The ACL for an explicit service account and users group (<see langword="null"/> when the group does not exist).</summary>

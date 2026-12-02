@@ -26,6 +26,22 @@ public sealed class VerifyTests
     }
 
     [Fact]
+    public async Task Links_in_a_snapshot_are_not_reported_as_problems()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("src");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        TestData.CreateJunction(Path.Combine(source, "junction"), temp.Path);
+        var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
+        await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        var result = await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct);
+
+        Assert.Empty(result.Problems);
+    }
+
+    [Fact]
     public async Task A_flipped_byte_in_any_pack_is_found_by_structural_verify_and_names_the_affected_snapshots_and_files()
     {
         using var temp = new TempDirectory();

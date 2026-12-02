@@ -71,3 +71,7 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# The committed fixture repository is stored byte for byte (content-addressed names are hashes of the bytes).
+tests/**/Fixtures/** -text -diff
+

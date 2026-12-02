@@ -231,6 +231,9 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
                     }
 
                     break;
+                case NodeType.Symlink or NodeType.Junction:
+                    // A link records only its target (docs/format.md §10): it references no blobs.
+                    break;
                 default:
                     Problem($"blob {treeId}", $"holds node '{node.Name}' of an unknown type or without its content").Affect(snapshotId, nodePath);
                     break;

@@ -109,6 +109,24 @@ public sealed class SnapshotListingTests
     }
 
     [Fact]
+    public async Task Links_are_listed_as_links_with_their_targets()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("src");
+        Directory.CreateDirectory(source);
+        TestData.CreateJunction(Path.Combine(source, "Old"), temp.Path);
+        var repository = await TestRepository.InitAsync(new InMemoryStorageBackend(), "pw", Ct);
+        var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        var listing = await repository.ListTreeAsync(new TreeListRequest(backup.SnapshotId!) { Path = "src" }, Ct);
+
+        var entry = Assert.Single(listing.Entries);
+        Assert.Equal(TreeEntryType.Junction, entry.Type);
+        Assert.Equal(temp.Path, entry.LinkTarget);
+        Assert.Null(entry.Size);
+    }
+
+    [Fact]
     public async Task A_recursive_listing_walks_every_descendant_depth_first()
     {
         using var temp = new TempDirectory();

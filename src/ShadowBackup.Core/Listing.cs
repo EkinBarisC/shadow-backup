@@ -60,14 +60,24 @@ public enum TreeEntryType
 {
     File,
     Dir,
+
+    /// <summary>A symbolic link, stored as a link and never followed.</summary>
+    Symlink,
+
+    /// <summary>A junction (folder mount point), stored as a link and never followed.</summary>
+    Junction,
 }
 
-/// <summary>One file or folder in a Snapshot's tree.</summary>
+/// <summary>One file, folder or link in a Snapshot's tree.</summary>
 /// <param name="Path">The path inside the snapshot, segments separated by <c>\</c>, starting at a top-level entry.</param>
-/// <param name="Type">File or folder.</param>
-/// <param name="Size">File size in bytes; <see langword="null"/> for folders.</param>
+/// <param name="Type">File, folder, symlink or junction.</param>
+/// <param name="Size">File size in bytes; <see langword="null"/> for folders and links.</param>
 /// <param name="Mtime">Last-write time, if stored.</param>
-public sealed record TreeEntry(string Path, TreeEntryType Type, long? Size, DateTimeOffset? Mtime);
+public sealed record TreeEntry(string Path, TreeEntryType Type, long? Size, DateTimeOffset? Mtime)
+{
+    /// <summary>A link's target exactly as stored in the link; <see langword="null"/> for files and folders.</summary>
+    public string? LinkTarget { get; init; }
+}
 
 /// <summary>The entries of a Snapshot's tree, in depth-first order with names sorted ordinally.</summary>
 /// <param name="SnapshotId">The full ID of the listed Snapshot.</param>

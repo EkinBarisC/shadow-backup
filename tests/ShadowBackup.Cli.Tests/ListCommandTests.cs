@@ -116,7 +116,7 @@ public sealed class ListCommandTests
         Assert.True(root.GetProperty("recursive").GetBoolean());
         var entries = root.GetProperty("entries").EnumerateArray().ToList();
         Assert.Equal([@"Documents\a.txt", @"Documents\sub", @"Documents\sub\b.txt"], entries.Select(e => e.GetProperty("path").GetString()));
-        Assert.Equal(["path", "type", "size", "mtime"], entries[0].EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["path", "type", "size", "mtime", "linkTarget"], entries[0].EnumerateObject().Select(p => p.Name));
         Assert.Equal("file", entries[0].GetProperty("type").GetString());
         Assert.Equal(5, entries[0].GetProperty("size").GetInt64());
         Assert.True(DateTimeOffset.TryParse(entries[0].GetProperty("mtime").GetString(), out _));

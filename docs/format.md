@@ -1,6 +1,7 @@
-# Repository Format — Draft v1
+# Repository Format v1
 
-> Status: **Draft**. It becomes normative when M1 ships. Until then, changes go through a PR that updates this file and its tests together.
+> Status: **Normative**, frozen when M1 shipped. This file is the definition of format version 1: an implementation that writes what it describes, and reads what it describes, is compatible. The words *must*, *never* and *rejects* are requirements.
+> Freeze: repositories written by any v1 build open, list, verify and restore with every later build. A committed fixture repository (`tests/ShadowBackup.Core.Tests/Fixtures/repository-v1`, checked by `FormatFixtureTests` on every build) holds that promise; when a test against it fails, the change is wrong, not the fixture. Changing what v1 writers produce or v1 readers accept needs a new `formatVersion` (§15).
 > Background and rationale: [ADR 0004](adr/0004-content-addressed-storage-engine.md), [ADR 0005](adr/0005-encryption-and-key-management.md), [ADR 0006](adr/0006-compression-zstd.md). Vocabulary: [CONTEXT.md](../CONTEXT.md).
 
 ## 1. Goals and invariants
@@ -143,19 +144,28 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 ```json
 { "nodes": [
+  { "name": "Old", "type": "junction", "btime": "...", "mtime": "...", "attributes": 1040, "linkTarget": "D:\\Archive" },
+  { "name": "latest", "type": "symlink", "btime": "...", "mtime": "...", "attributes": 1056, "linkTarget": "v2\\build", "relative": true },
   { "name": "report.docx", "type": "file",
-    "size": 48213, "btime": "...", "mtime": "...", "ctime": "...", "atime": "...",
+    "size": 48213, "btime": "2026-01-15T09:00:00+00:00", "mtime": "2026-01-15T09:30:12.1234567+00:00", "ctime": "...",
     "attributes": 32, "fileId": "0x0001000000001a2b",
-    "content": ["<blob id>", ...],
-    "streams": [ { "name": "Zone.Identifier", "content": ["<blob id>"] } ],
-    "securityDescriptor": "<blob id>" },
-  { "name": "src", "type": "dir", "subtree": "<tree blob id>", "...": "..." },
-  { "name": "latest", "type": "symlink", "linkTarget": "v2\\build", "relative": true },
-  { "name": "Old", "type": "junction", "linkTarget": "D:\\Archive" }
+    "content": ["<blob id>", ...] },
+  { "name": "src", "type": "dir", "btime": "...", "mtime": "...", "attributes": 16, "subtree": "<tree blob id>" }
 ] }
 ```
 
-- Timestamps are ISO 8601 with 100 ns precision and a `+00:00` offset. `attributes` is the numeric Windows file-attribute mask.
+The properties of each node type, in the order they are written; a v1 writer writes exactly these, omitting only the ones marked optional:
+
+| `type` | Properties |
+|---|---|
+| `file` | `name`, `type`, `size`, `btime`, `mtime`, `ctime`?, `attributes`, `fileId`?, `content` |
+| `dir` | `name`, `type`, `btime`, `mtime`, `attributes`, `subtree` |
+| `symlink` | `name`, `type`, `btime`, `mtime`, `attributes`, `linkTarget`, `relative`? |
+| `junction` | `name`, `type`, `btime`, `mtime`, `attributes`, `linkTarget` |
+
+`?` = optional: `ctime` and `fileId` are absent where the platform does not provide them (non-Windows); `relative` is present only as `true`. An empty file has `"size": 0` and `"content": []`. Readers reject a `file` without `content`, a `dir` without `subtree`, a link without `linkTarget`, and any other `type`.
+
+- Timestamps are UTC, written as `yyyy-MM-ddTHH:mm:ss[.fffffff]+00:00`: up to seven fractional digits (100 ns, the NTFS resolution) with trailing zeros dropped, and no fraction at all when it is zero. This is the round-trip form of System.Text.Json; the same rule applies to every timestamp in this document. `attributes` is the numeric Windows file-attribute mask.
 - A `name` is one path segment: never empty, `.` or `..`, and without `/`, `\`, `:` or NUL. Readers reject other names.
 - The snapshot's root tree holds one node per backup source, named after the source's last path segment (a drive root after its letter).
 - `fileId` is used only for change detection and is never restored. It is the 64-bit NTFS file index (`GetFileInformationByHandle`) as `0x` plus 16 lowercase hex digits. `ctime` is the NTFS change time (`FILE_BASIC_INFO.ChangeTime`), which moves on any content or metadata change even when `mtime` is set back.
@@ -163,8 +173,7 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 - `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
 - `symlink` and `junction` nodes record the link itself and are never followed: `linkTarget` is the target exactly as stored in the link (a junction's print name, e.g. `D:\Archive`), plus `btime`, `mtime` and `attributes` of the link; they have no `size`, `content` or `subtree`. `relative` is `true` for a symlink whose target is not fully qualified and omitted otherwise. Whether a symlink is a file or a directory symlink is the `0x10` (directory) bit of its `attributes`. Readers reject link nodes without a `linkTarget`. Other reparse points (for example cloud placeholders) are skipped with a warning.
 - Restore re-applies `btime`, `mtime` and the settable attribute bits (read-only, hidden, system, archive, temporary, offline, not-content-indexed); the others follow from how the entry is created. A folder gets its timestamps after its contents are restored. Links are recreated as links of the same kind with the same target, which is neither checked nor followed. A symlink that cannot be created (no create-symlink privilege or Developer Mode) is reported as a warning and the restore completes with warnings. When restoring into a folder with a conflict policy, a folder that already existed keeps its own metadata, and an existing entry is never replaced by a link (keep-both restores the link under a free name).
-- Implemented so far: `file` nodes with `size`, `btime`, `mtime`, `ctime`, `attributes`, `fileId` and `content`; `dir` nodes with `btime`, `mtime`, `attributes` and `subtree`; `symlink` and `junction` nodes with `btime`, `mtime`, `attributes`, `linkTarget` and `relative`. `streams` and `securityDescriptor` arrive with the tickets that need them.
-- Security descriptors are stored as blobs (self-relative binary form), so identical ACLs deduplicate across files.
+- Alternate data streams and security descriptors are **not stored** in v1. The property names `streams` (a list of `{ "name", "content" }`) and `securityDescriptor` (the Blob ID of the self-relative binary descriptor, so identical ACLs deduplicate) are reserved for them (M2, [ADR 0014](adr/0014-windows-metadata-fidelity.md)); adding them is a format change under §15.
 
 ## 11. Snapshots (`snapshots/<id>`, encrypted, JSON)
 
@@ -174,22 +183,21 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
   "tree": "<root tree blob id>",
   "parent": "<snapshot id>" | null,
   "host": "DESKTOP-1",
-  "ownerSid": "S-1-5-21-...",
-  "plan": { "id": "<uuid>", "name": "Documents" },
   "paths": ["C:\\Users\\me\\Documents"],
   "tags": [],
-  "shadowCopy": true,
   "outcome": "succeeded" | "completedWithWarnings",
   "summary": { "files": 0, "dirs": 0, "bytesRead": 0, "bytesAdded": 0, "warnings": 0, "durationMs": 0 },
-  "program": "ShadowBackup/1.0.0"
+  "program": "ShadowBackup/1.0.0",
+  "plan": { "id": "<uuid>", "name": "Documents" }
 }
 ```
 
 - Snapshots are encrypted JSON without compression; they are small.
+- `time` is when the run started. `paths` are the full paths of the sources, in the order given; `tags` are case-sensitive labels. `summary.files`/`dirs` count what the snapshot holds, `bytesRead` what the run read from the sources, `durationMs` the run's wall time.
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
 - `parent` is the Parent snapshot the run compared against (§13.1), or `null` for the first backup of the plan or sources. It is informational: restore never needs it.
 - `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
-- Not written yet: `ownerSid` and `shadowCopy` (omitted until their tickets).
+- `ownerSid` (the SID of the account that owns the snapshot) and `shadowCopy` (whether the sources were read from a VSS snapshot) are reserved names for M2; v1 writers do not write them.
 
 ## 12. Locks (`locks/<id>`, encrypted, JSON)
 
@@ -208,7 +216,7 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 ### 13.1 Backup (shared lock)
 
 1. Load the index and the parent snapshot. The parent is the latest snapshot (by `time`) of the same `plan` (by `id`). For a manual backup (no plan) it is the latest snapshot with the same `host` and the same `paths` in the same order, compared case-insensitively.
-2. Walk the sources inside one VSS snapshot set. For each file:
+2. Walk the sources (from M2, inside one VSS snapshot set; M1 reads the live files). For each file:
    - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step.
    - Otherwise, chunk the file, compute Blob IDs, and queue only the blobs not already in the index.
    - A file that cannot be read is left out of the snapshot and recorded as a warning; the run's outcome becomes `completedWithWarnings`.
@@ -268,9 +276,20 @@ Details:
 - Verify is strictly read-only (list, get and range-get only) and does not stop at the first problem. Each problem names the damaged object and the snapshots and files that depend on it.
 - Opening a repository tolerates a damaged key file of either kind as long as the credential's own key file unwraps; if none unwraps and a key file of that kind is damaged (malformed, or its contents do not match its name), the open fails as corrupt rather than as a wrong credential.
 
-## 14. Open questions (resolve before M1 is final)
+## 14. Resolved questions
+
+All questions raised while v1 was a draft were settled before the freeze:
 
 - ~~Should tree blobs use a binary encoding (MessagePack or a custom one) instead of deterministic JSON, for speed and size on large trees?~~ No: deterministic JSON, zstd-compressed as a blob ([ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
 - ~~Should the default pack size be adaptive per backend: larger for Azure Blob, smaller for removable media?~~ No: fixed per repository in `config`, 32 MiB by default ([ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
 - ~~Should snapshots and indexes be compressed with zstd before encryption, which matters for large indexes?~~ Indexes yes, always; snapshots no ([ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
 - ~~How should Argon2id parameters be calibrated on low-end hardware without dropping below the security floor?~~ Resolved in §4.2: only `t` is raised (3 to 12) on fast machines; slow machines keep the floor and accept a longer unlock.
+- Should access time (`atime`) be stored? No: reading a file for backup can change it, which would defeat tree deduplication (§10, [ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
+
+## 15. Compatibility and change rules
+
+- **JSON documents** (marker, key files, config, index files, snapshots, trees, locks) are UTF-8 JSON with camelCase property names. Readers require the properties this document lists as present and ignore properties they do not know; writers of v1 write only the properties defined here. Tree blobs additionally follow the deterministic encoding of §10, because their bytes are hashed into Blob IDs.
+- **Binary structures** (envelope §5, pack layout and header entries §8, chunker and gear table §7) have no extension points.
+- **Frozen in v1:** everything above. A change that makes a v1 reader misread, reject or silently mis-restore data written by the new writer, or that changes the bytes v1 writes for the same input (key derivation, chunking, Blob IDs, tree encoding, envelope, pack layout), requires `formatVersion` 2, a reader that still opens v1 repositories, and a new fixture next to the v1 one. The v1 fixture is never regenerated.
+- **Allowed within v1**, through a PR that updates this file and its tests together: new optional properties whose absence keeps today's meaning and which a v1 reader can ignore without losing file contents (for example the reserved `ownerSid` and `shadowCopy` in §11). Whether a reserved tree property (`streams`, `securityDescriptor`) can be added within v1 is decided when M2 defines it: a v1 reader would restore such a snapshot without that metadata.
+- **Not format:** pipeline order, parallelism, which pack a blob lands in, how many index files a run writes, and when locks are refreshed may change freely within the rules of §12 and §13.

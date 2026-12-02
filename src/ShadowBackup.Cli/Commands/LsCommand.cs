@@ -45,10 +45,10 @@ internal static class LsCommand
             {
                 var rows = listing.Entries.Select(entry => new[]
                 {
-                    entry.Type == TreeEntryType.Dir ? "dir" : "file",
+                    TypeName(entry.Type),
                     entry.Size is { } size ? BackupCommand.Bytes(size) : "-",
                     entry.Mtime?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "-",
-                    entry.Path,
+                    entry.LinkTarget is { } target ? $"{entry.Path} -> {target}" : entry.Path,
                 });
                 await TextTable.WriteAsync(context.Host.Output, header: null, rows, rightAligned: [1]).ConfigureAwait(false);
             }
@@ -60,7 +60,7 @@ internal static class LsCommand
 
     /// <summary>
     /// The <c>--json</c> shape:
-    /// <c>{ snapshot, path, recursive, entries: [ { path, type: "file" | "dir", size | null, mtime | null } ] }</c>,
+    /// <c>{ snapshot, path, recursive, entries: [ { path, type: "file" | "dir" | "symlink" | "junction", size | null, mtime | null, linkTarget | null } ] }</c>,
     /// entries depth-first with names sorted ordinally. Keep it stable: scripts depend on it.
     /// </summary>
     private static string ToJson(TreeListRequest request, TreeListing listing) => CliJson.Write(writer =>
@@ -74,7 +74,7 @@ internal static class LsCommand
         {
             writer.WriteStartObject();
             writer.WriteString("path", entry.Path);
-            writer.WriteString("type", entry.Type == TreeEntryType.Dir ? "dir" : "file");
+            writer.WriteString("type", TypeName(entry.Type));
             if (entry.Size is { } size)
             {
                 writer.WriteNumber("size", size);
@@ -93,10 +93,27 @@ internal static class LsCommand
                 writer.WriteNull("mtime");
             }
 
+            if (entry.LinkTarget is { } target)
+            {
+                writer.WriteString("linkTarget", target);
+            }
+            else
+            {
+                writer.WriteNull("linkTarget");
+            }
+
             writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
         writer.WriteEndObject();
     });
+
+    private static string TypeName(TreeEntryType type) => type switch
+    {
+        TreeEntryType.Dir => "dir",
+        TreeEntryType.Symlink => "symlink",
+        TreeEntryType.Junction => "junction",
+        _ => "file",
+    };
 }

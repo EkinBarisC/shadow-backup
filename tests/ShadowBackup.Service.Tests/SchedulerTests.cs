@@ -173,8 +173,8 @@ public sealed class SchedulerTests : IDisposable
 
         await service.AdvanceAsync(TimeSpan.FromMinutes(30));
         await gate.Reached;
-        await service.AdvanceAsync(TimeSpan.FromMinutes(30));
-        await service.AdvanceAsync(TimeSpan.FromMinutes(30));
+        await service.AdvanceWhileRunningAsync(TimeSpan.FromMinutes(30));
+        await service.AdvanceWhileRunningAsync(TimeSpan.FromMinutes(30));
         var whileRunning = await service.RunsAsync();
         gate.Release();
         var runs = await service.WaitForEndedRunsAsync(2);

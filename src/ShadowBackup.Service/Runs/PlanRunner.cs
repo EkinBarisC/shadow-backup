@@ -65,6 +65,18 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
         }
     }
 
+    /// <summary>Whether a run of any plan is starting or in progress (its backup or the forget after it).</summary>
+    internal bool AnyRunning
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _plans.Count > 0;
+            }
+        }
+    }
+
     /// <summary>Starts <paramref name="run"/> for a plan that has none; the caller holds the lock.</summary>
     private Task<RunHandle> StartLocked(PlanRun run)
     {

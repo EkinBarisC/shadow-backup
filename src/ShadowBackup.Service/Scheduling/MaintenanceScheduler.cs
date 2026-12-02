@@ -77,6 +77,9 @@ internal sealed partial class MaintenanceScheduler(RunCoordinator coordinator, I
     /// <summary>Whether the repository's maintenance is running now.</summary>
     public bool IsRunning(Guid repositoryId) => _running.ContainsKey(repositoryId);
 
+    /// <summary>Whether any repository's maintenance is running now.</summary>
+    internal bool AnyRunning => !_running.IsEmpty;
+
     /// <summary>Why a condition holds back the repository's maintenance now; <see langword="null"/> when none does.</summary>
     public string? HeldBack(MaintenanceScheduleRecord schedule)
     {

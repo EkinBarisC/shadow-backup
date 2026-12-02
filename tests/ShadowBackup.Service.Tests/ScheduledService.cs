@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using ShadowBackup.Contracts;
+using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Windows;
 
@@ -50,23 +51,45 @@ internal sealed class ScheduledService : IAsyncDisposable
         return service;
     }
 
-    /// <summary>Moves time forward by <paramref name="by"/>, letting the scheduler act at every point it wakes up on the way.</summary>
-    public async Task AdvanceAsync(TimeSpan by)
+    /// <summary>
+    /// Moves time forward by <paramref name="by"/>, letting the scheduler act at every point it wakes up on the way. Runs
+    /// take no time: before each move it waits until no run is in progress, so a run started on the way ends before the
+    /// next due time comes (otherwise that due time would coalesce into a follow-up starting whenever the run ends).
+    /// </summary>
+    public Task AdvanceAsync(TimeSpan by) => AdvanceAsync(by, runsTakeNoTime: true);
+
+    /// <summary>Moves time forward as <see cref="AdvanceAsync(TimeSpan)"/> does, but while runs are in progress (a test holds one).</summary>
+    public Task AdvanceWhileRunningAsync(TimeSpan by) => AdvanceAsync(by, runsTakeNoTime: false);
+
+    /// <summary>Moves time forward to <paramref name="at"/> as <see cref="AdvanceAsync(TimeSpan)"/> does.</summary>
+    public Task AdvanceToAsync(DateTimeOffset at) => AdvanceAsync(at - Clock.GetUtcNow());
+
+    private async Task AdvanceAsync(TimeSpan by, bool runsTakeNoTime)
     {
         var remaining = by;
         while (Clock.NextTimerIn is { } next && next <= remaining)
         {
+            if (runsTakeNoTime)
+            {
+                await NoRunInProgressAsync();
+            }
+
             var parked = Scheduler.Parked;
             Clock.Advance(next);
             remaining -= next;
             await SettledAsync(parked);
         }
 
-        Clock.Advance(remaining);
-    }
+        if (remaining > TimeSpan.Zero)
+        {
+            if (runsTakeNoTime)
+            {
+                await NoRunInProgressAsync();
+            }
 
-    /// <summary>Moves time forward to <paramref name="at"/> as <see cref="AdvanceAsync"/> does.</summary>
-    public Task AdvanceToAsync(DateTimeOffset at) => AdvanceAsync(at - Clock.GetUtcNow());
+            Clock.Advance(remaining);
+        }
+    }
 
     /// <summary>The PC sleeps for <paramref name="duration"/> (timers stand still) and wakes up.</summary>
     public async Task SleepAsync(TimeSpan duration)
@@ -142,6 +165,22 @@ internal sealed class ScheduledService : IAsyncDisposable
         [.. (await Host.RunsClient().ListAsync(new ListRunsRequest { Limit = 1000 }, cancellationToken: TestContext.Current.CancellationToken)).Runs.Reverse()];
 
     public ValueTask DisposeAsync() => Host.DisposeAsync();
+
+    /// <summary>
+    /// Waits until no run is in progress: no plan's backup or the forget after it, no repository's maintenance, and no
+    /// other run (the gaps between a plan's backup and its forget, and between maintenance runs, count as in progress).
+    /// </summary>
+    private async Task NoRunInProgressAsync()
+    {
+        var runner = Host.Services.GetRequiredService<PlanRunner>();
+        var maintenance = Host.Services.GetRequiredService<MaintenanceScheduler>();
+        var coordinator = Host.Services.GetRequiredService<RunCoordinator>();
+        using var timeout = new CancellationTokenSource(Patience);
+        while (runner.AnyRunning || maintenance.AnyRunning || coordinator.Active.Count > 0)
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+    }
 
     /// <summary>Waits until the scheduler finished a pass after the one it had finished when <paramref name="parkedBefore"/> was read.</summary>
     private async Task SettledAsync(long parkedBefore)

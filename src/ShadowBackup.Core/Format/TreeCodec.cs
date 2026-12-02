@@ -7,7 +7,9 @@ internal static class TreeCodec
 {
     public static byte[] Encode(IEnumerable<TreeNode> nodes)
     {
-        var sorted = nodes.OrderBy(node => node.Name, StringComparer.Ordinal).ToList();
+        var sorted = nodes.OrderBy(node => node.Name, StringComparer.Ordinal)
+            .Select(node => node.Streams is { Count: > 1 } streams ? node with { Streams = [.. streams.OrderBy(stream => stream.Name, StringComparer.Ordinal)] } : node)
+            .ToList();
         for (var i = 1; i < sorted.Count; i++)
         {
             if (sorted[i].Name == sorted[i - 1].Name)

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 
 using ShadowBackup.Compression;
@@ -6,7 +5,6 @@ using ShadowBackup.FileSystem;
 using ShadowBackup.Format;
 using ShadowBackup.Packs;
 using ShadowBackup.Storage;
-using ShadowBackup.Windows;
 
 namespace ShadowBackup.Tests;
 
@@ -26,7 +24,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 20);
-        var (repository, _) = await InitAsync(new FakeDescriptors());
+        var (repository, _) = await InitAsync(new DescriptorFileSystem(FileAcl, FolderAcl));
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
@@ -39,7 +37,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 2);
-        var fake = new FakeDescriptors();
+        var fake = new DescriptorFileSystem(FileAcl, FolderAcl);
         fake.Descriptors["file1.txt"] = Encoding.ASCII.GetBytes("a different descriptor");
         var (repository, _) = await InitAsync(fake);
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
@@ -68,7 +66,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 2);
-        var fake = new FakeDescriptors { RefuseWrite = "file1.txt" };
+        var fake = new DescriptorFileSystem(FileAcl, FolderAcl) { RefuseWrite = "file1.txt" };
         var (repository, _) = await InitAsync(fake);
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
 
@@ -87,7 +85,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 1);
-        var fake = new FakeDescriptors();
+        var fake = new DescriptorFileSystem(FileAcl, FolderAcl);
         var (repository, _) = await InitAsync(fake);
         await repository.BackupAsync(new BackupRequest([source]), Ct);
         fake.Descriptors["file0.txt"] = Encoding.ASCII.GetBytes("changed descriptor");
@@ -104,7 +102,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 2);
-        var fake = new FakeDescriptors { RefuseRead = "file1.txt" };
+        var fake = new DescriptorFileSystem(FileAcl, FolderAcl) { RefuseRead = "file1.txt" };
         var (repository, _) = await InitAsync(fake);
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
@@ -141,7 +139,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 2);
-        var fake = new FakeDescriptors();
+        var fake = new DescriptorFileSystem(FileAcl, FolderAcl);
         var (repository, _) = await InitAsync(fake);
         fake.Descriptors["file0.txt"] = Encoding.ASCII.GetBytes("forgotten descriptor");
         await repository.BackupAsync(new BackupRequest([source]), Ct);
@@ -166,7 +164,7 @@ public sealed class SecurityDescriptorTests
     {
         using var temp = new TempDirectory();
         var source = CreateSource(temp, files: 1);
-        var fake = new FakeDescriptors();
+        var fake = new DescriptorFileSystem(FileAcl, FolderAcl);
         fake.Descriptors["file0.txt"] = Encoding.ASCII.GetBytes("only here");
         var (repository, backend) = await InitAsync(fake);
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
@@ -190,7 +188,7 @@ public sealed class SecurityDescriptorTests
         return source;
     }
 
-    private static async Task<(Repository Repository, IStorageBackend Backend)> InitAsync(FakeDescriptors fake)
+    private static async Task<(Repository Repository, IStorageBackend Backend)> InitAsync(DescriptorFileSystem fake)
     {
         var backend = new InMemoryStorageBackend();
         var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
@@ -223,39 +221,5 @@ public sealed class SecurityDescriptorTests
         }
 
         throw new InvalidOperationException("No pack holds that blob.");
-    }
-
-    /// <summary>Real NTFS metadata, with descriptors by file name (folders and other files get a default) and recorded writes.</summary>
-    private sealed class FakeDescriptors : IFileSystemMetadata
-    {
-        public ConcurrentDictionary<string, byte[]> Descriptors { get; } = new(StringComparer.Ordinal);
-
-        public ConcurrentDictionary<string, byte[]> Written { get; } = new(StringComparer.Ordinal);
-
-        public string? RefuseRead { get; init; }
-
-        public string? RefuseWrite { get; init; }
-
-        public FileMetadata Read(string path) => WindowsFileSystemMetadata.Instance.Read(path);
-
-        public EntryKind Classify(string path, FileAttributes attributes) => WindowsFileSystemMetadata.Instance.Classify(path, attributes);
-
-        public byte[]? ReadSecurityDescriptor(string path) =>
-            Path.GetFileName(path) == RefuseRead ? throw new UnauthorizedAccessException("Access is denied.")
-            : Descriptors.TryGetValue(Path.GetFileName(path), out var descriptor) ? descriptor
-            : Directory.Exists(path) ? FolderAcl
-            : FileAcl;
-
-        public void WriteSecurityDescriptor(string path, byte[] descriptor)
-        {
-            if (Path.GetFileName(path) == RefuseWrite)
-            {
-                throw new UnauthorizedAccessException("This security ID may not be assigned as the owner of this object.");
-            }
-
-            Written[path] = descriptor;
-        }
-
-        public void CreateJunction(string path, string target) => WindowsFileSystemMetadata.Instance.CreateJunction(path, target);
     }
 }

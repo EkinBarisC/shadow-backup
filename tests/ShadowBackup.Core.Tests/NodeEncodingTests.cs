@@ -80,6 +80,24 @@ public sealed class NodeEncodingTests
         Assert.Equal(stored, TreeCodec.Encode([node]));
     }
 
+    [Fact]
+    public void Streams_are_written_in_ordinal_order_of_their_names()
+    {
+        var node = new TreeNode("a.txt", NodeType.File)
+        {
+            Size = 0,
+            Btime = Time,
+            Mtime = Time,
+            Attributes = 32,
+            Streams = [new NodeStream("b", []), new NodeStream("Zone.Identifier", []), new NodeStream("a", [])],
+            Content = [],
+        };
+
+        var json = Encoding.UTF8.GetString(TreeCodec.Encode([node]));
+
+        Assert.Contains(Json("'streams':[{'name':'Zone.Identifier','content':[]},{'name':'a','content':[]},{'name':'b','content':[]}]"), json, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("""{"name":"","content":[]}""")]
     [InlineData("""{"name":"a:b","content":[]}""")]

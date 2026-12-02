@@ -108,3 +108,45 @@ public sealed record RestoreProgress(long FilesTotal, long BytesTotal, long File
 /// <param name="Summary">What was written.</param>
 /// <param name="Warnings">Every warning of the restore.</param>
 public sealed record RestoreResult(RunOutcome Outcome, string SnapshotId, RestoreSummary Summary, IReadOnlyList<RunWarning> Warnings);
+
+/// <summary>
+/// What to Verify. The structural check always runs: every file's name matches the SHA-256 of its contents, index and
+/// packs agree, and every blob a Snapshot references is indexed. <see cref="ReadData"/> adds the data check.
+/// </summary>
+public sealed record VerifyRequest
+{
+    /// <summary>Also decrypt and authenticate the blobs of every pack (or of a sample, see <see cref="ReadDataSubset"/>) and recompute their Blob IDs.</summary>
+    public bool ReadData { get; init; }
+
+    /// <summary>The share of packs whose blobs the data check reads, chosen at random: above 0, at most 1 (all of them).</summary>
+    public double ReadDataSubset { get; init; } = 1.0;
+}
+
+/// <summary>A file or folder of a Snapshot that a problem puts at risk.</summary>
+/// <param name="SnapshotId">The affected Snapshot.</param>
+/// <param name="Path">The path inside the Snapshot (top-level entry first); <see langword="null"/> when the whole Snapshot is affected.</param>
+public sealed record VerifyAffected(string SnapshotId, string? Path);
+
+/// <summary>Damage that Verify found.</summary>
+/// <param name="Subject">The damaged object: a repository file name (for example <c>data/ab/ab12…</c>) or <c>blob &lt;id&gt;</c>.</param>
+/// <param name="Message">What is wrong with it.</param>
+/// <param name="Affected">The Snapshots and files it puts at risk; empty when no Snapshot depends on it.</param>
+public sealed record VerifyProblem(string Subject, string Message, IReadOnlyList<VerifyAffected> Affected);
+
+/// <param name="Snapshots">Snapshot files checked.</param>
+/// <param name="IndexFiles">Index files checked.</param>
+/// <param name="Packs">Indexed packs checked against their content hash and header.</param>
+/// <param name="PacksDataRead">Packs whose blobs were all decrypted and authenticated.</param>
+/// <param name="BlobsRead">Blobs decrypted and authenticated (data check plus every tree blob).</param>
+/// <param name="UnreferencedPacks">Packs no index lists, left by an interrupted run; prune removes them.</param>
+/// <param name="Duration">Wall-clock duration.</param>
+public sealed record VerifySummary(int Snapshots, int IndexFiles, int Packs, int PacksDataRead, long BlobsRead, int UnreferencedPacks, TimeSpan Duration);
+
+/// <summary>The result of Verify. Verify never writes to the Repository.</summary>
+/// <param name="Problems">Every problem found; empty for an intact Repository.</param>
+/// <param name="Summary">What was checked.</param>
+public sealed record VerifyResult(IReadOnlyList<VerifyProblem> Problems, VerifySummary Summary)
+{
+    /// <summary>Whether Verify found no problem.</summary>
+    public bool IsIntact => Problems.Count == 0;
+}

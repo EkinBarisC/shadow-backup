@@ -105,6 +105,24 @@ public sealed class ChangeDetectionTests
         Assert.Equal(first.SnapshotId, (await snapshots.ReadAsync(second.SnapshotId, Ct)).Parent);
     }
 
+    [Fact]
+    public async Task The_parent_of_a_plan_backup_is_the_latest_snapshot_of_that_plan()
+    {
+        using var temp = new TempDirectory();
+        var source = await CreateSourceAsync(temp);
+        var plan = new SnapshotPlan(Guid.NewGuid(), "Documents");
+        var repository = await TestRepository.InitSmallAsync(new InMemoryStorageBackend(), "pw", Ct);
+        var manual = await repository.BackupAsync(new BackupRequest([source]), Ct);
+        var first = await repository.BackupAsync(new BackupRequest([source]) { Plan = plan }, Ct);
+        var second = await repository.BackupAsync(new BackupRequest([source]) { Plan = plan }, Ct);
+        var snapshots = new Snapshots.SnapshotStore(repository.Backend, repository.Keys);
+
+        Assert.True(first.Summary.BytesRead > 0, "A plan's first backup has no parent, even if a manual one of the same folder exists.");
+        Assert.Equal(0, second.Summary.BytesRead);
+        Assert.Equal(first.SnapshotId, (await snapshots.ReadAsync(second.SnapshotId, Ct)).Parent);
+        Assert.NotEqual(manual.SnapshotId, (await snapshots.ReadAsync(first.SnapshotId, Ct)).Parent);
+    }
+
     internal static async Task<string> CreateSourceAsync(TempDirectory temp)
     {
         var source = temp.Combine("source");

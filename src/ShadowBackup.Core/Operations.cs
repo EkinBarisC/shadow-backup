@@ -26,6 +26,12 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     /// The Parent snapshot is still recorded.
     /// </summary>
     public bool ForceReread { get; init; }
+
+    /// <summary>
+    /// The Plan this backup runs for, recorded in the Snapshot; <see langword="null"/> for a manual backup.
+    /// The Parent snapshot is the latest snapshot of this Plan.
+    /// </summary>
+    public SnapshotPlan? Plan { get; init; }
 }
 
 /// <summary>Live progress of a backup Run; counts so far.</summary>

@@ -36,7 +36,7 @@ internal sealed class BackupRun(
         var host = Environment.MachineName;
         var paths = sources.Select(source => source.Info.FullName).ToList();
 
-        var parent = await snapshots.FindParentAsync(host, paths, cancellationToken).ConfigureAwait(false);
+        var parent = await snapshots.FindParentAsync(request.Plan?.Id, host, paths, cancellationToken).ConfigureAwait(false);
         var changes = parent is { } found && !request.ForceReread
             ? await ParentSnapshotChangeSource.OpenAsync(reader, index, found.Snapshot.Tree, cancellationToken).ConfigureAwait(false)
             : ReadEverythingChangeSource.Instance;
@@ -71,7 +71,10 @@ internal sealed class BackupRun(
             Tags: [.. request.Tags],
             Outcome: outcome == RunOutcome.Succeeded ? "succeeded" : "completedWithWarnings",
             Summary: new SnapshotSummary(summary.Files, summary.Dirs, summary.BytesRead, summary.BytesAdded, summary.Warnings, (long)summary.Duration.TotalMilliseconds),
-            Program: ProgramName);
+            Program: ProgramName)
+        {
+            Plan = request.Plan is { } plan ? new SnapshotPlanDocument(plan.Id, plan.Name) : null,
+        };
         var snapshotId = await snapshots.WriteAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
     }

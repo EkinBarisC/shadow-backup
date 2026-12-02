@@ -43,26 +43,40 @@ internal sealed class SnapshotStore(IStorageBackend backend, RepositoryKeys keys
         };
     }
 
-    /// <summary>
-    /// The Parent snapshot for a backup of <paramref name="paths"/> on <paramref name="host"/>: the latest snapshot with the
-    /// same host and the same source paths (until plans exist, the sources identify the plan). <see langword="null"/> if none.
-    /// </summary>
-    public async Task<(string Id, SnapshotDocument Snapshot)?> FindParentAsync(string host, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    /// <summary>Reads every snapshot in the repository, in ID order.</summary>
+    public async Task<List<(string Id, SnapshotDocument Snapshot)>> ReadAllAsync(CancellationToken cancellationToken)
     {
-        (string Id, SnapshotDocument Snapshot)? latest = null;
-        var names = new List<string>();
+        var ids = new List<string>();
         await foreach (var name in backend.ListAsync(RepositoryLayout.SnapshotsPrefix, cancellationToken).ConfigureAwait(false))
         {
-            names.Add(name);
+            ids.Add(name[RepositoryLayout.SnapshotsPrefix.Length..]);
         }
 
-        foreach (var name in names)
+        var snapshots = new List<(string, SnapshotDocument)>(ids.Count);
+        foreach (var id in ids)
         {
-            var id = name[RepositoryLayout.SnapshotsPrefix.Length..];
-            var snapshot = await ReadAsync(id, cancellationToken).ConfigureAwait(false);
-            if (string.Equals(snapshot.Host, host, StringComparison.OrdinalIgnoreCase)
-                && snapshot.Paths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase)
-                && (latest is null || snapshot.Time > latest.Value.Snapshot.Time))
+            snapshots.Add((id, await ReadAsync(id, cancellationToken).ConfigureAwait(false)));
+        }
+
+        return snapshots;
+    }
+
+    /// <summary>
+    /// The Parent snapshot (docs/format.md §13.1): the latest snapshot of the same Plan, or for a manual backup
+    /// (<paramref name="plan"/> is <see langword="null"/>) the latest one from the same host with the same source paths.
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    public async Task<(string Id, SnapshotDocument Snapshot)?> FindParentAsync(
+        Guid? plan, string host, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        (string Id, SnapshotDocument Snapshot)? latest = null;
+        foreach (var (id, snapshot) in await ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var samePlan = plan is { } planId
+                ? snapshot.Plan?.Id == planId
+                : string.Equals(snapshot.Host, host, StringComparison.OrdinalIgnoreCase)
+                    && snapshot.Paths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
+            if (samePlan && (latest is null || snapshot.Time > latest.Value.Snapshot.Time))
             {
                 latest = (id, snapshot);
             }

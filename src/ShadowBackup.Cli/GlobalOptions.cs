@@ -17,6 +17,13 @@ internal sealed class GlobalOptions
         Recursive = true,
     };
 
+    public Option<int> LockWait { get; } = new("--lock-wait")
+    {
+        Description = "Seconds to wait for a conflicting lock (e.g. a running prune) to be released before giving up. Default: 0, fail at once.",
+        HelpName = "seconds",
+        Recursive = true,
+    };
+
     public Option<bool> Verbose { get; } = new("--verbose", "-v")
     {
         Description = "Write structured (JSON) logs, including error details, to standard error.",

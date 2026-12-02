@@ -185,8 +185,9 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 - Snapshots are encrypted JSON without compression; they are small.
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
-- `parent` is the Parent snapshot the run compared against (§13.1), or `null` for the first backup of these sources. It is informational: restore never needs it.
-- Not written yet: `ownerSid`, `plan` and `shadowCopy` (omitted until their tickets).
+- `parent` is the Parent snapshot the run compared against (§13.1), or `null` for the first backup of the plan or sources. It is informational: restore never needs it.
+- `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
+- Not written yet: `ownerSid` and `shadowCopy` (omitted until their tickets).
 
 ## 12. Locks (`locks/<id>`, encrypted, JSON)
 
@@ -194,15 +195,17 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 { "exclusive": false, "host": "DESKTOP-1", "pid": 1234, "operation": "backup", "time": "...", "refreshed": "..." }
 ```
 
-- The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one.
-- A lock is **stale** if it has not been refreshed for 30 minutes. A stale lock is removed only if it was created by the same host with a dead PID, or after explicit user confirmation.
-- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist.
+- The holder refreshes the lock every 5 minutes by writing a new lock and deleting the old one. `time` stays the time the lock was first taken; `refreshed` is the time of the latest write. Both are UTC.
+- A lock is **stale** if its `refreshed` time is more than 30 minutes before the reader's clock. A stale lock is removed only if it was created by the same host (machine name, compared case-insensitively) with a dead PID, or after explicit user confirmation (`locks --remove`). A lock that is not stale is removed only when the user forces it.
+- Exclusive and shared locks are mutually exclusive. Any number of shared locks may coexist. Backup, restore and forget take a shared lock; prune takes an exclusive one.
+- Acquiring, since the backend has no compare-and-swap: list the locks and stop if a conflicting one is held (after removing conflicting locks that are stale with a dead same-host PID); write the new lock; list again, and if a conflicting lock is now present, delete the new lock and treat the repository as locked. Two racing acquirers may both back off, but never both proceed. A caller may poll and retry until a wait timeout instead of failing at once.
+- Releasing deletes the lock. A process that crashes leaves its lock, which turns stale after 30 minutes.
 
 ## 13. Operation protocols
 
 ### 13.1 Backup (shared lock)
 
-1. Load the index and the parent snapshot. Until plans exist, the parent is the latest snapshot (by `time`) with the same `host` and the same `paths` in the same order, compared case-insensitively.
+1. Load the index and the parent snapshot. The parent is the latest snapshot (by `time`) of the same `plan` (by `id`). For a manual backup (no plan) it is the latest snapshot with the same `host` and the same `paths` in the same order, compared case-insensitively.
 2. Walk the sources inside one VSS snapshot set. For each file:
    - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step.
    - Otherwise, chunk the file, compute Blob IDs, and queue only the blobs not already in the index.

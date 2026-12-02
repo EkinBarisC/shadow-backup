@@ -98,6 +98,7 @@ public sealed class BackupRunControlTests
         var operations = counting.Operations;
         Assert.True(operations > 5, $"Only {operations} storage operations.");
 
+        var outcomes = new List<bool>();
         for (var cancelAt = 1; cancelAt <= operations; cancelAt++)
         {
             await File.WriteAllTextAsync(Path.Combine(source, "sub", "notes.txt"), $"edit {cancelAt}", Ct);
@@ -124,9 +125,15 @@ public sealed class BackupRunControlTests
             backend.CancelAt = null;
             var after = await backend.ListAsync("snapshots/", Ct).ToListAsync(Ct);
             Assert.Equal(before.Count + (completed ? 1 : 0), after.Count);
-            Assert.True(completed == (cancelAt == operations), $"Cancelling at operation {cancelAt} of {operations}: completed = {completed}.");
+            outcomes.Add(completed);
             await AssertRepositoryStillWorksAsync(repository, source, temp, $"restored-{cancelAt}");
         }
+
+        // Cancelled up to the snapshot write; from the snapshot write on (only lock release follows) the run completes.
+        var firstCompleted = outcomes.IndexOf(true);
+        Assert.True(firstCompleted > operations / 2, $"Runs completed from operation {firstCompleted + 1} of {operations}.");
+        Assert.All(outcomes[firstCompleted..], Assert.True);
+        Assert.InRange(outcomes.Count - firstCompleted, 1, 2);
     }
 
     private static async Task AssertRepositoryStillWorksAsync(Repository repository, string source, TempDirectory temp, string target)

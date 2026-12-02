@@ -27,7 +27,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 
 | Term | Meaning |
 |---|---|
-| **Run** | One execution of a plan (or a manual action). It has an outcome: **Succeeded**, **Completed with warnings**, **Failed**, **Cancelled** or **Interrupted**. The service keeps each run, with every warning, in its run history. |
+| **Run** | One execution of a plan, a manual action or a **Maintenance run**. It has an outcome: **Succeeded**, **Completed with warnings**, **Failed**, **Cancelled** or **Interrupted**. The service keeps each run, with every warning, in its run history. |
 | **Interrupted** | The status of a run the service could not finish because it stopped in the middle (a shutdown, a crash or a power loss). A crashed run is marked Interrupted when the service starts again. The next backup reuses the data the interrupted run already stored. |
 | **Backup** | A run that produces a new snapshot. |
 | **Restore** | Writing the contents of a snapshot (or part of one) to the original or another location. |
@@ -36,6 +36,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Retention policy** | The rules (GFS: hourly, daily, weekly, monthly, yearly, plus keep-last-N) that decide which snapshots of a plan are kept. |
 | **Forget** | Removing snapshots that fall outside the retention policy. This only deletes snapshot files. |
 | **Prune** | Removing data that no snapshot references anymore: it repacks, writes new indexes, and only then deletes. Crash-safe by construction. |
+| **Maintenance run** | A prune or verify that the service starts on its own, on the repository's **maintenance schedule** (by default a weekly prune, a weekly structural verify and a monthly data verify of 5% of the packs). It runs at background priority, follows the scheduler's catch-up and conditions, and appears in run history like any other run. The forget that applies a plan's retention policy after each successful backup is a run too, recorded with the trigger `retention`. |
 | **Warning** | A non-fatal problem recorded against a run, for example a skipped cloud placeholder or a VSS fallback. Warnings are never silent. |
 
 ## Product

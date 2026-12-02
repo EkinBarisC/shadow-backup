@@ -112,13 +112,16 @@ internal sealed class ScheduledService : IAsyncDisposable
         await SettledAsync(parkedBefore: 0);
     }
 
-    /// <summary>Waits until at least <paramref name="count"/> runs ended, and returns every run, oldest first.</summary>
-    public async Task<IReadOnlyList<RunInfo>> WaitForEndedRunsAsync(int count)
+    /// <summary>Waits until at least <paramref name="count"/> backup runs ended, and returns every backup run, oldest first.</summary>
+    public Task<IReadOnlyList<RunInfo>> WaitForEndedRunsAsync(int count) => WaitForEndedRunsAsync(count, RunKind.Backup);
+
+    /// <summary>Waits until at least <paramref name="count"/> runs of <paramref name="kind"/> ended, and returns every run of that kind, oldest first.</summary>
+    public async Task<IReadOnlyList<RunInfo>> WaitForEndedRunsAsync(int count, RunKind kind)
     {
         using var timeout = new CancellationTokenSource(Patience);
         while (true)
         {
-            var runs = await RunsAsync();
+            var runs = (await AllRunsAsync()).Where(r => r.Kind == kind).ToList();
             if (runs.Count(r => r.Status != RunStatus.Running) >= count)
             {
                 return runs;
@@ -128,8 +131,14 @@ internal sealed class ScheduledService : IAsyncDisposable
         }
     }
 
-    /// <summary>Every run in history, oldest first.</summary>
-    public async Task<IReadOnlyList<RunInfo>> RunsAsync() =>
+    /// <summary>
+    /// Every backup run in history, oldest first. The forget after each plan backup and the repository's maintenance runs
+    /// are left out: <see cref="AllRunsAsync"/> has them.
+    /// </summary>
+    public async Task<IReadOnlyList<RunInfo>> RunsAsync() => [.. (await AllRunsAsync()).Where(r => r.Kind == RunKind.Backup)];
+
+    /// <summary>Every run in history, of every kind, oldest first.</summary>
+    public async Task<IReadOnlyList<RunInfo>> AllRunsAsync() =>
         [.. (await Host.RunsClient().ListAsync(new ListRunsRequest { Limit = 1000 }, cancellationToken: TestContext.Current.CancellationToken)).Runs.Reverse()];
 
     public ValueTask DisposeAsync() => Host.DisposeAsync();

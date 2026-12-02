@@ -303,8 +303,9 @@ message RunInfo {
   repeated string sources = 7;
   // The plan it ran for; empty for none.
   string plan_name = 8;
-  // What started it: "manual" for a client's request (Runs.Backup, Plans.Run), "schedule" for a plan's trigger,
-  // "catch-up" for a run that came due while the PC was off or asleep.
+  // What started it: "manual" for a client's request (Runs.Backup, Plans.Run), "schedule" for a plan's trigger or a
+  // repository's maintenance schedule, "catch-up" for a run that came due while the PC was off or asleep, "retention"
+  // for the forget that applies a plan's retention policy after its backup.
   string trigger = 9;
   google.protobuf.Timestamp started_at = 10;
   // Unset while running.
@@ -325,6 +326,39 @@ message RunInfo {
   // A restore's work; unset when it ended before it began restoring (a missing path, a damaged snapshot), and for
   // other kinds.
   RestoreSummary restore_summary = 21;
+  // A verify's findings; unset when it ended before it began checking, and for other kinds.
+  VerifyRunSummary verify_summary = 22;
+  // What a prune reclaimed; unset when it ended before it began, for a dry run, and for other kinds.
+  PruneRunSummary prune_summary = 23;
+  // What a forget removed; unset when it ended before it began, for a dry run, and for other kinds.
+  ForgetRunSummary forget_summary = 24;
+}
+
+// What run history keeps of a verify (the full report goes only to the clients watching it).
+message VerifyRunSummary {
+  // Indexed packs checked against their content hash and header.
+  int32 packs = 1;
+  // Packs whose blobs were decrypted and authenticated (a data verify).
+  int32 packs_data_read = 2;
+  // Problems found: 0 for an intact repository.
+  int32 problems = 3;
+  google.protobuf.Duration duration = 4;
+}
+
+// What run history keeps of a prune: the space it reclaimed.
+message PruneRunSummary {
+  // Packs deleted: unused ones and ones an interrupted run left.
+  int32 packs_deleted = 1;
+  int32 packs_repacked = 2;
+  // Stored bytes removed, minus the bytes of the new packs.
+  int64 bytes_freed = 3;
+  google.protobuf.Duration duration = 4;
+}
+
+// What run history keeps of a forget.
+message ForgetRunSummary {
+  int32 kept = 1;
+  int32 removed = 2;
 }
 
 // The numbers of a restore (Core RestoreSummary).

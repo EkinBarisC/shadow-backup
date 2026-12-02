@@ -22,6 +22,8 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
 
     public DbSet<PlanScheduleRecord> PlanSchedules => Set<PlanScheduleRecord>();
 
+    public DbSet<MaintenanceScheduleRecord> MaintenanceSchedules => Set<MaintenanceScheduleRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var repository = modelBuilder.Entity<RepositoryRegistration>();
@@ -80,6 +82,15 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
         schedule.Property(s => s.LastDueAt).HasConversion(new DateTimeOffsetToBinaryConverter());
         schedule.Property(s => s.NextDueAt).HasConversion(new DateTimeOffsetToBinaryConverter());
         schedule.Property(s => s.WaitingSince).HasConversion(new DateTimeOffsetToBinaryConverter());
+
+        var maintenance = modelBuilder.Entity<MaintenanceScheduleRecord>();
+        maintenance.ToTable("MaintenanceSchedules");
+        maintenance.HasKey(m => m.RepositoryId);
+        maintenance.HasOne<RepositoryRegistration>().WithOne().HasForeignKey<MaintenanceScheduleRecord>(m => m.RepositoryId).OnDelete(DeleteBehavior.Cascade);
+        maintenance.Property(m => m.LastPruneAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        maintenance.Property(m => m.LastVerifyAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        maintenance.Property(m => m.LastDataVerifyAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        maintenance.Property(m => m.WaitingSince).HasConversion(new DateTimeOffsetToBinaryConverter());
     }
 }
 
@@ -178,6 +189,25 @@ internal sealed class RunRecord
     public long? FilesSkipped { get; set; }
 
     public long? FilesFailed { get; set; }
+
+    // A verify's findings (Packs checked, PacksDataRead, ProblemsFound); null for other kinds and when it ended before checking.
+    public int? Packs { get; set; }
+
+    public int? PacksDataRead { get; set; }
+
+    public int? ProblemsFound { get; set; }
+
+    // What a prune reclaimed; null for other kinds, dry runs, and when it ended before it began.
+    public int? PacksDeleted { get; set; }
+
+    public int? PacksRepacked { get; set; }
+
+    public long? BytesFreed { get; set; }
+
+    // What a forget kept and removed; null for other kinds, dry runs, and when it ended before it began.
+    public int? SnapshotsKept { get; set; }
+
+    public int? SnapshotsRemoved { get; set; }
 }
 
 /// <summary>One warning of a run, in the order it was recorded.</summary>
@@ -347,5 +377,54 @@ internal sealed class PlanScheduleRecord
     public string? LastOutcome { get; set; }
 
     /// <summary>Since when a run held back by a condition waits for it to clear; <see langword="null"/> when none waits.</summary>
+    public DateTimeOffset? WaitingSince { get; set; }
+}
+
+/// <summary>
+/// A repository's maintenance schedule (ADR 0012, ADR 0015): how often the service prunes it and verifies it, and when
+/// each last came due. The scheduler starts a Maintenance run when an interval has passed since the last one. One per
+/// registered repository, created with the defaults when the scheduler or a client first looks at it.
+/// </summary>
+internal sealed class MaintenanceScheduleRecord
+{
+    /// <summary>The default interval of prune: weekly.</summary>
+    public const int DefaultPruneEveryDays = 7;
+
+    /// <summary>The default interval of structural verify: weekly.</summary>
+    public const int DefaultVerifyEveryDays = 7;
+
+    /// <summary>The default interval of data verify: monthly (every 30 days).</summary>
+    public const int DefaultDataVerifyEveryDays = 30;
+
+    /// <summary>The default share of packs a data verify reads: 5%.</summary>
+    public const int DefaultDataVerifyPercent = 5;
+
+    public Guid RepositoryId { get; set; }
+
+    /// <summary>Days between prunes; <see langword="null"/> for never.</summary>
+    public int? PruneEveryDays { get; set; } = DefaultPruneEveryDays;
+
+    /// <summary>Days between structural verifies; <see langword="null"/> for never.</summary>
+    public int? VerifyEveryDays { get; set; } = DefaultVerifyEveryDays;
+
+    /// <summary>Days between data verifies (a structural verify that also reads a sample of packs); <see langword="null"/> for never.</summary>
+    public int? DataVerifyEveryDays { get; set; } = DefaultDataVerifyEveryDays;
+
+    /// <summary>The share of packs a data verify reads, in percent (1 to 100).</summary>
+    public int DataVerifyPercent { get; set; } = DefaultDataVerifyPercent;
+
+    /// <summary>Condition: maintenance waits while the PC runs on battery.</summary>
+    public bool NotOnBattery { get; set; } = true;
+
+    /// <summary>When a prune last came due (or the repository was registered): the prune interval counts from here.</summary>
+    public DateTimeOffset LastPruneAt { get; set; }
+
+    /// <summary>When a verify of either kind last came due: the structural verify interval counts from here.</summary>
+    public DateTimeOffset LastVerifyAt { get; set; }
+
+    /// <summary>When a data verify last came due: the data verify interval counts from here.</summary>
+    public DateTimeOffset LastDataVerifyAt { get; set; }
+
+    /// <summary>Since when due maintenance waits for its conditions to clear; <see langword="null"/> when none waits.</summary>
     public DateTimeOffset? WaitingSince { get; set; }
 }

@@ -4,6 +4,8 @@ package shadowbackup.v1;
 
 option csharp_namespace = "ShadowBackup.Contracts";
 
+import "google/protobuf/timestamp.proto";
+
 // The Repositories registered with the service. The service keeps each one's master key DPAPI-protected, so plans
 // run into it without a password. A repository is addressed by its registered name or its ID.
 service Repositories {
@@ -26,6 +28,13 @@ service Repositories {
 
   // Generates a new recovery key and invalidates the old one, using the stored key. Its owner or an administrator.
   rpc NewRecoveryKey(NewRecoveryKeyRequest) returns (NewRecoveryKeyReply);
+
+  // The repository's maintenance schedule (prune and verify) and when each maintenance run comes due next. Any member
+  // may call it.
+  rpc GetMaintenance(GetMaintenanceRequest) returns (MaintenanceInfo);
+
+  // Replaces the repository's maintenance schedule. Administrators only.
+  rpc SetMaintenance(SetMaintenanceRequest) returns (MaintenanceInfo);
 }
 
 // What kind of Destination a repository lives on.
@@ -120,4 +129,43 @@ message RepositoryInfo {
   bool has_share_credential = 6;
   // The SID of the account that registered it.
   string owner_sid = 7;
+}
+
+// When the service maintains a repository on its own: Maintenance runs (prune, structural verify, data verify) on the
+// scheduler, at background priority. Every interval counts from the run before (or from when the repository was
+// registered). Default: prune weekly, structural verify weekly, a data verify of 5% of the packs every 30 days.
+message MaintenanceSchedule {
+  // Days between prunes; 0 for never.
+  uint32 prune_every_days = 1;
+  // Days between structural verifies; 0 for never.
+  uint32 verify_every_days = 2;
+  // Days between data verifies (a structural verify that also reads a sample of the packs); 0 for never.
+  uint32 data_verify_every_days = 3;
+  // The share of packs a data verify reads, in percent: 1 to 100.
+  uint32 data_verify_percent = 4;
+  // Condition: maintenance waits while the PC runs on battery.
+  bool not_on_battery = 5;
+}
+
+message GetMaintenanceRequest {
+  // Name or ID.
+  string repository = 1;
+}
+
+message SetMaintenanceRequest {
+  // Name or ID.
+  string repository = 1;
+  // The whole schedule; replaces the stored one.
+  MaintenanceSchedule schedule = 2;
+}
+
+message MaintenanceInfo {
+  RepositoryInfo repository = 1;
+  MaintenanceSchedule schedule = 2;
+  // When each comes due next; unset for never.
+  google.protobuf.Timestamp next_prune_at = 3;
+  google.protobuf.Timestamp next_verify_at = 4;
+  google.protobuf.Timestamp next_data_verify_at = 5;
+  // Maintenance is due but waits for its conditions (AC power).
+  bool waiting_for_conditions = 6;
 }

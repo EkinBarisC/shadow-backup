@@ -14,6 +14,43 @@ namespace ShadowBackup.Service.State.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("ShadowBackup.Service.State.MaintenanceScheduleRecord", b =>
+                {
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DataVerifyEveryDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DataVerifyPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastDataVerifyAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastPruneAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastVerifyAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("NotOnBattery")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PruneEveryDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VerifyEveryDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("WaitingSince")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("RepositoryId");
+
+                    b.ToTable("MaintenanceSchedules", (string)null);
+                });
+
             modelBuilder.Entity("ShadowBackup.Service.State.PlanRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -180,6 +217,9 @@ namespace ShadowBackup.Service.State.Migrations
                     b.Property<long?>("BytesAdded")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("BytesFreed")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("BytesRead")
                         .HasColumnType("INTEGER");
 
@@ -214,11 +254,26 @@ namespace ShadowBackup.Service.State.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Packs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PacksDataRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PacksDeleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PacksRepacked")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid?>("PlanId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PlanName")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProblemsFound")
+                        .HasColumnType("INTEGER");
 
                     b.Property<Guid>("RepositoryId")
                         .HasColumnType("TEXT");
@@ -229,6 +284,12 @@ namespace ShadowBackup.Service.State.Migrations
 
                     b.Property<string>("SnapshotId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("SnapshotsKept")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SnapshotsRemoved")
+                        .HasColumnType("INTEGER");
 
                     b.PrimitiveCollection<string>("Sources")
                         .IsRequired()
@@ -286,6 +347,15 @@ namespace ShadowBackup.Service.State.Migrations
                         .IsUnique();
 
                     b.ToTable("RunWarnings", (string)null);
+                });
+
+            modelBuilder.Entity("ShadowBackup.Service.State.MaintenanceScheduleRecord", b =>
+                {
+                    b.HasOne("ShadowBackup.Service.State.RepositoryRegistration", null)
+                        .WithOne()
+                        .HasForeignKey("ShadowBackup.Service.State.MaintenanceScheduleRecord", "RepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ShadowBackup.Service.State.PlanScheduleRecord", b =>

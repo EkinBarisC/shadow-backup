@@ -14,31 +14,68 @@ namespace ShadowBackup.Service.Runs;
 /// the report the clients watching the run get. A run outlives the call that started it, so these capture what they
 /// need of the caller (SID, administrator or not) up front.
 /// </summary>
-internal static class MaintenanceRuns
+internal static partial class MaintenanceRuns
 {
     /// <summary>
     /// Verifies the repository. For a standard user (<paramref name="ownerSid"/> set) the report names affected files only
-    /// in that user's own snapshots: other accounts' paths are not theirs to see.
+    /// in that user's own snapshots: other accounts' paths are not theirs to see. Damage found is a critical event, so it
+    /// reaches the Windows Event Log whoever started the verify.
     /// </summary>
     public static RunWork Verify(VerifyRequest request, string? ownerSid) => async (repository, run, cancellationToken) =>
     {
         var result = await repository.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (result.Problems.Count > 0)
+        {
+            LogDamageFound(repository.Logger, run.Started.RepositoryName, run.Started.Id, result.Problems.Count, result.Problems[0].Subject, result.Problems[0].Message);
+        }
+
         var problems = ownerSid is null ? result.Problems : await OwnAffectedOnlyAsync(repository, result.Problems, ownerSid, cancellationToken).ConfigureAwait(false);
         var error = result.Error ?? (problems.Count == 0 ? null : problems.Count == 1 ? "Verify found 1 problem." : $"Verify found {problems.Count} problems.");
-        return new RunEnd(result.Outcome, result.Warnings) { Error = error, Report = new RunEvent { Verify = ToReport(result, problems) } };
+        return new RunEnd(result.Outcome, result.Warnings)
+        {
+            Error = error,
+            Report = new RunEvent { Verify = ToReport(result, problems) },
+            Summarize = record =>
+            {
+                record.Packs = result.Summary.Packs;
+                record.PacksDataRead = result.Summary.PacksDataRead;
+                record.ProblemsFound = result.Problems.Count;
+                record.DurationMs = (long)result.Summary.Duration.TotalMilliseconds;
+            },
+        };
     };
 
     /// <summary>Applies a retention policy; <see cref="ForgetRequest.Filter"/> already limits a standard user to their own snapshots.</summary>
     public static RunWork Forget(ForgetRequest request) => async (repository, run, cancellationToken) =>
     {
         var result = await repository.ForgetAsync(request, cancellationToken).ConfigureAwait(false);
-        return new RunEnd(result.Outcome, result.Warnings) { Error = result.Error, Report = new RunEvent { Forget = ToReport(result) } };
+        return new RunEnd(result.Outcome, result.Warnings)
+        {
+            Error = result.Error,
+            Report = new RunEvent { Forget = ToReport(result) },
+            Summarize = result.DryRun ? null : record =>
+            {
+                record.SnapshotsKept = result.Kept;
+                record.SnapshotsRemoved = result.Removed;
+            },
+        };
     };
 
     public static RunWork Prune(PruneRequest request) => async (repository, run, cancellationToken) =>
     {
         var result = await repository.PruneAsync(request, cancellationToken).ConfigureAwait(false);
-        return new RunEnd(result.Outcome, result.Warnings) { Error = result.Error, Report = new RunEvent { Prune = ToReport(result) } };
+        return new RunEnd(result.Outcome, result.Warnings)
+        {
+            Error = result.Error,
+            Report = new RunEvent { Prune = ToReport(result) },
+            Summarize = result.DryRun ? null : record =>
+            {
+                record.PacksDeleted = result.Summary.PacksDeleted + result.Summary.UnreferencedPacksDeleted;
+                record.PacksRepacked = result.Summary.PacksRepacked;
+                record.BytesFreed = result.Summary.BytesFreed;
+                record.DurationMs = (long)result.Summary.Duration.TotalMilliseconds;
+            },
+        };
     };
 
     /// <summary>Replaces the password. The master key stays the same, so the key the service stores keeps working.</summary>
@@ -159,4 +196,7 @@ internal static class MaintenanceRuns
             },
         };
     }
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Verify run {RunId} found {Problems} problem(s) in repository {Repository}: it is damaged. The first: {Subject}: {Problem}. Run 'shadow-backup runs show' for the run and 'shadow-backup verify --repo' for every problem and the snapshots they affect.")]
+    private static partial void LogDamageFound(ILogger logger, string repository, Guid runId, int problems, string subject, string problem);
 }

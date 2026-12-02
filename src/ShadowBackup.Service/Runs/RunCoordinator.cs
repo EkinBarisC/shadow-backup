@@ -141,6 +141,8 @@ internal sealed partial class RunCoordinator(
             OwnerSid = start.OwnerSid,
             RepositoryId = start.Repository.Id,
             RepositoryName = start.Repository.Name,
+            PlanId = start.Plan?.Id,
+            PlanName = start.Plan?.Name,
             StartedAt = time.GetUtcNow(),
         };
 
@@ -171,33 +173,60 @@ internal sealed partial class RunCoordinator(
     /// Records a run of <paramref name="start"/> that a condition held back, as Skipped with <paramref name="reason"/>. It
     /// never starts: the scheduler starts a new run once the condition clears.
     /// </summary>
-    public async Task<RunRecord> RecordSkippedAsync(BackupStart start, string reason, CancellationToken cancellationToken)
+    public Task<RunRecord> RecordSkippedAsync(BackupStart start, string reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(start);
+        return RecordSkippedAsync(
+            new RunRecord
+            {
+                Kind = RunKindValue.Backup,
+                Trigger = start.Trigger,
+                OwnerSid = start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
+                RepositoryId = start.Repository.Id,
+                RepositoryName = start.Repository.Name,
+                Sources = [.. start.Request.Sources],
+                PlanId = start.Request.Plan?.Id,
+                PlanName = start.Request.Plan?.Name,
+            },
+            reason,
+            cancellationToken);
+    }
+
+    /// <summary>Records a run of another kind (a maintenance run) that a condition held back, as Skipped with <paramref name="reason"/>.</summary>
+    public Task<RunRecord> RecordSkippedAsync(RunStart start, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        return RecordSkippedAsync(
+            new RunRecord
+            {
+                Kind = start.Kind,
+                Trigger = start.Trigger,
+                OwnerSid = start.OwnerSid,
+                RepositoryId = start.Repository.Id,
+                RepositoryName = start.Repository.Name,
+                PlanId = start.Plan?.Id,
+                PlanName = start.Plan?.Name,
+            },
+            reason,
+            cancellationToken);
+    }
+
+    private async Task<RunRecord> RecordSkippedAsync(RunRecord record, string reason, CancellationToken cancellationToken)
+    {
         var now = time.GetUtcNow();
-        var record = new RunRecord
-        {
-            Id = Guid.NewGuid(),
-            Kind = RunKindValue.Backup,
-            Status = RunStatusValue.Skipped,
-            Trigger = start.Trigger,
-            OwnerSid = start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
-            RepositoryId = start.Repository.Id,
-            RepositoryName = start.Repository.Name,
-            Sources = [.. start.Request.Sources],
-            PlanId = start.Request.Plan?.Id,
-            PlanName = start.Request.Plan?.Name,
-            StartedAt = now,
-            EndedAt = now,
-            Error = reason,
-        };
+        record.Id = Guid.NewGuid();
+        record.Status = RunStatusValue.Skipped;
+        record.StartedAt = now;
+        record.EndedAt = now;
+        record.Error = reason;
 
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
         db.Runs.Add(record);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        metrics.Skipped(BackupKind);
-        LogRunSkipped(logger, record.Id, record.PlanName, reason);
+        var kind = KindName(record.Kind);
+        metrics.Skipped(kind);
+        LogRunSkipped(logger, record.Id, kind, record.RepositoryName, reason);
         return record;
     }
 
@@ -428,6 +457,11 @@ internal sealed partial class RunCoordinator(
         var warnings = new List<RunWarning>();
         Contracts.RunEvent? report = null;
         var queued = true;
+        if (start.Priority == RunPriority.Background)
+        {
+            BackgroundMode.EnterForCurrentFlow();
+        }
+
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -450,6 +484,7 @@ internal sealed partial class RunCoordinator(
                 _ => RunStatusValue.Failed,
             };
             record.Error = end.Error;
+            end.Summarize?.Invoke(record);
             warnings.AddRange(end.Warnings);
             report = end.Report;
         }
@@ -547,8 +582,8 @@ internal sealed partial class RunCoordinator(
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} ({Kind}) into {Repository} started for {OwnerSid} ({Trigger})")]
     private static partial void LogRunStarted(ILogger logger, Guid runId, string kind, string repository, string ownerSid, string trigger);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} of plan {PlanName} skipped: {Reason}")]
-    private static partial void LogRunSkipped(ILogger logger, Guid runId, string? planName, string reason);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} ({Kind}) into {Repository} skipped: {Reason}")]
+    private static partial void LogRunSkipped(ILogger logger, Guid runId, string kind, string repository, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} reads only what {Account} may read")]
     private static partial void LogReadGated(ILogger logger, Guid runId, string account);
@@ -623,7 +658,14 @@ internal sealed record RestoreStart(
 /// <param name="OwnerSid">The account the run belongs to.</param>
 /// <param name="LockWait">How long to wait for a conflicting repository lock.</param>
 /// <param name="Trigger">What started it.</param>
-internal sealed record RunStart(RunKindValue Kind, RepositoryRegistration Repository, string OwnerSid, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger);
+internal sealed record RunStart(RunKindValue Kind, RepositoryRegistration Repository, string OwnerSid, TimeSpan LockWait, string Trigger = RunCoordinator.ManualTrigger)
+{
+    /// <summary>The plan it runs for (the forget after a plan's backup); <see langword="null"/> for none.</summary>
+    public SnapshotPlan? Plan { get; init; }
+
+    /// <summary>The CPU and IO priority it runs at: normal for a client's request, background for a scheduled run.</summary>
+    public RunPriority Priority { get; init; } = RunPriority.Normal;
+}
 
 /// <summary>A run's work on its opened repository; cancelled through <paramref name="cancellationToken"/>.</summary>
 /// <param name="repository">The run's repository, opened with the stored key.</param>
@@ -641,6 +683,9 @@ internal sealed record RunEnd(RunOutcome Outcome, IReadOnlyList<RunWarning> Warn
 
     /// <summary>What a verify, forget or prune found or did, for the clients watching; not recorded.</summary>
     public Contracts.RunEvent? Report { get; init; }
+
+    /// <summary>Writes the summary run history keeps (problems found, space reclaimed, snapshots removed) into the run's record.</summary>
+    public Action<RunRecord>? Summarize { get; init; }
 }
 
 /// <summary>The service is stopping and starts no more runs.</summary>

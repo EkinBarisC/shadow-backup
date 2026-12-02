@@ -488,6 +488,39 @@ internal sealed partial class RunsRpc(
                 };
             }
         }
+        else if (run.Kind == RunKindValue.Verify)
+        {
+            if (run.ProblemsFound is { } problems)
+            {
+                info.VerifySummary = new VerifyRunSummary
+                {
+                    Packs = run.Packs ?? 0,
+                    PacksDataRead = run.PacksDataRead ?? 0,
+                    Problems = problems,
+                    Duration = Duration.FromTimeSpan(TimeSpan.FromMilliseconds(run.DurationMs ?? 0)),
+                };
+            }
+        }
+        else if (run.Kind == RunKindValue.Prune)
+        {
+            if (run.BytesFreed is { } freed)
+            {
+                info.PruneSummary = new PruneRunSummary
+                {
+                    PacksDeleted = run.PacksDeleted ?? 0,
+                    PacksRepacked = run.PacksRepacked ?? 0,
+                    BytesFreed = freed,
+                    Duration = Duration.FromTimeSpan(TimeSpan.FromMilliseconds(run.DurationMs ?? 0)),
+                };
+            }
+        }
+        else if (run.Kind == RunKindValue.Forget)
+        {
+            if (run.SnapshotsRemoved is { } removed)
+            {
+                info.ForgetSummary = new ForgetRunSummary { Kept = run.SnapshotsKept ?? 0, Removed = removed };
+            }
+        }
         else if (run.Files is { } files)
         {
             info.Summary = new Contracts.BackupSummary

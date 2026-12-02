@@ -53,6 +53,25 @@ public sealed class BackupFormatTests
     }
 
     [Fact]
+    public async Task Every_pack_ends_with_an_encrypted_header_of_50_bytes_per_blob_and_its_length()
+    {
+        using var temp = new TempDirectory();
+        var source = await CreateSourceAsync(temp);
+        var backend = new InMemoryStorageBackend();
+        var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
+
+        await repository.BackupAsync(new BackupRequest([source]), Ct);
+
+        foreach (var name in await backend.ListAsync("data/", Ct).ToListAsync(Ct))
+        {
+            var pack = await backend.GetAsync(name, Ct);
+            var headerLength = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(pack.AsSpan(pack.Length - 4));
+            Assert.InRange(headerLength, 12 + 16 + 50, pack.Length - 4);
+            Assert.Equal(0, (headerLength - 12 - 16) % 50);
+        }
+    }
+
+    [Fact]
     public async Task Stored_objects_do_not_reveal_file_contents_or_names()
     {
         using var temp = new TempDirectory();

@@ -100,7 +100,11 @@ nonce (12 B, random) | ciphertext | tag (16 B)
 
 ## 7. Blobs and chunking
 
-- **Chunker:** FastCDC with the parameters from config. The 256-entry `ulong` gear table is generated deterministically from `GearSeed`, using HMAC-SHA256 in counter mode.
+- **Chunker:** FastCDC with normalized chunking and the parameters from config (`avg` must be a power of two).
+  - **Gear table:** 256 `ulong` entries. For each counter `i` = 0..63, `HMAC-SHA256(GearSeed, uint32 LE i)` yields 32 bytes, read as four little-endian `ulong`s that become entries `4i`..`4i+3`.
+  - **Rolling hash:** `h = (h << 1) + gear[byte]` (wrapping, starting at 0 for each chunk). Hashing starts at offset `min`; a cut is placed after byte `i` when `h & mask == 0`.
+  - **Masks:** with `b = log2(avg)`, the mask is the top `b + 2` bits of `h` for offsets below `avg` and the top `b - 2` bits from `avg` on. The top bits depend on the last 64 bytes only.
+  - A chunk is never longer than `max`; the last chunk of a file may be shorter than `min`. An empty file has no chunks.
 - **Blob ID:** `HMAC-SHA256(MacKey, plaintext)`, computed over the uncompressed content.
 - **Blob plaintext before encryption:**
   - The content is zstd-compressed.
@@ -112,7 +116,8 @@ nonce (12 B, random) | ciphertext | tag (16 B)
 blob_0 envelope | blob_1 envelope | ... | header envelope | header_length (uint32 LE)
 ```
 
-- The header plaintext lists each blob in order: `type` (data or tree), `blobId` (32 B), `offset`, `storedLength`, `compressed` (bool), `rawLength`.
+- The header plaintext is a sequence of fixed 50-byte entries, one per blob, in order: `type` (u8: 0 data, 1 tree) | `compressed` (u8: 0 or 1) | `blobId` (32 B) | `offset` (u64 LE) | `storedLength` (u32 LE) | `rawLength` (u32 LE). The entry count is the header length divided by 50.
+- A pack is uploaded once its blobs reach `packTargetSize` (the last pack of a run may be smaller). The pack size is fixed per repository in its config; see [ADR 0019](adr/0019-format-v1-encoding-decisions.md).
 - A pack holds blobs of a single type. Data packs and tree packs are kept apart so that prune and cache behaviour stay simple.
 - A pack is complete only when uploaded in full; partial uploads are never visible, because put-if-absent is atomic.
 
@@ -127,12 +132,14 @@ blob_0 envelope | blob_1 envelope | ... | header envelope | header_length (uint3
 }
 ```
 
+- The JSON is zstd-compressed before encryption (always; the frame records its content size). See [ADR 0019](adr/0019-format-v1-encoding-decisions.md).
+- `length` is the stored length of the blob envelope in the pack; `rawLength` is the length of the uncompressed plaintext.
 - The repository's index is the union of all index files, minus those listed in some file's `supersedes`.
-- Index files are written after the packs they describe are durable.
+- Index files are written after the packs they describe are durable. A backup writes one index file covering all data and tree packs it uploaded, after the last of them.
 
 ## 10. Trees and nodes (tree blobs)
 
-A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordinal comparison, fixed property order, and no insignificant whitespace. Identical directories therefore produce identical Blob IDs and deduplicate.
+A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordinal comparison, fixed property order (as in the example), absent properties omitted, and no insignificant whitespace. Identical directories therefore produce identical Blob IDs and deduplicate. Like data blobs, tree blobs are zstd-compressed when that helps.
 
 ```json
 { "nodes": [
@@ -148,7 +155,12 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 ] }
 ```
 
+- Timestamps are ISO 8601 with 100 ns precision and a `+00:00` offset. `attributes` is the numeric Windows file-attribute mask.
+- A `name` is one path segment: never empty, `.` or `..`, and without `/`, `\`, `:` or NUL. Readers reject other names.
+- The snapshot's root tree holds one node per backup source, named after the source's last path segment (a drive root after its letter).
 - `fileId` is used only for change detection and is never restored.
+- `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
+- Implemented so far: `file` and `dir` nodes with `size`, `btime`, `mtime`, `attributes`, `content` and `subtree`. The other properties and node types arrive with the tickets that need them; links are currently skipped with a warning and never followed.
 - Security descriptors are stored as blobs (self-relative binary form), so identical ACLs deduplicate across files.
 
 ## 11. Snapshots (`snapshots/<id>`, encrypted, JSON)
@@ -169,6 +181,10 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
   "program": "ShadowBackup/1.0.0"
 }
 ```
+
+- Snapshots are encrypted JSON without compression; they are small.
+- `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
+- Not written yet: `ownerSid`, `plan` and `shadowCopy` (omitted until their tickets).
 
 ## 12. Locks (`locks/<id>`, encrypted, JSON)
 
@@ -196,6 +212,8 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 If the run is interrupted, the uploaded packs and indexes stay. The next run finds those blobs in the index and does not upload them again (resume).
 
+Current implementation: the backup writes a single index file after all of its packs, so packs from an interrupted run are not yet reused (they stay unreferenced until prune). Writing index files periodically during the run, so the next run can resume, is part of the resume work.
+
 ### 13.2 Forget (shared lock)
 
 Delete the snapshot files that the retention policy no longer keeps. No data is removed.
@@ -217,7 +235,7 @@ A crash before step 5 leaves extra, unreferenced data. A crash during step 5 lea
 
 ## 14. Open questions (resolve before M1 is final)
 
-- Should tree blobs use a binary encoding (MessagePack or a custom one) instead of deterministic JSON, for speed and size on large trees?
-- Should the default pack size be adaptive per backend: larger for Azure Blob, smaller for removable media?
-- Should snapshots and indexes be compressed with zstd before encryption, which matters for large indexes?
+- ~~Should tree blobs use a binary encoding (MessagePack or a custom one) instead of deterministic JSON, for speed and size on large trees?~~ No: deterministic JSON, zstd-compressed as a blob ([ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
+- ~~Should the default pack size be adaptive per backend: larger for Azure Blob, smaller for removable media?~~ No: fixed per repository in `config`, 32 MiB by default ([ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
+- ~~Should snapshots and indexes be compressed with zstd before encryption, which matters for large indexes?~~ Indexes yes, always; snapshots no ([ADR 0019](adr/0019-format-v1-encoding-decisions.md)).
 - ~~How should Argon2id parameters be calibrated on low-end hardware without dropping below the security floor?~~ Resolved in §4.2: only `t` is raised (3 to 12) on fast machines; slow machines keep the floor and accept a longer unlock.

@@ -20,5 +20,6 @@
 | [0016](0016-storage-backends.md) | Storage backends |
 | [0017](0017-distribution-licensing-updates.md) | Distribution, licensing, signing and updates |
 | [0018](0018-quality-and-observability.md) | Testing, CI quality gates and observability |
+| [0019](0019-format-v1-encoding-decisions.md) | Format v1 encodings: JSON trees, fixed pack size, compressed indexes |
 
 New decisions start from [0000-template.md](0000-template.md).

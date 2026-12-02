@@ -1,0 +1,91 @@
+using System.Text.RegularExpressions;
+
+namespace ShadowBackup.Cli.Tests;
+
+public sealed partial class BackupRestoreCommandTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Init_backup_and_restore_round_trip_a_folder()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "sub", "b.txt"), "beta", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        Assert.Equal(ExitCode.Success, (await cli.RunAsync("init")).ExitCode);
+
+        var backup = await cli.RunAsync("backup", source);
+        var snapshotId = SnapshotIdPattern().Match(backup.Output).Groups[1].Value;
+        var restore = await cli.RunAsync("restore", snapshotId[..8], "--target", temp.Combine("restored"));
+
+        Assert.Equal(ExitCode.Success, backup.ExitCode);
+        Assert.Contains("Files: 2", backup.Output, StringComparison.Ordinal);
+        Assert.Contains("Added:", backup.Output, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Success, restore.ExitCode);
+        Assert.Contains(snapshotId, restore.Output, StringComparison.Ordinal);
+        Assert.Equal("alpha", await File.ReadAllTextAsync(temp.Combine("restored", "Documents", "a.txt"), Ct));
+        Assert.Equal("beta", await File.ReadAllTextAsync(temp.Combine("restored", "Documents", "sub", "b.txt"), Ct));
+    }
+
+    [Fact]
+    public async Task A_backup_with_unreadable_files_completes_with_warnings_and_exit_code_3()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("src");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "locked.txt"), "x", Ct);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        CliResult result;
+        using (new FileStream(Path.Combine(source, "locked.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            result = await cli.RunAsync("backup", source);
+        }
+
+        Assert.Equal(ExitCode.CompletedWithWarnings, result.ExitCode);
+        Assert.Contains("warning:", result.Error, StringComparison.Ordinal);
+        Assert.Contains("locked.txt", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Backup_of_a_missing_source_fails_with_a_clear_message()
+    {
+        using var temp = new TempDirectory();
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        var result = await cli.RunAsync("backup", temp.Combine("nope"));
+
+        Assert.Equal(ExitCode.Failure, result.ExitCode);
+        Assert.Contains("does not exist", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Backup_without_sources_and_restore_without_a_target_are_usage_errors()
+    {
+        var cli = new CliRunner().WithPassword("pw");
+
+        Assert.Equal(ExitCode.UsageError, (await cli.RunAsync("backup", "-r", "x")).ExitCode);
+        Assert.Equal(ExitCode.UsageError, (await cli.RunAsync("restore", "abcd", "-r", "x")).ExitCode);
+    }
+
+    [Fact]
+    public async Task Restoring_an_unknown_snapshot_fails()
+    {
+        using var temp = new TempDirectory();
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        var result = await cli.RunAsync("restore", "abcdef", "--target", temp.Combine("restored"));
+
+        Assert.Equal(ExitCode.Failure, result.ExitCode);
+        Assert.Contains("No snapshot matches", result.Error, StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex("Snapshot ([0-9a-f]{64}) saved")]
+    private static partial Regex SnapshotIdPattern();
+}

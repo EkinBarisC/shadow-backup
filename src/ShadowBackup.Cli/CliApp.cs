@@ -18,6 +18,8 @@ internal static class CliApp
         };
         root.Subcommands.Add(InitCommand.Create(host, globals));
         root.Subcommands.Add(KeyCommand.Create(host, globals));
+        root.Subcommands.Add(BackupCommand.Create(host, globals));
+        root.Subcommands.Add(RestoreCommand.Create(host, globals));
 
         var parseResult = root.Parse(args);
         if (parseResult.Errors.Count > 0)

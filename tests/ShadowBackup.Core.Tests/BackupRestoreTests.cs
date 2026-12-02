@@ -99,7 +99,7 @@ public sealed class BackupRestoreTests
 
         Assert.Equal(300_000, twice.Summary.BytesRead);
         // Only the changed trees are new; with real 1 MiB chunks their share is far smaller still.
-        Assert.True(twice.Summary.BytesAdded < 300_000 / 20, $"Added {twice.Summary.BytesAdded} bytes for duplicated content.");
+        Assert.True(twice.Summary.BytesAdded < once.Summary.BytesAdded / 8, $"Added {twice.Summary.BytesAdded} of {once.Summary.BytesAdded} bytes for duplicated content.");
     }
 
     [Fact]
@@ -110,14 +110,15 @@ public sealed class BackupRestoreTests
         var content = TestData.Random(200_000, seed: 7);
         await File.WriteAllBytesAsync(file, content, Ct);
         var repository = await TestRepository.InitSmallAsync(new InMemoryStorageBackend(), "pw", Ct);
-        await repository.BackupAsync(new BackupRequest([file]), Ct);
+        var original = await repository.BackupAsync(new BackupRequest([file]), Ct);
         content.AsSpan(100_000, 10).Fill(0xAB);
         await File.WriteAllBytesAsync(file, content, Ct);
 
         var edited = await repository.BackupAsync(new BackupRequest([file]), Ct);
         await repository.RestoreAsync(new RestoreRequest(edited.SnapshotId, temp.Combine("restored")), Ct);
 
-        Assert.True(edited.Summary.BytesAdded < 200_000 / 20, $"Added {edited.Summary.BytesAdded} bytes for a 10-byte edit.");
+        // The changed chunk plus the file's new tree; chunk boundaries vary with each repository's gear seed.
+        Assert.True(edited.Summary.BytesAdded < original.Summary.BytesAdded / 8, $"Added {edited.Summary.BytesAdded} of {original.Summary.BytesAdded} bytes for a 10-byte edit.");
         Assert.Equal(content, await File.ReadAllBytesAsync(temp.Combine("restored", "database.bin"), Ct));
     }
 

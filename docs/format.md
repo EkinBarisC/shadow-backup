@@ -184,7 +184,8 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 
 - Snapshots are encrypted JSON without compression; they are small.
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
-- Not written yet: `ownerSid`, `plan` and `shadowCopy` (omitted until their tickets).
+- `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
+- Not written yet: `ownerSid` and `shadowCopy` (omitted until their tickets).
 
 ## 12. Locks (`locks/<id>`, encrypted, JSON)
 

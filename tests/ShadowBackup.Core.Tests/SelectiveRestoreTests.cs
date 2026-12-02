@@ -49,7 +49,7 @@ public sealed class SelectiveRestoreTests
         var error = await Assert.ThrowsAsync<RepositoryException>(() => repository.RestoreAsync(
             new RestoreRequest(snapshotId, temp.Combine("restored")) { Paths = ["Music", path] }, Ct));
 
-        Assert.Equal(RepositoryError.PathNotInSnapshot, error.Error);
+        Assert.Equal(RepositoryError.PathNotFound, error.Error);
         Assert.False(Directory.Exists(temp.Combine("restored")));
     }
 

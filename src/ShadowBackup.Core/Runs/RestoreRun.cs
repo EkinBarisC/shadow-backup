@@ -63,7 +63,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             if (missing.Count > 0)
             {
                 throw new RepositoryException(
-                    RepositoryError.PathNotInSnapshot,
+                    RepositoryError.PathNotFound,
                     $"Snapshot {snapshotId} does not contain {string.Join(", ", missing.Select(path => $"'{path}'"))}.");
             }
 
@@ -363,7 +363,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
                 var segments = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
                 if (segments.Any(segment => !TreeCodec.IsSafeName(segment)))
                 {
-                    throw new RepositoryException(RepositoryError.PathNotInSnapshot, $"'{path}' is not a valid path within a snapshot.");
+                    throw new RepositoryException(RepositoryError.PathNotFound, $"'{path}' is not a valid path within a snapshot.");
                 }
 
                 var node = root;

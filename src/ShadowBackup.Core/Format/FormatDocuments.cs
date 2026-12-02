@@ -56,7 +56,15 @@ internal sealed record SnapshotDocument(
     IReadOnlyList<string> Tags,
     string Outcome,
     SnapshotSummary Summary,
-    string Program);
+    string Program)
+{
+    /// <summary>Absent for a manual backup. Optional on read: older snapshots have no <c>plan</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SnapshotPlanDocument? Plan { get; init; }
+}
+
+/// <summary>The Plan a snapshot was taken for (docs/format.md §11).</summary>
+internal sealed record SnapshotPlanDocument(Guid Id, string Name);
 
 internal sealed record SnapshotSummary(long Files, long Dirs, long BytesRead, long BytesAdded, long Warnings, long DurationMs);
 

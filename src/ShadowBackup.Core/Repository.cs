@@ -307,6 +307,40 @@ public sealed class Repository
         return await lister.ListAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The time zone that defines hours, days, weeks, months and years for retention; tests replace it.</summary>
+    internal TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Local;
+
+    /// <summary>
+    /// Forget (docs/format.md §13.2): applies a Retention policy to each plan or path group and deletes the snapshot files
+    /// it no longer keeps, under a shared lock. No data is removed; Prune reclaims the space. A dry run takes no lock and
+    /// deletes nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The policy is invalid or would keep nothing.</exception>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Locked"/> or <see cref="RepositoryError.Corrupt"/>.</exception>
+    public async Task<ForgetResult> ForgetAsync(ForgetRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request.Policy.Validate();
+        if (request.DryRun)
+        {
+            return new ForgetResult(await EvaluateRetentionAsync(request, cancellationToken).ConfigureAwait(false), DryRun: true);
+        }
+
+        var held = await LockAsync(exclusive: false, "forget", cancellationToken).ConfigureAwait(false);
+        await using var heldLock = held.ConfigureAwait(false);
+        var groups = await EvaluateRetentionAsync(request, cancellationToken).ConfigureAwait(false);
+        foreach (var decision in groups.SelectMany(group => group.Decisions).Where(decision => !decision.Keep))
+        {
+            await Backend.DeleteAsync(RepositoryLayout.SnapshotName(decision.Snapshot.Id), cancellationToken).ConfigureAwait(false);
+        }
+
+        return new ForgetResult(groups, DryRun: false);
+    }
+
+    private async Task<IReadOnlyList<RetentionGroup>> EvaluateRetentionAsync(ForgetRequest request, CancellationToken cancellationToken) =>
+        Retention.RetentionEvaluator.Evaluate(
+            await ListSnapshotsAsync(request.Filter, cancellationToken).ConfigureAwait(false), request.Policy, TimeZone);
+
     private ZstdCompressor CreateCompressor() =>
         Config.Compression.Alg == "zstd"
             ? new ZstdCompressor(Config.Compression.Level)

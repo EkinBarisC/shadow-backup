@@ -25,6 +25,7 @@ internal static class CliApp
         root.Subcommands.Add(SnapshotsCommand.Create(host, globals));
         root.Subcommands.Add(LsCommand.Create(host, globals));
         root.Subcommands.Add(LocksCommand.Create(host, globals));
+        root.Subcommands.Add(ForgetCommand.Create(host, globals));
 
         var parseResult = root.Parse(args);
         if (parseResult.Errors.Count > 0)

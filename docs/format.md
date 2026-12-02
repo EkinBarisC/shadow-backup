@@ -161,7 +161,9 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
 - `fileId` is used only for change detection and is never restored. It is the 64-bit NTFS file index (`GetFileInformationByHandle`) as `0x` plus 16 lowercase hex digits. `ctime` is the NTFS change time (`FILE_BASIC_INFO.ChangeTime`), which moves on any content or metadata change even when `mtime` is set back.
 - File metadata (`btime`, `mtime`, `ctime`, `attributes`, `fileId`) is taken before the content is read, so a file that changes while it is read looks changed to the next run.
 - `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
-- Implemented so far: `file` nodes with `size`, `btime`, `mtime`, `ctime`, `attributes`, `fileId` and `content`; `dir` nodes with `btime`, `mtime`, `attributes` and `subtree`. The other properties and node types arrive with the tickets that need them; links are currently skipped with a warning and never followed.
+- `symlink` and `junction` nodes record the link itself and are never followed: `linkTarget` is the target exactly as stored in the link (a junction's print name, e.g. `D:\Archive`), plus `btime`, `mtime` and `attributes` of the link; they have no `size`, `content` or `subtree`. `relative` is `true` for a symlink whose target is not fully qualified and omitted otherwise. Whether a symlink is a file or a directory symlink is the `0x10` (directory) bit of its `attributes`. Readers reject link nodes without a `linkTarget`. Other reparse points (for example cloud placeholders) are skipped with a warning.
+- Restore re-applies `btime`, `mtime` and the settable attribute bits (read-only, hidden, system, archive, temporary, offline, not-content-indexed); the others follow from how the entry is created. A folder gets its timestamps after its contents are restored. Links are recreated as links of the same kind with the same target, which is neither checked nor followed. A symlink that cannot be created (no create-symlink privilege or Developer Mode) is reported as a warning and the restore completes with warnings. When restoring into a folder with a conflict policy, a folder that already existed keeps its own metadata, and an existing entry is never replaced by a link (keep-both restores the link under a free name).
+- Implemented so far: `file` nodes with `size`, `btime`, `mtime`, `ctime`, `attributes`, `fileId` and `content`; `dir` nodes with `btime`, `mtime`, `attributes` and `subtree`; `symlink` and `junction` nodes with `btime`, `mtime`, `attributes`, `linkTarget` and `relative`. `streams` and `securityDescriptor` arrive with the tickets that need them.
 - Security descriptors are stored as blobs (self-relative binary form), so identical ACLs deduplicate across files.
 
 ## 11. Snapshots (`snapshots/<id>`, encrypted, JSON)
@@ -227,6 +229,13 @@ Current implementation: the backup writes a single index file after all of its p
 ### 13.2 Forget (shared lock)
 
 Delete the snapshot files that the retention policy no longer keeps. No data is removed.
+
+1. Take a shared lock, then read every snapshot (optionally narrowed by a path, tag or plan filter).
+2. Group the snapshots: by `plan.id` when present, otherwise by `host` plus the set of `paths` (both compared case-insensitively). Groups are evaluated independently, so unrelated data sets never thin each other out.
+3. In each group, walk the snapshots newest first (ties by ID). `keep-last N` keeps the first N. Each period rule (`hourly`, `daily`, `weekly` = ISO week starting Monday, `monthly`, `yearly`) keeps the first snapshot it sees in each new period until it has kept N periods; periods without snapshots do not count. Periods are computed in the local time zone of the machine running forget. A count may be unlimited. A snapshot is kept if any rule keeps it; a policy whose counts are all 0 is refused.
+4. Delete the snapshot files of the snapshots no rule keeps. A dry run stops after step 3, without taking the lock.
+
+Defaults: keep-last 0, hourly 24, daily 30, weekly 12, monthly 60, yearly unlimited (ADR 0015). A kept snapshot whose `parent` was forgotten keeps its dangling `parent`; it is only a hint for change detection.
 
 ### 13.3 Prune (exclusive lock)
 

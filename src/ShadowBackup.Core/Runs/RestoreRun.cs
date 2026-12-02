@@ -178,10 +178,15 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             switch (node.Type)
             {
                 case NodeType.Dir:
+                    var existed = Directory.Exists(path);
                     var subfolder = PrepareFolder(path, relative, node.Subtree!.Value, child);
                     if (subfolder is not null)
                     {
                         await RestoreTreeAsync(node.Subtree!.Value, subfolder, relative, child, cancellationToken).ConfigureAwait(false);
+                        if (!existed || subfolder != path)
+                        {
+                            TryApplyMetadata(new DirectoryInfo(subfolder), node, relative);
+                        }
                     }
 
                     break;
@@ -190,12 +195,99 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
                     break;
                 case NodeType.File:
                     break;
+                case NodeType.Symlink or NodeType.Junction when child.All:
+                    RestoreLink(node, path, relative);
+                    break;
+                case NodeType.Symlink or NodeType.Junction:
+                    break;
                 default:
                     _warnings.Add(new RunWarning(relative, "Not restored: this kind of entry is not supported yet."));
                     break;
             }
         }
     }
+
+    /// <summary>
+    /// Recreates a symlink or junction exactly as stored; its target is not checked and never restored through.
+    /// Symlinks need the create-symlink privilege or Developer Mode; without it the link is skipped with a warning.
+    /// </summary>
+    private void RestoreLink(TreeNode node, string path, string relative)
+    {
+        if (Path.Exists(path) || new FileInfo(path).LinkTarget is not null)
+        {
+            if (_policy != ConflictPolicy.KeepBoth)
+            {
+                if (_policy == ConflictPolicy.Overwrite)
+                {
+                    _warnings.Add(new RunWarning(relative, "Not restored: an entry with this name is in the way (links are never overwritten)."));
+                }
+
+                return;
+            }
+
+            path = FreeName(path, keepExtension: false);
+        }
+
+        var isDirectory = node.Type == NodeType.Junction || ((FileAttributes)(node.Attributes ?? 0)).HasFlag(FileAttributes.Directory);
+        try
+        {
+            FileSystemInfo link = node.Type == NodeType.Junction ? CreateJunction(path, node.LinkTarget!)
+                : isDirectory ? Directory.CreateSymbolicLink(path, node.LinkTarget!)
+                : File.CreateSymbolicLink(path, node.LinkTarget!);
+            TryApplyMetadata(link, node, relative);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _warnings.Add(new RunWarning(relative, $"Cannot recreate the {(node.Type == NodeType.Junction ? "junction" : "symlink")} to '{node.LinkTarget}': {ex.Message}"));
+        }
+    }
+
+    private static DirectoryInfo CreateJunction(string path, string target)
+    {
+        Links.CreateJunction(path, target);
+        return new DirectoryInfo(path);
+    }
+
+    /// <summary>Applies <paramref name="node"/>'s metadata; a failure is a warning, the content stays restored.</summary>
+    private void TryApplyMetadata(FileSystemInfo info, TreeNode node, string relative)
+    {
+        try
+        {
+            ApplyMetadata(info, node);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _warnings.Add(new RunWarning(relative, $"Restored, but its timestamps or attributes could not be set: {ex.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Re-applies timestamps, then attributes (read-only last, so it cannot block the timestamps).
+    /// Folders get theirs after their contents, since creating children changes a folder's modified time.
+    /// </summary>
+    private static void ApplyMetadata(FileSystemInfo info, TreeNode node)
+    {
+        if (node.Btime is { } btime)
+        {
+            info.CreationTimeUtc = btime.UtcDateTime;
+        }
+
+        if (node.Mtime is { } mtime)
+        {
+            info.LastWriteTimeUtc = mtime.UtcDateTime;
+        }
+
+        if (node.Attributes is { } attributes)
+        {
+            var settable = (FileAttributes)attributes & SettableAttributes;
+            info.Attributes = settable == 0 ? FileAttributes.Normal : settable;
+        }
+    }
+
+    /// <summary>The attributes SetFileAttributes can apply; the others (directory, compressed, sparse...) follow from how the entry is created.</summary>
+    private const FileAttributes SettableAttributes =
+        FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive
+        | FileAttributes.Temporary | FileAttributes.Offline | FileAttributes.NotContentIndexed;
 
     /// <summary>Returns the folder to restore a directory node into, or null if the conflict policy skips it.</summary>
     private string? PrepareFolder(string path, string relative, BlobId subtree, Selection selection)
@@ -296,6 +388,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             throw;
         }
 
+        TryApplyMetadata(new FileInfo(path), node, relative);
         _files++;
         _bytesWritten += written;
         FileDone(relative, size, written);

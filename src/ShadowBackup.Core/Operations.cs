@@ -22,6 +22,13 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     public IReadOnlyList<string> Tags { get; init; } = [];
 
     /// <summary>
+    /// Patterns of paths never to back up, matched case-insensitively against full paths, for example <c>**\node_modules</c>.
+    /// <c>*</c> matches within a path segment, <c>?</c> one character and <c>**</c> any number of segments; a pattern
+    /// without a drive or leading separator matches at any depth. An excluded folder is skipped with all its contents.
+    /// </summary>
+    public IReadOnlyList<string> Excludes { get; init; } = [];
+
+    /// <summary>
     /// Read every file even if it looks unchanged since the Parent snapshot, for users who do not trust timestamps.
     /// The Parent snapshot is still recorded.
     /// </summary>

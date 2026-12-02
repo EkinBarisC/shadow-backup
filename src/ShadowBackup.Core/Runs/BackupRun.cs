@@ -33,6 +33,7 @@ internal sealed class BackupRun(
     private long _dirs;
     private long _bytesRead;
     private long _bytesReused;
+    private ExcludeMatcher _excludes = new([]);
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
@@ -40,6 +41,7 @@ internal sealed class BackupRun(
         var stopwatch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
         var sources = ResolveSources(request.Sources);
+        _excludes = new ExcludeMatcher(request.Excludes);
         var host = Environment.MachineName;
         var paths = sources.Select(source => source.Info.FullName).ToList();
 
@@ -186,9 +188,19 @@ internal sealed class BackupRun(
         foreach (var entry in entries)
         {
             walk.Token.ThrowIfCancellationRequested();
-            if (entry.LinkTarget is not null || entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (_excludes.IsExcluded(entry.FullName))
             {
-                Warn(entry.FullName, "Skipped a link or reparse point (links are not backed up yet and are never followed).");
+                // Never stored, so never carried over from the Parent snapshot either.
+                continue;
+            }
+
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                if (BackupLink(entry) is { } link)
+                {
+                    children.Add(Task.FromResult<TreeNode?>(link));
+                }
+
                 continue;
             }
 
@@ -349,6 +361,53 @@ internal sealed class BackupRun(
 
         Update(() => _files++, file.FullName);
         return new FileContent(content, size);
+    }
+
+    /// <summary>
+    /// Records a symlink or junction as a link node; it is never followed. Other reparse points are skipped with a warning.
+    /// </summary>
+    private TreeNode? BackupLink(FileSystemInfo entry)
+    {
+        LinkKind kind;
+        string? target;
+        try
+        {
+            kind = Links.GetKind(entry);
+            target = kind == LinkKind.None ? null : entry.LinkTarget;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn(entry.FullName, $"Cannot read link: {ex.Message}");
+            return null;
+        }
+
+        if (string.IsNullOrEmpty(target))
+        {
+            Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+            return null;
+        }
+
+        FileState state;
+        try
+        {
+            // FileState opens the link itself (never its target), like change detection does for files.
+            state = FileState.Read(new FileInfo(entry.FullName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn(entry.FullName, $"Cannot read link: {ex.Message}");
+            return null;
+        }
+
+        // Links have no content, so they are never reused from the Parent snapshot: they are always recorded afresh.
+        return new TreeNode(entry.Name, kind == LinkKind.Symlink ? NodeType.Symlink : NodeType.Junction)
+        {
+            Btime = state.Btime,
+            Mtime = state.Mtime,
+            Attributes = (int)state.Attributes,
+            LinkTarget = target,
+            Relative = kind == LinkKind.Symlink && !Path.IsPathFullyQualified(target) ? true : null,
+        };
     }
 
     /// <summary>Changes the counters and reports them, serialized so reports never go backwards.</summary>

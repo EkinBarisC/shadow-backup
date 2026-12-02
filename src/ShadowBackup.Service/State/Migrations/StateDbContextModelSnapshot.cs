@@ -80,6 +80,28 @@ namespace ShadowBackup.Service.State.Migrations
                     b.ToTable("Plans", (string)null);
                 });
 
+            modelBuilder.Entity("ShadowBackup.Service.State.PlanScheduleRecord", b =>
+                {
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("LastDueAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastOutcome")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("NextDueAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("WaitingSince")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("PlanId");
+
+                    b.ToTable("PlanSchedules", (string)null);
+                });
+
             modelBuilder.Entity("ShadowBackup.Service.State.PlanTriggerRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -252,6 +274,15 @@ namespace ShadowBackup.Service.State.Migrations
                         .IsUnique();
 
                     b.ToTable("RunWarnings", (string)null);
+                });
+
+            modelBuilder.Entity("ShadowBackup.Service.State.PlanScheduleRecord", b =>
+                {
+                    b.HasOne("ShadowBackup.Service.State.PlanRecord", null)
+                        .WithOne()
+                        .HasForeignKey("ShadowBackup.Service.State.PlanScheduleRecord", "PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ShadowBackup.Service.State.PlanTriggerRecord", b =>

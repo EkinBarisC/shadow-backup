@@ -21,5 +21,6 @@
 | [0017](0017-distribution-licensing-updates.md) | Distribution, licensing, signing and updates |
 | [0018](0018-quality-and-observability.md) | Testing, CI quality gates and observability |
 | [0019](0019-format-v1-encoding-decisions.md) | Format v1 encodings: JSON trees, fixed pack size, compressed indexes |
+| [0020](0020-wait-for-idle-deferred.md) | The "wait for idle" condition is deferred to M3 |
 
 New decisions start from [0000-template.md](0000-template.md).

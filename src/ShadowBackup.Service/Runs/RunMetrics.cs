@@ -55,6 +55,10 @@ internal sealed class RunMetrics
         _ended.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("status", status));
     }
 
+    /// <summary>A scheduled run was held back by a condition: it ended Skipped without starting.</summary>
+    public void Skipped(string kind) =>
+        _ended.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("status", "Skipped"));
+
     public void BytesRead(long bytes) => _bytesRead.Add(bytes);
 
     public void BackupStored(long files, long bytesAdded)

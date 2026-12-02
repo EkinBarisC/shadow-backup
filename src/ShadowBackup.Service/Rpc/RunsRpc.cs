@@ -271,6 +271,7 @@ internal sealed partial class RunsRpc(
                 RunStatusValue.Failed => RunStatus.Failed,
                 RunStatusValue.Cancelled => RunStatus.Cancelled,
                 RunStatusValue.Interrupted => RunStatus.Interrupted,
+                RunStatusValue.Skipped => RunStatus.Skipped,
                 _ => RunStatus.Unspecified,
             },
             OwnerSid = run.OwnerSid,

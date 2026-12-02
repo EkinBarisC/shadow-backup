@@ -131,6 +131,10 @@ message PlanInfo {
   string repository_name = 5;
   bool paused = 6;
   google.protobuf.Timestamp created_at = 7;
+  // When its triggers next start a run; unset when paused or when it has no time trigger (interval, daily, weekly).
+  google.protobuf.Timestamp next_run_at = 8;
+  // A scheduled run is waiting for the plan's conditions to clear (for example, for AC power).
+  bool waiting_for_conditions = 9;
 }
 
 message CreatePlanRequest {

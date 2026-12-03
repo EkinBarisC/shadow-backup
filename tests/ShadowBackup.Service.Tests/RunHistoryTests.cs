@@ -241,6 +241,39 @@ public sealed class RunHistoryTests
         Assert.Equal([@"C:\Data\b.txt", @"C:\PHOTOS\c.jpg"], denied.Warnings.Select(w => w.Path));
     }
 
+    [Fact]
+    public async Task The_runs_command_filters_by_plan_repository_kind_status_and_time()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var documents = (Guid.NewGuid(), "Documents");
+        var wanted = new[]
+        {
+            Run(Monday.AddHours(1), plan: documents, nas: true, status: RunStatusValue.Failed),
+            Run(Monday.AddHours(2), plan: documents, nas: true, kind: RunKindValue.Forget, status: RunStatusValue.Interrupted, trigger: "retention"),
+        };
+        await PlantAsync(service,
+        [
+            .. wanted,
+            Run(Monday.AddHours(3), plan: documents, nas: true, kind: RunKindValue.Forget, status: RunStatusValue.Interrupted, trigger: "retention"),
+            Run(Monday, plan: documents, nas: true, status: RunStatusValue.Failed),
+            Run(Monday.AddHours(1), plan: documents, status: RunStatusValue.Failed),
+            Run(Monday.AddHours(1), nas: true, status: RunStatusValue.Failed),
+            Run(Monday.AddHours(1), plan: documents, nas: true, status: RunStatusValue.Succeeded),
+            Run(Monday.AddHours(1), plan: documents, nas: true, kind: RunKindValue.Prune, status: RunStatusValue.Failed),
+        ]);
+
+        var result = await service.Cli().RunAsync(
+            "runs", "--json", "--plan", "Documents", "--repo", "nas", "--kind", "backup", "--kind", "forget",
+            "--status", "failed", "--status", "interrupted", "--from", "2026-11-30T09:30:00Z", "--to", "2026-11-30T12:00:00Z");
+        var badKind = await service.Cli().RunAsync("runs", "--kind", "photocopy");
+
+        Assert.True(result.ExitCode == ExitCode.Success, result.Error);
+        var ids = System.Text.Json.JsonDocument.Parse(result.Output).RootElement.EnumerateArray().Select(r => r.GetProperty("id").GetString());
+        Assert.Equal(wanted.Reverse().Select(r => r.Id.ToString("D")), ids);
+        Assert.Equal(ExitCode.UsageError, badKind.ExitCode);
+        Assert.Contains("photocopy", badKind.Error, StringComparison.Ordinal);
+    }
+
     private static async Task<GetRunReply> GetAsync(ServiceTestHost service, GetRunRequest request) =>
         await service.RunsClient().GetAsync(request, cancellationToken: Ct);
 

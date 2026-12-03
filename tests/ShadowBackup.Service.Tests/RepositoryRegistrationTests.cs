@@ -62,6 +62,23 @@ public sealed class RepositoryRegistrationTests
     }
 
     [Fact]
+    public async Task Creating_a_repository_where_one_already_is_is_refused_naming_the_init_field_so_a_client_can_offer_to_attach_it()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        using var destination = new TempDirectory();
+        var path = destination.Combine("repo");
+        await InitOfflineAsync(path);
+
+        var refusal = await Assert.ThrowsAsync<RpcException>(() => service.RepositoriesClient().AddAsync(
+            new AddRepositoryRequest { Path = path, Password = "another", Init = true }, cancellationToken: Ct).ResponseAsync);
+
+        Assert.Equal(StatusCode.FailedPrecondition, refusal.StatusCode);
+        Assert.Equal("The destination already holds a repository.", refusal.Status.Detail);
+        var violation = Assert.Single(FieldViolationTrailer.Of(refusal));
+        Assert.Equal((RepositoryFields.Init, "The destination already holds a repository."), (violation.Field, violation.Message));
+    }
+
+    [Fact]
     public async Task An_existing_repository_is_attached_with_its_recovery_key()
     {
         await using var service = await ServiceTestHost.StartAsync();

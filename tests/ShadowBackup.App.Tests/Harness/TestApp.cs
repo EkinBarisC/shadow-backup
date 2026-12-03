@@ -87,6 +87,15 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>"Restart as administrator", counted.</summary>
     public RecordingElevation Elevation { get; } = new();
 
+    /// <summary>The setup wizard: destination, password, recovery key, sources, schedule, first backup.</summary>
+    public SetupWizardViewModel Setup { get; private set; } = null!;
+
+    /// <summary>The drives the setup wizard sees connected.</summary>
+    public ScriptedVolumes Volumes { get; } = new();
+
+    /// <summary>The user's known folders, as the setup wizard sees them.</summary>
+    public ScriptedKnownFolders KnownFolders { get; } = new();
+
     /// <summary>What the app opened with the default app (a restored folder, a file).</summary>
     public RecordingLauncher Launcher { get; } = new();
 
@@ -159,6 +168,7 @@ internal sealed class TestApp : IAsyncDisposable
                     Tray = tray,
                     IdleReporter = idleReporter,
                 };
+                app.Setup = new SetupWizardViewModel(session, strings, app.Pickers, clipboard, app.SaveFilePicker, app.Printer, app.Volumes, app.KnownFolders);
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
                 app.Activity = activity;

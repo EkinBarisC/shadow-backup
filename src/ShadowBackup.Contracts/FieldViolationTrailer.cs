@@ -38,3 +38,13 @@ public static class PlanFields
     public const string Retention = "retention";
     public const string Conditions = "conditions";
 }
+
+/// <summary>The <see cref="FieldViolation.Field"/> names of an <see cref="AddRepositoryRequest"/>.</summary>
+public static class RepositoryFields
+{
+    /// <summary>
+    /// "Create a new repository" was asked for where one already is: the client can offer to attach it instead, with
+    /// its password or recovery key.
+    /// </summary>
+    public const string Init = "init";
+}

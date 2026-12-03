@@ -38,7 +38,18 @@ public sealed partial class RestoreViewModel : ObservableObject
         Plans.Add(_allPlans);
         _selectedPlan = _allPlans;
         Tree = new SnapshotTree(session, strings, time);
+        _pickers = pickers;
+        _launcher = launcher;
+        ConflictChoices =
+        [
+            new(RestoreConflictPolicy.KeepBoth, strings.Text("Restore_Conflict_KeepBoth")),
+            new(RestoreConflictPolicy.Skip, strings.Text("Restore_Conflict_Skip")),
+            new(RestoreConflictPolicy.Overwrite, strings.Text("Restore_Conflict_Overwrite")),
+        ];
+        SelectedConflict = ConflictChoices[0];
+        Tree.PropertyChanged += OnTreeChanged;
         _session.PropertyChanged += OnSessionChanged;
+        UpdateRole();
         if (_session.State == ServiceConnectionState.Connected)
         {
             RefreshCommand.Execute(null);
@@ -146,6 +157,7 @@ public sealed partial class RestoreViewModel : ObservableObject
 
     partial void OnSelectedSnapshotChanged(TimelineSnapshot? value)
     {
+        RestoreCommand.NotifyCanExecuteChanged();
         if (SelectedRepository is { } repository)
         {
             _ = Tree.ShowAsync(repository.Id, value?.Id);
@@ -238,6 +250,7 @@ public sealed partial class RestoreViewModel : ObservableObject
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
     {
+        UpdateRole();
         if (e.PropertyName == nameof(ServiceSession.State) && _session.State == ServiceConnectionState.Connected)
         {
             RefreshCommand.Execute(null);

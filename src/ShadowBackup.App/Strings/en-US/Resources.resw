@@ -141,6 +141,48 @@
   <data name="Restore_LoadMore" xml:space="preserve">
     <value>Load more</value>
   </data>
+  <data name="Restore_Conflict_KeepBoth" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="Restore_Conflict_Skip" xml:space="preserve">
+    <value>Skip</value>
+  </data>
+  <data name="Restore_Conflict_Overwrite" xml:space="preserve">
+    <value>Overwrite</value>
+  </data>
+  <data name="Restore_NoOriginalLocation" xml:space="preserve">
+    <value>{0} was backed up as a whole drive, so it has no original folder to go back into. Restore it to a folder you choose.</value>
+  </data>
+  <data name="Restore_RunFailed" xml:space="preserve">
+    <value>The restore failed: {0}</value>
+  </data>
+  <data name="Restore_NoEnd" xml:space="preserve">
+    <value>The service stopped answering before the restore ended.</value>
+  </data>
+  <data name="Restore_Cancelled" xml:space="preserve">
+    <value>The restore was cancelled.</value>
+  </data>
+  <data name="Restore_Progress" xml:space="preserve">
+    <value>{0:N0} of {1:N0} files: {2}</value>
+  </data>
+  <data name="Restore_Done_File" xml:space="preserve">
+    <value>Restored 1 file ({0}) to {1}.</value>
+  </data>
+  <data name="Restore_Done_Files" xml:space="preserve">
+    <value>Restored {0:N0} files ({1}) to {2}.</value>
+  </data>
+  <data name="Restore_Skipped_File" xml:space="preserve">
+    <value>1 file already there was skipped.</value>
+  </data>
+  <data name="Restore_Skipped_Files" xml:space="preserve">
+    <value>{0:N0} files already there were skipped.</value>
+  </data>
+  <data name="Restore_Damaged" xml:space="preserve">
+    <value>{0:N0} could not be restored because their data in the repository is damaged.</value>
+  </data>
+  <data name="Restore_Warnings" xml:space="preserve">
+    <value>See Activity for {0:N0} warnings.</value>
+  </data>
   <data name="Restore_Today" xml:space="preserve">
     <value>Today</value>
   </data>

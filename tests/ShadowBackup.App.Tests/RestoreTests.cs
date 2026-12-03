@@ -216,6 +216,152 @@ public sealed class RestoreTests : IDisposable
         Assert.Equal(["Documents"], await app.OnUi(() => tree.Rows.Select(r => r.Path).ToList()));
     }
 
+    [Theory]
+    [InlineData(RestoreConflictPolicy.KeepBoth)]
+    [InlineData(RestoreConflictPolicy.Skip)]
+    [InlineData(RestoreConflictPolicy.Overwrite)]
+    public async Task Restoring_several_items_to_another_folder_applies_the_conflict_policy(RestoreConflictPolicy policy)
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        File.WriteAllText(Path.Combine(source, "c.txt"), "gamma");
+        await BackUpAsync(service, source);
+        var target = _temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        File.WriteAllText(Path.Combine(target, "Documents", "a.txt"), "local");
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        Assert.Equal(RestoreConflictPolicy.KeepBoth, await app.OnUi(() => restore.SelectedConflict.Policy));
+        Assert.False(await app.OnUi(() => restore.RestoreCommand.CanExecute(null)));
+
+        // a.txt and the sub folder, not c.txt; into a folder the user picks.
+        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        await app.OnUi(() =>
+        {
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "a.txt"));
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "sub"));
+            restore.SelectedConflict = restore.ConflictChoices.Single(c => c.Policy == policy);
+            restore.RestoreToOriginalLocation = false;
+        });
+        Assert.False(await app.OnUi(() => restore.RestoreCommand.CanExecute(null)));
+        app.Pickers.NextFolder = target;
+        await await app.OnUi(() => restore.PickTargetFolderCommand.ExecuteAsync(null));
+        Assert.Equal(target, await app.OnUi(() => restore.TargetFolder));
+        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+
+        Assert.False(await app.OnUi(() => restore.IsRestoring));
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal(1.0, await app.OnUi(() => restore.Progress));
+        Assert.Equal(
+            policy switch
+            {
+                RestoreConflictPolicy.KeepBoth => ["a (1).txt=alpha", "a.txt=local", @"sub\b.txt=beta"],
+                RestoreConflictPolicy.Skip => ["a.txt=local", @"sub\b.txt=beta"],
+                _ => ["a.txt=alpha", @"sub\b.txt=beta"],
+            },
+            Files(Path.Combine(target, "Documents")));
+        Assert.Equal(
+            policy == RestoreConflictPolicy.Skip
+                ? $"Restored 1 file (4 bytes) to {target}. 1 file already there was skipped."
+                : $"Restored 2 files (9 bytes) to {target}.",
+            await app.OnUi(() => restore.Summary));
+
+        await app.OnUi(() => restore.OpenRestoredFolderCommand.Execute(null));
+        Assert.Equal([target], app.Launcher.Opened);
+    }
+
+    [Fact]
+    public async Task Restoring_to_the_original_location_keeps_both_by_default()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        File.WriteAllText(Path.Combine(source, "sub", "b.txt"), "beta, edited");
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        Assert.True(await app.OnUi(() => restore.RestoreToOriginalLocation));
+
+        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows.Single(r => r.Name == "sub")));
+        await app.OnUi(() => restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "b.txt")));
+        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal(["a.txt=alpha", @"sub\b (1).txt=beta", @"sub\b.txt=beta, edited"], Files(source));
+        await app.OnUi(() => restore.OpenRestoredFolderCommand.Execute(null));
+        Assert.Equal([Path.Combine(source, "sub")], app.Launcher.Opened);
+    }
+
+    [Fact]
+    public async Task Only_an_administrator_has_the_option_to_restore_permissions()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        var target = _temp.Combine("restored");
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+
+        Assert.Equal(Elevation.IsElevated, await app.OnUi(() => restore.CanRestoreSecurityDescriptors));
+        await app.OnUi(() =>
+        {
+            restore.RestoreSecurityDescriptors = true;
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]);
+            restore.RestoreToOriginalLocation = false;
+            restore.TargetFolder = target;
+        });
+        Assert.Equal(Elevation.IsElevated, await app.OnUi(() => restore.RestoreSecurityDescriptors));
+
+        // A standard user's restore never asks for what the service would refuse.
+        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(Path.Combine(target, "Documents")));
+    }
+
+    [Fact]
+    public async Task A_repository_attached_while_the_app_runs_can_be_browsed_and_restored_from()
+    {
+        var source = CreateSource("Documents");
+        await using (var old = await StartServiceAsync())
+        {
+            await BackUpAsync(old, source);
+        }
+
+        // Another PC: a new service that has never seen the repository, with the app already running.
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        var restore = app.Restore;
+        await service.RepositoriesClient().AddAsync(new AddRepositoryRequest { Path = RepositoryPath, Name = "old disk", Password = Password }, cancellationToken: Ct);
+
+        await await app.OnUi(() => restore.RefreshCommand.ExecuteAsync(null));
+        Assert.Equal("old disk", (await app.OnUi(() => restore.SelectedRepository))?.Name);
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        Assert.Equal([@"Documents", @"Documents\a.txt", @"Documents\sub"], await app.OnUi(() => restore.Tree.Rows.Select(r => r.Path).ToList()));
+
+        var target = _temp.Combine("recovered");
+        await app.OnUi(() =>
+        {
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]);
+            restore.RestoreToOriginalLocation = false;
+            restore.TargetFolder = target;
+        });
+        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(Path.Combine(target, "Documents")));
+    }
+
+    /// <summary>Every file under <paramref name="folder"/> as "relative path=content", sorted.</summary>
+    private static List<string> Files(string folder) =>
+        [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(f => $"{Path.GetRelativePath(folder, f)}={File.ReadAllText(f)}")
+            .Order(StringComparer.Ordinal)];
+
     private static List<string> Shape(SnapshotTree tree) => [.. tree.Rows.Select(r => r.Path + (r.IsChanged ? " *" : string.Empty))];
 
     private static List<string> Timeline(RestoreViewModel restore) =>

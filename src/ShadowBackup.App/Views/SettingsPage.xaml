@@ -35,7 +35,22 @@
                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
 
+            <TextBlock x:Uid="SettingsStartupHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <ToggleSwitch x:Uid="StartAtSignInSwitch" IsOn="{x:Bind ViewModel.StartAtSignIn, Mode=TwoWay}" />
+
             <TextBlock x:Uid="SettingsNotificationsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <CheckBox x:Uid="NotifyRunProblemsCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunProblems, Mode=TwoWay}" />
+            <CheckBox x:Uid="NotifyRunSucceededCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunSucceeded, Mode=TwoWay}" />
+            <CheckBox x:Uid="NotifyDriveBackupsCheckBox" IsChecked="{x:Bind ViewModel.NotifyDriveBackups, Mode=TwoWay}" />
+            <CheckBox x:Uid="NotifyStaleProtectionCheckBox" IsChecked="{x:Bind ViewModel.NotifyStaleProtection, Mode=TwoWay}" />
+            <NumberBox
+                x:Uid="StaleProtectionDaysBox"
+                Minimum="1"
+                Maximum="365"
+                SpinButtonPlacementMode="Inline"
+                HorizontalAlignment="Left"
+                IsEnabled="{x:Bind ViewModel.NotifyStaleProtection, Mode=OneWay}"
+                Value="{x:Bind ViewModel.StaleProtectionDays, Mode=TwoWay}" />
             <Button x:Uid="SendTestNotificationButton" Command="{x:Bind ViewModel.SendTestNotificationCommand}" />
             <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
 

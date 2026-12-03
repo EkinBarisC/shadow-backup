@@ -82,6 +82,11 @@ internal static class AppHost
         services.AddSingleton<IVolumes, WindowsVolumes>();
         services.AddSingleton<IKnownFolders, WindowsKnownFolders>();
         services.AddSingleton<SetupWizardViewModel>();
+        services.AddSingleton<IStartAtSignIn, StartAtSignIn>();
+        services.AddSingleton<TrayIcon>();
+        services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());
+        services.AddSingleton<TrayViewModel>();
+        services.AddSingleton<ToastNotifier>();
         return builder.Build();
     }
 

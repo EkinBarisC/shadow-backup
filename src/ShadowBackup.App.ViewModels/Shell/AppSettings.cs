@@ -7,7 +7,44 @@ public sealed record AppSettings
 {
     /// <summary>The UI language ("en-US", "tr-TR"); <see langword="null"/> follows the system.</summary>
     public string? Language { get; init; }
+
+    /// <summary>Which toasts the user wants.</summary>
+    public NotificationPreferences Notifications { get; init; } = new();
+
+    /// <summary>
+    /// What the tray's "Pause all plans" paused, and when it resumes them; <see langword="null"/> when nothing is paused
+    /// that way. Kept here so plans resume even after the app restarted.
+    /// </summary>
+    public PauseAll? PausedAll { get; init; }
+
+    /// <summary>The local day each plan's stale-protection reminder was last shown, by plan ID (at most one a day).</summary>
+    public IReadOnlyDictionary<string, DateOnly> StaleRemindersShown { get; init; } = NoReminders;
+
+    // One shared empty value, so default settings compare equal.
+    private static readonly IReadOnlyDictionary<string, DateOnly> NoReminders = new Dictionary<string, DateOnly>();
 }
+
+/// <summary>Which toasts the user wants. By default: problems, reminders and the backup drive, but no routine successes.</summary>
+public sealed record NotificationPreferences
+{
+    /// <summary>A run failed, completed with warnings or was interrupted.</summary>
+    public bool RunProblems { get; init; } = true;
+
+    /// <summary>A run succeeded (routine; off by default).</summary>
+    public bool RunSucceeded { get; init; }
+
+    /// <summary>A plan went <see cref="StaleProtectionDays"/> days without a successful backup.</summary>
+    public bool StaleProtection { get; init; } = true;
+
+    /// <summary>How many days without a successful backup make a plan's reminder.</summary>
+    public int StaleProtectionDays { get; init; } = 7;
+
+    /// <summary>A backup started because its drive was connected, and the drive is safe to unplug after it.</summary>
+    public bool DriveBackups { get; init; } = true;
+}
+
+/// <summary>The plans "Pause all plans" paused (by plan ID), and when they resume.</summary>
+public sealed record PauseAll(IReadOnlyList<string> PlanIds, DateTimeOffset Until);
 
 /// <summary>Where the app keeps its per-user settings.</summary>
 public interface IAppSettingsStore

@@ -16,7 +16,9 @@ public sealed record Choice<T>(T Value, string Title);
 
 /// <summary>
 /// Activity: the run history, newest first, filtered by plan, repository, kind, outcome and date, and loaded a page at a
-/// time as the list scrolls; and a run's details. A standard user sees only their own runs (the service filters).
+/// time as the list scrolls; and a run's details. A standard user sees only their own runs (the service filters). Once
+/// loaded, the list follows the service's event feed: a run that starts and matches the filters shows as Running, and a
+/// run that ends replaces its row (or shows, when it matches).
 /// </summary>
 public sealed partial class ActivityViewModel : ObservableObject
 {
@@ -30,6 +32,7 @@ public sealed partial class ActivityViewModel : ObservableObject
     private bool _suspendReload;
     private string _nextPageToken = string.Empty;
     private Task? _loadingMore;
+    private bool _loaded;
 
     public ActivityViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, ISaveFilePicker saveFilePicker)
     {
@@ -57,6 +60,7 @@ public sealed partial class ActivityViewModel : ObservableObject
         SelectedKind = KindChoices[0];
         SelectedOutcome = OutcomeChoices[0];
         _suspendReload = false;
+        _session.Live.Changed += OnLiveChanged;
     }
 
     /// <summary>The runs loaded so far, newest first.</summary>
@@ -184,6 +188,7 @@ public sealed partial class ActivityViewModel : ObservableObject
             Runs.Clear();
             Show(reply);
             ErrorMessage = string.Empty;
+            _loaded = true;
         }
         catch (RpcException ex) when (generation == _generation)
         {
@@ -239,6 +244,67 @@ public sealed partial class ActivityViewModel : ObservableObject
                 IsLoading = false;
             }
         }
+    }
+
+    /// <summary>A run started or ended: its row shows it, when the history is loaded and the run matches the filters.</summary>
+    private void OnLiveChanged(object? sender, ServiceEvent e)
+    {
+        var run = e.EventCase switch
+        {
+            ServiceEvent.EventOneofCase.RunStarted => e.RunStarted,
+            ServiceEvent.EventOneofCase.RunEnded => e.RunEnded,
+            _ => null,
+        };
+        if (run is null || !_loaded || IsLoading)
+        {
+            return;
+        }
+
+        var row = new RunRow(run, _strings, DateTimeOffset.UtcNow);
+        for (var i = 0; i < Runs.Count; i++)
+        {
+            if (Runs[i].Id == run.Id)
+            {
+                // Its row shows it as it is now; it stays while the filters still match, as other rows do until a refresh.
+                Runs[i] = row;
+                return;
+            }
+        }
+
+        if (!Matches(run))
+        {
+            return;
+        }
+
+        // Newest first: before the first row that started earlier. A run older than every loaded row comes with its page.
+        var at = 0;
+        while (at < Runs.Count && IsNewerOrSame(Runs[at].Info, run))
+        {
+            at++;
+        }
+
+        if (at < Runs.Count || !HasMoreRuns)
+        {
+            Runs.Insert(at, row);
+        }
+    }
+
+    private static bool IsNewerOrSame(RunInfo shown, RunInfo run)
+    {
+        var order = shown.StartedAt.CompareTo(run.StartedAt);
+        return order > 0 || (order == 0 && string.CompareOrdinal(shown.Id, run.Id) > 0);
+    }
+
+    /// <summary>Whether <paramref name="run"/> matches the filters as the service applies them.</summary>
+    private bool Matches(RunInfo run)
+    {
+        var request = Request();
+        return (request.Plan.Length == 0 || request.Plan == run.PlanId)
+            && (request.Repository.Length == 0 || request.Repository == run.RepositoryId)
+            && (request.Kinds.Count == 0 || request.Kinds.Contains(run.Kind))
+            && (request.Outcomes.Count == 0 || request.Outcomes.Contains(run.Status))
+            && (request.From is null || run.StartedAt >= request.From)
+            && (request.To is null || run.StartedAt < request.To);
     }
 
     private async Task<ListRunsReply> ListAsync(string pageToken)

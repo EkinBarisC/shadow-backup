@@ -258,7 +258,7 @@
                         <NumberBox x:Uid="PlanEditorIdleMinutes" Minimum="1" Maximum="1440" Value="{x:Bind ViewModel.Editor.IdleMinutes, Mode=TwoWay, FallbackValue=10}" />
                         <NumberBox x:Uid="PlanEditorIdleMaxWaitMinutes" Minimum="1" Maximum="10080" Value="{x:Bind ViewModel.Editor.IdleMaxWaitMinutes, Mode=TwoWay, FallbackValue=240}" />
                     </StackPanel>
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ConditionsError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ConditionsError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Retention: an empty box keeps without limit, 0 turns the rule off. -->

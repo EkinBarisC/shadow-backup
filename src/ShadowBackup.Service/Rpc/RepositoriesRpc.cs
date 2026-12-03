@@ -378,6 +378,8 @@ internal sealed partial class RepositoriesRpc(
     {
         RpcException => null,
         RepositoryException { Error: RepositoryError.WrongCredential } ex => new RpcException(new Status(StatusCode.Unauthenticated, ex.Message)),
+        RepositoryException { Error: RepositoryError.AlreadyARepository } ex => FieldViolationTrailer.Refusal(
+            StatusCode.FailedPrecondition, ex.Message, new FieldViolation { Field = RepositoryFields.Init, Message = ex.Message }),
         RepositoryException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
         StorageConnectionException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
         StoredKeyMissingException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),

@@ -1392,6 +1392,141 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Diagnostics_SaveFailed" xml:space="preserve">
     <value>Could not save the diagnostics bundle to {0}: {1}</value>
   </data>
+  <data name="Setup_Step_Destination" xml:space="preserve">
+    <value>Where should your backups go?</value>
+  </data>
+  <data name="Setup_Step_Password" xml:space="preserve">
+    <value>Choose a password</value>
+  </data>
+  <data name="Setup_Step_RecoveryKey" xml:space="preserve">
+    <value>Keep your recovery key</value>
+  </data>
+  <data name="Setup_Step_Sources" xml:space="preserve">
+    <value>What should be backed up?</value>
+  </data>
+  <data name="Setup_Step_Schedule" xml:space="preserve">
+    <value>When should backups run?</value>
+  </data>
+  <data name="Setup_Step_FirstBackup" xml:space="preserve">
+    <value>Your first backup</value>
+  </data>
+  <data name="Setup_Destination_Title" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Setup_Destination_NoLabel" xml:space="preserve">
+    <value>Disk {0}</value>
+  </data>
+  <data name="Setup_Destination_Free" xml:space="preserve">
+    <value>{0} free of {1}</value>
+  </data>
+  <data name="Setup_Destination_Removable" xml:space="preserve">
+    <value>Removable disk</value>
+  </data>
+  <data name="Setup_Destination_Fixed" xml:space="preserve">
+    <value>Disk in this PC</value>
+  </data>
+  <data name="Setup_Destination_SystemWarning" xml:space="preserve">
+    <value>Windows runs from this disk, and your files are probably on it too. A backup on the same disk doesn't protect you if this disk fails: choose another disk if you can.</value>
+  </data>
+  <data name="Setup_DestinationMissing" xml:space="preserve">
+    <value>Choose a drive, or type the path of a network share.</value>
+  </data>
+  <data name="Setup_PasswordMissing" xml:space="preserve">
+    <value>Choose a password. You need it to restore your files on another PC.</value>
+  </data>
+  <data name="Setup_PasswordStrength_Weak" xml:space="preserve">
+    <value>Weak</value>
+  </data>
+  <data name="Setup_PasswordStrength_Fair" xml:space="preserve">
+    <value>Fair</value>
+  </data>
+  <data name="Setup_PasswordStrength_Strong" xml:space="preserve">
+    <value>Strong</value>
+  </data>
+  <data name="Setup_ExistingRepository" xml:space="preserve">
+    <value>This destination already holds Shadow Backup backups. Enter their password or recovery key to go on backing up into them.</value>
+  </data>
+  <data name="Setup_ConfirmPrompt" xml:space="preserve">
+    <value>To show you have kept it, type group {0} of the recovery key (counting from the left).</value>
+  </data>
+  <data name="Setup_ConfirmMissing" xml:space="preserve">
+    <value>Type group {0} of the recovery key to show you have kept it.</value>
+  </data>
+  <data name="Setup_ConfirmWrong" xml:space="preserve">
+    <value>That isn't group {0} of the recovery key. Check what you kept and try again.</value>
+  </data>
+  <data name="Setup_Source_OneDrive" xml:space="preserve">
+    <value>Synced with OneDrive: files kept only online are skipped.</value>
+  </data>
+  <data name="Setup_SourcesMissing" xml:space="preserve">
+    <value>Choose at least one folder to back up.</value>
+  </data>
+  <data name="Setup_Schedule_Hourly" xml:space="preserve">
+    <value>Every hour</value>
+  </data>
+  <data name="Setup_Schedule_Daily" xml:space="preserve">
+    <value>Every day at noon</value>
+  </data>
+  <data name="Setup_ScheduleNote_AlwaysThere" xml:space="preserve">
+    <value>This destination is always there, so backing up every hour keeps your backups no more than an hour old.</value>
+  </data>
+  <data name="Setup_ScheduleNote_Removable" xml:space="preserve">
+    <value>This disk comes and goes: backups run when you connect it, and every day while it is connected.</value>
+  </data>
+  <data name="Setup_PlanName" xml:space="preserve">
+    <value>My files</value>
+  </data>
+  <data name="SetupTitle.Text" xml:space="preserve">
+    <value>Set up Shadow Backup</value>
+  </data>
+  <data name="SetupDestinationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Drives</value>
+  </data>
+  <data name="SetupRefreshDrivesButton.Content" xml:space="preserve">
+    <value>Refresh drives</value>
+  </data>
+  <data name="SetupUseShare.Content" xml:space="preserve">
+    <value>Back up to a network share instead</value>
+  </data>
+  <data name="SetupSharePath.Header" xml:space="preserve">
+    <value>Share folder</value>
+  </data>
+  <data name="SetupSharePath.PlaceholderText" xml:space="preserve">
+    <value>\\nas\backups\pc</value>
+  </data>
+  <data name="SetupPasswordHint.Text" xml:space="preserve">
+    <value>Your backups are encrypted with this password. You need it, or the recovery key, to restore your files on another PC.</value>
+  </data>
+  <data name="SetupPasswordStrengthLabel.Text" xml:space="preserve">
+    <value>Strength:</value>
+  </data>
+  <data name="SetupConfirmation.Header" xml:space="preserve">
+    <value>Group of the recovery key</value>
+  </data>
+  <data name="SetupSourcesHint.Text" xml:space="preserve">
+    <value>These folders hold your files. Untick what you don't need, or add another folder.</value>
+  </data>
+  <data name="SetupExcludesLabel.Text" xml:space="preserve">
+    <value>Left out of backups</value>
+  </data>
+  <data name="SetupSchedule.Header" xml:space="preserve">
+    <value>Back up</value>
+  </data>
+  <data name="SetupDriveConnect.Content" xml:space="preserve">
+    <value>Also back up when the drive is connected</value>
+  </data>
+  <data name="SetupFirstBackupHint.Text" xml:space="preserve">
+    <value>Your first backup is running. You can close this window: the backup goes on, and Home shows how it went.</value>
+  </data>
+  <data name="SetupCloseButton.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="SetupBackButton.Content" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="SetupNextButton.Content" xml:space="preserve">
+    <value>Next</value>
+  </data>
   <data name="Toast_RunSubject" xml:space="preserve">
     <value>{0} of {1}</value>
   </data>

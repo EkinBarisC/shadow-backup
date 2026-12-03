@@ -1838,4 +1838,56 @@ as\backups\pc</value>
   <data name="Service_NoIdleReporter" xml:space="preserve">
     <value>Plan, bilgisayarı kullanmadığınız zamanı bekler; ancak hesabınız için hiçbir tepsi uygulaması bilgi göndermedi (örneğin oturumunuz kapalıydı), bu yüzden çalıştırma beklemeden başladı.</value>
   </data>
+  <!-- Accessibility (#59): restore tree row names, names of progress indicators, tooltips of icon-only buttons. -->
+  <data name="Restore_Row_Folder" xml:space="preserve">
+    <value>Klasör</value>
+  </data>
+  <data name="Restore_Row_File" xml:space="preserve">
+    <value>Dosya</value>
+  </data>
+  <data name="Restore_Row_Link" xml:space="preserve">
+    <value>Bağlantı</value>
+  </data>
+  <data name="Restore_Row_Expanded" xml:space="preserve">
+    <value>Genişletildi</value>
+  </data>
+  <data name="Restore_Row_Collapsed" xml:space="preserve">
+    <value>Daraltıldı</value>
+  </data>
+  <data name="Restore_Row_Checked" xml:space="preserve">
+    <value>İşaretli</value>
+  </data>
+  <data name="Restore_Row_Changed" xml:space="preserve">
+    <value>Değişti</value>
+  </data>
+  <data name="RunDetailsProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Çalıştırma sürüyor</value>
+  </data>
+  <data name="FileHistoryLoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sürümler yükleniyor</value>
+  </data>
+  <data name="HomeRunProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Çalıştırma sürüyor</value>
+  </data>
+  <data name="RepositoryVerifyProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Doğrulanıyor</value>
+  </data>
+  <data name="RestoreTreeLoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Anlık görüntü yükleniyor</value>
+  </data>
+  <data name="RestoreProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Geri yükleme ilerlemesi</value>
+  </data>
+  <data name="RestoreSearchProgressRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Aranıyor</value>
+  </data>
+  <data name="SetupPasswordStrengthBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Parola gücü</value>
+  </data>
+  <data name="SetupBackupProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Yedekleniyor</value>
+  </data>
+  <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Genişlet ya da daralt</value>
+  </data>
 </root>

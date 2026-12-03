@@ -3,6 +3,8 @@
     <Project Path="benchmarks/ShadowBackup.Benchmarks/ShadowBackup.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/ShadowBackup.App/ShadowBackup.App.csproj" />
+    <Project Path="src/ShadowBackup.App.ViewModels/ShadowBackup.App.ViewModels.csproj" />
     <Project Path="src/ShadowBackup.Cli/ShadowBackup.Cli.csproj" />
     <Project Path="src/ShadowBackup.Contracts/ShadowBackup.Contracts.csproj" />
     <Project Path="src/ShadowBackup.Core/ShadowBackup.Core.csproj" />
@@ -11,6 +13,7 @@
     <Project Path="src/Vss.Net/Vss.Net.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ShadowBackup.App.Tests/ShadowBackup.App.Tests.csproj" />
     <Project Path="tests/ShadowBackup.Cli.Tests/ShadowBackup.Cli.Tests.csproj" />
     <Project Path="tests/ShadowBackup.Core.Tests/ShadowBackup.Core.Tests.csproj" />
     <Project Path="tests/ShadowBackup.Windows.Tests/ShadowBackup.Windows.Tests.csproj" />

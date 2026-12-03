@@ -1,0 +1,65 @@
+using System.Reflection;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+using Serilog;
+using Serilog.Formatting.Compact;
+
+using ShadowBackup.App.Services;
+using ShadowBackup.App.Shell;
+using ShadowBackup.App.ViewModels;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App;
+
+/// <summary>
+/// The app's composition root (Generic Host DI, ADR 0011): the shell-edge implementations, the <see cref="ServiceSession"/>
+/// and every ViewModel. Logs go to daily rolling JSON-lines files under <c>%LocalAppData%\ShadowBackup\logs</c>.
+/// </summary>
+internal static class AppHost
+{
+    /// <summary>The service's pipe for a side-by-side or test instance (as the CLI reads it); the installed service's otherwise.</summary>
+    public const string PipeVariable = "SHADOW_BACKUP_PIPE";
+
+    public static IHost Build()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSerilog(
+            new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .MinimumLevel.Override("Grpc", Serilog.Events.LogEventLevel.Warning)
+                .WriteTo.File(
+                    new CompactJsonFormatter(),
+                    Path.Combine(AppDataFolder.LogsDirectory, "app-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    fileSizeLimitBytes: 16 * 1024 * 1024,
+                    rollOnFileSizeLimit: true,
+                    retainedFileCountLimit: 31)
+                .CreateLogger(),
+            dispose: true);
+
+        var services = builder.Services;
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(new ServiceSessionOptions
+        {
+            PipeName = Environment.GetEnvironmentVariable(PipeVariable) is { Length: > 0 } pipe ? pipe : ServiceEndpoint.DefaultPipeName,
+            ClientVersion = ProductVersion,
+        });
+        services.AddSingleton<ServiceSession>();
+        services.AddSingleton<IStrings, ResourceStrings>();
+        services.AddSingleton<INotifications, AppNotifications>();
+        services.AddSingleton<IAppSettingsStore>(new JsonAppSettingsStore(AppDataFolder.SettingsFile));
+        services.AddSingleton<IClipboard, WindowsClipboard>();
+        services.AddSingleton<ILauncher, ShellLauncher>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<ShellViewModel>();
+        return builder.Build();
+    }
+
+    /// <summary>The app's product version without the source-revision suffix.</summary>
+    public static string ProductVersion { get; } =
+        typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+}

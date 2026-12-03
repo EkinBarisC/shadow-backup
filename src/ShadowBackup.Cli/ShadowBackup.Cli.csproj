@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -10,7 +10,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="System.CommandLine" />
-    <PackageReference Include="System.ServiceProcess.ServiceController" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,6 +21,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ShadowBackup.Cli.Tests" />
     <InternalsVisibleTo Include="ShadowBackup.Service.Tests" />
+    <InternalsVisibleTo Include="ShadowBackup.App.Tests" />
   </ItemGroup>
 
 </Project>

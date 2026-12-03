@@ -17,4 +17,16 @@ public sealed class ServiceInfoTests
         Assert.Equal(ServiceProtocol.Version, reply.ProtocolVersion);
         Assert.Empty(reply.Running);
     }
+
+    [Fact]
+    public async Task The_handshake_says_whether_the_service_treats_the_caller_as_an_administrator()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+
+        var reply = await service.ServiceInfoClient().GetInfoAsync(
+            ServiceConnection.Handshake("test"), cancellationToken: TestContext.Current.CancellationToken);
+
+        // An elevated caller is an administrator to the service; a standard user (or a non-elevated administrator) is not.
+        Assert.Equal(Elevation.IsElevated, reply.CallerIsAdministrator);
+    }
 }

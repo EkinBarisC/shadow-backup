@@ -51,9 +51,9 @@ internal static partial class CommandAction
         {
             return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Message).ConfigureAwait(false);
         }
-        catch (RpcException ex) when (ServiceChannel.ClassifyFailure(ex) is var failure && failure != ServiceConnectionFailure.None)
+        catch (RpcException ex) when (ServiceConnection.StateAfter(ex, host.QueryInstalledService) is { } state)
         {
-            return await FailAsync(host, logger, ex, ExitCode.Failure, ServiceUnreachableMessage(failure, host)).ConfigureAwait(false);
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ServiceUnreachableMessage(state, host)).ConfigureAwait(false);
         }
         catch (RpcException ex) when (ex.StatusCode is StatusCode.PermissionDenied or StatusCode.NotFound or StatusCode.InvalidArgument
             or StatusCode.AlreadyExists or StatusCode.FailedPrecondition or StatusCode.Unauthenticated)
@@ -79,32 +79,23 @@ internal static partial class CommandAction
         }
     }
 
-    /// <summary>Why the service could not be reached, and what to do about it.</summary>
-    private static string ServiceUnreachableMessage(ServiceConnectionFailure failure, CliHost host)
+    /// <summary>Why the service could not be reached (a <see cref="ServiceConnectionState"/>), and what to do about it.</summary>
+    private static string ServiceUnreachableMessage(ServiceConnectionState state, CliHost host) => state switch
     {
-        if (failure == ServiceConnectionFailure.AccessDenied)
-        {
-            return $"Access to the Shadow Backup service was denied: your account is not in the \"{ServiceEndpoint.UsersGroupName}\" group. "
-                + "Ask an administrator to add it, then sign out and back in.";
-        }
-
-        if (failure == ServiceConnectionFailure.NotTheService)
-        {
-            return $"Refused to talk to the process serving pipe {host.ServicePipeName}: it is not the Shadow Backup service "
-                + "(it does not run as the service account), so nothing was sent to it. Make sure the real service is running.";
-        }
-
-        return host.QueryInstalledService() switch
-        {
-            InstalledServiceState.NotInstalled =>
-                "The Shadow Backup service is not installed. Install it first (in a development checkout: scripts/dev-setup.ps1, elevated), "
-                + "or work on a repository folder without it: add --offline.",
-            InstalledServiceState.Running =>
-                $"The Shadow Backup service is running but does not answer on pipe {host.ServicePipeName}.",
-            var state =>
-                $"The Shadow Backup service is not running (it is {state.ToString().ToLowerInvariant()}). Start it with: sc.exe start {ServiceEndpoint.ServiceName}",
-        };
-    }
+        ServiceConnectionState.NotAMember =>
+            $"Access to the Shadow Backup service was denied: your account is not in the \"{ServiceEndpoint.UsersGroupName}\" group. "
+            + "Ask an administrator to add it, then sign out and back in.",
+        ServiceConnectionState.NotTheService =>
+            $"Refused to talk to the process serving pipe {host.ServicePipeName}: it is not the Shadow Backup service "
+            + "(it does not run as the service account), so nothing was sent to it. Make sure the real service is running.",
+        ServiceConnectionState.NotInstalled =>
+            "The Shadow Backup service is not installed. Install it first (in a development checkout: scripts/dev-setup.ps1, elevated), "
+            + "or work on a repository folder without it: add --offline.",
+        ServiceConnectionState.NotAnswering =>
+            $"The Shadow Backup service is running but does not answer on pipe {host.ServicePipeName}.",
+        _ =>
+            $"The Shadow Backup service is not running (it is {host.QueryInstalledService().ToString().ToLowerInvariant()}). Start it with: sc.exe start {ServiceEndpoint.ServiceName}",
+    };
 
     private static async Task<ExitCode> FailAsync(CliHost host, ILogger logger, Exception exception, ExitCode exitCode, string message)
     {

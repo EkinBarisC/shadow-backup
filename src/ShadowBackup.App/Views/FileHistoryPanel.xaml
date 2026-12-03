@@ -14,10 +14,10 @@
         <TextBlock x:Uid="FileHistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
         <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Path, Mode=OneWay}" />
         <StackPanel Orientation="Horizontal" Spacing="12">
-            <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.History.IsLoading, Mode=OneWay}" />
+            <ProgressRing x:Uid="FileHistoryLoadingRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.History.IsLoading, Mode=OneWay}" />
             <TextBlock x:Uid="FileHistoryIndexBuilding" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.History.IndexBuilding, Mode=OneWay}" />
         </StackPanel>
-        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Error, Mode=OneWay}" />
+        <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Error, Mode=OneWay}" />
         <ListView
             x:Name="VersionList"
             x:Uid="FileHistoryVersionList"

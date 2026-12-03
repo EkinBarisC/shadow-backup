@@ -108,9 +108,9 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
+                <ProgressRing x:Uid="RestoreTreeLoadingRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
                 <TextBlock x:Uid="RestoreIndexBuilding" Visibility="{x:Bind ViewModel.Tree.IndexBuilding, Mode=OneWay}" />
-                <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />
+                <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />
             </StackPanel>
             <ItemsView
                 x:Name="TreeItems"
@@ -122,7 +122,7 @@
                 PreviewKeyDown="OnTreeKeyDown">
                 <ItemsView.ItemTemplate>
                     <DataTemplate x:DataType="vm:TreeRow">
-                        <ItemContainer AutomationProperties.Name="{x:Bind Name}" AutomationProperties.Level="{x:Bind local:RestorePage.Level(Depth)}">
+                        <ItemContainer AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}" AutomationProperties.Level="{x:Bind local:RestorePage.Level(Depth)}">
                             <Grid Padding="{x:Bind local:RestorePage.Indent(Depth)}" ColumnSpacing="8" MinHeight="32">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="32" />
@@ -187,9 +187,9 @@
                 <Button x:Uid="RestoreCancelButton" Command="{x:Bind ViewModel.CancelRestoreCommand}" />
                 <Button x:Uid="RestoreOpenFolderButton" Command="{x:Bind ViewModel.OpenRestoredFolderCommand}" />
             </StackPanel>
-            <ProgressBar Maximum="1" Value="{x:Bind ViewModel.Progress, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsRestoring, Mode=OneWay}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+            <ProgressBar x:Uid="RestoreProgressBar" Maximum="1" Value="{x:Bind ViewModel.Progress, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsRestoring, Mode=OneWay}" />
+            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
+            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
         </StackPanel>
     </Grid>
 </Page>

@@ -1647,4 +1647,35 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
     <value>Days without a successful backup</value>
   </data>
+  <!-- Accessibility (#59): names of progress indicators, tooltips of icon-only buttons. -->
+  <data name="RunDetailsProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run in progress</value>
+  </data>
+  <data name="FileHistoryLoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading versions</value>
+  </data>
+  <data name="HomeRunProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run in progress</value>
+  </data>
+  <data name="RepositoryVerifyProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Verifying</value>
+  </data>
+  <data name="RestoreTreeLoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading the snapshot</value>
+  </data>
+  <data name="RestoreProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Restore progress</value>
+  </data>
+  <data name="RestoreSearchProgressRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Searching</value>
+  </data>
+  <data name="SetupPasswordStrengthBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Password strength</value>
+  </data>
+  <data name="SetupBackupProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Backing up</value>
+  </data>
+  <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Expand or collapse</value>
+  </data>
 </root>

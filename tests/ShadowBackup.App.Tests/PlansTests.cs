@@ -291,8 +291,9 @@ public sealed class PlansTests : IDisposable
 
         await app.OnUi(() => app.Plans.RunNowAsync(Docs()));
         var running = await app.OnUi(() => Docs().LastResult);
-        await UntilNoRunIsRunningAsync(service);
-        await app.OnUi(() => app.Plans.RefreshAsync());
+
+        // The list follows the run on the event feed: no refresh needed.
+        await app.UntilAsync(() => Docs().LastResult.StartsWith("Succeeded, ", StringComparison.Ordinal), "the list shows the backup's result once it ended");
         var lastResult = await app.OnUi(() => Docs().LastResult);
         await app.OnUi(() => app.Plans.ShowRecentRunsAsync(Docs()));
         var recent = await app.OnUi(() => app.Plans.RecentRuns.Select(r => (r.Kind, r.Outcome, r.Plan)).ToList());
@@ -318,6 +319,28 @@ public sealed class PlansTests : IDisposable
         Assert.Equal(["Photos"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
         Assert.Equal(["Photos"], (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Select(p => p.Definition.Name));
         Assert.Single((await service.SnapshotsClient().ListAsync(new ListSnapshotsRequest { Repository = "laptop" }, cancellationToken: Ct)).Snapshots);
+    }
+
+    [Fact]
+    public async Task Plans_created_paused_run_and_deleted_elsewhere_show_in_the_list_without_a_refresh()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        await app.OnUi(() => app.Plans.RefreshAsync());
+        PlanItem? Docs() => app.Plans.Plans.SingleOrDefault(p => p.Name == "Docs");
+
+        await CliAsync(service, "plan", "create", "Docs", CreateSource("Documents"), "--repo", "laptop");
+        await app.UntilAsync(() => Docs() is not null, "the new plan shows in the list");
+        var created = await app.OnUi(() => (Docs()!.Status, Docs()!.LastResult));
+        await CliAsync(service, "plan", "pause", "Docs");
+        await app.UntilAsync(() => Docs()!.IsPaused, "the list shows the plan paused");
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(() => Docs()!.LastResult.StartsWith("Succeeded, ", StringComparison.Ordinal), "the list shows the run's result");
+        await CliAsync(service, "plan", "delete", "Docs");
+        await app.UntilAsync(() => Docs() is null, "the deleted plan leaves the list");
+
+        Assert.Equal(("Active", "Never backed up"), created);
     }
 
     [Fact]
@@ -373,14 +396,10 @@ public sealed class PlansTests : IDisposable
         await db.SaveChangesAsync(Ct);
     }
 
-    private static async Task UntilNoRunIsRunningAsync(ServiceTestHost service)
+    private static async Task CliAsync(ServiceTestHost service, params string[] args)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while ((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs.Any(r => r.Status == RunStatus.Running))
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The run did not end in time.");
-            await Task.Delay(50, Ct);
-        }
+        var result = await service.Cli().RunAsync(args);
+        Assert.True(result.ExitCode == ExitCode.Success, result.Error);
     }
 
     private static Task CreatePlanAsync(TestApp app, string name, params string[] sources) => CreatePlanAsync(app, name, _ => { }, sources);

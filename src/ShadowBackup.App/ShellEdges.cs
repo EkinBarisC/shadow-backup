@@ -43,12 +43,20 @@ internal sealed class AppNotifications : INotifications, IDisposable
     public void Show(Toast toast)
     {
         ArgumentNullException.ThrowIfNull(toast);
-        var notification = new AppNotificationBuilder()
+        var builder = new AppNotificationBuilder()
             .AddArgument(ActivationArgument, toast.Activation)
-            .AddText(toast.Title)
-            .AddText(toast.Body)
-            .BuildNotification();
-        AppNotificationManager.Default.Show(notification);
+            .AddText(toast.Title);
+        if (toast.Body.Length > 0)
+        {
+            builder.AddText(toast.Body);
+        }
+
+        foreach (var button in toast.Buttons)
+        {
+            builder.AddButton(new AppNotificationButton(button.Text).AddArgument(ActivationArgument, button.Activation));
+        }
+
+        AppNotificationManager.Default.Show(builder.BuildNotification());
     }
 
     /// <summary>The activation a toast click carries, from its arguments.</summary>
@@ -68,6 +76,20 @@ internal sealed class AppNotifications : INotifications, IDisposable
         {
             _dispatcher.TryEnqueue(() => Activated?.Invoke(this, new ToastActivatedEventArgs(activation)));
         }
+    }
+}
+
+/// <summary>No toasts: an elevated instance cannot show them (ADR 0011), so it runs window-only.</summary>
+internal sealed class NoNotifications : INotifications
+{
+    public event EventHandler<ToastActivatedEventArgs>? Activated
+    {
+        add { }
+        remove { }
+    }
+
+    public void Show(Toast toast)
+    {
     }
 }
 

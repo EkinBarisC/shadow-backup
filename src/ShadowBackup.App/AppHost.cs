@@ -50,7 +50,16 @@ internal static class AppHost
         });
         services.AddSingleton<ServiceSession>();
         services.AddSingleton<IStrings, ResourceStrings>();
-        services.AddSingleton<INotifications, AppNotifications>();
+        if (Program.Launch.HasTray)
+        {
+            services.AddSingleton<INotifications, AppNotifications>();
+        }
+        else
+        {
+            // An elevated instance cannot show toasts (ADR 0011).
+            services.AddSingleton<INotifications, NoNotifications>();
+        }
+
         services.AddSingleton<IAppSettingsStore>(new JsonAppSettingsStore(AppDataFolder.SettingsFile));
         services.AddSingleton<IClipboard, WindowsClipboard>();
         services.AddSingleton<ILauncher, ShellLauncher>();
@@ -66,6 +75,11 @@ internal static class AppHost
         services.AddSingleton<PlansViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<RestoreViewModel>();
+        services.AddSingleton<IStartAtSignIn, StartAtSignIn>();
+        services.AddSingleton<TrayIcon>();
+        services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());
+        services.AddSingleton<TrayViewModel>();
+        services.AddSingleton<ToastNotifier>();
         return builder.Build();
     }
 

@@ -139,7 +139,7 @@ public sealed class ToastTests : IDisposable
         await app.UntilAsync(() => app.Notifications.Shown.Count > 0, "the success is announced");
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
-        Assert.Equal((true, false, true, 7, true), defaults);
+        Assert.Equal((true, false, true, 7.0, true), defaults);
         var toast = Assert.Single(app.Notifications.Shown);
         Assert.Equal("Backup of Docs succeeded", toast.Title);
         Assert.Equal(new NotificationPreferences { RunProblems = false, RunSucceeded = true }, app.SettingsStore.Load().Notifications);

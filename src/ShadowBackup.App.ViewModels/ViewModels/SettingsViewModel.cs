@@ -49,9 +49,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool NotifyStaleProtection { get; set; }
 
-    /// <summary>After how many days without a successful backup a plan is reminded of (at least 1).</summary>
+    /// <summary>After how many days without a successful backup a plan is reminded of (at least 1; a number box's value).</summary>
     [ObservableProperty]
-    public partial int StaleProtectionDays { get; set; }
+    public partial double StaleProtectionDays { get; set; }
 
     /// <summary>Toasts when a backup starts because its drive was connected, and when the drive is safe to unplug.</summary>
     [ObservableProperty]
@@ -67,7 +67,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnNotifyStaleProtectionChanged(bool value) => SavePreferences();
 
-    partial void OnStaleProtectionDaysChanged(int value) => SavePreferences();
+    partial void OnStaleProtectionDaysChanged(double value) => SavePreferences();
 
     partial void OnNotifyDriveBackupsChanged(bool value) => SavePreferences();
 
@@ -112,7 +112,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 RunProblems = NotifyRunProblems,
                 RunSucceeded = NotifyRunSucceeded,
                 StaleProtection = NotifyStaleProtection,
-                StaleProtectionDays = Math.Max(1, StaleProtectionDays),
+                StaleProtectionDays = double.IsNaN(StaleProtectionDays) ? new NotificationPreferences().StaleProtectionDays : (int)Math.Clamp(StaleProtectionDays, 1, 365),
                 DriveBackups = NotifyDriveBackups,
             },
         });

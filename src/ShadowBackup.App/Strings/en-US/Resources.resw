@@ -1055,4 +1055,25 @@
   <data name="Tray_Exit" xml:space="preserve">
     <value>Exit</value>
   </data>
+  <data name="SettingsStartupHeader.Text" xml:space="preserve">
+    <value>Startup</value>
+  </data>
+  <data name="StartAtSignInSwitch.Header" xml:space="preserve">
+    <value>Start Shadow Backup in the notification area when I sign in</value>
+  </data>
+  <data name="NotifyRunProblemsCheckBox.Content" xml:space="preserve">
+    <value>When a backup or other run fails, completes with warnings or is interrupted</value>
+  </data>
+  <data name="NotifyRunSucceededCheckBox.Content" xml:space="preserve">
+    <value>When a run succeeds</value>
+  </data>
+  <data name="NotifyDriveBackupsCheckBox.Content" xml:space="preserve">
+    <value>When a backup drive is connected, and when it&apos;s safe to unplug</value>
+  </data>
+  <data name="NotifyStaleProtectionCheckBox.Content" xml:space="preserve">
+    <value>When a plan has had no successful backup for a number of days</value>
+  </data>
+  <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
+    <value>Days without a successful backup</value>
+  </data>
 </root>

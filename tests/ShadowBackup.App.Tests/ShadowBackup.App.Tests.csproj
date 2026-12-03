@@ -49,6 +49,11 @@
       <_Parameter1>ViewModelsSourceDirectory</_Parameter1>
       <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\ShadowBackup.App.ViewModels'))</_Parameter2>
     </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <!-- Where the single-instance test finds the built app (the solution build puts it there). -->
+      <_Parameter1>AppOutputDirectory</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\ShadowBackup.App\bin\$(Configuration)'))</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

@@ -10,8 +10,9 @@ using ShadowBackup.Contracts;
 namespace ShadowBackup.App.ViewModels;
 
 /// <summary>
-/// Settings: the service's version and status, whether the service treats this user as an administrator, which toasts
-/// the user wants, starting at sign-in, and a test toast that proves a click on a notification reaches the app.
+/// Settings: the service's version and status, whether the service treats this user as an administrator, the app's
+/// language, which toasts the user wants, starting at sign-in, and a test toast that proves a click on a notification
+/// reaches the app.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -20,6 +21,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly INotifications _notifications;
     private readonly IAppSettingsStore _settings;
     private readonly IStartAtSignIn _startAtSignIn;
+    private readonly string? _startLanguage;
     private bool _loading;
 
     public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, IStartAtSignIn startAtSignIn)
@@ -33,8 +35,37 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings = settings;
         _startAtSignIn = startAtSignIn;
         _session.PropertyChanged += OnSessionChanged;
+        LanguageChoices =
+        [
+            new Choice<string?>(null, strings.Text("Settings_Language_System")),
+            new Choice<string?>(AppLanguage.English, strings.Text("Settings_Language_English")),
+            new Choice<string?>(AppLanguage.Turkish, strings.Text("Settings_Language_Turkish")),
+        ];
+        _startLanguage = AppLanguage.Supported(settings.Load().Language);
+        SelectedLanguage = LanguageChoices.Single(choice => choice.Value == _startLanguage);
         Refresh();
         LoadPreferences();
+    }
+
+    /// <summary>The languages the app can show: Windows' own (the default), English and Turkish.</summary>
+    public IReadOnlyList<Choice<string?>> LanguageChoices { get; }
+
+    /// <summary>The language the user chose; it applies from the app's next start (<see cref="AppLanguage"/>).</summary>
+    [ObservableProperty]
+    public partial Choice<string?> SelectedLanguage { get; set; }
+
+    /// <summary>Says to restart the app when the chosen language is not the one it runs in; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string LanguageNote { get; private set; } = string.Empty;
+
+    partial void OnSelectedLanguageChanged(Choice<string?> value)
+    {
+        var language = value?.Value;
+        LanguageNote = language == _startLanguage ? string.Empty : _strings.Text("Settings_Language_RestartNote");
+        if (_settings.Load().Language != language)
+        {
+            _settings.Save(_settings.Load() with { Language = language });
+        }
     }
 
     /// <summary>Toasts when a run fails, completes with warnings or is interrupted.</summary>

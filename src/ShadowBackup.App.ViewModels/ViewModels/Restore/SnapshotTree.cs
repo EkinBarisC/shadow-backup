@@ -377,7 +377,7 @@ public sealed partial class SnapshotTree : ObservableObject
         {
             if (version == _version)
             {
-                Error = _strings.Format("Restore_BrowseFailed", ex.Status.Detail);
+                Error = _strings.Format("Restore_BrowseFailed", ServiceText.Of(_strings, ex));
             }
 
             return -1;

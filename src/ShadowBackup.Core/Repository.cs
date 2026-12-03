@@ -369,7 +369,7 @@ public sealed class Repository : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StorageException)
         {
-            return withWarning(result, new RunWarning(null, $"The repository lock could not be released and stays until it is stale: {ex.Message}"));
+            return withWarning(result, new RunWarning(null, WarningCodes.LockNotReleased, $"The repository lock could not be released and stays until it is stale: {ex.Message}", ex.Message));
         }
     }
 

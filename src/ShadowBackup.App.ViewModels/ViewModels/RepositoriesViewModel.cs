@@ -148,7 +148,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -245,7 +245,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            UnlockError = ex.Status.Detail;
+            UnlockError = ServiceText.Of(_strings, ex);
             return false;
         }
     }
@@ -294,7 +294,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            repository.VerifyResult = _strings.Format("Verify_CouldNotRun", ex.Status.Detail);
+            repository.VerifyResult = _strings.Format("Verify_CouldNotRun", ServiceText.Of(_strings, ex));
         }
         finally
         {
@@ -337,7 +337,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            PasswordError = ex.Status.Detail;
+            PasswordError = ServiceText.Of(_strings, ex);
             return false;
         }
     }
@@ -411,7 +411,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            editor.ErrorMessage = ex.Status.Detail;
+            editor.ErrorMessage = ServiceText.Of(_strings, ex);
             return false;
         }
     }
@@ -420,7 +420,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     {
         if (report is null || report.Error.Length > 0)
         {
-            repository.VerifyResult = _strings.Format("Verify_CouldNotRun", report?.Error is { Length: > 0 } error ? error : ended?.Error ?? string.Empty);
+            repository.VerifyResult = _strings.Format("Verify_CouldNotRun", report?.Error is { Length: > 0 } error ? error : (ended is null ? string.Empty : ServiceText.ErrorOf(_strings, ended)));
             return;
         }
 
@@ -448,7 +448,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 

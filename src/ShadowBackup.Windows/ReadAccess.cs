@@ -79,7 +79,7 @@ public static partial class ReadAccess
     /// </summary>
     /// <param name="fileSystem">Where descriptors are read from (the run's own file system seam).</param>
     /// <param name="account">The account's identification or impersonation token; it must outlive the run.</param>
-    public static Func<SourceEntry, string?> Gate(IFileSystemMetadata fileSystem, WindowsIdentity account)
+    public static Func<SourceEntry, RunWarning?> Gate(IFileSystemMetadata fileSystem, WindowsIdentity account)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(account);
@@ -89,7 +89,11 @@ public static partial class ReadAccess
             var descriptor = fileSystem.ReadSecurityDescriptor(entry.ReadPath);
             return descriptor is null || IsGranted(account.AccessToken, descriptor)
                 ? null
-                : $"Skipped: {name} may not read this {(entry.IsFolder ? "folder" : "file")}, and a backup holds only what the account it runs for can read.";
+                : new RunWarning(
+                    entry.Path,
+                    entry.IsFolder ? WarningCodes.FolderNotReadable : WarningCodes.FileNotReadable,
+                    $"Skipped: {name} may not read this {(entry.IsFolder ? "folder" : "file")}, and a backup holds only what the account it runs for can read.",
+                    name);
         };
     }
 

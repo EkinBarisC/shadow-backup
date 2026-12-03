@@ -133,8 +133,8 @@ public sealed class ToastNotifier : IDisposable
         var subject = Subject(run);
         var toast = run.Status switch
         {
-            RunStatus.Failed when preferences.RunProblems => (_strings.Format("Toast_RunFailed_Title", subject), run.Error),
-            RunStatus.Interrupted when preferences.RunProblems => (_strings.Format("Toast_RunInterrupted_Title", subject), run.Error),
+            RunStatus.Failed when preferences.RunProblems => (_strings.Format("Toast_RunFailed_Title", subject), ServiceText.ErrorOf(_strings, run)),
+            RunStatus.Interrupted when preferences.RunProblems => (_strings.Format("Toast_RunInterrupted_Title", subject), ServiceText.ErrorOf(_strings, run)),
             RunStatus.CompletedWithWarnings when preferences.RunProblems => (
                 _strings.Format("Toast_RunCompletedWithWarnings_Title", subject),
                 run.WarningCount == 1 ? _strings.Text("Toast_OneWarning_Body") : _strings.Format("Toast_Warnings_Body", run.WarningCount)),

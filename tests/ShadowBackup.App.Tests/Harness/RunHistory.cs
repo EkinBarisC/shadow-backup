@@ -47,7 +47,11 @@ internal static class RunHistory
     }
 
     /// <summary>Plants <paramref name="warnings"/> as <paramref name="run"/>'s, in order (it must be planted already).</summary>
-    public static async Task PlantWarningsAsync(ServiceTestHost service, RunRecord run, params (string Path, string Message)[] warnings)
+    public static Task PlantWarningsAsync(ServiceTestHost service, RunRecord run, params (string Path, string Message)[] warnings) =>
+        PlantWarningsAsync(service, run, [.. warnings.Select(w => (w.Path, w.Message, (string?)null, Array.Empty<string>()))]);
+
+    /// <summary>Plants coded <paramref name="warnings"/> (a <see langword="null"/> code for none) as <paramref name="run"/>'s.</summary>
+    public static async Task PlantWarningsAsync(ServiceTestHost service, RunRecord run, params (string Path, string Message, string? Code, string[] Args)[] warnings)
     {
         await using var db = StateDatabase.Open(service.DataDirectory);
         db.RunWarnings.AddRange(warnings.Select((w, i) => new RunWarningRecord
@@ -56,6 +60,8 @@ internal static class RunHistory
             Sequence = i,
             Path = w.Path.Length == 0 ? null : w.Path,
             Message = w.Message,
+            Code = w.Code,
+            Args = w.Code is null ? null : [.. w.Args],
         }));
         db.Runs.Attach(run);
         run.WarningCount = warnings.Length;

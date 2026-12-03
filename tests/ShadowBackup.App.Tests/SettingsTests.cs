@@ -39,5 +39,33 @@ public sealed class SettingsTests
         Assert.Null(await app.OnUi(() => app.Settings.IsAdministrator));
     }
 
+    [Fact]
+    public async Task The_language_follows_Windows_until_the_user_picks_English_or_Turkish_which_applies_at_the_next_start()
+    {
+        var settings = new MemorySettingsStore();
+        await using (var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings))
+        {
+            Assert.Equal(["Windows default", "English", "Türkçe"], await app.OnUi(() => app.Settings.LanguageChoices.Select(choice => choice.Title).ToList()));
+            Assert.Null(await app.OnUi(() => app.Settings.SelectedLanguage.Value));
+            Assert.Equal(string.Empty, await app.OnUi(() => app.Settings.LanguageNote));
+
+            await app.OnUi(() => app.Settings.SelectedLanguage = app.Settings.LanguageChoices.Single(choice => choice.Value == "tr-TR"));
+
+            Assert.Equal("tr-TR", settings.Load().Language);
+            Assert.Equal("Restart Shadow Backup to use the new language.", await app.OnUi(() => app.Settings.LanguageNote));
+        }
+
+        // The next start reads the choice; the app applies it before any window opens (AppLanguage).
+        await using (var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings))
+        {
+            Assert.Equal("tr-TR", await app.OnUi(() => app.Settings.SelectedLanguage.Value));
+            Assert.Equal(string.Empty, await app.OnUi(() => app.Settings.LanguageNote));
+
+            await app.OnUi(() => app.Settings.SelectedLanguage = app.Settings.LanguageChoices[0]);
+
+            Assert.Null(settings.Load().Language);
+        }
+    }
+
     private static string UnservedPipe() => $"ShadowBackup.Tests.{Guid.NewGuid():N}";
 }

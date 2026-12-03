@@ -8,6 +8,8 @@ using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.State;
 using ShadowBackup.Windows;
 
+using ShadowBackup.Service.Rpc;
+
 namespace ShadowBackup.Service.Plans;
 
 /// <summary>
@@ -124,9 +126,12 @@ internal sealed class SavedPlans(StateDbContext db)
         }
 
         // Each source's own error too, for a client to show beside it.
-        var violations = unreadable.Select(source => new Contracts.FieldViolation { Field = Contracts.PlanFields.Sources, Value = source, Message = $"Your account cannot read '{source}'." })
-            .Concat(missing.Select(source => new Contracts.FieldViolation { Field = Contracts.PlanFields.Sources, Value = source, Message = $"No folder or file exists at '{source}'." }));
-        throw Contracts.FieldViolationTrailer.Refusal(StatusCode.InvalidArgument, $"The plan was not saved. {string.Join(' ', problems)}", [.. violations]);
+        var violations = unreadable
+            .Select(source => Rpc.Refusals.Violation(Contracts.PlanFields.Sources, $"Your account cannot read '{source}'.", Contracts.ServiceMessageCodes.SourceNotReadable, source, source))
+            .Concat(missing.Select(source =>
+                Rpc.Refusals.Violation(Contracts.PlanFields.Sources, $"No folder or file exists at '{source}'.", Contracts.ServiceMessageCodes.SourceMissing, source, source)));
+        throw Contracts.FieldViolationTrailer.Refusal(StatusCode.InvalidArgument, $"The plan was not saved. {string.Join(' ', problems)}", [.. violations])
+            .WithCode(Contracts.ServiceMessageCodes.PlanSourcesInvalid);
     }
 
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);

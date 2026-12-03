@@ -192,7 +192,7 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
         catch (RpcException ex) when (generation == _generation)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
         finally
         {
@@ -235,7 +235,7 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
         catch (RpcException ex) when (generation == _generation)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
         finally
         {

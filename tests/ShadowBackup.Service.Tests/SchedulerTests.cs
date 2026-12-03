@@ -255,6 +255,7 @@ public sealed class SchedulerTests : IDisposable
         var docs = skipped.Single(r => r.PlanName == "Docs");
         Assert.Equal(RunStatus.Skipped, docs.Status);
         Assert.Contains("on battery", docs.Error, StringComparison.Ordinal);
+        Assert.Equal(ServiceMessageCodes.PlanOnBattery, docs.ErrorCode);
         Assert.Equal(RunStatus.Succeeded, skipped.Single(r => r.PlanName == "Anyway").Status);
         Assert.Single(stillOnBattery, r => r.PlanName == "Docs");
         Assert.Contains("Next run:    waiting for its conditions (AC power)", waiting.Output, StringComparison.Ordinal);
@@ -308,6 +309,7 @@ public sealed class SchedulerTests : IDisposable
 
         Assert.Equal(RunStatus.Skipped, skipped.Status);
         Assert.Contains("is not connected", skipped.Error, StringComparison.Ordinal);
+        Assert.Equal((ServiceMessageCodes.DriveNotConnected, 1), (skipped.ErrorCode, skipped.ErrorArgs.Count));
         Assert.True(waiting.WaitingForConditions);
         Assert.Equal(PlanWaitingReason.DriveNotConnected, waiting.WaitingReason);
         Assert.Contains("Next run:    waiting for its repository's disk to be connected", show.Output, StringComparison.Ordinal);

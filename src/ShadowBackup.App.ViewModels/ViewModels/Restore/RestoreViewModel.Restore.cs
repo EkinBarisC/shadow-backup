@@ -151,7 +151,7 @@ public sealed partial class RestoreViewModel
                 RestoredFolder ??= target is null ? Path.GetDirectoryName(Path.Combine(into, group[0])) : into;
                 if (ended.Status is RunStatus.Failed or RunStatus.Interrupted)
                 {
-                    Error = _strings.Format("Restore_RunFailed", ended.Error);
+                    Error = _strings.Format("Restore_RunFailed", ServiceText.ErrorOf(_strings, ended));
                     return false;
                 }
 
@@ -192,7 +192,7 @@ public sealed partial class RestoreViewModel
             }
             catch (RpcException ex)
             {
-                Error = _strings.Format("Restore_RunFailed", ex.Status.Detail);
+                Error = _strings.Format("Restore_RunFailed", ServiceText.Of(_strings, ex));
             }
         }
     }
@@ -247,7 +247,7 @@ public sealed partial class RestoreViewModel
         }
         catch (RpcException ex)
         {
-            Error = _strings.Format("Restore_RunFailed", ex.Status.Detail);
+            Error = _strings.Format("Restore_RunFailed", ServiceText.Of(_strings, ex));
             return null;
         }
     }

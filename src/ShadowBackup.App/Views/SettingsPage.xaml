@@ -35,6 +35,17 @@
                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
 
+            <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <ComboBox
+                x:Name="LanguageBox"
+                x:Uid="SettingsLanguageBox"
+                MinWidth="200"
+                DisplayMemberPath="Title"
+                ItemsSource="{x:Bind ViewModel.LanguageChoices}"
+                SelectedItem="{x:Bind ViewModel.SelectedLanguage, Mode=OneWay}"
+                SelectionChanged="OnLanguageChanged" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LanguageNote, Mode=OneWay}" />
+
             <TextBlock x:Uid="SettingsStartupHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ToggleSwitch x:Uid="StartAtSignInSwitch" IsOn="{x:Bind ViewModel.StartAtSignIn, Mode=TwoWay}" />
 

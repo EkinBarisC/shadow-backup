@@ -70,7 +70,7 @@ public sealed class ShadowCopySources : IAsyncDisposable
             }
             else
             {
-                warnings.Add(new RunWarning(source, $"{ReadLive}: it is not on a local volume."));
+                warnings.Add(new RunWarning(source, WarningCodes.ReadLiveNotLocal, $"{ReadLive}: it is not on a local volume."));
             }
         }
 
@@ -87,7 +87,7 @@ public sealed class ShadowCopySources : IAsyncDisposable
         }
         catch (Exception ex) when (ex is VssException or IOException or UnauthorizedAccessException)
         {
-            warnings.Insert(0, new RunWarning(null, $"{ReadLive}: {ex.Message}"));
+            warnings.Insert(0, new RunWarning(null, WarningCodes.ReadLive, $"{ReadLive}: {ex.Message}", ex.Message));
             return new ShadowCopySources(null, view, everySource: false, warnings);
         }
 

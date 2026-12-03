@@ -13,7 +13,8 @@ message FieldViolations {
 
 message FieldViolation {
   // The field of the request: for a plan definition "name", "sources", "excludes", "repository", "triggers" or
-  // "retention" (PlanFields in C#).
+  // "retention" (PlanFields in C#); for Repositories.Add "init" when creating where a repository already is
+  // (RepositoryFields in C#).
   string field = 1;
   // For a repeated field, the value the error is about (for example the source path); empty for the field as a whole.
   string value = 2;

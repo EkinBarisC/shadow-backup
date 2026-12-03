@@ -81,7 +81,11 @@ public sealed partial class PlansViewModel : ObservableObject
         try
         {
             var reply = await PlansClient().ListAsync(new ListPlansRequest()).ResponseAsync.ConfigureAwait(true);
-            var items = reply.Plans.Select(plan => Item(plan, LastBackupOf(plan))).ToList();
+            // In the user's alphabet (the service lists them in its own, culture-independent order).
+            var items = reply.Plans
+                .OrderBy(plan => plan.Definition.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(plan => Item(plan, LastBackupOf(plan)))
+                .ToList();
 
             if (generation == _generation)
             {
@@ -92,7 +96,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
         catch (RpcException ex) when (generation == _generation)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
         finally
         {
@@ -117,7 +121,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -169,7 +173,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -212,7 +216,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -233,7 +237,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -272,7 +276,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 

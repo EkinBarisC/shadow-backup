@@ -128,7 +128,7 @@
                 <!-- Name -->
                 <StackPanel Spacing="4">
                     <TextBox x:Uid="PlanEditorName" Text="{x:Bind ViewModel.Editor.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}" />
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.NameError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.NameError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Sources -->
@@ -142,13 +142,13 @@
                                         <TextBlock VerticalAlignment="Center" IsTextSelectionEnabled="True" Text="{x:Bind Path}" />
                                         <Button x:Uid="PlanEditorRemoveSourceButton" Click="OnRemoveSource" />
                                     </StackPanel>
-                                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
+                                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <Button x:Uid="PlanEditorAddSourceButton" Click="OnAddSource" />
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.SourcesError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.SourcesError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Excludes -->
@@ -170,7 +170,7 @@
                         TextWrapping="NoWrap"
                         Text="{x:Bind ViewModel.Editor.CustomExcludes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}" />
                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ExcludeSyntaxHint, Mode=OneWay, FallbackValue=''}" />
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ExcludesError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ExcludesError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Repository -->
@@ -183,7 +183,7 @@
                         ItemsSource="{x:Bind ViewModel.Editor.RepositoryChoices, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.Editor.SelectedRepository, Mode=OneWay}"
                         SelectionChanged="OnRepositoryChanged" />
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.RepositoryError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.RepositoryError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Triggers -->
@@ -244,7 +244,7 @@
                         x:Uid="PlanEditorDriveConnect"
                         IsChecked="{x:Bind ViewModel.Editor.RunOnDriveConnect, Mode=TwoWay, FallbackValue=False}"
                         Visibility="{x:Bind ViewModel.Editor.CanRunOnDriveConnect, Mode=OneWay, FallbackValue=Collapsed}" />
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.TriggersError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.TriggersError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Conditions -->
@@ -258,7 +258,7 @@
                         <NumberBox x:Uid="PlanEditorIdleMinutes" Minimum="1" Maximum="1440" Value="{x:Bind ViewModel.Editor.IdleMinutes, Mode=TwoWay, FallbackValue=10}" />
                         <NumberBox x:Uid="PlanEditorIdleMaxWaitMinutes" Minimum="1" Maximum="10080" Value="{x:Bind ViewModel.Editor.IdleMaxWaitMinutes, Mode=TwoWay, FallbackValue=240}" />
                     </StackPanel>
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ConditionsError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ConditionsError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Retention: an empty box keeps without limit, 0 turns the rule off. -->
@@ -276,7 +276,7 @@
                         <NumberBox x:Uid="PlanEditorKeepYearly" Minimum="0" Value="{x:Bind ViewModel.Editor.KeepYearly, Mode=TwoWay, FallbackValue=0}" />
                     </StackPanel>
                     <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.RetentionSummary, Mode=OneWay, FallbackValue=''}" />
-                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.RetentionError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.RetentionError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Cloud-only files -->

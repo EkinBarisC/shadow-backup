@@ -28,7 +28,7 @@ internal sealed partial class SnapshotsRpc
         var cancellationToken = context.CancellationToken;
         if (request.Pattern.Length == 0)
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "Give a name or a pattern to search for."));
+            throw ErrorDetailTrailer.Refusal(StatusCode.InvalidArgument, ServiceMessageCodes.SearchNeedsQuery, "Give a name or a pattern to search for.");
         }
 
         var pattern = NamePattern.Parse(request.Pattern);

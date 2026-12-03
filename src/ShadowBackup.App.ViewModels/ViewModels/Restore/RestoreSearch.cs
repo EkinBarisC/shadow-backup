@@ -174,7 +174,7 @@ public sealed partial class RestoreSearch : ObservableObject
         }
         catch (RpcException ex)
         {
-            Error = _strings.Format("Restore_Search_Failed", ex.Status.Detail);
+            Error = _strings.Format("Restore_Search_Failed", ServiceText.Of(_strings, ex));
         }
         finally
         {

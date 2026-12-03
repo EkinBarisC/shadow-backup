@@ -40,16 +40,16 @@ internal sealed class ReadEverythingChangeSource : IChangeSource
 /// change moves the change time), but only from a node that recorded them: a node with neither <c>streams</c> nor a
 /// <c>securityDescriptor</c> was written before M2 read either, so its streams are unknown and read again (as are streams
 /// with a blob no longer indexed). Parent trees are loaded lazily, one folder at a time, as the walk enters them. A parent tree that cannot be read only costs speed (its files are read
-/// again), but it is reported through <c>warn</c> (path, message): it means the repository is damaged.
+/// again), but it is reported through <c>warn</c>: it means the repository is damaged.
 /// </summary>
 internal sealed class ParentSnapshotChangeSource : IChangeSource
 {
     private readonly BlobReader _reader;
     private readonly RepositoryIndex _index;
-    private readonly Action<string?, string> _warn;
+    private readonly Action<RunWarning> _warn;
     private readonly Dictionary<string, TreeNode> _nodes;
 
-    private ParentSnapshotChangeSource(BlobReader reader, RepositoryIndex index, Action<string?, string> warn, IReadOnlyList<TreeNode> nodes)
+    private ParentSnapshotChangeSource(BlobReader reader, RepositoryIndex index, Action<RunWarning> warn, IReadOnlyList<TreeNode> nodes)
     {
         _reader = reader;
         _index = index;
@@ -58,7 +58,7 @@ internal sealed class ParentSnapshotChangeSource : IChangeSource
     }
 
     /// <summary>The change source for the parent's root tree (one node per source).</summary>
-    public static async Task<IChangeSource> OpenAsync(BlobReader reader, RepositoryIndex index, BlobId rootTree, Action<string?, string> warn, CancellationToken cancellationToken) =>
+    public static async Task<IChangeSource> OpenAsync(BlobReader reader, RepositoryIndex index, BlobId rootTree, Action<RunWarning> warn, CancellationToken cancellationToken) =>
         await LoadAsync(reader, index, rootTree, path: null, warn, cancellationToken).ConfigureAwait(false);
 
     public async ValueTask<IChangeSource> EnterAsync(string name, string path, CancellationToken cancellationToken) =>
@@ -85,7 +85,7 @@ internal sealed class ParentSnapshotChangeSource : IChangeSource
     }
 
     private static async Task<IChangeSource> LoadAsync(
-        BlobReader reader, RepositoryIndex index, BlobId tree, string? path, Action<string?, string> warn, CancellationToken cancellationToken)
+        BlobReader reader, RepositoryIndex index, BlobId tree, string? path, Action<RunWarning> warn, CancellationToken cancellationToken)
     {
         try
         {
@@ -94,7 +94,7 @@ internal sealed class ParentSnapshotChangeSource : IChangeSource
         }
         catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
         {
-            warn(path, $"The Parent snapshot's tree for this folder is damaged, so its files were read again; run verify. {ex.Message}");
+            warn(new RunWarning(path, WarningCodes.ParentTreeDamaged, $"The Parent snapshot's tree for this folder is damaged, so its files were read again; run verify. {ex.Message}", ex.Message));
             return ReadEverythingChangeSource.Instance;
         }
     }

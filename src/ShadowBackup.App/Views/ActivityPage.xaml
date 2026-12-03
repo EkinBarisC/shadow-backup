@@ -117,9 +117,9 @@
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Details.Run.Outcome, Mode=OneWay, FallbackValue=''}" />
                     <Button x:Uid="RunDetailsCloseButton" Click="OnCloseDetails" />
                 </StackPanel>
-                <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock AutomationProperties.LiveSetting="Polite" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.Run.Explanation, Mode=OneWay, FallbackValue=''}" />
-                <TextBlock
+                <TextBlock AutomationProperties.LiveSetting="Assertive"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                     IsTextSelectionEnabled="True"
                     TextWrapping="Wrap"
@@ -128,7 +128,7 @@
 
             <!-- Live progress of a run in progress. -->
             <StackPanel Grid.Row="1" Spacing="4" Visibility="{x:Bind ViewModel.Details.IsRunning, Mode=OneWay, FallbackValue=Collapsed}">
-                <ProgressBar IsIndeterminate="True" />
+                <ProgressBar x:Uid="RunDetailsProgressBar" IsIndeterminate="True" />
                 <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.Details.Progress, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" />
             </StackPanel>

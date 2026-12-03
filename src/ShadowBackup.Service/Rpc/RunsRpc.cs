@@ -50,7 +50,7 @@ internal sealed partial class RunsRpc(
         }
 
         var registration = await registered.FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{request.Repository}' is registered with the service."));
+            ?? throw Refusals.RepositoryNotRegistered(request.Repository);
 
         var backup = new BackupRequest([.. request.Sources])
         {
@@ -163,7 +163,7 @@ internal sealed partial class RunsRpc(
         ArgumentNullException.ThrowIfNull(responseStream);
         var caller = Caller.Of(context);
         var registration = await registered.FindAsync(repository, context.CancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{repository}' is registered with the service."));
+            ?? throw Refusals.RepositoryNotRegistered(repository);
 
         RunHandle run;
         try
@@ -544,7 +544,11 @@ internal sealed partial class RunsRpc(
         var plan = await plans.FindAsync(request.Plan, caller, cancellationToken).ConfigureAwait(false);
         if (!string.Equals(plan.OwnerSid, caller.Sid.Value, StringComparison.OrdinalIgnoreCase))
         {
-            throw new RpcException(new Status(StatusCode.PermissionDenied, $"Permission denied: plan '{plan.Name}' belongs to another account; a backup can run only for one of your own plans."));
+            throw ErrorDetailTrailer.Refusal(
+                StatusCode.PermissionDenied,
+                ServiceMessageCodes.PlanOfAnotherAccount,
+                $"Permission denied: plan '{plan.Name}' belongs to another account; a backup can run only for one of your own plans.",
+                plan.Name);
         }
 
         return plan.RepositoryId == repository.Id
@@ -590,10 +594,12 @@ internal sealed partial class RunsRpc(
             EndedAt = run.EndedAt is { } ended ? Timestamp.FromDateTimeOffset(ended) : null,
             SnapshotId = run.SnapshotId ?? string.Empty,
             Error = run.Error ?? string.Empty,
+            ErrorCode = run.ErrorCode ?? string.Empty,
             WarningCount = (uint)run.WarningCount,
             Target = run.TargetPath ?? string.Empty,
         };
         info.Sources.AddRange(run.Sources);
+        info.ErrorArgs.AddRange(run.ErrorArgs ?? []);
         if (run.Kind == RunKindValue.Restore)
         {
             if (run.Files is { } restored)
@@ -686,8 +692,12 @@ internal sealed partial class RunsRpc(
         _ => throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress)),
     };
 
-    private static Contracts.RunWarning ToWarning(RunWarningRecord warning) =>
-        new() { Path = warning.Path ?? string.Empty, Message = warning.Message };
+    private static Contracts.RunWarning ToWarning(RunWarningRecord warning)
+    {
+        var reply = new Contracts.RunWarning { Path = warning.Path ?? string.Empty, Message = warning.Message, Code = warning.Code ?? string.Empty };
+        reply.Args.AddRange(warning.Args ?? []);
+        return reply;
+    }
 
     private static string StatusText(RunStatusValue status) => status switch
     {

@@ -88,7 +88,7 @@ public sealed class TrayViewModel : IDisposable
             }
             catch (RpcException ex)
             {
-                ErrorMessage = ex.Status.Detail;
+                ErrorMessage = ServiceText.Of(_strings, ex);
             }
         })).ConfigureAwait(true);
     }
@@ -139,7 +139,7 @@ public sealed class TrayViewModel : IDisposable
             }
             catch (RpcException ex)
             {
-                ErrorMessage = ex.Status.Detail;
+                ErrorMessage = ServiceText.Of(_strings, ex);
             }
         }
 
@@ -170,7 +170,7 @@ public sealed class TrayViewModel : IDisposable
             catch (RpcException ex)
             {
                 // The service is not reached: keep "pause all" so the next start or connection tries again.
-                ErrorMessage = ex.Status.Detail;
+                ErrorMessage = ServiceText.Of(_strings, ex);
                 return;
             }
         }

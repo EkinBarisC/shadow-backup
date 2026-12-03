@@ -216,6 +216,76 @@ public sealed class RestoreTests : IDisposable
         Assert.Equal(["Documents"], await app.OnUi(() => tree.Rows.Select(r => r.Path).ToList()));
     }
 
+    [Fact]
+    public async Task The_tree_keyboard_leaves_files_and_the_top_level_alone_and_loads_more_rows_it_moves_onto()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        File.WriteAllText(Path.Combine(source, "c.txt"), "gamma");
+        File.WriteAllText(Path.Combine(source, "d.txt"), "delta");
+        await BackUpAsync(service, source);
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.OnUi(() => tree.PageSize = 2);
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the snapshot is shown");
+
+        // Left on a closed top-level folder has nowhere to go.
+        await app.OnUi(() => tree.CollapseCommand.Execute(null));
+        Assert.Equal(["Documents"], await app.OnUi(() => tree.Rows.Select(r => r.Path).ToList()));
+        Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
+
+        // Right opens one page; Right again moves onto the first entry; Right on a file does nothing.
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        Assert.Equal(["Documents", @"Documents\a.txt", @"Documents\c.txt", "+"], await app.OnUi(() => Paged(tree)));
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        Assert.Equal(@"Documents\a.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        Assert.Equal(4, await app.OnUi(() => tree.Rows.Count));
+
+        // Space on the "more" row checks nothing.
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(tree.Rows[^1]));
+        Assert.Equal(0, await app.OnUi(() => tree.CheckedCount));
+
+        // Moving onto the "more" row loads the next page in its place and the focus lands on the first new entry.
+        await app.OnUi(() => tree.MoveToLastCommand.Execute(null));
+        await app.UntilAsync(() => tree.Rows.All(r => !r.IsMore), "the next page is loaded");
+        Assert.Equal(["Documents", @"Documents\a.txt", @"Documents\c.txt", @"Documents\d.txt", @"Documents\sub"], await app.OnUi(() => Paged(tree)));
+        Assert.Equal(@"Documents\d.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
+
+        // Enter opens and closes a folder and keeps the focus on it.
+        await app.OnUi(() => tree.MoveDownCommand.Execute(null));
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(null));
+        Assert.Equal(@"Documents\sub\b.txt", await app.OnUi(() => tree.Rows[^1].Path));
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(null));
+        Assert.Equal(@"Documents\sub", await app.OnUi(() => tree.Rows[^1].Path));
+        Assert.Equal(@"Documents\sub", (await app.OnUi(() => tree.FocusedRow))?.Path);
+    }
+
+    [Fact]
+    public async Task Each_tree_row_tells_Narrator_its_name_kind_state_size_and_date_and_says_when_its_state_changes()
+    {
+        await using var service = await StartServiceAsync();
+        await BackUpAsync(service, CreateSource("Documents"));
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the snapshot is shown");
+        var folder = await app.OnUi(() => tree.Rows[0]);
+        var announced = new List<string?>();
+        folder.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+
+        Assert.Equal($"Documents, Folder, Collapsed, {folder.ModifiedText}", await app.OnUi(() => folder.AccessibleName));
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(null));
+        Assert.Equal($"Documents, Folder, Expanded, Checked, {folder.ModifiedText}", await app.OnUi(() => folder.AccessibleName));
+        Assert.Contains(nameof(TreeRow.AccessibleName), announced);
+
+        // A file: no expand state; changed (new in the first snapshot), its size and its date as the row shows them.
+        var file = await app.OnUi(() => tree.Rows.Single(r => r.Name == "a.txt"));
+        Assert.Equal($"a.txt, File, Checked, Changed, 5 bytes, {file.ModifiedText}", await app.OnUi(() => file.AccessibleName));
+        Assert.NotEmpty(file.ModifiedText);
+        Assert.NotEmpty(folder.ModifiedText);
+    }
+
     [Theory]
     [InlineData(RestoreConflictPolicy.KeepBoth)]
     [InlineData(RestoreConflictPolicy.Skip)]
@@ -365,6 +435,9 @@ public sealed class RestoreTests : IDisposable
             .Order(StringComparer.Ordinal)];
 
     private static List<string> Shape(SnapshotTree tree) => [.. tree.Rows.Select(r => r.Path + (r.IsChanged ? " *" : string.Empty))];
+
+    /// <summary>The rows' paths, with "+" for a row that loads more.</summary>
+    private static List<string> Paged(SnapshotTree tree) => [.. tree.Rows.Select(r => r.IsMore ? "+" : r.Path)];
 
     private static List<string> Timeline(RestoreViewModel restore) =>
         [.. restore.Timeline.Select(day => $"{day.Date:yyyy-MM-dd}: " + string.Join(", ", day.Snapshots.Select(s => $"{s.Id[..8]} {s.Time:HH:mm}")))];

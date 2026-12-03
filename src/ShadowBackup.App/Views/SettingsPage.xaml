@@ -25,15 +25,26 @@
                 <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.ServiceVersion, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsStatusLabel" Grid.Row="1" Grid.Column="0" />
-                <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
+                <TextBlock AutomationProperties.LiveSetting="Polite" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
                 <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceGuidance, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsActivityLabel" Grid.Row="3" Grid.Column="0" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.ActivitySummary, Mode=OneWay}" />
+                <TextBlock AutomationProperties.LiveSetting="Polite" Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.ActivitySummary, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsRoleLabel" Grid.Row="4" Grid.Column="0" />
                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
+
+            <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <ComboBox
+                x:Name="LanguageBox"
+                x:Uid="SettingsLanguageBox"
+                MinWidth="200"
+                DisplayMemberPath="Title"
+                ItemsSource="{x:Bind ViewModel.LanguageChoices}"
+                SelectedItem="{x:Bind ViewModel.SelectedLanguage, Mode=OneWay}"
+                SelectionChanged="OnLanguageChanged" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LanguageNote, Mode=OneWay}" />
 
             <TextBlock x:Uid="SettingsStartupHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ToggleSwitch x:Uid="StartAtSignInSwitch" IsOn="{x:Bind ViewModel.StartAtSignIn, Mode=TwoWay}" />
@@ -52,7 +63,7 @@
                 IsEnabled="{x:Bind ViewModel.NotifyStaleProtection, Mode=OneWay}"
                 Value="{x:Bind ViewModel.StaleProtectionDays, Mode=TwoWay}" />
             <Button x:Uid="SendTestNotificationButton" Command="{x:Bind ViewModel.SendTestNotificationCommand}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
+            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
 
             <TextBlock x:Uid="SettingsDiagnosticsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <TextBlock x:Uid="SettingsDiagnosticsDescription" TextWrapping="Wrap" />
@@ -60,7 +71,7 @@
                 <Button x:Uid="CreateDiagnosticsBundleButton" Command="{x:Bind Diagnostics.CreateCommand}" />
                 <Button x:Uid="SaveDiagnosticsBundleButton" Command="{x:Bind Diagnostics.SaveCommand}" />
             </StackPanel>
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
+            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
             <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320" />
         </StackPanel>
     </ScrollViewer>

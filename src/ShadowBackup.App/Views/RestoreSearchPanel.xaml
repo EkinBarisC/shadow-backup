@@ -84,12 +84,12 @@
 
         <StackPanel Grid.Row="3" Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
+                <ProgressRing x:Uid="RestoreSearchProgressRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
                 <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
                 <TextBlock x:Uid="RestoreSearchIndexBuilding" Visibility="{x:Bind ViewModel.IndexBuilding, Mode=OneWay}" />
             </StackPanel>
             <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Unavailable, Mode=OneWay}" />
-            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
+            <TextBlock AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
         </StackPanel>
 
         <ListView

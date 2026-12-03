@@ -135,7 +135,7 @@ public sealed partial class FileHistory : ObservableObject
         {
             if (version == _version)
             {
-                Error = _strings.Format("History_LoadFailed", ex.Status.Detail);
+                Error = _strings.Format("History_LoadFailed", ServiceText.Of(_strings, ex));
             }
         }
         finally

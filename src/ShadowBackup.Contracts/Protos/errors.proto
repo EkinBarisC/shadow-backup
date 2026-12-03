@@ -18,6 +18,19 @@ message FieldViolation {
   string field = 1;
   // For a repeated field, the value the error is about (for example the source path); empty for the field as a whole.
   string value = 2;
-  // The error, for the user.
+  // The error, for the user, in English.
   string message = 3;
+  // The stable code of message (ServiceMessageCodes in C#); empty for none.
+  string code = 4;
+  // The values message names, in the order the code's texts use them.
+  repeated string args = 5;
+}
+
+// The stable code of a refusal's status message, so a client can show it in its user's language and fall back to the
+// status message (English) for a code it does not know. The service sends it as the binary trailer
+// "shadowbackup-error-bin" (ErrorDetailTrailer in C#).
+message ErrorDetail {
+  string code = 1;
+  // The values the status message names, in the order the code's texts use them.
+  repeated string args = 2;
 }

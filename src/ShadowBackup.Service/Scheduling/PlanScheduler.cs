@@ -237,7 +237,7 @@ internal sealed partial class PlanScheduler(
                 if (HeldBack(plan, repository) is { } holding)
                 {
                     // Still held back, perhaps by another condition now (or seen for the first time since the service started).
-                    waitingReasons.Set(plan.Id, holding.Reason);
+                    waitingReasons.Set(plan.Id, holding.Waiting);
                 }
                 else
                 {
@@ -328,12 +328,12 @@ internal sealed partial class PlanScheduler(
         var request = new PlanRun(plan.Id, trigger, RunPriority.Background, ScheduledLockWait);
         if (HeldBack(plan, repository) is { } holding)
         {
-            var reason = holding.Text;
-            waitingReasons.Set(plan.Id, holding.Reason);
+            var reason = holding.Reason;
+            waitingReasons.Set(plan.Id, holding.Waiting);
             if (schedule.WaitingSince is null)
             {
                 schedule.WaitingSince = time.GetUtcNow();
-                schedule.LastOutcome = $"skipped: {reason}";
+                schedule.LastOutcome = $"skipped: {reason.Text}";
                 try
                 {
                     var start = await PlanRunner.BuildStartAsync(db, request, cancellationToken).ConfigureAwait(false);
@@ -360,7 +360,7 @@ internal sealed partial class PlanScheduler(
                 waitingReasons.Set(plan.Id, PlanWaitingReason.Idle);
                 return waiting.LookAgainAt;
             case IdleWait.NoReporter:
-                request = request with { Warnings = [new RunWarning(null, NoIdleReporterWarning)] };
+                request = request with { Warnings = [new RunWarning(null, Contracts.ServiceMessageCodes.NoIdleReporter, NoIdleReporterWarning)] };
                 break;
             case IdleWait.WaitedLongest waited:
                 request = request with
@@ -473,7 +473,9 @@ internal sealed partial class PlanScheduler(
         {
             return new Holding(
                 PlanWaitingReason.Battery,
-                "The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in.");
+                new SkipReason(
+                    "The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in.",
+                    Contracts.ServiceMessageCodes.PlanOnBattery));
         }
 
         if (repository is { DestinationKind: not State.DestinationKind.Smb, VolumeId: { } volume }
@@ -481,14 +483,17 @@ internal sealed partial class PlanScheduler(
         {
             return new Holding(
                 PlanWaitingReason.DriveNotConnected,
-                $"The disk of repository '{repository.Name}' is not connected. The plan runs when it is connected.");
+                new SkipReason(
+                    $"The disk of repository '{repository.Name}' is not connected. The plan runs when it is connected.",
+                    Contracts.ServiceMessageCodes.DriveNotConnected,
+                    repository.Name));
         }
 
         return null;
     }
 
     /// <summary>A condition holding back a scheduled run: what clients show, and the reason recorded in history.</summary>
-    private sealed record Holding(PlanWaitingReason Reason, string Text);
+    private sealed record Holding(PlanWaitingReason Waiting, SkipReason Reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "System event {Kind} (on battery: {OnBattery})")]
     private static partial void LogSystemEvent(ILogger logger, SystemEventKind kind, bool onBattery);

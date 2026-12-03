@@ -23,7 +23,7 @@ internal sealed partial class SnapshotsRpc
         ArgumentNullException.ThrowIfNull(context);
         if (string.IsNullOrWhiteSpace(request.Path))
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "Give the path of a file inside the snapshots."));
+            throw ErrorDetailTrailer.Refusal(StatusCode.InvalidArgument, ServiceMessageCodes.FileHistoryNeedsPath, "Give the path of a file inside the snapshots.");
         }
 
         var caller = Caller.Of(context);

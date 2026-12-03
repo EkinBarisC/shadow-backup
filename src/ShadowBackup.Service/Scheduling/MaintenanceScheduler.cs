@@ -81,11 +81,13 @@ internal sealed partial class MaintenanceScheduler(RunCoordinator coordinator, I
     internal bool AnyRunning => !_running.IsEmpty;
 
     /// <summary>Why a condition holds back the repository's maintenance now; <see langword="null"/> when none does.</summary>
-    public string? HeldBack(MaintenanceScheduleRecord schedule)
+    public SkipReason? HeldBack(MaintenanceScheduleRecord schedule)
     {
         ArgumentNullException.ThrowIfNull(schedule);
         return schedule.NotOnBattery && system.OnBattery
-            ? "The PC is running on battery and maintenance runs only on AC power. It runs when the PC is plugged in."
+            ? new SkipReason(
+                "The PC is running on battery and maintenance runs only on AC power. It runs when the PC is plugged in.",
+                Contracts.ServiceMessageCodes.MaintenanceOnBattery)
             : null;
     }
 

@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
+using ShadowBackup.App.Shell;
 using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.ViewModels;
@@ -10,8 +11,11 @@ namespace ShadowBackup.App.ViewModels;
 /// </summary>
 public sealed partial class TreeRow : ObservableObject
 {
-    internal TreeRow(TreeRow? parent, string path, SnapshotEntryType type)
+    private readonly IStrings _strings;
+
+    internal TreeRow(TreeRow? parent, string path, SnapshotEntryType type, IStrings strings)
     {
+        _strings = strings;
         Parent = parent;
         Path = path;
         Type = type;
@@ -55,7 +59,49 @@ public sealed partial class TreeRow : ObservableObject
     /// <summary>Where a "more" row continues: the Browse cursor of the next page.</summary>
     internal string Cursor { get; private init; } = string.Empty;
 
+    /// <summary>
+    /// What Narrator says for the row: its name, kind, whether it is open and checked, changed, its size and date, as
+    /// the row shows them ("sub, Folder, Expanded, Checked"). Raised again when the row is opened, closed or checked.
+    /// </summary>
+    public string AccessibleName
+    {
+        get
+        {
+            if (IsMore)
+            {
+                return Name;
+            }
+
+            List<string> parts = [Name, _strings.Text(KindKey)];
+            if (IsFolder)
+            {
+                parts.Add(_strings.Text(IsExpanded ? "Restore_Row_Expanded" : "Restore_Row_Collapsed"));
+            }
+
+            if (IsChecked)
+            {
+                parts.Add(_strings.Text("Restore_Row_Checked"));
+            }
+
+            if (IsChanged)
+            {
+                parts.Add(_strings.Text("Restore_Row_Changed"));
+            }
+
+            parts.AddRange(new[] { SizeText, ModifiedText }.Where(text => text.Length > 0));
+            return string.Join(", ", parts);
+        }
+    }
+
+    private string KindKey => Type switch
+    {
+        SnapshotEntryType.Dir => "Restore_Row_Folder",
+        SnapshotEntryType.Symlink or SnapshotEntryType.Junction => "Restore_Row_Link",
+        _ => "Restore_Row_File",
+    };
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
     public partial bool IsExpanded { get; internal set; }
 
     [ObservableProperty]
@@ -63,6 +109,7 @@ public sealed partial class TreeRow : ObservableObject
 
     /// <summary>Selected for restore.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
     public partial bool IsChecked { get; internal set; }
 
     /// <summary>Whether <paramref name="ancestor"/> is this row's parent, grandparent, ...</summary>
@@ -79,6 +126,11 @@ public sealed partial class TreeRow : ObservableObject
         return false;
     }
 
-    internal static TreeRow More(TreeRow? folder, string cursor, string text) =>
-        new(folder, folder is null ? string.Empty : folder.Path + "\\", SnapshotEntryType.Unspecified) { IsMore = true, Cursor = cursor, Name = text };
+    internal static TreeRow More(TreeRow? folder, string cursor, IStrings strings) =>
+        new(folder, folder is null ? string.Empty : folder.Path + "\\", SnapshotEntryType.Unspecified, strings)
+        {
+            IsMore = true,
+            Cursor = cursor,
+            Name = strings.Text("Restore_LoadMore"),
+        };
 }

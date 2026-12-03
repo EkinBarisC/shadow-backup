@@ -154,19 +154,21 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     /// <summary>Shows a refusal on the field it is about: a wrong password or key, the share, or the destination.</summary>
     private void Show(RpcException refusal)
     {
-        var message = refusal.Status.Detail;
+        // Which field it is about comes from the service's English text; the user sees it in their language.
+        var english = refusal.Status.Detail;
+        var message = ServiceText.Of(_strings, refusal);
         if (FieldViolationTrailer.Of(refusal).Any(violation => violation.Field == RepositoryFields.Init))
         {
             DestinationHoldsRepository = true;
             PathError = message;
         }
         else if (refusal.StatusCode == StatusCode.Unauthenticated
-            || refusal.StatusCode == StatusCode.InvalidArgument && message.Contains("password", StringComparison.OrdinalIgnoreCase)
-            || refusal.StatusCode == StatusCode.InvalidArgument && message.Contains("recovery", StringComparison.OrdinalIgnoreCase))
+            || refusal.StatusCode == StatusCode.InvalidArgument && english.Contains("password", StringComparison.OrdinalIgnoreCase)
+            || refusal.StatusCode == StatusCode.InvalidArgument && english.Contains("recovery", StringComparison.OrdinalIgnoreCase))
         {
             PasswordError = message;
         }
-        else if (IsShare && message.Contains("credential", StringComparison.OrdinalIgnoreCase))
+        else if (IsShare && english.Contains("credential", StringComparison.OrdinalIgnoreCase))
         {
             ShareError = message;
         }

@@ -102,7 +102,7 @@ public sealed partial class SnapshotTree : ObservableObject
         IsLoading = true;
         try
         {
-            if (!await LoadPageAsync(version, folder: null, cursor: string.Empty, more: null).ConfigureAwait(true))
+            if (await LoadPageAsync(version, folder: null, cursor: string.Empty, more: null).ConfigureAwait(true) < 0)
             {
                 return;
             }
@@ -210,14 +210,15 @@ public sealed partial class SnapshotTree : ObservableObject
         }
 
         row.IsLoading = true;
-        if (await LoadPageAsync(_version, row.Parent, row.Cursor, row).ConfigureAwait(true))
+        var start = await LoadPageAsync(_version, row.Parent, row.Cursor, row).ConfigureAwait(true);
+        if (start >= 0)
         {
-            var index = Rows.IndexOf(row);
+            // The focus goes to the first entry of the page, which took the "more" row's place.
             var focused = FocusedRow == row;
-            Rows.RemoveAt(index);
+            Rows.Remove(row);
             if (focused)
             {
-                FocusedRow = index < Rows.Count ? Rows[index] : Rows.LastOrDefault();
+                FocusedRow = start < Rows.Count ? Rows[start] : Rows.LastOrDefault();
             }
         }
         else
@@ -315,7 +316,7 @@ public sealed partial class SnapshotTree : ObservableObject
         row.IsLoading = true;
         try
         {
-            if (!await LoadPageAsync(version, row, string.Empty, more: null).ConfigureAwait(true))
+            if (await LoadPageAsync(version, row, string.Empty, more: null).ConfigureAwait(true) < 0)
             {
                 return false;
             }
@@ -355,9 +356,10 @@ public sealed partial class SnapshotTree : ObservableObject
     /// <summary>
     /// Reads one page of <paramref name="folder"/>'s entries (the top level for <see langword="null"/>) and inserts them
     /// before the "more" row <paramref name="more"/> (right below the folder for the first page), with a new "more" row
-    /// after them when the folder has more. False when the page could not be read or the rows changed meanwhile.
+    /// after them when the folder has more. The index of the page's first row; -1 when the page could not be read or the
+    /// rows changed meanwhile.
     /// </summary>
-    private async Task<bool> LoadPageAsync(int version, TreeRow? folder, string cursor, TreeRow? more)
+    private async Task<int> LoadPageAsync(int version, TreeRow? folder, string cursor, TreeRow? more)
     {
         BrowseSnapshotReply reply;
         try
@@ -375,18 +377,19 @@ public sealed partial class SnapshotTree : ObservableObject
         {
             if (version == _version)
             {
-                Error = _strings.Format("Restore_BrowseFailed", ex.Status.Detail);
+                Error = _strings.Format("Restore_BrowseFailed", ServiceText.Of(_strings, ex));
             }
 
-            return false;
+            return -1;
         }
 
         if (version != _version || (folder is not null && !Rows.Contains(folder)) || (more is not null && !Rows.Contains(more)))
         {
-            return false;
+            return -1;
         }
 
-        var index = more is not null ? Rows.IndexOf(more) : folder is not null ? Rows.IndexOf(folder) + 1 : 0;
+        var start = more is not null ? Rows.IndexOf(more) : folder is not null ? Rows.IndexOf(folder) + 1 : 0;
+        var index = start;
 
         IndexBuilding = reply.IndexBuilding;
         Error = string.Empty;
@@ -395,7 +398,7 @@ public sealed partial class SnapshotTree : ObservableObject
         foreach (var entry in reply.Entries)
         {
             var modified = entry.Mtime is { } mtime ? TimeZoneInfo.ConvertTime(mtime.ToDateTimeOffset(), zone) : (DateTimeOffset?)null;
-            Rows.Insert(index++, new TreeRow(folder, entry.Path, entry.Type)
+            Rows.Insert(index++, new TreeRow(folder, entry.Path, entry.Type, _strings)
             {
                 Size = entry.HasSize ? entry.Size : null,
                 SizeText = entry.HasSize ? RestoreText.Size(_strings, entry.Size) : string.Empty,
@@ -408,11 +411,11 @@ public sealed partial class SnapshotTree : ObservableObject
 
         if (reply.NextCursor.Length > 0)
         {
-            Rows.Insert(index, TreeRow.More(folder, reply.NextCursor, _strings.Text("Restore_LoadMore")));
+            Rows.Insert(index, TreeRow.More(folder, reply.NextCursor, _strings));
         }
 
         UpdateCheckedCount();
-        return true;
+        return start;
     }
 
     private TreeRow? Find(string path) => Rows.FirstOrDefault(row => !row.IsMore && string.Equals(row.Path, path, StringComparison.OrdinalIgnoreCase));

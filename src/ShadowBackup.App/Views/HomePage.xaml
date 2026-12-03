@@ -54,7 +54,7 @@
                                         <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" />
                                     </StackPanel>
                                     <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind CurrentPath, Mode=OneWay}" />
-                                    <ProgressBar IsIndeterminate="True" />
+                                    <ProgressBar x:Uid="HomeRunProgressBar" IsIndeterminate="True" />
                                 </StackPanel>
                                 <Button
                                     x:Uid="CancelRunButton"

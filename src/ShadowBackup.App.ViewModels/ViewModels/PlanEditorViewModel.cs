@@ -209,7 +209,7 @@ public sealed partial class PlanEditorViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -399,7 +399,7 @@ public sealed partial class PlanEditorViewModel : ObservableObject
 
         if (!shown)
         {
-            ErrorMessage = refusal.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, refusal);
         }
     }
 
@@ -408,25 +408,25 @@ public sealed partial class PlanEditorViewModel : ObservableObject
         switch (violation.Field)
         {
             case PlanFields.Name:
-                NameError = violation.Message;
+                NameError = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Sources when violation.Value.Length > 0 && Sources.FirstOrDefault(s => SamePath(s.Path, violation.Value)) is { } source:
-                source.Error = violation.Message;
+                source.Error = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Sources:
-                SourcesError = violation.Message;
+                SourcesError = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Excludes:
-                ExcludesError = violation.Message;
+                ExcludesError = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Repository:
-                RepositoryError = violation.Message;
+                RepositoryError = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Triggers:
-                TriggersError = violation.Message;
+                TriggersError = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Retention:
-                RetentionError = violation.Message;
+                RetentionError = ServiceText.Of(_strings, violation);
                 return true;
             case PlanFields.Conditions:
                 ConditionsError = violation.Message;

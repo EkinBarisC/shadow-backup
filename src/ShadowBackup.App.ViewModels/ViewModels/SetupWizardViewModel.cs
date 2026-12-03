@@ -510,7 +510,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         catch (RpcException ex)
         {
             IsBackingUp = false;
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -542,11 +542,11 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         {
             if (Sources.FirstOrDefault(source => violation.Value.Length > 0 && SamePath(source.Path, violation.Value)) is { } source)
             {
-                source.Error = violation.Message;
+                source.Error = ServiceText.Of(_strings, violation);
             }
             else
             {
-                SourcesError = violation.Message;
+                SourcesError = ServiceText.Of(_strings, violation);
             }
 
             onSources = true;
@@ -795,7 +795,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         IsFinished = true;
         Outcome = run.Status;
         OutcomeText = RunText.Outcome(_strings, run.Status);
-        OutcomeDetail = run.Error;
+        OutcomeDetail = ServiceText.ErrorOf(_strings, run);
         CurrentPath = string.Empty;
     }
 

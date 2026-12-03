@@ -87,7 +87,7 @@ internal static class SnapshotAccess
     /// <exception cref="RpcException">NotFound.</exception>
     public static async Task<RepositoryRegistration> FindAsync(RegisteredRepositories registered, string nameOrId, CancellationToken cancellationToken) =>
         await registered.FindAsync(nameOrId, cancellationToken).ConfigureAwait(false)
-            ?? throw NotFound($"No repository named '{nameOrId}' is registered with the service.");
+            ?? throw Refusals.RepositoryNotRegistered(nameOrId);
 
     private static void Demand(Caller caller, SnapshotInfo snapshot)
     {

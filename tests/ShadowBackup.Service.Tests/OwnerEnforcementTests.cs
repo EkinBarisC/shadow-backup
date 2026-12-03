@@ -77,6 +77,8 @@ public sealed class OwnerEnforcementTests : IDisposable
         var warning = Assert.Single(events, e => e.EventCase == RunEvent.EventOneofCase.Warning).Warning;
         Assert.Equal(guarded, warning.Path);
         Assert.StartsWith("Skipped: ", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(ServiceMessageCodes.FolderNotReadable, warning.Code);
+        Assert.Single(warning.Args);
         Assert.DoesNotContain(@"Documents\Guarded\d.txt", await FilesInSnapshotAsync(path, events[^1].Ended.SnapshotId));
 
         // The same backup by the unrestricted account (as the service process runs) stores it.

@@ -123,7 +123,7 @@ public sealed partial class RestoreViewModel : ObservableObject
         {
             if (version == _refreshVersion)
             {
-                Error = _strings.Format("Restore_LoadFailed", ex.Status.Detail);
+                Error = _strings.Format("Restore_LoadFailed", ServiceText.Of(_strings, ex));
                 IsLoadingTimeline = false;
             }
 
@@ -231,7 +231,7 @@ public sealed partial class RestoreViewModel : ObservableObject
             {
                 Timeline.Clear();
                 SelectedSnapshot = null;
-                Error = _strings.Format("Restore_LoadFailed", ex.Status.Detail);
+                Error = _strings.Format("Restore_LoadFailed", ServiceText.Of(_strings, ex));
             }
         }
         finally

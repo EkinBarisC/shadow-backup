@@ -14,15 +14,15 @@ internal sealed class UiThread : IDisposable
     private readonly Thread _thread;
     private long _longestWorkItemTicks;
 
-    public UiThread()
+    /// <summary>A UI thread in <paramref name="culture"/> (formatting, sorting, UI language), whatever the machine's culture.</summary>
+    public UiThread(System.Globalization.CultureInfo culture)
     {
-        // English formatting, to match the English resources the tests read, whatever the machine's culture.
         _thread = new Thread(Pump)
         {
             IsBackground = true,
             Name = "Test UI thread",
-            CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
-            CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+            CurrentCulture = culture,
+            CurrentUICulture = culture,
         };
         _thread.Start();
     }

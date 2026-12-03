@@ -60,6 +60,9 @@ internal static class AppHost
         services.AddSingleton(new AppLogs(AppDataFolder.LogsDirectory));
         services.AddSingleton<DiagnosticsViewModel>();
         services.AddSingleton<ShellViewModel>();
+        services.AddSingleton<Pickers>();
+        services.AddSingleton<IPickers>(provider => provider.GetRequiredService<Pickers>());
+        services.AddSingleton<RestoreViewModel>();
         return builder.Build();
     }
 

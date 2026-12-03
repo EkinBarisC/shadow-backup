@@ -128,6 +128,56 @@
     <value>Restore</value>
   </data>
 
+  <!-- Restore (view) -->
+  <data name="RestoreRepositoryBox.Header" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="RestorePlanBox.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="RestoreRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="RestoreTimelineList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Snapshots by day</value>
+  </data>
+  <data name="RestoreIndexBuilding.Text" xml:space="preserve">
+    <value>This snapshot is still being indexed, so folders open more slowly.</value>
+  </data>
+  <data name="RestoreTreeItems.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Files and folders in the snapshot</value>
+  </data>
+  <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Expand or collapse</value>
+  </data>
+  <data name="RestoreChangedMarker.Text" xml:space="preserve">
+    <value>Changed</value>
+  </data>
+  <data name="RestoreOriginalSwitch.Header" xml:space="preserve">
+    <value>Restore to the original location</value>
+  </data>
+  <data name="RestoreTargetBox.Header" xml:space="preserve">
+    <value>Or restore into this folder</value>
+  </data>
+  <data name="RestoreBrowseButton.Content" xml:space="preserve">
+    <value>Choose folder</value>
+  </data>
+  <data name="RestoreConflictBox.Header" xml:space="preserve">
+    <value>When a file already exists</value>
+  </data>
+  <data name="RestorePermissionsSwitch.Header" xml:space="preserve">
+    <value>Restore permissions (owner and access rules)</value>
+  </data>
+  <data name="RestoreButton.Content" xml:space="preserve">
+    <value>Restore selected</value>
+  </data>
+  <data name="RestoreCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RestoreOpenFolderButton.Content" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+
   <!-- Restore (ViewModel text) -->
   <data name="Restore_AllPlans" xml:space="preserve">
     <value>All snapshots</value>

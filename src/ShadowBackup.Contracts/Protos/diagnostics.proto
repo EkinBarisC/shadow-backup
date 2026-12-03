@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+// Support material a user can attach to a support request (ADR 0018).
+service Diagnostics {
+  // The Diagnostics bundle: a zip of the service's environment info (OS, versions, service settings without secrets),
+  // the state database's schema version and run records, streamed in chunks; concatenate every chunk's data in order.
+  // An administrator gets every account's run records and the service's rolling logs; a standard user gets only their
+  // own run records and no logs. It never holds file contents, passwords, keys, share credentials or DPAPI blobs. Any
+  // member may call it.
+  rpc CreateBundle(CreateBundleRequest) returns (stream BundleChunk);
+}
+
+message CreateBundleRequest {}
+
+// The next part of the zip.
+message BundleChunk {
+  bytes data = 1;
+}

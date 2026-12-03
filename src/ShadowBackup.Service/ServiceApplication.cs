@@ -100,6 +100,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<RunsRpc>();
         app.MapGrpcService<SnapshotsRpc>();
         app.MapGrpcService<PlansRpc>();
+        app.MapGrpcService<DiagnosticsRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         foreach (var path in untrusted)

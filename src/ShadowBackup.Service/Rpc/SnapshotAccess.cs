@@ -27,13 +27,24 @@ internal static class SnapshotAccess
     /// <exception cref="RpcException">NotFound with the M1 message, or PermissionDenied.</exception>
     public static async Task<SnapshotInfo> ResolveAsync(Repository repository, string idOrPrefix, Caller caller, CancellationToken cancellationToken)
     {
-        var text = idOrPrefix.Trim().ToLowerInvariant();
-        if (text.Length == 0 || !text.All(char.IsAsciiHexDigit))
+        if (!IsIdText(idOrPrefix))
         {
             throw NotFound($"'{idOrPrefix}' is not a snapshot ID.");
         }
 
-        var snapshots = await repository.ListSnapshotsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        return Resolve(await repository.ListSnapshotsAsync(cancellationToken: cancellationToken).ConfigureAwait(false), idOrPrefix, caller);
+    }
+
+    /// <summary><see cref="ResolveAsync"/> among <paramref name="snapshots"/>, every snapshot of the repository.</summary>
+    /// <exception cref="RpcException">NotFound with the M1 message, or PermissionDenied.</exception>
+    public static SnapshotInfo Resolve(IReadOnlyList<SnapshotInfo> snapshots, string idOrPrefix, Caller caller)
+    {
+        var text = idOrPrefix.Trim().ToLowerInvariant();
+        if (!IsIdText(idOrPrefix))
+        {
+            throw NotFound($"'{idOrPrefix}' is not a snapshot ID.");
+        }
+
         if (text.Length == FullIdLength && snapshots.FirstOrDefault(snapshot => snapshot.Id == text) is { } exact)
         {
             Demand(caller, exact);
@@ -48,6 +59,8 @@ internal static class SnapshotAccess
             _ => throw NotFound($"'{idOrPrefix}' matches {matches.Count} snapshots; give more characters."),
         };
     }
+
+    private static bool IsIdText(string idOrPrefix) => idOrPrefix.Trim() is { Length: > 0 } text && text.All(char.IsAsciiHexDigit);
 
     /// <summary>Opens a registered repository for one call; dispose the result when the call ends.</summary>
     /// <exception cref="RpcException">FailedPrecondition saying why it cannot be opened (forgotten key, unreachable share, ...).</exception>

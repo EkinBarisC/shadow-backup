@@ -27,6 +27,7 @@ internal static class SnapshotListing
         {
             OwnerSid = snapshot.OwnerSid,
             ShadowCopy = snapshot.ShadowCopy == true,
+            Tree = snapshot.Tree.Hex,
         };
     }
 

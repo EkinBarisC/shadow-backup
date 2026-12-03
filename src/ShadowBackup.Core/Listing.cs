@@ -31,6 +31,9 @@ public sealed record SnapshotInfo(
 
     /// <summary>Whether every source was read from a shadow copy (a consistent snapshot) rather than from the live files.</summary>
     public bool ShadowCopy { get; init; }
+
+    /// <summary>The Blob ID of the snapshot's root tree (64 hex characters); read it with <see cref="TreeReader"/>.</summary>
+    public string Tree { get; init; } = "";
 }
 
 /// <summary>

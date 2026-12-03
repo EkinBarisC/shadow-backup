@@ -526,6 +526,26 @@ public sealed class Repository : IDisposable
         return await lister.ListAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Opens a reader of this repository's trees by their Blob IDs (a snapshot's root is <see cref="SnapshotInfo.Tree"/>),
+    /// for caches that store trees once however many snapshots share them. It loads the index once; dispose it when done.
+    /// </summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Corrupt"/> if the index cannot be read.</exception>
+    public async Task<TreeReader> OpenTreeReaderAsync(CancellationToken cancellationToken = default)
+    {
+        var compressor = CreateCompressor();
+        try
+        {
+            var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+            return new TreeReader(new BlobReader(Backend, Keys, compressor, index), compressor);
+        }
+        catch
+        {
+            compressor.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>The time zone that defines hours, days, weeks, months and years for retention; tests replace it.</summary>
     internal TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Local;
 

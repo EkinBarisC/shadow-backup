@@ -214,6 +214,24 @@
     <value>{0:N0} warnings</value>
   </data>
 
+  <data name="RunDetails_CsvPath" xml:space="preserve">
+    <value>Path</value>
+    <comment>Column header of an exported warnings CSV file.</comment>
+  </data>
+  <data name="RunDetails_CsvMessage" xml:space="preserve">
+    <value>Message</value>
+    <comment>Column header of an exported warnings CSV file.</comment>
+  </data>
+  <data name="RunDetails_ExportedOne" xml:space="preserve">
+    <value>Saved 1 warning to {0}</value>
+  </data>
+  <data name="RunDetails_Exported" xml:space="preserve">
+    <value>Saved {0:N0} warnings to {1}</value>
+  </data>
+  <data name="RunDetails_ExportFailed" xml:space="preserve">
+    <value>The warnings could not be saved: {0}</value>
+  </data>
+
   <!-- Runs in words (RunText) -->
   <data name="Run_Kind_Unspecified" xml:space="preserve">
     <value>Unknown</value>

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -72,6 +73,87 @@ public sealed partial class RunDetailsViewModel : ObservableObject
     /// <summary>Why the run could not be read; empty when it could.</summary>
     [ObservableProperty]
     public partial string ErrorMessage { get; private set; } = string.Empty;
+
+    /// <summary>What the last export did, in words; empty before one, and after a cancelled one.</summary>
+    [ObservableProperty]
+    public partial string ExportResult { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Copies every warning that matches <see cref="WarningSearch"/> (not only those loaded) to the clipboard, one per
+    /// line, path and message separated by a tab, so they paste into a spreadsheet as two columns.
+    /// </summary>
+    public async Task CopyWarningsAsync()
+    {
+        var warnings = await AllMatchingWarningsAsync().ConfigureAwait(true);
+        if (warnings is null)
+        {
+            return;
+        }
+
+        var text = new StringBuilder();
+        foreach (var warning in warnings)
+        {
+            text.Append(warning.Path.Length > 0 ? warning.Path + "\t" + warning.Message : warning.Message).Append("\r\n");
+        }
+
+        _clipboard.SetText(text.ToString());
+    }
+
+    /// <summary>Saves every warning that matches <see cref="WarningSearch"/> as a CSV file (path, message) where the user picks.</summary>
+    public async Task ExportWarningsAsync()
+    {
+        ExportResult = string.Empty;
+        var path = await _pickers.PickSaveFileAsync($"warnings-{_runId[..Math.Min(8, _runId.Length)]}.csv").ConfigureAwait(true);
+        if (path is null)
+        {
+            return;
+        }
+
+        var warnings = await AllMatchingWarningsAsync().ConfigureAwait(true);
+        if (warnings is null)
+        {
+            return;
+        }
+
+        var csv = new StringBuilder();
+        csv.Append(Csv(_strings.Text("RunDetails_CsvPath"))).Append(',').Append(Csv(_strings.Text("RunDetails_CsvMessage"))).Append("\r\n");
+        foreach (var warning in warnings)
+        {
+            csv.Append(Csv(warning.Path)).Append(',').Append(Csv(warning.Message)).Append("\r\n");
+        }
+
+        try
+        {
+            // UTF-8 with a byte order mark, so spreadsheet apps read non-ASCII paths right.
+            await Task.Run(() => File.WriteAllTextAsync(path, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))).ConfigureAwait(true);
+            ExportResult = warnings.Count == 1
+                ? _strings.Format("RunDetails_ExportedOne", path)
+                : _strings.Format("RunDetails_Exported", warnings.Count, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ExportResult = _strings.Format("RunDetails_ExportFailed", ex.Message);
+        }
+    }
+
+    /// <summary>A CSV field: quoted when it holds a comma, a quote or a line break (RFC 4180).</summary>
+    private static string Csv(string field) =>
+        field.AsSpan().IndexOfAny(",\"\r\n") >= 0 ? "\"" + field.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : field;
+
+    /// <summary>Every warning that matches the search, from the service; <see langword="null"/> (with <see cref="ErrorMessage"/>) when it cannot be read.</summary>
+    private async Task<IReadOnlyList<Contracts.RunWarning>?> AllMatchingWarningsAsync()
+    {
+        try
+        {
+            var reply = await GetAsync(string.Empty, WarningSearch, limit: 0).ConfigureAwait(true);
+            return reply.Warnings;
+        }
+        catch (RpcException ex)
+        {
+            ErrorMessage = ex.Status.Detail;
+            return null;
+        }
+    }
 
     /// <summary>Loads the run and the first page of its warnings.</summary>
     internal Task LoadAsync() => ReloadWarningsAsync();

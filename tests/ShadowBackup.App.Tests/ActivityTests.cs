@@ -102,6 +102,53 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task Copy_puts_every_matching_warning_on_the_clipboard_and_export_saves_them_all_as_CSV()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.CompletedWithWarnings);
+        await PlantAsync(service, run);
+        await PlantWarningsAsync(service, run,
+            (@"C:\Data\a.txt", "Skipped: in use"),
+            ("C:\\Photos\\b, \"best\".jpg", "Skipped: access denied"),
+            (string.Empty, "Read live: the shadow copy could not be created"));
+        await using var app = await TestApp.StartAsync(service);
+        await app.OnUi(() => app.Activity.OpenRunAsync(run.Id.ToString()));
+        var details = await app.OnUi(() => app.Activity.Details!);
+        await app.OnUi(() => details.WarningPageSize = 1);
+
+        await app.OnUi(() => details.CopyWarningsAsync());
+        var all = app.Clipboard.Text;
+        await app.OnUi(() => details.WarningSearch = "skipped");
+        await app.UntilAsync(() => !details.IsLoadingWarnings, "the search has loaded");
+        await app.OnUi(() => details.CopyWarningsAsync());
+        var skipped = app.Clipboard.Text;
+
+        app.Pickers.SaveFile = null;
+        await app.OnUi(() => details.ExportWarningsAsync());
+        var cancelled = await app.OnUi(() => details.ExportResult);
+        app.Pickers.SaveFile = temp.Combine("warnings.csv");
+        await app.OnUi(() => details.WarningSearch = string.Empty);
+        await app.OnUi(() => details.ExportWarningsAsync());
+
+        Assert.Equal(
+            "C:\\Data\\a.txt\tSkipped: in use\r\nC:\\Photos\\b, \"best\".jpg\tSkipped: access denied\r\nRead live: the shadow copy could not be created\r\n",
+            all);
+        Assert.Equal("C:\\Data\\a.txt\tSkipped: in use\r\nC:\\Photos\\b, \"best\".jpg\tSkipped: access denied\r\n", skipped);
+        Assert.Empty(cancelled);
+        Assert.Equal($"warnings-{run.Id.ToString()[..8]}.csv", app.Pickers.SuggestedFileName);
+        Assert.Equal(
+            [
+                "Path,Message",
+                @"C:\Data\a.txt,Skipped: in use",
+                "\"C:\\Photos\\b, \"\"best\"\".jpg\",Skipped: access denied",
+                ",Read live: the shadow copy could not be created",
+            ],
+            await File.ReadAllLinesAsync(temp.Combine("warnings.csv"), Ct));
+        Assert.Equal($"Saved 3 warnings to {temp.Combine("warnings.csv")}", await app.OnUi(() => details.ExportResult));
+    }
+
+    [Fact]
     public async Task Each_filter_narrows_the_history_and_All_widens_it_again()
     {
         using var temp = new TempDirectory();

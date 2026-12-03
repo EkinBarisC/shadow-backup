@@ -28,6 +28,8 @@ public sealed partial class ActivityViewModel : ObservableObject
     // Each load of the first page starts a new generation; replies of older ones are dropped.
     private int _generation;
     private bool _suspendReload;
+    private string _nextPageToken = string.Empty;
+    private Task? _loadingMore;
 
     public ActivityViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers pickers)
     {
@@ -115,32 +117,111 @@ public sealed partial class ActivityViewModel : ObservableObject
         _ = RefreshAsync();
     }
 
+    /// <summary>How many runs one page holds.</summary>
+    public int PageSize { get; set; } = 50;
+
+    /// <summary>Whether older runs are left to load (<see cref="LoadMoreAsync"/>).</summary>
+    [ObservableProperty]
+    public partial bool HasMoreRuns { get; private set; }
+
+    /// <summary>Whether a page is loading.</summary>
+    [ObservableProperty]
+    public partial bool IsLoading { get; private set; }
+
     /// <summary>Loads the filter choices and the history again from its newest run.</summary>
     public async Task RefreshAsync()
     {
         var generation = ++_generation;
+        _nextPageToken = string.Empty;
+        _loadingMore = null;
+        IsLoading = true;
         try
         {
             await LoadChoicesAsync().ConfigureAwait(true);
-            var reply = await new Contracts.Runs.RunsClient(_session.Channel).ListAsync(Request()).ResponseAsync.ConfigureAwait(true);
+            var reply = await ListAsync(string.Empty).ConfigureAwait(true);
             if (generation != _generation)
             {
                 return;
             }
 
             Runs.Clear();
-            var now = DateTimeOffset.UtcNow;
-            foreach (var run in reply.Runs)
-            {
-                Runs.Add(new RunRow(run, _strings, now));
-            }
-
+            Show(reply);
             ErrorMessage = string.Empty;
         }
         catch (RpcException ex) when (generation == _generation)
         {
             ErrorMessage = ex.Status.Detail;
         }
+        finally
+        {
+            if (generation == _generation)
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Loads the next page of older runs, as the list scrolls to its end. Asked again while it loads, it waits for the
+    /// same page rather than loading another.
+    /// </summary>
+    public Task LoadMoreAsync()
+    {
+        if (_loadingMore is { IsCompleted: false } loading)
+        {
+            return loading;
+        }
+
+        if (!HasMoreRuns || IsLoading)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _loadingMore = LoadNextPageAsync(_generation, _nextPageToken);
+    }
+
+    private async Task LoadNextPageAsync(int generation, string pageToken)
+    {
+        IsLoading = true;
+        try
+        {
+            var reply = await ListAsync(pageToken).ConfigureAwait(true);
+            if (generation == _generation)
+            {
+                Show(reply);
+            }
+        }
+        catch (RpcException ex) when (generation == _generation)
+        {
+            ErrorMessage = ex.Status.Detail;
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    private async Task<ListRunsReply> ListAsync(string pageToken)
+    {
+        var request = Request();
+        request.Limit = (uint)Math.Max(1, PageSize);
+        request.PageToken = pageToken;
+        return await new Contracts.Runs.RunsClient(_session.Channel).ListAsync(request).ResponseAsync.ConfigureAwait(true);
+    }
+
+    private void Show(ListRunsReply reply)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var run in reply.Runs)
+        {
+            Runs.Add(new RunRow(run, _strings, now));
+        }
+
+        _nextPageToken = reply.NextPageToken;
+        HasMoreRuns = reply.NextPageToken.Length > 0;
     }
 
     partial void OnSelectedPlanChanged(Choice<string> value) => FilterChanged();

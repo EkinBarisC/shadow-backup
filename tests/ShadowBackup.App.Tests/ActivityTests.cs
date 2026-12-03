@@ -51,6 +51,32 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task Scrolling_to_the_end_loads_the_next_page_once_until_the_history_is_all_shown()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var history = Enumerable.Range(0, 120).Select(i => Run(Monday.AddMinutes(-i))).ToArray();
+        await PlantAsync(service, history);
+        await using var app = await TestApp.StartAsync(service);
+        await app.OnUi(() => app.Activity.PageSize = 50);
+
+        await app.OnUi(() => app.Activity.RefreshAsync());
+        var first = await app.OnUi(() => (app.Activity.Runs.Count, app.Activity.HasMoreRuns));
+        await PlantAsync(service, Run(Monday.AddDays(1)));
+
+        // The list asks twice as it reaches the end; the page loads once.
+        await app.OnUi(() => Task.WhenAll(app.Activity.LoadMoreAsync(), app.Activity.LoadMoreAsync()));
+        var second = await app.OnUi(() => app.Activity.Runs.Count);
+        await app.OnUi(() => app.Activity.LoadMoreAsync());
+        var third = await app.OnUi(() => (app.Activity.Runs.Count, app.Activity.HasMoreRuns));
+        await app.OnUi(() => app.Activity.LoadMoreAsync());
+
+        Assert.Equal((50, true), first);
+        Assert.Equal(100, second);
+        Assert.Equal((120, false), third);
+        Assert.Equal(history.Select(r => r.Id.ToString("D")), await app.OnUi(() => app.Activity.Runs.Select(r => r.Id).ToList()));
+    }
+
+    [Fact]
     public async Task Each_filter_narrows_the_history_and_All_widens_it_again()
     {
         using var temp = new TempDirectory();

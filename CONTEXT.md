@@ -49,7 +49,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Exclude** | A pattern removed from a plan's sources (for example `**\node_modules`). |
 | **Trigger** | What starts a run: an interval, a daily or weekly time, drive-connect, or manual. |
 | **Catch-up** | Starting a missed scheduled run after boot or resume. |
-| **Condition** | A gate on a trigger, such as not on battery, not on a metered connection for cloud, or when idle. |
+| **Condition** | A gate on a trigger, such as not on battery, not on a metered connection for cloud, or when idle. A scheduled run into a repository on a local or external disk also waits while that disk is not connected. |
 | **Service** | `ShadowBackup.Service`, the LocalSystem Windows service that owns the engine, VSS, scheduling and state. |
 | **Client** | The GUI (`ShadowBackup.App`) or the CLI (`ShadowBackup.Cli`). Clients talk to the service over gRPC on a named pipe. |
 | **Offline mode** | The CLI working on a repository folder in its own process, without the service (`--offline`), exactly as before the service existed. It is for disaster recovery on a PC without the service, and covers every command that works on a repository (init, backup, snapshots, ls, restore, verify, forget, prune, locks, key); commands that only exist in the service (plans, run history, registered repositories, service status) refuse `--offline`. Offline `backup` reads live files without trying VSS unless the CLI runs elevated. Snapshots made offline have no owner, and nothing done offline is recorded in run history. |

@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 
 using Microsoft.EntityFrameworkCore;
 
+using ShadowBackup.Contracts;
+using ShadowBackup.Service.Feed;
+using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 using ShadowBackup.Windows;
@@ -29,6 +32,8 @@ internal sealed partial class PlanScheduler(
     MaintenanceScheduler maintenance,
     RunCoordinator coordinator,
     ISystemEvents system,
+    PlanWaitingReasons waitingReasons,
+    ServiceEvents events,
     TimeProvider time,
     ILogger<PlanScheduler> logger) : IHostedService, IDisposable
 {
@@ -80,6 +85,7 @@ internal sealed partial class PlanScheduler(
         schedule.LastDueAt = now;
         schedule.WaitingSince = null;
         schedule.NextDueAt = plan.Paused ? null : TriggerSchedule.NextDue(plan.Triggers, now, now, time.LocalTimeZone);
+        waitingReasons.Set(plan.Id, PlanWaitingReason.None);
         return schedule;
     }
 
@@ -175,8 +181,11 @@ internal sealed partial class PlanScheduler(
         var connected = await ConnectedRepositoriesAsync(db, cancellationToken).ConfigureAwait(false);
         var plans = await db.Plans.AsNoTracking().Include(p => p.Triggers).ToListAsync(cancellationToken).ConfigureAwait(false);
         var schedules = await db.PlanSchedules.ToDictionaryAsync(s => s.PlanId, cancellationToken).ConfigureAwait(false);
+        var repositories = await db.Repositories.AsNoTracking().ToDictionaryAsync(r => r.Id, cancellationToken).ConfigureAwait(false);
+        var before = plans.ToDictionary(p => p.Id, p => SeenOf(p.Id, schedules.GetValueOrDefault(p.Id)));
         foreach (var plan in plans)
         {
+            var repository = repositories.GetValueOrDefault(plan.RepositoryId);
             if (!schedules.TryGetValue(plan.Id, out var schedule))
             {
                 // A plan the scheduler has not seen yet counts from now.
@@ -188,6 +197,7 @@ internal sealed partial class PlanScheduler(
             {
                 schedule.NextDueAt = null;
                 schedule.WaitingSince = null;
+                waitingReasons.Set(plan.Id, PlanWaitingReason.None);
                 continue;
             }
 
@@ -199,15 +209,23 @@ internal sealed partial class PlanScheduler(
             {
                 schedule.LastDueAt = now;
                 next = TriggerSchedule.NextDue(plan.Triggers, now, now, zone);
-                await RunOrHoldAsync(db, plan, schedule, trigger, cancellationToken).ConfigureAwait(false);
+                await RunOrHoldAsync(db, plan, repository, schedule, trigger, cancellationToken).ConfigureAwait(false);
             }
             else if (connected.Contains(plan.RepositoryId) && plan.Triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect))
             {
-                await RunOrHoldAsync(db, plan, schedule, RunTrigger.DriveConnect, cancellationToken).ConfigureAwait(false);
+                await RunOrHoldAsync(db, plan, repository, schedule, RunTrigger.DriveConnect, cancellationToken).ConfigureAwait(false);
             }
-            else if (schedule.WaitingSince is not null && HeldBack(plan) is null)
+            else if (schedule.WaitingSince is not null)
             {
-                await RunOrHoldAsync(db, plan, schedule, RunTrigger.Schedule, cancellationToken).ConfigureAwait(false);
+                if (HeldBack(plan, repository) is { } holding)
+                {
+                    // Still held back, perhaps by another condition now (or seen for the first time since the service started).
+                    waitingReasons.Set(plan.Id, holding.Reason);
+                }
+                else
+                {
+                    await RunOrHoldAsync(db, plan, repository, schedule, RunTrigger.Schedule, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             schedule.NextDueAt = next;
@@ -223,7 +241,32 @@ internal sealed partial class PlanScheduler(
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await PublishChangesAsync(plans, before, schedules).ConfigureAwait(false);
         return wakeAt - now;
+    }
+
+    /// <summary>What clients see of a plan's schedule, to tell whether a pass changed it.</summary>
+    private record struct Seen(DateTimeOffset? NextDueAt, bool Waiting, PlanWaitingReason Reason);
+
+    private Seen SeenOf(Guid planId, PlanScheduleRecord? schedule) =>
+        new(schedule?.NextDueAt, schedule?.WaitingSince is not null, waitingReasons.Of(planId));
+
+    /// <summary>Tells the clients watching about each plan whose next run or waiting state the pass changed.</summary>
+    private async Task PublishChangesAsync(List<PlanRecord> plans, Dictionary<Guid, Seen> before, Dictionary<Guid, PlanScheduleRecord> schedules)
+    {
+        foreach (var plan in plans)
+        {
+            var was = before[plan.Id];
+            var now = SeenOf(plan.Id, schedules.GetValueOrDefault(plan.Id));
+            if (now.Waiting != was.Waiting || now.Reason != was.Reason)
+            {
+                await events.PlanChangedAsync(plan.Id, PlanChange.WaitingChanged).ConfigureAwait(false);
+            }
+            else if (now.NextDueAt != was.NextDueAt)
+            {
+                await events.PlanChangedAsync(plan.Id, PlanChange.Changed).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
@@ -255,11 +298,14 @@ internal sealed partial class PlanScheduler(
     /// A run of the plan is due: start it (or make it the running plan's follow-up), unless a condition holds it back,
     /// in which case it is recorded once as Skipped and waits for the condition to clear.
     /// </summary>
-    private async Task RunOrHoldAsync(StateDbContext db, PlanRecord plan, PlanScheduleRecord schedule, string trigger, CancellationToken cancellationToken)
+    private async Task RunOrHoldAsync(
+        StateDbContext db, PlanRecord plan, RepositoryRegistration? repository, PlanScheduleRecord schedule, string trigger, CancellationToken cancellationToken)
     {
         var request = new PlanRun(plan.Id, trigger, RunPriority.Background, ScheduledLockWait);
-        if (HeldBack(plan) is { } reason)
+        if (HeldBack(plan, repository) is { } holding)
         {
+            var reason = holding.Text;
+            waitingReasons.Set(plan.Id, holding.Reason);
             if (schedule.WaitingSince is null)
             {
                 schedule.WaitingSince = time.GetUtcNow();
@@ -279,6 +325,7 @@ internal sealed partial class PlanScheduler(
         }
 
         schedule.WaitingSince = null;
+        waitingReasons.Set(plan.Id, PlanWaitingReason.None);
         var requested = runner.Request(request);
         if (requested.Coalesced)
         {
@@ -307,12 +354,31 @@ internal sealed partial class PlanScheduler(
     /// <summary>Why a condition holds back a scheduled run of <paramref name="plan"/> now; <see langword="null"/> when none does.</summary>
     /// <remarks>
     /// "Not on a metered connection" applies to cloud destinations only. There are none before M5 (Azure Blob), so it
-    /// never holds a run back yet. "Wait for idle" is deferred to M3 (ADR 0020).
+    /// never holds a run back yet. "Wait for idle" is deferred to M3 (ADR 0020). A local or external destination whose
+    /// disk (recognized by its volume) is not connected holds back every scheduled run until the disk arrives.
     /// </remarks>
-    private string? HeldBack(PlanRecord plan) =>
-        plan.NotOnBattery && system.OnBattery
-            ? "The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in."
-            : null;
+    private Holding? HeldBack(PlanRecord plan, RepositoryRegistration? repository)
+    {
+        if (plan.NotOnBattery && system.OnBattery)
+        {
+            return new Holding(
+                PlanWaitingReason.Battery,
+                "The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in.");
+        }
+
+        if (repository is { DestinationKind: not State.DestinationKind.Smb, VolumeId: { } volume }
+            && new VolumeLocation(volume, repository.PathOnVolume ?? string.Empty).CurrentPath() is null)
+        {
+            return new Holding(
+                PlanWaitingReason.DriveNotConnected,
+                $"The disk of repository '{repository.Name}' is not connected. The plan runs when it is connected.");
+        }
+
+        return null;
+    }
+
+    /// <summary>A condition holding back a scheduled run: what clients show, and the reason recorded in history.</summary>
+    private sealed record Holding(PlanWaitingReason Reason, string Text);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "System event {Kind} (on battery: {OnBattery})")]
     private static partial void LogSystemEvent(ILogger logger, SystemEventKind kind, bool onBattery);

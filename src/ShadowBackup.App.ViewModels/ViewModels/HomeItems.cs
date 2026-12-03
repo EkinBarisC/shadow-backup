@@ -1,0 +1,184 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using ShadowBackup.App.Services;
+using ShadowBackup.App.Shell;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App.ViewModels;
+
+/// <summary>A plan on Home: its last successful backup, its next run, what it waits for, and "Back up now".</summary>
+public sealed partial class HomePlanItem : ObservableObject
+{
+    internal HomePlanItem(string id, HomeViewModel home)
+    {
+        Id = id;
+        BackUpNowCommand = new AsyncRelayCommand(() => home.BackUpNowAsync(Id));
+    }
+
+    public string Id { get; }
+
+    [ObservableProperty]
+    public partial string Name { get; private set; } = string.Empty;
+
+    /// <summary>Whose plan it is, in words; shown to administrators, who see every account's plans.</summary>
+    [ObservableProperty]
+    public partial string Owner { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowsOwner { get; private set; }
+
+    /// <summary>When its last successful backup was, or that it never had one.</summary>
+    [ObservableProperty]
+    public partial string LastSuccess { get; private set; } = string.Empty;
+
+    /// <summary>When its next scheduled backup is, or that it has none (manual only, or paused).</summary>
+    [ObservableProperty]
+    public partial string NextRun { get; private set; } = string.Empty;
+
+    /// <summary>What a scheduled backup waits for (AC power, the disk); empty when none waits.</summary>
+    [ObservableProperty]
+    public partial string Waiting { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsWaiting { get; private set; }
+
+    /// <summary>Whether a backup of the plan is in progress.</summary>
+    [ObservableProperty]
+    public partial bool IsRunning { get; private set; }
+
+    /// <summary>How its last backup ended; <see langword="null"/> before its first.</summary>
+    [ObservableProperty]
+    public partial RunStatus? LastRunStatus { get; private set; }
+
+    /// <summary>The accessible name of its "Back up now" button, which says which plan.</summary>
+    [ObservableProperty]
+    public partial string BackUpNowName { get; private set; } = string.Empty;
+
+    /// <summary>Starts a backup of the plan now.</summary>
+    public IAsyncRelayCommand BackUpNowCommand { get; }
+
+    internal void Update(PlanInfo plan, bool running, string? owner, IStrings strings, TimeZoneInfo zone)
+    {
+        Name = plan.Definition.Name;
+        BackUpNowName = strings.Format("Home_BackUpNow_Name", Name);
+        Owner = owner ?? string.Empty;
+        ShowsOwner = owner is not null;
+        LastSuccess = plan.LastSucceededAt is { } succeeded
+            ? strings.Format("Home_LastSuccess", HomeViewModel.LocalTime(succeeded, zone))
+            : strings.Text("Home_LastSuccess_Never");
+        NextRun = plan switch
+        {
+            { Paused: true } => strings.Text("Home_NextRun_Paused"),
+            { NextRunAt: { } next } => strings.Format("Home_NextRun", HomeViewModel.LocalTime(next, zone)),
+            _ => strings.Text("Home_NextRun_None"),
+        };
+        IsWaiting = plan.WaitingForConditions;
+        Waiting = !plan.WaitingForConditions ? string.Empty : plan.WaitingReason switch
+        {
+            PlanWaitingReason.Battery => strings.Text("Home_Waiting_Battery"),
+            PlanWaitingReason.Idle => strings.Text("Home_Waiting_Idle"),
+            PlanWaitingReason.DriveNotConnected => strings.Text("Home_Waiting_DriveNotConnected"),
+            _ => strings.Text("Home_Waiting_Conditions"),
+        };
+        IsRunning = running;
+        LastRunStatus = plan.LastRun?.Status;
+    }
+}
+
+/// <summary>A run in progress on Home: what it does, its live progress (files, bytes, speed, current path) and cancel.</summary>
+public sealed partial class HomeRunItem : ObservableObject
+{
+    private long? _lastBytes;
+    private TimeSpan _lastAt;
+    private double? _bytesPerSecond;
+
+    internal HomeRunItem(string id, HomeViewModel home)
+    {
+        Id = id;
+        CancelCommand = new AsyncRelayCommand(() => home.CancelAsync(Id));
+    }
+
+    public string Id { get; }
+
+    /// <summary>What the run does ("Backing up Documents").</summary>
+    [ObservableProperty]
+    public partial string Title { get; private set; } = string.Empty;
+
+    /// <summary>Whose run it is, in words; shown to administrators.</summary>
+    [ObservableProperty]
+    public partial string Owner { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowsOwner { get; private set; }
+
+    /// <summary>Files done so far.</summary>
+    [ObservableProperty]
+    public partial long Files { get; private set; }
+
+    [ObservableProperty]
+    public partial string FilesText { get; private set; } = string.Empty;
+
+    /// <summary>Bytes read (a backup) or written (a restore) so far, in words.</summary>
+    [ObservableProperty]
+    public partial string BytesText { get; private set; } = string.Empty;
+
+    /// <summary>How fast it goes now, in words; empty until it is known.</summary>
+    [ObservableProperty]
+    public partial string SpeedText { get; private set; } = string.Empty;
+
+    /// <summary>The file or folder it works on now.</summary>
+    [ObservableProperty]
+    public partial string CurrentPath { get; private set; } = string.Empty;
+
+    /// <summary>The accessible name of its cancel button, which says which run.</summary>
+    [ObservableProperty]
+    public partial string CancelName { get; private set; } = string.Empty;
+
+    /// <summary>Asks the service to cancel the run.</summary>
+    public IAsyncRelayCommand CancelCommand { get; }
+
+    internal void Update(LiveRun live, string? owner, IStrings strings, TimeSpan now)
+    {
+        var run = live.Run;
+        Owner = owner ?? string.Empty;
+        ShowsOwner = owner is not null;
+        Title = TitleOf(run, strings);
+        CancelName = strings.Format("Home_CancelRun_Name", Title);
+        var (files, bytes, path) = live.Progress switch
+        {
+            { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: var backup } => (backup.Files, backup.BytesRead, backup.CurrentPath),
+            { ProgressCase: RunProgressEvent.ProgressOneofCase.Restore, Restore: var restore } => (restore.FilesDone, restore.BytesDone, restore.CurrentPath),
+            _ => (0L, 0L, string.Empty),
+        };
+        Files = files;
+        FilesText = files == 1 ? strings.Text("Home_Run_OneFile") : strings.Format("Home_Run_Files", files);
+        BytesText = strings.Format("Home_Run_Bytes", RunText.Size(strings, bytes));
+        CurrentPath = path;
+
+        // The speed between two progress reports, smoothed so it does not jump with every file.
+        if (_lastBytes is { } lastBytes && bytes > lastBytes && now > _lastAt)
+        {
+            var sample = (bytes - lastBytes) / (now - _lastAt).TotalSeconds;
+            _bytesPerSecond = _bytesPerSecond is { } speed ? (speed + sample) / 2 : sample;
+            SpeedText = strings.Format("Home_Run_Speed", RunText.Size(strings, (long)_bytesPerSecond.Value));
+        }
+
+        if (_lastBytes != bytes)
+        {
+            _lastBytes = bytes;
+            _lastAt = now;
+        }
+    }
+
+    private static string TitleOf(RunInfo run, IStrings strings) => run.Kind switch
+    {
+        RunKind.Backup when run.PlanName.Length > 0 => strings.Format("Home_Run_PlanBackup", run.PlanName),
+        RunKind.Backup => strings.Format("Home_Run_Backup", run.RepositoryName),
+        RunKind.Restore => strings.Format("Home_Run_Restore", run.RepositoryName),
+        RunKind.Verify => strings.Format("Home_Run_Verify", run.RepositoryName),
+        RunKind.Forget => strings.Format("Home_Run_Forget", run.RepositoryName),
+        RunKind.Prune => strings.Format("Home_Run_Prune", run.RepositoryName),
+        _ => strings.Format("Home_Run_Keys", run.RepositoryName),
+    };
+}

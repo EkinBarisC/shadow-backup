@@ -10,6 +10,7 @@ using Serilog.Formatting.Compact;
 using ShadowBackup.Contracts;
 using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Rpc;
@@ -71,6 +72,11 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<KeyProtector>();
         builder.Services.AddScoped<RegisteredRepositories>();
         builder.Services.AddScoped<SavedPlans>();
+        builder.Services.AddScoped<PlanInfos>();
+        builder.Services.AddSingleton<PlanWaitingReasons>();
+
+        // Every change to runs, plans and repositories, for the clients watching (Events.Watch).
+        builder.Services.AddSingleton<ServiceEvents>();
 
         // Runs read sources with backup semantics, through one shadow copy set per run (ADR 0010, ADR 0014). One
         // requester per process: a second one under the same name would take this one's live sets for orphans.
@@ -110,6 +116,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<RunsRpc>();
         app.MapGrpcService<SnapshotsRpc>();
         app.MapGrpcService<PlansRpc>();
+        app.MapGrpcService<EventsRpc>();
         app.MapGrpcService<DiagnosticsRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");

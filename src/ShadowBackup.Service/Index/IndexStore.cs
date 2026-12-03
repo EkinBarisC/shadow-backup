@@ -177,10 +177,13 @@ internal sealed record CachedItem(
 internal sealed record CachedSnapshotInfo(string Id, string RootTree, DateTimeOffset Time, Guid? PlanId, string? OwnerSid);
 
 /// <summary>Reads the cache over one connection.</summary>
-internal sealed class IndexReader(SqliteConnection connection) : IDisposable
+internal sealed partial class IndexReader(SqliteConnection connection) : IDisposable
 {
     private const string EntryColumns =
         "e.Name, e.Type, e.Size, e.Mtime, e.LinkTarget, e.Fingerprint, s.BlobId FROM Entries e LEFT JOIN Trees s ON s.Id = e.SubtreeId";
+
+    /// <summary>The connection, for the queries in the other parts of this class.</summary>
+    private SqliteConnection Connection => connection;
 
     /// <summary>The snapshots of <paramref name="repositoryId"/> whose trees are all cached.</summary>
     public List<CachedSnapshotInfo> Snapshots(Guid repositoryId)
@@ -320,6 +323,8 @@ internal sealed class IndexWriter : IDisposable
     private readonly SqliteCommand _findTree;
     private readonly SqliteCommand _addTree;
     private readonly SqliteCommand _addEntry;
+    private readonly SqliteCommand _addName;
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal);
 
     internal IndexWriter(SqliteConnection connection)
     {
@@ -338,9 +343,15 @@ internal sealed class IndexWriter : IDisposable
             _addEntry.Parameters.Add(new SqliteParameter { ParameterName = name });
         }
 
+        // Every distinct name once, for search (NameSearch indexes it through a trigger).
+        _addName = Command("INSERT INTO Names (Name, Folded) VALUES ($name, $folded) ON CONFLICT (Name) DO NOTHING");
+        _addName.Parameters.Add("$name", SqliteType.Text);
+        _addName.Parameters.Add("$folded", SqliteType.Text);
+
         _findTree.Prepare();
         _addTree.Prepare();
         _addEntry.Prepare();
+        _addName.Prepare();
     }
 
     /// <summary>The cache's row ID of tree <paramref name="treeId"/>, or <see langword="null"/> if it is not cached.</summary>
@@ -369,6 +380,12 @@ internal sealed class IndexWriter : IDisposable
             p[7].Value = (object?)subtree ?? DBNull.Value;
             p[8].Value = (object?)item.LinkTarget ?? DBNull.Value;
             _addEntry.ExecuteNonQuery();
+            if (_names.Add(item.Name))
+            {
+                _addName.Parameters[0].Value = item.Name;
+                _addName.Parameters[1].Value = NamePattern.Fold(item.Name);
+                _addName.ExecuteNonQuery();
+            }
         }
 
         return id;
@@ -465,7 +482,15 @@ internal sealed class IndexWriter : IDisposable
             """);
         command.ExecuteNonQuery();
         using var changes = Command("SELECT changes()");
-        return (int)(long)changes.ExecuteScalar()!;
+        var deleted = (int)(long)changes.ExecuteScalar()!;
+        if (deleted > 0)
+        {
+            using var names = Command("DELETE FROM Names WHERE NOT EXISTS (SELECT 1 FROM Entries e INDEXED BY IX_Entries_Name WHERE e.Name = Names.Name)");
+            names.ExecuteNonQuery();
+            _names.Clear();
+        }
+
+        return deleted;
     }
 
     public void Commit() => _transaction.Commit();
@@ -475,6 +500,7 @@ internal sealed class IndexWriter : IDisposable
         _findTree.Dispose();
         _addTree.Dispose();
         _addEntry.Dispose();
+        _addName.Dispose();
         _transaction.Dispose();
         _connection.Dispose();
     }

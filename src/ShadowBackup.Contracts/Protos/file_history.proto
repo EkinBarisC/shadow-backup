@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+import "google/protobuf/timestamp.proto";
+
+// The messages of Snapshots.FileHistory (snapshots.proto): every distinct version of one file across the snapshots the
+// caller may see.
+
+message FileHistoryRequest {
+  // The registered repository's name or ID.
+  string repository = 1;
+  // The file's path inside a snapshot, starting at a top-level entry (Documents\reports\q1.xlsx). Each segment is
+  // matched like Browse: an exact name wins, otherwise a single case-insensitive match.
+  string path = 2;
+}
+
+message FileHistoryReply {
+  // Oldest first, by the earliest snapshot that holds each. Empty when no visible snapshot has a file at the path.
+  repeated FileVersion versions = 1;
+  // Some visible snapshot is not in the index cache yet, so it was read from the repository (slower, never wrong).
+  bool index_building = 2;
+}
+
+// One distinct content of the file. Snapshots whose file has the same content fingerprint share a version, even when
+// other content came between them.
+message FileVersion {
+  // The content fingerprint (32 hex characters): a hash of the file's chunk list.
+  string fingerprint = 1;
+  int64 size = 2;
+  // The last-write time in the earliest snapshot that holds this version, if stored.
+  google.protobuf.Timestamp mtime = 3;
+  // The snapshots that hold this version, oldest first.
+  repeated FileVersionSnapshot snapshots = 4;
+}
+
+message FileVersionSnapshot {
+  // The full snapshot ID.
+  string id = 1;
+  google.protobuf.Timestamp time = 2;
+  // The file's path in this snapshot as stored (its case may differ from the request's).
+  string path = 3;
+}

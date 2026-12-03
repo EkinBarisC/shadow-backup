@@ -94,6 +94,26 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- Each repository's usage; a nearly full destination is also listed under attention. -->
+            <TextBlock x:Uid="HomeRepositoriesHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Repositories}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HomeRepositoryItem">
+                        <StackPanel Margin="0,4" Spacing="4">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind UsageText, Mode=OneWay}" />
+                            <ProgressBar
+                                MaxWidth="320"
+                                HorizontalAlignment="Left"
+                                Maximum="1"
+                                AutomationProperties.Name="{x:Bind UsageText, Mode=OneWay}"
+                                ShowError="{x:Bind IsNearlyFull, Mode=OneWay}"
+                                Value="{x:Bind UsedShare, Mode=OneWay}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
     </ScrollViewer>
 </Page>

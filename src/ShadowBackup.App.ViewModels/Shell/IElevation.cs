@@ -17,9 +17,9 @@ public interface IElevation
     bool RestartElevated();
 }
 
-/// <summary>Prints text, such as a recovery key, through the system's print dialog.</summary>
+/// <summary>Prints text, such as a recovery key.</summary>
 public interface IPrinter
 {
-    /// <summary>Prints <paramref name="text"/> as a document named <paramref name="title"/>; <see langword="false"/> when the user cancelled.</summary>
+    /// <summary>Prints <paramref name="text"/> as a document named <paramref name="title"/>; <see langword="false"/> when it could not be printed.</summary>
     Task<bool> PrintAsync(string title, string text);
 }

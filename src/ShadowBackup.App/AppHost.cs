@@ -50,7 +50,19 @@ internal static class AppHost
         });
         services.AddSingleton<ServiceSession>();
         services.AddSingleton<IStrings, ResourceStrings>();
-        services.AddSingleton<INotifications, AppNotifications>();
+        // An elevated instance is window-only: no toasts (and no tray or idle reports).
+        var elevation = new WindowsElevation();
+        services.AddSingleton<IElevation>(elevation);
+        if (elevation.IsElevated)
+        {
+            services.AddSingleton<INotifications, WindowOnlyNotifications>();
+        }
+        else
+        {
+            services.AddSingleton<INotifications, AppNotifications>();
+        }
+
+        services.AddSingleton<IPrinter, NotepadPrinter>();
         services.AddSingleton<IAppSettingsStore>(new JsonAppSettingsStore(AppDataFolder.SettingsFile));
         services.AddSingleton<IClipboard, WindowsClipboard>();
         services.AddSingleton<ILauncher, ShellLauncher>();
@@ -64,6 +76,7 @@ internal static class AppHost
         services.AddSingleton<Pickers>();
         services.AddSingleton<IPickers>(provider => provider.GetRequiredService<Pickers>());
         services.AddSingleton<PlansViewModel>();
+        services.AddSingleton<RepositoriesViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<RestoreViewModel>();
         return builder.Build();

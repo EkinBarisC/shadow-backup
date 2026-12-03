@@ -76,6 +76,10 @@ public sealed partial class RepositoryItem : ObservableObject
     [ObservableProperty]
     public partial bool CanVerify { get; private set; }
 
+    /// <summary>Change password, remove, edit maintenance: administrators only (as the list's own flags).</summary>
+    [ObservableProperty]
+    public partial bool CanAdminister { get; private set; }
+
     [ObservableProperty]
     public partial bool IsVerifying { get; internal set; }
 
@@ -110,6 +114,7 @@ public sealed partial class RepositoryItem : ObservableObject
         CanNewRecoveryKey = ownerOrAdministrator && info.KeyStored;
         CanUnlock = !info.KeyStored;
         CanVerify = info.KeyStored;
+        CanAdminister = isAdministrator;
     }
 
     internal void UpdateMaintenance(MaintenanceInfo? maintenance, IStrings strings)

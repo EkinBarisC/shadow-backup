@@ -17,6 +17,9 @@ internal static partial class Program
     /// <summary>How this process runs (tray or window-only), decided before XAML starts.</summary>
     public static AppLaunch Launch { get; private set; } = AppLaunch.Of([], isElevated: false);
 
+    /// <summary>Launches redirected to this instance, held from the moment it owns the key until the app takes them.</summary>
+    public static RedirectedLaunches Redirected { get; } = new();
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -29,6 +32,9 @@ internal static partial class Program
             return 0;
         }
 
+        // From now on a second launch is redirected here, possibly long before App.OnLaunched: listen right away so
+        // none is lost while the app starts.
+        AppInstance.GetCurrent().Activated += (_, activation) => Redirected.Add(activation);
         XamlGeneratedProgram.XamlGeneratedMain();
         return 0;
     }
@@ -70,4 +76,57 @@ internal static partial class Program
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AllowSetForegroundWindow(uint processId);
+}
+
+/// <summary>
+/// Redirected launches: those that arrive before <see cref="Attach"/> are held and handed over when it is called; later
+/// ones go straight to the handler. <see cref="AppInstance.Activated"/> drops a redirect that nobody listens to.
+/// </summary>
+internal sealed class RedirectedLaunches
+{
+    private readonly Lock _gate = new();
+    private readonly List<AppActivationArguments> _held = [];
+    private Action<AppActivationArguments>? _handler;
+
+    public void Add(AppActivationArguments activation)
+    {
+        Action<AppActivationArguments>? handler;
+        lock (_gate)
+        {
+            handler = _handler;
+            if (handler is null)
+            {
+                _held.Add(activation);
+                return;
+            }
+        }
+
+        handler(activation);
+    }
+
+    /// <summary>Hands the held launches, then every later one, to <paramref name="handler"/>.</summary>
+    public void Attach(Action<AppActivationArguments> handler)
+    {
+        AppActivationArguments[] held;
+        lock (_gate)
+        {
+            _handler = handler;
+            held = [.. _held];
+            _held.Clear();
+        }
+
+        foreach (var activation in held)
+        {
+            handler(activation);
+        }
+    }
+
+    /// <summary>Drops every later launch: the app is shutting down.</summary>
+    public void Detach()
+    {
+        lock (_gate)
+        {
+            _handler = static _ => { };
+        }
+    }
 }

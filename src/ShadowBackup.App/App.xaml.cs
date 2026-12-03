@@ -63,7 +63,7 @@ public partial class App : Application
             _window.Closed += async (_, _) => await ShutDownAsync();
         }
 
-        AppInstance.GetCurrent().Activated += OnRedirected;
+        Program.Redirected.Attach(OnRedirected);
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
         if (_launch.ShowsWindowAtStart || activation.Kind == ExtendedActivationKind.AppNotification)
         {
@@ -116,7 +116,7 @@ public partial class App : Application
     /// Another launch was redirected to this instance: a toast click opens what it is about; any launch but the sign-in
     /// entry's shows the window.
     /// </summary>
-    private void OnRedirected(object? sender, AppActivationArguments args) => _dispatcher?.TryEnqueue(() =>
+    private void OnRedirected(AppActivationArguments args) => _dispatcher?.TryEnqueue(() =>
     {
         if (args is { Kind: ExtendedActivationKind.AppNotification, Data: AppNotificationActivatedEventArgs toast })
         {
@@ -138,7 +138,7 @@ public partial class App : Application
         }
 
         _host = null;
-        AppInstance.GetCurrent().Activated -= OnRedirected;
+        Program.Redirected.Detach();
         // Disposing the host disposes the tray icon, the toasts and the notification registration.
         await host.Services.GetRequiredService<ServiceSession>().DisposeAsync();
         host.Dispose();

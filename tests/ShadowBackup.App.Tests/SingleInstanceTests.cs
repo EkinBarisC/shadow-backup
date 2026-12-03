@@ -22,8 +22,10 @@ public sealed class SingleInstanceTests
         using var first = Launch(exe!, AppLaunch.TrayArgument);
         try
         {
-            // The tray app started in the tray has no window.
-            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            // XAML loads only after Program.Main has registered the instance key, so from here on a second launch is
+            // redirected to the first. The launch comes while the first is still starting up (before App.OnLaunched),
+            // which must not lose it.
+            Assert.True(await UntilAsync(() => HasLoaded(first, "Microsoft.ui.xaml.dll")), "The first instance did not start XAML.");
             first.Refresh();
             Assert.False(first.HasExited, "The first instance ended.");
             var windowAtStart = first.MainWindowHandle;
@@ -87,6 +89,21 @@ public sealed class SingleInstanceTests
 
         start.Environment["SHADOW_BACKUP_PIPE"] = $"ShadowBackup.Tests.{Guid.NewGuid():N}";
         return Process.Start(start) ?? throw new InvalidOperationException("The app did not start.");
+    }
+
+    /// <summary>Whether <paramref name="process"/> has loaded the native module <paramref name="module"/>.</summary>
+    private static bool HasLoaded(Process process, string module)
+    {
+        try
+        {
+            process.Refresh();
+            return process.Modules.Cast<ProcessModule>().Any(loaded => string.Equals(loaded.ModuleName, module, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // The process is still starting (its module list is not readable yet).
+            return false;
+        }
     }
 
     private static async Task<bool> WaitForExitAsync(Process process)

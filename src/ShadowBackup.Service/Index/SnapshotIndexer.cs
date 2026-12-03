@@ -1,0 +1,169 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+
+using Microsoft.EntityFrameworkCore;
+
+using ShadowBackup.Service.Runs;
+using ShadowBackup.Service.State;
+using ShadowBackup.Windows;
+
+namespace ShadowBackup.Service.Index;
+
+/// <summary>
+/// Keeps the Index cache in step with the registered repositories (ADR 0012), in the background at background priority.
+/// A reconcile of a repository indexes the snapshots the cache lacks (only the trees not cached yet, newest snapshot
+/// first), drops the snapshots the repository no longer has (forget, prune, another machine) and deletes the trees no
+/// cached snapshot reaches. It runs for every repository when the service starts, and for one repository when it is
+/// added, attached or removed, when a backup, forget or prune of it ends, and when a browse finds a snapshot not indexed.
+/// A repository whose key was forgotten keeps its cached rows until it is removed.
+/// </summary>
+internal sealed partial class SnapshotIndexer(
+    IServiceScopeFactory scopes, IndexStore store, IndexingGate gate, ILogger<SnapshotIndexer> logger) : BackgroundService
+{
+    private readonly Channel<Guid> _requests = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly ConcurrentDictionary<Guid, byte> _pending = new();
+
+    /// <summary>Asks for repository <paramref name="repositoryId"/> to be reconciled; requests made before it starts are merged.</summary>
+    public void Request(Guid repositoryId)
+    {
+        if (_pending.TryAdd(repositoryId, 0))
+        {
+            _requests.Writer.TryWrite(repositoryId);
+        }
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.Run(
+        async () =>
+        {
+            BackgroundMode.EnterForCurrentFlow();
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+                foreach (var id in await db.Repositories.Select(r => r.Id).ToListAsync(stoppingToken).ConfigureAwait(false))
+                {
+                    Request(id);
+                }
+            }
+
+            await foreach (var id in _requests.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            {
+                _pending.TryRemove(id, out _);
+                try
+                {
+                    await ReconcileAsync(id, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+#pragma warning disable CA1031 // The cache is only a cache: a failure is logged, and the next request tries again.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    LogReconcileFailed(logger, id, ex);
+                }
+            }
+        },
+        stoppingToken);
+
+    private async Task ReconcileAsync(Guid repositoryId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var registered = scope.ServiceProvider.GetRequiredService<RegisteredRepositories>();
+        var registration = await registered.FindAsync(repositoryId.ToString("D"), cancellationToken).ConfigureAwait(false);
+        if (registration is null || registration.Id != repositoryId)
+        {
+            using var writer = store.BeginWrite();
+            var dropped = writer.RemoveRepository(repositoryId);
+            writer.DeleteUnreferencedTrees();
+            writer.Commit();
+            LogRepositoryDropped(logger, repositoryId, dropped);
+            return;
+        }
+
+        if (registration.ProtectedMasterKey is null)
+        {
+            return;
+        }
+
+        OpenedRepository opened;
+        try
+        {
+            opened = await registered.OpenAsync(registration, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (RunCoordinator.ExpectedFailure(ex, registration) is { } message)
+        {
+            LogUnreachable(logger, registration.Name, message);
+            return;
+        }
+
+        using (opened)
+        {
+            var snapshots = await opened.Repository.ListSnapshotsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            HashSet<string> cached;
+            using (var writer = store.BeginWrite())
+            {
+                cached = writer.SnapshotIds(repositoryId);
+                var vanished = cached.Except(snapshots.Select(s => s.Id)).ToList();
+                foreach (var id in vanished)
+                {
+                    writer.RemoveSnapshot(repositoryId, id);
+                }
+
+                if (vanished.Count > 0)
+                {
+                    writer.DeleteUnreferencedTrees();
+                    LogSnapshotsDropped(logger, registration.Name, vanished.Count);
+                }
+
+                writer.Commit();
+            }
+
+            TreeReader? reader = null;
+            try
+            {
+                // The newest first: it is the one most likely to be browsed.
+                foreach (var snapshot in snapshots.Where(s => !cached.Contains(s.Id)).Reverse())
+                {
+                    await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    reader ??= await opened.Repository.OpenTreeReaderAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        using var writer = store.BeginWrite();
+                        var root = await writer.IndexTreeAsync(snapshot.Tree, reader.ReadTreeAsync, cancellationToken).ConfigureAwait(false);
+                        writer.AddSnapshot(repositoryId, snapshot, root);
+                        writer.Commit();
+                        LogIndexed(logger, snapshot.Id, registration.Name);
+                    }
+                    catch (RepositoryException ex)
+                    {
+                        // Left out of the cache: a browse reads it from the repository and reports the same error.
+                        LogSnapshotUnreadable(logger, snapshot.Id, registration.Name, ex.Message);
+                    }
+                }
+            }
+            finally
+            {
+                reader?.Dispose();
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Indexed snapshot {SnapshotId} of repository '{Repository}'")]
+    private static partial void LogIndexed(ILogger logger, string snapshotId, string repository);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Dropped {Count} snapshots of repository '{Repository}' from the index cache: the repository no longer has them")]
+    private static partial void LogSnapshotsDropped(ILogger logger, string repository, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Dropped {Count} snapshots of the removed repository {RepositoryId} from the index cache")]
+    private static partial void LogRepositoryDropped(ILogger logger, Guid repositoryId, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The index cache of repository '{Repository}' was not brought up to date: {Reason}")]
+    private static partial void LogUnreachable(ILogger logger, string repository, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Snapshot {SnapshotId} of repository '{Repository}' cannot be indexed: {Reason}")]
+    private static partial void LogSnapshotUnreadable(ILogger logger, string snapshotId, string repository, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Bringing the index cache of repository {RepositoryId} up to date failed")]
+    private static partial void LogReconcileFailed(ILogger logger, Guid repositoryId, Exception exception);
+}

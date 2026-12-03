@@ -10,6 +10,7 @@ using Serilog.Formatting.Compact;
 using ShadowBackup.Contracts;
 using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
@@ -86,12 +87,21 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
 
+        // The index cache behind Browse (ADR 0012), kept up to date in the background.
+        builder.Services.AddSingleton(services => IndexStore.Open(settings.IndexPath, services.GetRequiredService<ILoggerFactory>().CreateLogger<IndexStore>()));
+        builder.Services.AddSingleton<IndexingGate>();
+        builder.Services.AddSingleton<SnapshotIndexer>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<SnapshotIndexer>());
+
         // Every call goes through the authorization layer; each handler declares what its caller must be (ADR 0008).
         builder.Services.AddGrpc(options => options.Interceptors.Add<AuthorizationInterceptor>());
         configureServices?.Invoke(builder.Services);
 
         var app = builder.Build();
         MigrateState(app.Services);
+
+        // Checked (and rebuilt if damaged) before any call can read it.
+        app.Services.GetRequiredService<IndexStore>();
 
         // Before any client can start a run: runs still "running" were cut off by a crash.
         app.Services.GetRequiredService<RunCoordinator>().RecoverInterruptedRuns();

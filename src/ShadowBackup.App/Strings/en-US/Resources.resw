@@ -476,6 +476,27 @@
   <data name="Restore_BrowseFailed" xml:space="preserve">
     <value>Could not read the snapshot: {0}</value>
   </data>
+  <data name="Restore_Row_Folder" xml:space="preserve">
+    <value>Folder</value>
+  </data>
+  <data name="Restore_Row_File" xml:space="preserve">
+    <value>File</value>
+  </data>
+  <data name="Restore_Row_Link" xml:space="preserve">
+    <value>Link</value>
+  </data>
+  <data name="Restore_Row_Expanded" xml:space="preserve">
+    <value>Expanded</value>
+  </data>
+  <data name="Restore_Row_Collapsed" xml:space="preserve">
+    <value>Collapsed</value>
+  </data>
+  <data name="Restore_Row_Checked" xml:space="preserve">
+    <value>Checked</value>
+  </data>
+  <data name="Restore_Row_Changed" xml:space="preserve">
+    <value>Changed</value>
+  </data>
   <data name="Restore_LoadMore" xml:space="preserve">
     <value>Load more</value>
   </data>
@@ -1634,5 +1655,36 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
     <value>Days without a successful backup</value>
+  </data>
+  <!-- Accessibility (#59): names of progress indicators, tooltips of icon-only buttons. -->
+  <data name="RunDetailsProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run in progress</value>
+  </data>
+  <data name="FileHistoryLoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading versions</value>
+  </data>
+  <data name="HomeRunProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run in progress</value>
+  </data>
+  <data name="RepositoryVerifyProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Verifying</value>
+  </data>
+  <data name="RestoreTreeLoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading the snapshot</value>
+  </data>
+  <data name="RestoreProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Restore progress</value>
+  </data>
+  <data name="RestoreSearchProgressRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Searching</value>
+  </data>
+  <data name="SetupPasswordStrengthBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Password strength</value>
+  </data>
+  <data name="SetupBackupProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Backing up</value>
+  </data>
+  <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Expand or collapse</value>
   </data>
 </root>

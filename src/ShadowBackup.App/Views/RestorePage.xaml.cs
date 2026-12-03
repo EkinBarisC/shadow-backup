@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 using ShadowBackup.App.ViewModels;
 
@@ -78,11 +79,62 @@ public sealed partial class RestorePage : Page
         {
             TreeItems.Select(index);
             TreeItems.StartBringItemIntoView(index, new BringIntoViewOptions());
+            MoveKeyboardFocusTo(index);
         }
         finally
         {
             _syncing = false;
         }
+    }
+
+    /// <summary>
+    /// While the keyboard is in the tree, puts it on row <paramref name="index"/>'s container, so the focus visual and
+    /// Narrator follow the focused row (selecting an item does not move keyboard focus by itself).
+    /// </summary>
+    private void MoveKeyboardFocusTo(int index)
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused || !IsInside(focused, TreeItems))
+        {
+            return;
+        }
+
+        if (FindDescendant<ItemsRepeater>(TreeItems) is { } repeater && repeater.GetOrCreateElement(index) is { } container)
+        {
+            container.Focus(FocusState.Keyboard);
+        }
+    }
+
+    private static bool IsInside(DependencyObject element, DependencyObject ancestor)
+    {
+        for (var current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found)
+            {
+                return found;
+            }
+
+            if (FindDescendant<T>(child) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
     }
 
     private void SyncSelections()

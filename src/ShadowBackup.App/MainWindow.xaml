@@ -27,6 +27,7 @@
             x:Uid="Navigation"
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
+            IsEnabled="{x:Bind local:MainWindow.Not(Wizard.ViewModel.IsOpen), Mode=OneWay}"
             IsSettingsVisible="False"
             MenuItemsSource="{x:Bind ViewModel.Pages}"
             SelectionChanged="OnSelectionChanged">
@@ -38,7 +39,8 @@
             <Frame x:Name="ContentFrame" />
         </NavigationView>
 
-        <!-- The setup wizard, over everything, while it is open (a first start without plans). -->
-        <views:SetupWizardView Grid.Row="0" Grid.RowSpan="2" />
+        <!-- The setup wizard, over everything, while it is open (a first start without plans); the pages behind it are
+             disabled meanwhile, so Tab cannot reach controls the wizard covers. -->
+        <views:SetupWizardView x:Name="Wizard" Grid.Row="0" Grid.RowSpan="2" />
     </Grid>
 </Window>

@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
     public ShellViewModel ViewModel { get; }
 
     /// <summary>The banner's severity: an error for a problem, information while connecting.</summary>
+    public static bool Not(bool value) => !value;
+
     public static InfoBarSeverity SeverityOf(bool isProblem) => isProblem ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
 
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

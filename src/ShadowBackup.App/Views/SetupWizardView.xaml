@@ -91,7 +91,7 @@
                             Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}">
                             <TextBlock x:Uid="SetupPasswordStrengthLabel" />
-                            <ProgressBar Width="160" VerticalAlignment="Center" Maximum="3" Value="{x:Bind local:SetupWizardView.StrengthValue(ViewModel.PasswordStrength), Mode=OneWay}" />
+                            <ProgressBar x:Uid="SetupPasswordStrengthBar" Width="160" VerticalAlignment="Center" Maximum="3" Value="{x:Bind local:SetupWizardView.StrengthValue(ViewModel.PasswordStrength), Mode=OneWay}" />
                             <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.PasswordStrengthText, Mode=OneWay}" />
                         </StackPanel>
                         <PasswordBox
@@ -104,7 +104,7 @@
                             Text="{x:Bind ViewModel.Repository.RecoveryKey, Mode=TwoWay}"
                             Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay}" />
                         <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Text="{x:Bind ViewModel.Repository.PasswordError, Mode=OneWay}" />
-                        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ErrorMessage, Mode=OneWay}" />
+                        <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ErrorMessage, Mode=OneWay}" />
                     </StackPanel>
 
                     <!-- The recovery key, shown once; part of it typed back. -->
@@ -144,7 +144,7 @@
                                                 <TextBlock TextWrapping="Wrap" Text="{x:Bind Note}" Visibility="{x:Bind HasNote}" />
                                             </StackPanel>
                                         </CheckBox>
-                                        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
+                                        <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -188,7 +188,7 @@
                     <!-- The first backup, live. -->
                     <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsFirstBackupStep, Mode=OneWay}">
                         <TextBlock x:Uid="SetupFirstBackupHint" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.IsBackingUp, Mode=OneWay}" />
-                        <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsBackingUp, Mode=OneWay}" />
+                        <ProgressBar x:Uid="SetupBackupProgressBar" IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsBackingUp, Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="24">
                             <TextBlock Text="{x:Bind ViewModel.FilesText, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind ViewModel.BytesText, Mode=OneWay}" />

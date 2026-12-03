@@ -131,6 +131,134 @@
     <value>Activity</value>
   </data>
 
+  <!-- Home -->
+  <data name="HomeStatusHeader.Text" xml:space="preserve">
+    <value>Protection</value>
+  </data>
+  <data name="HomeRunsHeader.Text" xml:space="preserve">
+    <value>In progress</value>
+  </data>
+  <data name="HomePlansHeader.Text" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="HomeAttentionHeader.Text" xml:space="preserve">
+    <value>Needs your attention</value>
+  </data>
+  <data name="HomeNoPlans.Text" xml:space="preserve">
+    <value>No backup plan is set up yet.</value>
+  </data>
+  <data name="BackUpNowButton.Content" xml:space="preserve">
+    <value>Back up now</value>
+  </data>
+  <data name="CancelRunButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Home_Status_Protected" xml:space="preserve">
+    <value>You're protected</value>
+  </data>
+  <data name="Home_Status_NeedsAttention" xml:space="preserve">
+    <value>Needs attention</value>
+  </data>
+  <data name="Home_Status_NotProtected" xml:space="preserve">
+    <value>Not protected</value>
+  </data>
+  <data name="Home_StatusDetail_Protected" xml:space="preserve">
+    <value>Every plan has a recent backup.</value>
+  </data>
+  <data name="Home_StatusDetail_NeedsAttention" xml:space="preserve">
+    <value>Your plans have backups, but something below needs you.</value>
+  </data>
+  <data name="Home_StatusDetail_NoPlans" xml:space="preserve">
+    <value>No backup plan is set up yet.</value>
+  </data>
+  <data name="Home_StatusDetail_NeverBackedUp" xml:space="preserve">
+    <value>A plan has not made its first backup yet.</value>
+  </data>
+  <data name="Home_LastSuccess" xml:space="preserve">
+    <value>Last backup: {0}</value>
+  </data>
+  <data name="Home_LastSuccess_Never" xml:space="preserve">
+    <value>Last backup: never</value>
+  </data>
+  <data name="Home_NextRun" xml:space="preserve">
+    <value>Next backup: {0}</value>
+  </data>
+  <data name="Home_NextRun_None" xml:space="preserve">
+    <value>No scheduled backup</value>
+  </data>
+  <data name="Home_NextRun_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Home_Waiting_Battery" xml:space="preserve">
+    <value>Waiting for AC power</value>
+  </data>
+  <data name="Home_Waiting_Idle" xml:space="preserve">
+    <value>Waiting until the PC is idle</value>
+  </data>
+  <data name="Home_Waiting_DriveNotConnected" xml:space="preserve">
+    <value>Waiting for its backup disk to be connected</value>
+  </data>
+  <data name="Home_Waiting_Conditions" xml:space="preserve">
+    <value>Waiting for its conditions</value>
+  </data>
+  <data name="Home_Owner" xml:space="preserve">
+    <value>Owner: {0}</value>
+  </data>
+  <data name="Home_Run_PlanBackup" xml:space="preserve">
+    <value>Backing up {0}</value>
+  </data>
+  <data name="Home_Run_Backup" xml:space="preserve">
+    <value>Backing up into {0}</value>
+  </data>
+  <data name="Home_Run_Restore" xml:space="preserve">
+    <value>Restoring from {0}</value>
+  </data>
+  <data name="Home_Run_Verify" xml:space="preserve">
+    <value>Verifying {0}</value>
+  </data>
+  <data name="Home_Run_Forget" xml:space="preserve">
+    <value>Removing old snapshots from {0}</value>
+  </data>
+  <data name="Home_Run_Prune" xml:space="preserve">
+    <value>Freeing space in {0}</value>
+  </data>
+  <data name="Home_Run_Keys" xml:space="preserve">
+    <value>Changing the keys of {0}</value>
+  </data>
+  <data name="Home_Run_OneFile" xml:space="preserve">
+    <value>1 file</value>
+  </data>
+  <data name="Home_Run_Files" xml:space="preserve">
+    <value>{0:N0} files</value>
+  </data>
+  <data name="Home_Run_Bytes" xml:space="preserve">
+    <value>{0} read</value>
+  </data>
+  <data name="Home_Run_Speed" xml:space="preserve">
+    <value>{0}/s</value>
+  </data>
+  <data name="Home_Attention_Failed" xml:space="preserve">
+    <value>The last backup of {0} failed: {1}</value>
+  </data>
+  <data name="Home_Attention_KeyForgotten" xml:space="preserve">
+    <value>The service no longer holds the key of repository {0}, so its plans cannot run. Add the repository again with its password.</value>
+  </data>
+  <data name="Size_Bytes" xml:space="preserve">
+    <value>{0} B</value>
+  </data>
+  <data name="Size_KB" xml:space="preserve">
+    <value>{0} KB</value>
+  </data>
+  <data name="Size_MB" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="Size_GB" xml:space="preserve">
+    <value>{0} GB</value>
+  </data>
+  <data name="Size_TB" xml:space="preserve">
+    <value>{0} TB</value>
+  </data>
+
   <!-- Settings -->
   <data name="SettingsTitle.Text" xml:space="preserve">
     <value>Settings</value>

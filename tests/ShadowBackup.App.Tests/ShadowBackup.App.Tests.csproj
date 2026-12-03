@@ -23,6 +23,11 @@
   <ItemGroup>
     <!-- The service harness of ShadowBackup.Service.Tests: the real service in-process on a unique pipe. -->
     <Compile Include="..\ShadowBackup.Service.Tests\ServiceTestHost.cs" Link="Service\ServiceTestHost.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\ScheduledService.cs" Link="Service\ScheduledService.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\FakeClock.cs" Link="Service\FakeClock.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\FakeSystemEvents.cs" Link="Service\FakeSystemEvents.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\GatedFileSystem.cs" Link="Service\GatedFileSystem.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\StateDatabase.cs" Link="Service\StateDatabase.cs" />
     <Compile Include="..\ShadowBackup.Cli.Tests\CliRunner.cs" Link="Service\CliRunner.cs" />
     <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Service\TestRepository.cs" />
     <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Service\TestData.cs" />

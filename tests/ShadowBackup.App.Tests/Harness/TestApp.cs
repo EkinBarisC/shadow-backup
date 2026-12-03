@@ -17,12 +17,13 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>How long <see cref="UntilAsync"/> waits before failing the test.</summary>
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
 
-    private TestApp(UiThread ui, ServiceSession session, RecordingNotifications notifications, ShellViewModel shell)
+    private TestApp(UiThread ui, ServiceSession session, RecordingNotifications notifications, ShellViewModel shell, HomeViewModel home)
     {
         Ui = ui;
         Session = session;
         Notifications = notifications;
         Shell = shell;
+        Home = home;
     }
 
     public UiThread Ui { get; }
@@ -35,6 +36,8 @@ internal sealed class TestApp : IAsyncDisposable
 
     public SettingsViewModel Settings => Shell.Settings;
 
+    public HomeViewModel Home { get; }
+
     /// <summary>
     /// Session options for <paramref name="pipeName"/> with short timings, so losing and finding the service takes
     /// milliseconds, and the service control manager reporting the service as running.
@@ -45,7 +48,6 @@ internal sealed class TestApp : IAsyncDisposable
         ServiceAccount = ServiceTestHost.ServiceAccount,
         ClientVersion = "test",
         ConnectTimeout = TimeSpan.FromMilliseconds(500),
-        HeartbeatInterval = TimeSpan.FromMilliseconds(100),
         InitialRetryDelay = TimeSpan.FromMilliseconds(50),
         MaxRetryDelay = TimeSpan.FromMilliseconds(500),
         QueryInstalledService = () => InstalledServiceState.Running,
@@ -70,8 +72,9 @@ internal sealed class TestApp : IAsyncDisposable
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
                 var strings = new ReswStrings();
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications));
+                var home = new HomeViewModel(session, strings, TimeProvider.System);
                 session.Start();
-                return new TestApp(ui, session, notifications, shell);
+                return new TestApp(ui, session, notifications, shell, home);
             });
         }
         catch

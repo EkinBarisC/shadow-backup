@@ -1,0 +1,244 @@
+using ShadowBackup.App.Tests.Harness;
+using ShadowBackup.App.ViewModels;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App.Tests;
+
+/// <summary>
+/// Home, over the real service: one overall status, each plan's last success, next run and what it waits for, runs in
+/// progress with live progress and cancel, "Back up now", what needs attention; kept current by <c>Events.Watch</c>.
+/// </summary>
+public sealed class HomeTests : IDisposable
+{
+    private const string Password = "correct horse battery staple";
+    private const string OtherSid = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+
+    // Monday 1 June 2026, 10:00 UTC.
+    private static readonly DateTimeOffset June1 = new(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
+
+    private readonly TempDirectory _temp = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _temp.Dispose();
+
+    [Fact]
+    public async Task The_overall_status_follows_the_plans_never_run_then_succeeded_then_failed()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var repository = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(repository, "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NotProtected, "Home says nothing is protected without plans");
+        var noPlans = await app.OnUi(() => app.Home.StatusDetail);
+
+        await CreatePlanAsync(service, "Docs");
+        var docs = await PlanAsync(app, "Docs");
+        var neverRun = await app.OnUi(() => (app.Home.Status, docs.LastSuccess));
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the plan's backup makes Home protected");
+        var succeeded = await app.OnUi(() => (app.Home.StatusText, docs.LastSuccess, app.Home.Attention.Count));
+        Directory.Move(repository, repository + ".moved");
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NeedsAttention, "the failed backup needs attention");
+
+        Assert.Equal("No backup plan is set up yet.", noPlans);
+        Assert.Equal((ProtectionStatus.NotProtected, "Last backup: never"), neverRun);
+        Assert.Equal("You're protected", succeeded.StatusText);
+        Assert.StartsWith("Last backup: ", succeeded.LastSuccess, StringComparison.Ordinal);
+        Assert.NotEqual("Last backup: never", succeeded.LastSuccess);
+        Assert.Equal(0, succeeded.Count);
+        Assert.Equal("Needs attention", await app.OnUi(() => app.Home.StatusText));
+        var attention = Assert.Single(await app.OnUi(() => app.Home.Attention.ToList()));
+        Assert.StartsWith("The last backup of Docs failed: ", attention.Text, StringComparison.Ordinal);
+        Assert.Equal(succeeded.LastSuccess, await app.OnUi(() => docs.LastSuccess));
+    }
+
+    [Fact]
+    public async Task A_repository_whose_key_was_forgotten_needs_attention()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "Home is protected");
+
+        await CliAsync(service, "repo", "forget-key", "laptop");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NeedsAttention, "the forgotten key needs attention");
+
+        var attention = Assert.Single(await app.OnUi(() => app.Home.Attention.ToList()));
+        Assert.Equal(
+            "The service no longer holds the key of repository laptop, so its plans cannot run. Add the repository again with its password.",
+            attention.Text);
+    }
+
+    [Fact]
+    public async Task Back_up_now_shows_the_run_with_live_progress_and_cancel_stops_it()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].CurrentPath.Length > 0, "the run shows its progress");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var live = await app.OnUi(() => (run.Title, run.FilesText, run.BytesText, run.CurrentPath, docs.IsRunning, run.ShowsOwner));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the cancelled run leaves Home");
+        gate.Release();
+
+        Assert.Equal("Backing up Docs", live.Title);
+        Assert.Matches(@"^\d+ files?$", live.FilesText);
+        Assert.Matches(@"^\d+(\.\d)? (B|KB) read$", live.BytesText);
+        Assert.StartsWith(source, live.CurrentPath, StringComparison.OrdinalIgnoreCase);
+        Assert.True(live.IsRunning);
+
+        // An administrator sees every account's runs, so each is marked with its owner.
+        Assert.Equal(Elevation.IsElevated, live.ShowsOwner);
+        Assert.False(await app.OnUi(() => docs.IsRunning));
+        await app.UntilAsync(() => docs.LastRunStatus == RunStatus.Cancelled, "the plan's last run is the cancelled one");
+        Assert.Equal(ProtectionStatus.NotProtected, await app.OnUi(() => app.Home.Status));
+        Assert.True(app.Ui.LongestWorkItem < TimeSpan.FromMilliseconds(200), $"The UI thread was blocked for {app.Ui.LongestWorkItem.TotalMilliseconds:0} ms.");
+    }
+
+    [Fact]
+    public async Task Back_up_now_of_a_plan_whose_repository_is_gone_shows_the_services_reason()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+        await using (var db = StateDatabase.Open(service.DataDirectory))
+        {
+            db.Repositories.RemoveRange(db.Repositories);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.ErrorMessage.Length > 0, "Home shows why the backup did not start");
+
+        Assert.Contains("is no longer registered with the service", await app.OnUi(() => app.Home.ErrorMessage), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_plan_waiting_for_AC_power_says_so_on_Home()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service.Host, "Docs", "--every", "30m", "--not-on-battery");
+        await using var app = await TestApp.StartAsync(service.Host);
+        var docs = await PlanAsync(app, "Docs");
+        var scheduled = await app.OnUi(() => (docs.NextRun, docs.IsWaiting));
+
+        await service.ActAsync(() => service.Events.SwitchToBattery(true));
+        await service.AdvanceAsync(TimeSpan.FromMinutes(30));
+        await app.UntilAsync(() => docs.IsWaiting, "the plan waits for AC power");
+        var waiting = await app.OnUi(() => docs.Waiting);
+        await service.ActAsync(() => service.Events.SwitchToBattery(false));
+        await app.UntilAsync(() => !docs.IsWaiting, "the plan stops waiting on AC power");
+
+        Assert.StartsWith("Next backup: ", scheduled.NextRun, StringComparison.Ordinal);
+        Assert.False(scheduled.IsWaiting);
+        Assert.Equal("Waiting for AC power", waiting);
+    }
+
+    [Fact]
+    public async Task Home_recovers_after_the_service_restarts_and_shows_what_happened_meanwhile()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await PlanAsync(app, "Docs");
+
+        await service.StopAsync();
+        await app.UntilAsync(() => app.Shell.IsConnectionProblem, "the app notices the service is gone");
+        await service.StartAgainAsync();
+        await CliAsync(service, "plan", "run", "Docs");
+        await CreatePlanAsync(service, "Pictures");
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        await app.UntilAsync(() => app.Home.Plans.Count == 2 && app.Home.Status == ProtectionStatus.NotProtected, "Home shows the new plan");
+        await CliAsync(service, "plan", "run", "Pictures");
+
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "Home follows runs after the restart");
+        Assert.All(await app.OnUi(() => app.Home.Plans.Select(p => p.LastSuccess).ToList()), text => Assert.NotEqual("Last backup: never", text));
+    }
+
+    [Fact]
+    public async Task An_administrator_sees_every_accounts_plans_marked_with_their_owner()
+    {
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Mine");
+        var repository = (await service.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories[0];
+        await using (var db = StateDatabase.Open(service.DataDirectory))
+        {
+            db.Plans.Add(new Service.State.PlanRecord
+            {
+                Id = Guid.NewGuid(),
+                OwnerSid = OtherSid,
+                Name = "Theirs",
+                RepositoryId = Guid.Parse(repository.Id),
+                Sources = [_temp.Combine("Mine")],
+                KeepDaily = 30,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var app = await TestApp.StartAsync(service);
+        var theirs = await PlanAsync(app, "Theirs");
+        var mine = await PlanAsync(app, "Mine");
+
+        Assert.True(await app.OnUi(() => theirs.ShowsOwner));
+        Assert.Equal($"Owner: {OtherSid}", await app.OnUi(() => theirs.Owner));
+        Assert.True(await app.OnUi(() => mine.ShowsOwner));
+        Assert.Equal($"Owner: {System.Security.Principal.WindowsIdentity.GetCurrent().Name}", await app.OnUi(() => mine.Owner));
+    }
+
+    [Fact]
+    public async Task A_standard_user_sees_their_plans_without_an_owner_mark()
+    {
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Mine");
+        await using var app = await TestApp.StartAsync(service);
+
+        var mine = await PlanAsync(app, "Mine");
+
+        Assert.False(await app.OnUi(() => mine.ShowsOwner));
+    }
+
+    /// <summary>Waits until Home shows the plan named <paramref name="name"/> and returns it.</summary>
+    private static async Task<HomePlanItem> PlanAsync(TestApp app, string name)
+    {
+        await app.UntilAsync(() => app.Home.Plans.Any(p => p.Name == name), $"Home shows plan {name}");
+        return await app.OnUi(() => app.Home.Plans.Single(p => p.Name == name));
+    }
+
+    private static async Task CliAsync(ServiceTestHost service, params string[] args)
+    {
+        var result = await service.Cli().RunAsync(args);
+        Assert.True(result.ExitCode == ExitCode.Success, result.Error);
+    }
+
+    /// <summary>Creates a plan backing up a new folder named after it into "laptop"; returns the folder.</summary>
+    private async Task<string> CreatePlanAsync(ServiceTestHost service, string name, params string[] options)
+    {
+        var source = _temp.Combine(name);
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), name);
+        await CliAsync(service, ["plan", "create", name, source, "--repo", "laptop", .. options]);
+        return source;
+    }
+}

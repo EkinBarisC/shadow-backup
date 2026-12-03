@@ -38,6 +38,15 @@
             <TextBlock x:Uid="SettingsNotificationsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <Button x:Uid="SendTestNotificationButton" Command="{x:Bind ViewModel.SendTestNotificationCommand}" />
             <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
+
+            <TextBlock x:Uid="SettingsDiagnosticsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock x:Uid="SettingsDiagnosticsDescription" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Uid="CreateDiagnosticsBundleButton" Command="{x:Bind Diagnostics.CreateCommand}" />
+                <Button x:Uid="SaveDiagnosticsBundleButton" Command="{x:Bind Diagnostics.SaveCommand}" />
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
+            <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320" />
         </StackPanel>
     </ScrollViewer>
 </Page>

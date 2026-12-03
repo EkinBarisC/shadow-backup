@@ -57,6 +57,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Index cache** | The service's local, rebuildable copy of the trees of every registered repository's snapshots (`index.db` beside the state database), so browsing (and later search and file history) need not read the repository. Trees are stored once by **Blob ID** however many snapshots share them. It is only ever derived from the repository: a snapshot not indexed yet is read from the repository instead (the reply says the index is still building), and a damaged cache is deleted and rebuilt. Each file entry carries a **content fingerprint**, a hash of its chunk list, which is equal for two versions exactly when their content is. |
 | **Shadow copy / VSS snapshot** | A Windows Volume Shadow Copy that a run reads from to get a consistent, unlocked view. Not to be confused with a backup **Snapshot**. |
 | **Cloud placeholder** | A OneDrive or Dropbox style file whose content is not stored locally. Skipped by default. |
+| **Diagnostics bundle** | A zip a user saves from Settings to attach to a support request: the service's environment info (OS, versions, service settings), the state schema version and run records, plus the app's own logs. An administrator's bundle holds every account's runs and the service's logs; a standard user's holds only their own runs. It never holds file contents, passwords, keys, share credentials or DPAPI blobs, and the user sees its file list before saving it. |
 
 ## Avoid
 

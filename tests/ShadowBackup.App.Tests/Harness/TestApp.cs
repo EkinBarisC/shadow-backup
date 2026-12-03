@@ -9,7 +9,7 @@ namespace ShadowBackup.App.Tests.Harness;
 
 /// <summary>
 /// The app as the ViewModel tests see it: the real <see cref="ServiceSession"/> talking to a real service through the
-/// real pipe, the real ViewModels built on a test <see cref="UiThread"/>, the app's real English resources, and fakes
+/// real pipe, the real ViewModels built on a test <see cref="UiThread"/>, the app's real resources (English unless a test asks for Turkish), and fakes
 /// only at the shell edge (<see cref="RecordingNotifications"/>). Read ViewModel state through <see cref="OnUi{T}"/>
 /// and wait for it with <see cref="UntilAsync"/>, as the UI would.
 /// </summary>
@@ -115,19 +115,26 @@ internal sealed class TestApp : IAsyncDisposable
     };
 
     /// <summary>The app connected to <paramref name="service"/>; <paramref name="configure"/> adjusts the session's options.</summary>
-    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null, TimeProvider? clock = null, MemorySettingsStore? settings = null)
+    public static Task<TestApp> StartAsync(
+        ServiceTestHost service,
+        Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null,
+        TimeProvider? clock = null,
+        MemorySettingsStore? settings = null,
+        string language = AppLanguage.English)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options), clock, settings);
+        return StartAsync(configure is null ? options : configure(options), clock, settings, language);
     }
 
     /// <summary>
     /// The app with a session started from <paramref name="options"/>; the tray and its toasts run on
     /// <paramref name="clock"/> (the system clock when <see langword="null"/>), with the app's <paramref name="settings"/> (new ones when <see langword="null"/>).
+    /// The app runs in <paramref name="language"/>: its resources, and the UI thread's culture for formatting and sorting.
     /// </summary>
-    public static async Task<TestApp> StartAsync(ServiceSessionOptions options, TimeProvider? clock = null, MemorySettingsStore? settings = null)
+    public static async Task<TestApp> StartAsync(
+        ServiceSessionOptions options, TimeProvider? clock = null, MemorySettingsStore? settings = null, string language = AppLanguage.English)
     {
-        var ui = new UiThread();
+        var ui = new UiThread(System.Globalization.CultureInfo.GetCultureInfo(language));
         try
         {
             var notifications = new RecordingNotifications();
@@ -138,7 +145,7 @@ internal sealed class TestApp : IAsyncDisposable
             return await ui.InvokeAsync(() =>
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
-                var strings = new ReswStrings();
+                var strings = new ReswStrings(language);
                 var saveFilePicker = new ScriptedSaveFilePicker();
                 var activity = new ActivityViewModel(session, strings, clipboard, saveFilePicker);
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup), activity);

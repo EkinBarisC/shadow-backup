@@ -27,4 +27,7 @@ internal sealed class ServiceSettings
 
     /// <summary>The state database (ADR 0012): <c>state.db</c> under <see cref="DataDirectory"/>.</summary>
     public string DatabasePath => Path.Combine(DataDirectory, "state.db");
+
+    /// <summary>The index cache (ADR 0012): <c>index.db</c> under <see cref="DataDirectory"/>; deleted and rebuilt when damaged.</summary>
+    public string IndexPath => Path.Combine(DataDirectory, "index.db");
 }

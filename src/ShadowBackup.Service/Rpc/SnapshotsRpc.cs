@@ -2,16 +2,23 @@ using Google.Protobuf.WellKnownTypes;
 
 using Grpc.Core;
 
+using Microsoft.Data.Sqlite;
+
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Service.State;
 
 using Duration = Google.Protobuf.WellKnownTypes.Duration;
 
 namespace ShadowBackup.Service.Rpc;
 
-/// <summary><c>Snapshots</c>: list and browse a registered repository's snapshots, filtered by owner (ADR 0008).</summary>
-internal sealed class SnapshotsRpc(RegisteredRepositories registered) : Contracts.Snapshots.SnapshotsBase
+/// <summary>
+/// <c>Snapshots</c>: list and browse a registered repository's snapshots, filtered by owner (ADR 0008). Browse reads trees
+/// from the index cache (ADR 0012) once a snapshot is indexed, and from the repository until then.
+/// </summary>
+internal sealed partial class SnapshotsRpc(
+    RegisteredRepositories registered, IndexStore index, SnapshotIndexer indexer, ILogger<SnapshotsRpc> logger) : Contracts.Snapshots.SnapshotsBase
 {
     [AuthorizeCaller(CallerRequirement.AnyMember)]
     public override async Task<ListSnapshotsReply> List(ListSnapshotsRequest request, ServerCallContext context)
@@ -49,26 +56,78 @@ internal sealed class SnapshotsRpc(RegisteredRepositories registered) : Contract
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
-        var registration = await SnapshotAccess.FindAsync(registered, request.Repository, context.CancellationToken).ConfigureAwait(false);
-        using var opened = await SnapshotAccess.OpenAsync(registered, registration, context.CancellationToken).ConfigureAwait(false);
+        var cancellationToken = context.CancellationToken;
+        var registration = await SnapshotAccess.FindAsync(registered, request.Repository, cancellationToken).ConfigureAwait(false);
+        using var opened = await SnapshotAccess.OpenAsync(registered, registration, cancellationToken).ConfigureAwait(false);
 
-        TreeListing listing;
         try
         {
-            var snapshot = await SnapshotAccess.ResolveAsync(opened.Repository, request.Snapshot, caller, context.CancellationToken).ConfigureAwait(false);
-            listing = await opened.Repository.ListTreeAsync(
-                new TreeListRequest(snapshot.Id) { Path = request.Path.Length > 0 ? request.Path : null, Recursive = request.Recursive },
-                context.CancellationToken).ConfigureAwait(false);
+            // The repository decides which snapshots exist and who may see them; the cache only holds their trees.
+            var snapshots = await opened.Repository.ListSnapshotsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            var snapshot = SnapshotAccess.Resolve(snapshots, request.Snapshot, caller);
+            var previous = PreviousOf(snapshot, snapshots.Where(s => SnapshotAccess.CanSee(caller, s)));
+            try
+            {
+                using var cache = index.Read();
+                var indexed = cache.HasSnapshot(registration.Id, snapshot.Id);
+                if (!indexed)
+                {
+                    indexer.Request(registration.Id);
+                }
+
+                return await BrowseAsync(cache, indexed, opened.Repository, snapshot, previous, request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SqliteException ex)
+            {
+                // Never wrong, only slower: a cache that fails is bypassed (and rebuilt when the service starts).
+                LogCacheFailed(logger, ex);
+                return await BrowseAsync(null, false, opened.Repository, snapshot, previous, request, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (RepositoryException ex)
         {
             throw SnapshotAccess.ToRpcException(ex);
         }
+        catch (FormatException ex)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, ex.Message));
+        }
+    }
 
-        var reply = new BrowseSnapshotReply { SnapshotId = listing.SnapshotId };
-        reply.Entries.AddRange(listing.Entries.Select(ToContract));
+    private static async Task<BrowseSnapshotReply> BrowseAsync(
+        IndexReader? cache, bool indexed, Repository repository, SnapshotInfo snapshot, SnapshotInfo? previous, BrowseSnapshotRequest request, CancellationToken cancellationToken)
+    {
+        using var trees = new BrowseTrees(cache, repository.OpenTreeReaderAsync);
+        var page = await SnapshotBrowser.BrowseAsync(
+            trees,
+            snapshot.Tree,
+            previous?.Tree,
+            request.Path.Length > 0 ? request.Path : null,
+            request.Recursive,
+            (int)Math.Min(request.PageSize, int.MaxValue),
+            request.Cursor,
+            cancellationToken).ConfigureAwait(false);
+
+        var reply = new BrowseSnapshotReply { SnapshotId = snapshot.Id, NextCursor = page.NextCursor ?? string.Empty, IndexBuilding = !indexed };
+        reply.Entries.AddRange(page.Entries.Select(ToContract));
         return reply;
     }
+
+    /// <summary>
+    /// The snapshot <paramref name="snapshot"/> is compared with for <c>changed</c>: the latest earlier one of the same
+    /// plan, or for a manual backup of the same host and sources (the Parent rule, docs/format.md §13.1).
+    /// </summary>
+    private static SnapshotInfo? PreviousOf(SnapshotInfo snapshot, IEnumerable<SnapshotInfo> visible) => visible
+        .Where(s => s.Id != snapshot.Id
+            && (s.Time < snapshot.Time || (s.Time == snapshot.Time && string.CompareOrdinal(s.Id, snapshot.Id) < 0))
+            && (snapshot.Plan is { } plan
+                ? s.Plan?.Id == plan.Id
+                : s.Plan is null
+                    && string.Equals(s.Host, snapshot.Host, StringComparison.OrdinalIgnoreCase)
+                    && s.Paths.SequenceEqual(snapshot.Paths, StringComparer.OrdinalIgnoreCase)))
+        .OrderBy(s => s.Time)
+        .ThenBy(s => s.Id, StringComparer.Ordinal)
+        .LastOrDefault();
 
     private static Snapshot ToContract(SnapshotInfo snapshot)
     {
@@ -97,11 +156,13 @@ internal sealed class SnapshotsRpc(RegisteredRepositories registered) : Contract
         return contract;
     }
 
-    private static SnapshotEntry ToContract(TreeEntry entry)
+    private static SnapshotEntry ToContract(SnapshotBrowser.Entry listed)
     {
+        var entry = listed.Item;
         var contract = new SnapshotEntry
         {
-            Path = entry.Path,
+            Path = listed.Path,
+            Changed = listed.Changed,
             Type = entry.Type switch
             {
                 TreeEntryType.Dir => SnapshotEntryType.Dir,
@@ -119,4 +180,7 @@ internal sealed class SnapshotsRpc(RegisteredRepositories registered) : Contract
 
         return contract;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The index cache failed; browsing from the repository instead")]
+    private static partial void LogCacheFailed(ILogger logger, Exception exception);
 }

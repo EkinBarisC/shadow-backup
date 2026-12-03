@@ -244,6 +244,12 @@ namespace ShadowBackup.Service.State.Migrations
                     b.Property<string>("Error")
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("ErrorArgs")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("TEXT");
+
                     b.Property<long?>("Files")
                         .HasColumnType("INTEGER");
 
@@ -333,6 +339,12 @@ namespace ShadowBackup.Service.State.Migrations
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.PrimitiveCollection<string>("Args")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Code")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Message")
                         .IsRequired()

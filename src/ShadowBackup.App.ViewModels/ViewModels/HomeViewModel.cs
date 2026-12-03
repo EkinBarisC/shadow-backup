@@ -117,7 +117,7 @@ public sealed partial class HomeViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -131,7 +131,7 @@ public sealed partial class HomeViewModel : ObservableObject
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
     }
 
@@ -205,7 +205,7 @@ public sealed partial class HomeViewModel : ObservableObject
         {
             if (plan.LastRun is { Status: RunStatus.Failed } failed)
             {
-                yield return new AttentionItem(AttentionKind.FailedRun, plan.Id, _strings.Format("Home_Attention_Failed", plan.Definition.Name, failed.Error));
+                yield return new AttentionItem(AttentionKind.FailedRun, plan.Id, _strings.Format("Home_Attention_Failed", plan.Definition.Name, ServiceText.ErrorOf(_strings, failed)));
             }
         }
 

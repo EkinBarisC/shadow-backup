@@ -1,4 +1,8 @@
+using System.Reflection;
+
 using ShadowBackup.App.Tests.Harness;
+using ShadowBackup.App.ViewModels;
+using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.Tests.Conventions;
 
@@ -68,6 +72,31 @@ public sealed class StaticCheckTests
         var offences = ResourceChecks.Differences(English, turkish);
 
         Assert.True(offences.Count == 0, $"English ({AppSources.EnglishResources}) and Turkish ({AppSources.TurkishResources}) resources differ:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void Every_service_warning_and_error_code_has_an_English_and_a_Turkish_text()
+    {
+        var turkish = AppSources.ReadResources(AppSources.TurkishResources);
+
+        Assert.NotEmpty(ServiceMessageCodes.All);
+        Assert.All(ServiceMessageCodes.All, code =>
+        {
+            Assert.True(English.ContainsKey(ServiceText.KeyOf(code)), $"No English resource '{ServiceText.KeyOf(code)}' for service code {code}.");
+            Assert.True(turkish.ContainsKey(ServiceText.KeyOf(code)), $"No Turkish resource '{ServiceText.KeyOf(code)}' for service code {code}.");
+        });
+    }
+
+    [Fact]
+    public void Every_warning_code_the_engine_records_is_a_service_message_code()
+    {
+        var engine = typeof(WarningCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.IsLiteral)
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToList();
+
+        Assert.NotEmpty(engine);
+        Assert.All(engine, code => Assert.Contains(code, ServiceMessageCodes.All));
     }
 
     [Fact]

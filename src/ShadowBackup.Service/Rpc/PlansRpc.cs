@@ -179,24 +179,24 @@ internal sealed partial class PlansRpc(
         var name = definition.Name.Trim();
         if (name.Length == 0)
         {
-            throw Invalid("Give the plan a name.", PlanFields.Name);
+            throw Invalid("Give the plan a name.", PlanFields.Name, code: ServiceMessageCodes.PlanNeedsName);
         }
 
         if (definition.Sources.Count == 0)
         {
-            throw Invalid("Give at least one folder or file to back up.", PlanFields.Sources);
+            throw Invalid("Give at least one folder or file to back up.", PlanFields.Sources, code: ServiceMessageCodes.PlanNeedsSources);
         }
 
         if (definition.Sources.FirstOrDefault(source => !Path.IsPathFullyQualified(source)) is { } relative)
         {
-            throw Invalid($"Give each source as a fully qualified path; '{relative}' is not.", PlanFields.Sources, relative);
+            throw Invalid($"Give each source as a fully qualified path; '{relative}' is not.", PlanFields.Sources, relative, ServiceMessageCodes.SourceNotFullyQualified, relative);
         }
 
         var sources = definition.Sources.Select(source => Path.GetFullPath(source.Trim())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var triggers = definition.Triggers.Select((trigger, index) => ToRecord(trigger, index)).ToList();
         if (triggers.Count(t => t.Kind == TriggerKindValue.DriveConnect) > 1)
         {
-            throw Invalid("A plan can have only one drive-connect trigger.", PlanFields.Triggers);
+            throw Invalid("A plan can have only one drive-connect trigger.", PlanFields.Triggers, code: ServiceMessageCodes.OneDriveConnectTrigger);
         }
 
         var retention = definition.Retention is { } given ? ToPolicy(given) : RetentionPolicy.Default;
@@ -212,16 +212,25 @@ internal sealed partial class PlansRpc(
         var repository = await registered.FindAsync(definition.Repository, cancellationToken).ConfigureAwait(false)
             ?? throw FieldViolationTrailer.Refusal(
                 StatusCode.NotFound,
-                $"No repository named '{definition.Repository}' is registered with the service.",
-                new FieldViolation { Field = PlanFields.Repository, Message = $"No repository named '{definition.Repository}' is registered with the service." });
+                Refusals.RepositoryNotRegisteredMessage(definition.Repository),
+                Refusals.Violation(
+                    PlanFields.Repository, Refusals.RepositoryNotRegisteredMessage(definition.Repository), ServiceMessageCodes.RepositoryNotRegistered, args: definition.Repository))
+                .WithCode(ServiceMessageCodes.RepositoryNotRegistered, definition.Repository);
 
         // The trigger watches the destination's volume; a registration from before volumes were recorded gets it now.
         if (triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect) && !RegisteredRepositories.CaptureVolume(repository))
         {
-            throw Invalid(repository.DestinationKind == State.DestinationKind.Smb
-                ? $"A drive-connect trigger needs a repository on a local or external disk; '{repository.Name}' is on a network share."
-                : $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.",
-                PlanFields.Triggers);
+            throw repository.DestinationKind == State.DestinationKind.Smb
+                ? Invalid(
+                    $"A drive-connect trigger needs a repository on a local or external disk; '{repository.Name}' is on a network share.",
+                    PlanFields.Triggers,
+                    code: ServiceMessageCodes.DriveConnectNeedsLocalDisk,
+                    args: repository.Name)
+                : Invalid(
+                    $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.",
+                    PlanFields.Triggers,
+                    code: ServiceMessageCodes.DriveConnectNeedsDisk,
+                    args: repository.Name);
         }
 
         var owner = plan.OwnerSid;
@@ -231,7 +240,8 @@ internal sealed partial class PlansRpc(
             throw FieldViolationTrailer.Refusal(
                 StatusCode.AlreadyExists,
                 $"A plan named '{name}' already exists. Choose another name.",
-                new FieldViolation { Field = PlanFields.Name, Message = $"A plan named '{name}' already exists. Choose another name." });
+                Refusals.Violation(PlanFields.Name, $"A plan named '{name}' already exists. Choose another name.", ServiceMessageCodes.PlanNameTaken, args: name))
+                .WithCode(ServiceMessageCodes.PlanNameTaken, name);
         }
 
         SavedPlans.DemandReadableSources(sources, caller);
@@ -317,9 +327,14 @@ internal sealed partial class PlansRpc(
         !has ? null : count <= int.MaxValue ? (int)count : throw Invalid("A retention count is too large.", PlanFields.Retention);
 
     /// <summary>InvalidArgument; with <paramref name="field"/>, the error is also that field's (or its <paramref name="value"/>'s).</summary>
-    private static RpcException Invalid(string message, string? field = null, string value = "") => field is null
-        ? new(new Status(StatusCode.InvalidArgument, message))
-        : FieldViolationTrailer.Refusal(StatusCode.InvalidArgument, message, new FieldViolation { Field = field, Value = value, Message = message });
+    private static RpcException Invalid(string message, string? field = null, string value = "", string? code = null, params string[] args)
+    {
+        var refusal = field is null
+            ? new RpcException(new Status(StatusCode.InvalidArgument, message))
+            : FieldViolationTrailer.Refusal(
+                StatusCode.InvalidArgument, message, code is null ? new FieldViolation { Field = field, Value = value, Message = message } : Refusals.Violation(field, message, code, value, args));
+        return code is null ? refusal : refusal.WithCode(code, args);
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Plan {PlanId} ({PlanName}) created for {OwnerSid}")]
     private static partial void LogCreated(ILogger logger, Guid planId, string planName, string ownerSid);

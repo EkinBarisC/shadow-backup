@@ -149,7 +149,7 @@ internal sealed partial class RepositoriesRpc(
         ArgumentNullException.ThrowIfNull(context);
         if (request.NewPassword.Length == 0)
         {
-            throw Invalid("The new password must not be empty.");
+            throw Invalid("The new password must not be empty.").WithCode(ServiceMessageCodes.NewPasswordEmpty);
         }
 
         var caller = Caller.Of(context);
@@ -318,7 +318,7 @@ internal sealed partial class RepositoriesRpc(
 
     private async Task<RepositoryRegistration> FindAsync(string nameOrId, CancellationToken cancellationToken) =>
         await registered.FindAsync(nameOrId, cancellationToken).ConfigureAwait(false)
-        ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{nameOrId}' is registered with the service."));
+        ?? throw Refusals.RepositoryNotRegistered(nameOrId);
 
     private static Task<Repository> AsCallerAsync(DestinationKind kind, Caller caller, Func<Task<Repository>> open) =>
         kind == DestinationKind.Smb
@@ -333,7 +333,7 @@ internal sealed partial class RepositoriesRpc(
             case AddRepositoryRequest.UnlockOneofCase.Password when request.Password.Length > 0:
                 return Credential.FromPassword(request.Password);
             case AddRepositoryRequest.UnlockOneofCase.RecoveryKey when request.Init:
-                throw Invalid("A new repository needs a password.");
+                throw Invalid("A new repository needs a password.").WithCode(ServiceMessageCodes.NewRepositoryNeedsPassword);
             case AddRepositoryRequest.UnlockOneofCase.RecoveryKey:
                 try
                 {
@@ -345,7 +345,9 @@ internal sealed partial class RepositoriesRpc(
                 }
 
             default:
-                throw Invalid(request.Init ? "A new repository needs a password." : "Give the repository's password or recovery key.");
+                throw request.Init
+                    ? Invalid("A new repository needs a password.").WithCode(ServiceMessageCodes.NewRepositoryNeedsPassword)
+                    : Invalid("Give the repository's password or recovery key.").WithCode(ServiceMessageCodes.NeedsPasswordOrRecoveryKey);
         }
     }
 
@@ -377,17 +379,22 @@ internal sealed partial class RepositoriesRpc(
     private static RpcException? ToRpcException(Exception exception, string path) => exception switch
     {
         RpcException => null,
-        RepositoryException { Error: RepositoryError.WrongCredential } ex => new RpcException(new Status(StatusCode.Unauthenticated, ex.Message)),
+        RepositoryException { Error: RepositoryError.WrongCredential } ex => new RpcException(new Status(StatusCode.Unauthenticated, ex.Message))
+            .WithCode(ex.Message.Contains("recovery", StringComparison.Ordinal) ? ServiceMessageCodes.WrongRecoveryKey : ServiceMessageCodes.WrongPassword),
         RepositoryException { Error: RepositoryError.AlreadyARepository } ex => FieldViolationTrailer.Refusal(
-            StatusCode.FailedPrecondition, ex.Message, new FieldViolation { Field = RepositoryFields.Init, Message = ex.Message }),
+            StatusCode.FailedPrecondition, ex.Message, Refusals.Violation(RepositoryFields.Init, ex.Message, ServiceMessageCodes.AlreadyARepository))
+            .WithCode(ServiceMessageCodes.AlreadyARepository),
         RepositoryException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
         StorageConnectionException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
         StoredKeyMissingException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
-        CryptographicException => new RpcException(new Status(
+        CryptographicException => ErrorDetailTrailer.Refusal(
             StatusCode.FailedPrecondition,
-            "The stored key cannot be unprotected on this machine (the state was copied from another machine or the key store was replaced). Add the repository again with its password.")),
-        UnauthorizedAccessException => new RpcException(new Status(StatusCode.PermissionDenied, $"Permission denied: your account cannot access {path}.")),
-        DirectoryNotFoundException => new RpcException(new Status(StatusCode.FailedPrecondition, $"The destination {path} does not exist.")),
+            ServiceMessageCodes.StoredKeyUnusableHere,
+            "The stored key cannot be unprotected on this machine (the state was copied from another machine or the key store was replaced). Add the repository again with its password."),
+        UnauthorizedAccessException => ErrorDetailTrailer.Refusal(
+            StatusCode.PermissionDenied, ServiceMessageCodes.DestinationAccessDenied, $"Permission denied: your account cannot access {path}.", path),
+        DirectoryNotFoundException => ErrorDetailTrailer.Refusal(
+            StatusCode.FailedPrecondition, ServiceMessageCodes.DestinationMissing, $"The destination {path} does not exist.", path),
         _ => null,
     };
 

@@ -130,7 +130,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         catch (RepositoryException ex) when (ex.Error == RepositoryError.Corrupt)
         {
             _failed++;
-            _warnings.Add(new RunWarning(relativePath.Length == 0 ? null : relativePath, $"Folder not restored: {ex.Message}"));
+            _warnings.Add(new RunWarning(relativePath.Length == 0 ? null : relativePath, WarningCodes.FolderNotRestored, $"Folder not restored: {ex.Message}", ex.Message));
         }
 
         _trees[treeId] = nodes;
@@ -208,7 +208,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
                 default:
                     // A node type from a newer writer (docs/format.md §15): its data may be anywhere, so the entry counts as failed.
                     _failed++;
-                    _warnings.Add(new RunWarning(relative, $"Not restored: {TreeCodec.UnknownTypeMessage(node)}"));
+                    _warnings.Add(new RunWarning(relative, WarningCodes.UnknownTypeNotRestored, $"Not restored: {TreeCodec.UnknownTypeMessage(node)}", node.UnknownType ?? string.Empty));
                     break;
             }
         }
@@ -226,7 +226,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             {
                 if (_policy == ConflictPolicy.Overwrite)
                 {
-                    _warnings.Add(new RunWarning(relative, "Not restored: an entry with this name is in the way (links are never overwritten)."));
+                    _warnings.Add(new RunWarning(relative, WarningCodes.LinkInTheWay, "Not restored: an entry with this name is in the way (links are never overwritten)."));
                 }
 
                 return;
@@ -245,7 +245,12 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _warnings.Add(new RunWarning(relative, $"Cannot recreate the {(node.Type == NodeType.Junction ? "junction" : "symlink")} to '{node.LinkTarget}': {ex.Message}"));
+            _warnings.Add(new RunWarning(
+                relative,
+                node.Type == NodeType.Junction ? WarningCodes.CannotRecreateJunction : WarningCodes.CannotRecreateSymlink,
+                $"Cannot recreate the {(node.Type == NodeType.Junction ? "junction" : "symlink")} to '{node.LinkTarget}': {ex.Message}",
+                node.LinkTarget ?? string.Empty,
+                ex.Message));
         }
     }
 
@@ -267,14 +272,16 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _warnings.Add(new RunWarning(relative, $"Restored, but its timestamps or attributes could not be set: {ex.Message}"));
+            _warnings.Add(new RunWarning(relative, WarningCodes.TimestampsNotRestored, $"Restored, but its timestamps or attributes could not be set: {ex.Message}", ex.Message));
         }
 
         if (node.UnknownProperties is { Count: > 0 } unknown)
         {
             _warnings.Add(new RunWarning(
                 relative,
-                $"Restored without its {string.Join(", ", unknown)} metadata: the snapshot was written by a newer version of shadow-backup and this version cannot restore it."));
+                WarningCodes.UnknownMetadataNotRestored,
+                $"Restored without its {string.Join(", ", unknown)} metadata: the snapshot was written by a newer version of shadow-backup and this version cannot restore it.",
+                string.Join(", ", unknown)));
         }
     }
 
@@ -297,7 +304,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
         catch (Exception ex) when (ex is RepositoryException { Error: RepositoryError.Corrupt } or IOException or UnauthorizedAccessException)
         {
-            _warnings.Add(new RunWarning(relative, $"Restored, but its security descriptor could not be applied: {ex.Message}"));
+            _warnings.Add(new RunWarning(relative, WarningCodes.SecurityNotRestored, $"Restored, but its security descriptor could not be applied: {ex.Message}", ex.Message));
         }
     }
 
@@ -324,7 +331,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             }
             catch (Exception ex) when (ex is RepositoryException { Error: RepositoryError.Corrupt } or IOException or UnauthorizedAccessException)
             {
-                _warnings.Add(new RunWarning(relative, $"Restored, but its alternate data stream '{stored.Name}' could not be written: {ex.Message}"));
+                _warnings.Add(new RunWarning(relative, WarningCodes.StreamNotRestored, $"Restored, but its alternate data stream '{stored.Name}' could not be written: {ex.Message}", stored.Name, ex.Message));
             }
         }
     }
@@ -373,7 +380,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
                     path = FreeName(path, keepExtension: false);
                     break;
                 case ConflictPolicy.Overwrite:
-                    _warnings.Add(new RunWarning(relative, "Not restored: a file with this name is in the way."));
+                    _warnings.Add(new RunWarning(relative, WarningCodes.FileInTheWay, "Not restored: a file with this name is in the way."));
                     SkipFolder(subtree, selection, relative);
                     return null;
                 default:
@@ -414,7 +421,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             {
                 if (_policy == ConflictPolicy.Overwrite)
                 {
-                    _warnings.Add(new RunWarning(relative, "Not restored: a folder with this name is in the way."));
+                    _warnings.Add(new RunWarning(relative, WarningCodes.FolderInTheWay, "Not restored: a folder with this name is in the way."));
                 }
 
                 _skipped++;
@@ -446,7 +453,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         {
             TryDelete(temp);
             _failed++;
-            _warnings.Add(new RunWarning(relative, $"Not restored: {ex.Message}"));
+            _warnings.Add(new RunWarning(relative, WarningCodes.NotRestored, $"Not restored: {ex.Message}", ex.Message));
             FileDone(relative, size, written);
             return;
         }

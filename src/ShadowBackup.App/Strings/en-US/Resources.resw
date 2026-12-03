@@ -1644,4 +1644,184 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Settings_Language_RestartNote" xml:space="preserve">
     <value>Restart Shadow Backup to use the new language.</value>
   </data>
+  <data name="Service_CannotListFolder" xml:space="preserve">
+    <value>Cannot list folder: {0}</value>
+  </data>
+  <data name="Service_CannotReadFile" xml:space="preserve">
+    <value>Cannot read file: {0}</value>
+  </data>
+  <data name="Service_CannotReadLink" xml:space="preserve">
+    <value>Cannot read link: {0}</value>
+  </data>
+  <data name="Service_CannotReadDescriptor" xml:space="preserve">
+    <value>Cannot read the security descriptor: {0}</value>
+  </data>
+  <data name="Service_CannotReadStreams" xml:space="preserve">
+    <value>Cannot read the alternate data streams: {0}</value>
+  </data>
+  <data name="Service_SkippedCloudFile" xml:space="preserve">
+    <value>Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).</value>
+  </data>
+  <data name="Service_SkippedEncryptedFile" xml:space="preserve">
+    <value>Skipped an EFS-encrypted file (encrypted files are not backed up).</value>
+  </data>
+  <data name="Service_SkippedReparsePoint" xml:space="preserve">
+    <value>Skipped a reparse point that is neither a symlink nor a junction (it is never followed).</value>
+  </data>
+  <data name="Service_SkippedStreamName" xml:space="preserve">
+    <value>Skipped the alternate data stream '{0}': its name cannot be stored.</value>
+  </data>
+  <data name="Service_ParentTreeDamaged" xml:space="preserve">
+    <value>The Parent snapshot's tree for this folder is damaged, so its files were read again; run verify. {0}</value>
+  </data>
+  <data name="Service_FolderNotReadable" xml:space="preserve">
+    <value>Skipped: {0} may not read this folder, and a backup holds only what the account it runs for can read.</value>
+  </data>
+  <data name="Service_FileNotReadable" xml:space="preserve">
+    <value>Skipped: {0} may not read this file, and a backup holds only what the account it runs for can read.</value>
+  </data>
+  <data name="Service_FolderNotRestored" xml:space="preserve">
+    <value>Folder not restored: {0}</value>
+  </data>
+  <data name="Service_UnknownTypeNotRestored" xml:space="preserve">
+    <value>Not restored: its type '{0}' is not known to this version of Shadow Backup; a newer version wrote it.</value>
+  </data>
+  <data name="Service_LinkInTheWay" xml:space="preserve">
+    <value>Not restored: an entry with this name is in the way (links are never overwritten).</value>
+  </data>
+  <data name="Service_CannotRecreateJunction" xml:space="preserve">
+    <value>Cannot recreate the junction to '{0}': {1}</value>
+  </data>
+  <data name="Service_CannotRecreateSymlink" xml:space="preserve">
+    <value>Cannot recreate the symlink to '{0}': {1}</value>
+  </data>
+  <data name="Service_TimestampsNotRestored" xml:space="preserve">
+    <value>Restored, but its timestamps or attributes could not be set: {0}</value>
+  </data>
+  <data name="Service_UnknownMetadataNotRestored" xml:space="preserve">
+    <value>Restored without its {0} metadata: the snapshot was written by a newer version of Shadow Backup and this version cannot restore it.</value>
+  </data>
+  <data name="Service_SecurityNotRestored" xml:space="preserve">
+    <value>Restored, but its security descriptor could not be applied: {0}</value>
+  </data>
+  <data name="Service_StreamNotRestored" xml:space="preserve">
+    <value>Restored, but its alternate data stream '{0}' could not be written: {1}</value>
+  </data>
+  <data name="Service_FileInTheWay" xml:space="preserve">
+    <value>Not restored: a file with this name is in the way.</value>
+  </data>
+  <data name="Service_FolderInTheWay" xml:space="preserve">
+    <value>Not restored: a folder with this name is in the way.</value>
+  </data>
+  <data name="Service_NotRestored" xml:space="preserve">
+    <value>Not restored: {0}</value>
+  </data>
+  <data name="Service_LockNotReleased" xml:space="preserve">
+    <value>The repository lock could not be released and stays until it is stale: {0}</value>
+  </data>
+  <data name="Service_ReadLiveNotLocal" xml:space="preserve">
+    <value>Read the live files, not a shadow copy, so files in use may be skipped or inconsistent: it is not on a local volume.</value>
+  </data>
+  <data name="Service_ReadLive" xml:space="preserve">
+    <value>Read the live files, not a shadow copy, so files in use may be skipped or inconsistent: {0}</value>
+  </data>
+  <data name="Service_PlanOnBattery" xml:space="preserve">
+    <value>The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in.</value>
+  </data>
+  <data name="Service_DriveNotConnected" xml:space="preserve">
+    <value>The disk of repository '{0}' is not connected. The plan runs when it is connected.</value>
+  </data>
+  <data name="Service_MaintenanceOnBattery" xml:space="preserve">
+    <value>The PC is running on battery and maintenance runs only on AC power. It runs when the PC is plugged in.</value>
+  </data>
+  <data name="Service_InterruptedUncleanly" xml:space="preserve">
+    <value>The service stopped while the run was in progress, and the run could not end cleanly. The next backup reuses the data it already stored.</value>
+  </data>
+  <data name="Service_BackupInterrupted" xml:space="preserve">
+    <value>The service stopped while the run was in progress. The next backup reuses the data it already stored.</value>
+  </data>
+  <data name="Service_RestoreInterrupted" xml:space="preserve">
+    <value>The service stopped while the restore was in progress. Files restored so far stay; restore again to complete it.</value>
+  </data>
+  <data name="Service_RunInterrupted" xml:space="preserve">
+    <value>The service stopped while the run was in progress.</value>
+  </data>
+  <data name="Service_UnexpectedError" xml:space="preserve">
+    <value>Unexpected error: {0}</value>
+  </data>
+  <data name="Service_RestoreDamagedFiles" xml:space="preserve">
+    <value>{0} file(s) or folder(s) could not be restored because their data in the repository is damaged.</value>
+  </data>
+  <data name="Service_StoredKeyUnusable" xml:space="preserve">
+    <value>The stored key of repository '{0}' cannot be unprotected on this machine. Add the repository again with its password.</value>
+  </data>
+  <data name="Service_RepositoryNotRegistered" xml:space="preserve">
+    <value>No repository named '{0}' is registered with the service.</value>
+  </data>
+  <data name="Service_PlanNameTaken" xml:space="preserve">
+    <value>A plan named '{0}' already exists. Choose another name.</value>
+  </data>
+  <data name="Service_PlanNeedsName" xml:space="preserve">
+    <value>Give the plan a name.</value>
+  </data>
+  <data name="Service_PlanNeedsSources" xml:space="preserve">
+    <value>Give at least one folder or file to back up.</value>
+  </data>
+  <data name="Service_SourceNotFullyQualified" xml:space="preserve">
+    <value>Give each source as a fully qualified path; '{0}' is not.</value>
+  </data>
+  <data name="Service_OneDriveConnectTrigger" xml:space="preserve">
+    <value>A plan can have only one drive-connect trigger.</value>
+  </data>
+  <data name="Service_DriveConnectNeedsLocalDisk" xml:space="preserve">
+    <value>A drive-connect trigger needs a repository on a local or external disk; '{0}' is on a network share.</value>
+  </data>
+  <data name="Service_DriveConnectNeedsDisk" xml:space="preserve">
+    <value>A drive-connect trigger needs the disk of repository '{0}' connected when the plan is saved, to recognize it later.</value>
+  </data>
+  <data name="Service_SourceNotReadable" xml:space="preserve">
+    <value>Your account cannot read '{0}'.</value>
+  </data>
+  <data name="Service_SourceMissing" xml:space="preserve">
+    <value>No folder or file exists at '{0}'.</value>
+  </data>
+  <data name="Service_PlanSourcesInvalid" xml:space="preserve">
+    <value>The plan was not saved: check the folders and files marked below.</value>
+  </data>
+  <data name="Service_PlanOfAnotherAccount" xml:space="preserve">
+    <value>Permission denied: plan '{0}' belongs to another account; a backup can run only for one of your own plans.</value>
+  </data>
+  <data name="Service_SearchNeedsQuery" xml:space="preserve">
+    <value>Give a name or a pattern to search for.</value>
+  </data>
+  <data name="Service_FileHistoryNeedsPath" xml:space="preserve">
+    <value>Give the path of a file inside the snapshots.</value>
+  </data>
+  <data name="Service_WrongPassword" xml:space="preserve">
+    <value>Wrong password.</value>
+  </data>
+  <data name="Service_WrongRecoveryKey" xml:space="preserve">
+    <value>Wrong recovery key.</value>
+  </data>
+  <data name="Service_AlreadyARepository" xml:space="preserve">
+    <value>The destination already holds a repository.</value>
+  </data>
+  <data name="Service_StoredKeyUnusableHere" xml:space="preserve">
+    <value>The stored key cannot be unprotected on this machine (the state was copied from another machine or the key store was replaced). Add the repository again with its password.</value>
+  </data>
+  <data name="Service_DestinationAccessDenied" xml:space="preserve">
+    <value>Permission denied: your account cannot access {0}.</value>
+  </data>
+  <data name="Service_DestinationMissing" xml:space="preserve">
+    <value>The destination {0} does not exist.</value>
+  </data>
+  <data name="Service_NewRepositoryNeedsPassword" xml:space="preserve">
+    <value>A new repository needs a password.</value>
+  </data>
+  <data name="Service_NeedsPasswordOrRecoveryKey" xml:space="preserve">
+    <value>Give the repository's password or recovery key.</value>
+  </data>
+  <data name="Service_NewPasswordEmpty" xml:space="preserve">
+    <value>The new password must not be empty.</value>
+  </data>
 </root>

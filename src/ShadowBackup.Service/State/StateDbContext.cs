@@ -183,6 +183,12 @@ internal sealed class RunRecord : IOwned
     /// <summary>Why it Failed or was Interrupted.</summary>
     public string? Error { get; set; }
 
+    /// <summary>The stable code of <see cref="Error"/> (Contracts.ServiceMessageCodes); <see langword="null"/> for none.</summary>
+    public string? ErrorCode { get; set; }
+
+    /// <summary>The values <see cref="Error"/> names, for <see cref="ErrorCode"/>'s texts.</summary>
+    public List<string>? ErrorArgs { get; set; }
+
     public int WarningCount { get; set; }
 
     // The summary; all null when the run ended before it began its work. Files, Dirs and DurationMs are shared by every kind.
@@ -224,6 +230,14 @@ internal sealed class RunRecord : IOwned
     public int? SnapshotsKept { get; set; }
 
     public int? SnapshotsRemoved { get; set; }
+
+    /// <summary>Records why the run Failed, was Skipped or Interrupted: the English <paramref name="message"/>, its stable <paramref name="code"/> and the values it names.</summary>
+    public void SetError(string message, string code, params string[] args)
+    {
+        Error = message;
+        ErrorCode = code;
+        ErrorArgs = [.. args];
+    }
 }
 
 /// <summary>One warning of a run, in the order it was recorded.</summary>
@@ -238,6 +252,12 @@ internal sealed class RunWarningRecord
     public string? Path { get; set; }
 
     public required string Message { get; set; }
+
+    /// <summary>The stable code of <see cref="Message"/> (Contracts.ServiceMessageCodes); <see langword="null"/> for none.</summary>
+    public string? Code { get; set; }
+
+    /// <summary>The values <see cref="Message"/> names, for <see cref="Code"/>'s texts.</summary>
+    public List<string>? Args { get; set; }
 }
 
 /// <summary>What a run does. Stored as its number; never renumber.</summary>

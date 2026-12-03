@@ -151,7 +151,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
         }
         catch (RpcException ex)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
             return null;
         }
     }
@@ -230,7 +230,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
         catch (RpcException ex)
         {
             // The service went away mid-run; the details below show how history recorded it.
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
 
         Progress = string.Empty;
@@ -287,7 +287,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
             Show(reply.Run);
             foreach (var warning in reply.Warnings)
             {
-                Warnings.Add(new RunWarningRow(warning.Path, warning.Message));
+                Warnings.Add(new RunWarningRow(warning.Path, ServiceText.Of(_strings, warning)));
             }
 
             _nextWarningPageToken = reply.NextWarningPageToken;
@@ -296,7 +296,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
         }
         catch (RpcException ex) when (generation == _generation)
         {
-            ErrorMessage = ex.Status.Detail;
+            ErrorMessage = ServiceText.Of(_strings, ex);
         }
         finally
         {
@@ -319,7 +319,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     private void Show(RunInfo run)
     {
         Run = new RunRow(run, _strings, DateTimeOffset.UtcNow);
-        Error = run.Error;
+        Error = ServiceText.ErrorOf(_strings, run);
         WarningCount = run.WarningCount switch
         {
             0 => _strings.Text("RunDetails_NoWarnings"),

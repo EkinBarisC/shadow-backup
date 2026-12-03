@@ -77,7 +77,7 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
         catch (RpcException ex)
         {
             LogCreateFailed(_logger, ex.Status.Detail);
-            Status = _strings.Format("Diagnostics_CreateFailed", ex.Status.Detail);
+            Status = _strings.Format("Diagnostics_CreateFailed", ServiceText.Of(_strings, ex));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {

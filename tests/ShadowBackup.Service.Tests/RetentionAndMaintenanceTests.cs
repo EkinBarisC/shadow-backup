@@ -246,6 +246,7 @@ public sealed class RetentionAndMaintenanceTests : IDisposable
         {
             Assert.Equal(RunStatus.Skipped, run.Status);
             Assert.Contains("on battery", run.Error, StringComparison.Ordinal);
+            Assert.Equal(ServiceMessageCodes.MaintenanceOnBattery, run.ErrorCode);
         });
         Assert.True(waiting.GetProperty("waitingForConditions").GetBoolean());
         Assert.All(runs.Except(onBattery), run =>

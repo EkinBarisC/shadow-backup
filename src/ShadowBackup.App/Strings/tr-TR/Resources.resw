@@ -1646,4 +1646,184 @@ as\backups\pc</value>
   <data name="Settings_Language_RestartNote" xml:space="preserve">
     <value>Yeni dili kullanmak için Shadow Backup'ı yeniden başlatın.</value>
   </data>
+  <data name="Service_CannotListFolder" xml:space="preserve">
+    <value>Klasör listelenemedi: {0}</value>
+  </data>
+  <data name="Service_CannotReadFile" xml:space="preserve">
+    <value>Dosya okunamadı: {0}</value>
+  </data>
+  <data name="Service_CannotReadLink" xml:space="preserve">
+    <value>Bağlantı okunamadı: {0}</value>
+  </data>
+  <data name="Service_CannotReadDescriptor" xml:space="preserve">
+    <value>Güvenlik tanımlayıcısı okunamadı: {0}</value>
+  </data>
+  <data name="Service_CannotReadStreams" xml:space="preserve">
+    <value>Alternatif veri akışları okunamadı: {0}</value>
+  </data>
+  <data name="Service_SkippedCloudFile" xml:space="preserve">
+    <value>Bu bilgisayarda depolanmayan bir bulut dosyası atlandı (yedeklemek dosyayı indirirdi; dahil etmek için yalnızca bulutta duran dosyaları da yedeklemeyi seçin).</value>
+  </data>
+  <data name="Service_SkippedEncryptedFile" xml:space="preserve">
+    <value>EFS ile şifrelenmiş bir dosya atlandı (şifrelenmiş dosyalar yedeklenmez).</value>
+  </data>
+  <data name="Service_SkippedReparsePoint" xml:space="preserve">
+    <value>Sembolik bağlantı ya da bağlantı noktası olmayan bir yeniden ayrıştırma noktası atlandı (bunlar hiçbir zaman izlenmez).</value>
+  </data>
+  <data name="Service_SkippedStreamName" xml:space="preserve">
+    <value>'{0}' alternatif veri akışı atlandı: adı depolanamıyor.</value>
+  </data>
+  <data name="Service_ParentTreeDamaged" xml:space="preserve">
+    <value>Önceki anlık görüntüde bu klasörün ağacı hasarlı, bu yüzden dosyaları yeniden okundu; doğrulama çalıştırın. {0}</value>
+  </data>
+  <data name="Service_FolderNotReadable" xml:space="preserve">
+    <value>Atlandı: {0} bu klasörü okuyamıyor ve bir yedek yalnızca adına çalıştığı hesabın okuyabildiklerini içerir.</value>
+  </data>
+  <data name="Service_FileNotReadable" xml:space="preserve">
+    <value>Atlandı: {0} bu dosyayı okuyamıyor ve bir yedek yalnızca adına çalıştığı hesabın okuyabildiklerini içerir.</value>
+  </data>
+  <data name="Service_FolderNotRestored" xml:space="preserve">
+    <value>Klasör geri yüklenmedi: {0}</value>
+  </data>
+  <data name="Service_UnknownTypeNotRestored" xml:space="preserve">
+    <value>Geri yüklenmedi: '{0}' türü Shadow Backup'ın bu sürümünce bilinmiyor; bunu daha yeni bir sürüm yazmış.</value>
+  </data>
+  <data name="Service_LinkInTheWay" xml:space="preserve">
+    <value>Geri yüklenmedi: aynı adda bir öğe zaten var (bağlantıların üzerine hiçbir zaman yazılmaz).</value>
+  </data>
+  <data name="Service_CannotRecreateJunction" xml:space="preserve">
+    <value>'{0}' hedefine giden bağlantı noktası yeniden oluşturulamadı: {1}</value>
+  </data>
+  <data name="Service_CannotRecreateSymlink" xml:space="preserve">
+    <value>'{0}' hedefine giden sembolik bağlantı yeniden oluşturulamadı: {1}</value>
+  </data>
+  <data name="Service_TimestampsNotRestored" xml:space="preserve">
+    <value>Geri yüklendi, ancak zaman damgaları ya da öznitelikleri ayarlanamadı: {0}</value>
+  </data>
+  <data name="Service_UnknownMetadataNotRestored" xml:space="preserve">
+    <value>Şu meta veriler olmadan geri yüklendi: {0}. Anlık görüntüyü Shadow Backup'ın daha yeni bir sürümü yazmış ve bu sürüm onları geri yükleyemiyor.</value>
+  </data>
+  <data name="Service_SecurityNotRestored" xml:space="preserve">
+    <value>Geri yüklendi, ancak güvenlik tanımlayıcısı uygulanamadı: {0}</value>
+  </data>
+  <data name="Service_StreamNotRestored" xml:space="preserve">
+    <value>Geri yüklendi, ancak '{0}' alternatif veri akışı yazılamadı: {1}</value>
+  </data>
+  <data name="Service_FileInTheWay" xml:space="preserve">
+    <value>Geri yüklenmedi: aynı adda bir dosya zaten var.</value>
+  </data>
+  <data name="Service_FolderInTheWay" xml:space="preserve">
+    <value>Geri yüklenmedi: aynı adda bir klasör zaten var.</value>
+  </data>
+  <data name="Service_NotRestored" xml:space="preserve">
+    <value>Geri yüklenmedi: {0}</value>
+  </data>
+  <data name="Service_LockNotReleased" xml:space="preserve">
+    <value>Depo kilidi bırakılamadı ve süresi dolana kadar kalacak: {0}</value>
+  </data>
+  <data name="Service_ReadLiveNotLocal" xml:space="preserve">
+    <value>Gölge kopya yerine canlı dosyalar okundu, bu yüzden kullanımdaki dosyalar atlanmış ya da tutarsız olabilir: kaynak yerel bir birimde değil.</value>
+  </data>
+  <data name="Service_ReadLive" xml:space="preserve">
+    <value>Gölge kopya yerine canlı dosyalar okundu, bu yüzden kullanımdaki dosyalar atlanmış ya da tutarsız olabilir: {0}</value>
+  </data>
+  <data name="Service_PlanOnBattery" xml:space="preserve">
+    <value>Bilgisayar pil gücüyle çalışıyor ve plan yalnızca şebeke gücünde çalışır. Bilgisayar prize takılınca çalışacak.</value>
+  </data>
+  <data name="Service_DriveNotConnected" xml:space="preserve">
+    <value>'{0}' deposunun diski bağlı değil. Plan, disk bağlanınca çalışacak.</value>
+  </data>
+  <data name="Service_MaintenanceOnBattery" xml:space="preserve">
+    <value>Bilgisayar pil gücüyle çalışıyor ve bakım yalnızca şebeke gücünde yapılır. Bilgisayar prize takılınca yapılacak.</value>
+  </data>
+  <data name="Service_InterruptedUncleanly" xml:space="preserve">
+    <value>Hizmet, çalıştırma sürerken durdu ve çalıştırma düzgün bitirilemedi. Sonraki yedekleme, bu çalıştırmanın depoladığı verileri yeniden kullanır.</value>
+  </data>
+  <data name="Service_BackupInterrupted" xml:space="preserve">
+    <value>Hizmet, çalıştırma sürerken durdu. Sonraki yedekleme, bu çalıştırmanın depoladığı verileri yeniden kullanır.</value>
+  </data>
+  <data name="Service_RestoreInterrupted" xml:space="preserve">
+    <value>Hizmet, geri yükleme sürerken durdu. Şimdiye kadar geri yüklenen dosyalar yerinde kalır; tamamlamak için yeniden geri yükleyin.</value>
+  </data>
+  <data name="Service_RunInterrupted" xml:space="preserve">
+    <value>Hizmet, çalıştırma sürerken durdu.</value>
+  </data>
+  <data name="Service_UnexpectedError" xml:space="preserve">
+    <value>Beklenmeyen hata: {0}</value>
+  </data>
+  <data name="Service_RestoreDamagedFiles" xml:space="preserve">
+    <value>Depodaki verileri hasarlı olduğu için {0} dosya ya da klasör geri yüklenemedi.</value>
+  </data>
+  <data name="Service_StoredKeyUnusable" xml:space="preserve">
+    <value>'{0}' deposunun saklanan anahtarının koruması bu bilgisayarda kaldırılamıyor. Depoyu parolasıyla yeniden ekleyin.</value>
+  </data>
+  <data name="Service_RepositoryNotRegistered" xml:space="preserve">
+    <value>Hizmette '{0}' adlı kayıtlı bir depo yok.</value>
+  </data>
+  <data name="Service_PlanNameTaken" xml:space="preserve">
+    <value>'{0}' adlı bir plan zaten var. Başka bir ad seçin.</value>
+  </data>
+  <data name="Service_PlanNeedsName" xml:space="preserve">
+    <value>Plana bir ad verin.</value>
+  </data>
+  <data name="Service_PlanNeedsSources" xml:space="preserve">
+    <value>Yedeklenecek en az bir klasör ya da dosya belirtin.</value>
+  </data>
+  <data name="Service_SourceNotFullyQualified" xml:space="preserve">
+    <value>Her kaynağı tam bir yol olarak verin; '{0}' tam bir yol değil.</value>
+  </data>
+  <data name="Service_OneDriveConnectTrigger" xml:space="preserve">
+    <value>Bir planın yalnızca bir "sürücü bağlandığında" tetikleyicisi olabilir.</value>
+  </data>
+  <data name="Service_DriveConnectNeedsLocalDisk" xml:space="preserve">
+    <value>"Sürücü bağlandığında" tetikleyicisi yerel ya da harici bir diskteki bir depo gerektirir; '{0}' bir ağ paylaşımında.</value>
+  </data>
+  <data name="Service_DriveConnectNeedsDisk" xml:space="preserve">
+    <value>"Sürücü bağlandığında" tetikleyicisinin diski daha sonra tanıyabilmesi için plan kaydedilirken '{0}' deposunun diski bağlı olmalıdır.</value>
+  </data>
+  <data name="Service_SourceNotReadable" xml:space="preserve">
+    <value>Hesabınız '{0}' öğesini okuyamıyor.</value>
+  </data>
+  <data name="Service_SourceMissing" xml:space="preserve">
+    <value>'{0}' konumunda bir klasör ya da dosya yok.</value>
+  </data>
+  <data name="Service_PlanSourcesInvalid" xml:space="preserve">
+    <value>Plan kaydedilmedi: aşağıda işaretlenen klasörleri ve dosyaları kontrol edin.</value>
+  </data>
+  <data name="Service_PlanOfAnotherAccount" xml:space="preserve">
+    <value>İzin verilmedi: '{0}' planı başka bir hesaba ait; yedekleme yalnızca kendi planlarınızdan biri için çalıştırılabilir.</value>
+  </data>
+  <data name="Service_SearchNeedsQuery" xml:space="preserve">
+    <value>Aranacak bir ad ya da desen girin.</value>
+  </data>
+  <data name="Service_FileHistoryNeedsPath" xml:space="preserve">
+    <value>Anlık görüntülerdeki bir dosyanın yolunu girin.</value>
+  </data>
+  <data name="Service_WrongPassword" xml:space="preserve">
+    <value>Parola yanlış.</value>
+  </data>
+  <data name="Service_WrongRecoveryKey" xml:space="preserve">
+    <value>Kurtarma anahtarı yanlış.</value>
+  </data>
+  <data name="Service_AlreadyARepository" xml:space="preserve">
+    <value>Hedefte zaten bir depo var.</value>
+  </data>
+  <data name="Service_StoredKeyUnusableHere" xml:space="preserve">
+    <value>Saklanan anahtarın koruması bu bilgisayarda kaldırılamıyor (durum başka bir bilgisayardan kopyalanmış ya da anahtar deposu değiştirilmiş). Depoyu parolasıyla yeniden ekleyin.</value>
+  </data>
+  <data name="Service_DestinationAccessDenied" xml:space="preserve">
+    <value>İzin verilmedi: hesabınız {0} konumuna erişemiyor.</value>
+  </data>
+  <data name="Service_DestinationMissing" xml:space="preserve">
+    <value>{0} hedefi yok.</value>
+  </data>
+  <data name="Service_NewRepositoryNeedsPassword" xml:space="preserve">
+    <value>Yeni bir depo için parola gerekir.</value>
+  </data>
+  <data name="Service_NeedsPasswordOrRecoveryKey" xml:space="preserve">
+    <value>Deponun parolasını ya da kurtarma anahtarını girin.</value>
+  </data>
+  <data name="Service_NewPasswordEmpty" xml:space="preserve">
+    <value>Yeni parola boş olamaz.</value>
+  </data>
 </root>

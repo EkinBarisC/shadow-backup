@@ -11,8 +11,28 @@ public enum RunOutcome
 
 /// <summary>A non-fatal problem recorded against a Run. Warnings are never silent.</summary>
 /// <param name="Path">The affected path, if any.</param>
-/// <param name="Message">What went wrong.</param>
-public sealed record RunWarning(string? Path, string Message);
+/// <param name="Message">What went wrong, in English.</param>
+public sealed record RunWarning(string? Path, string Message)
+{
+    /// <summary>A warning with a stable <paramref name="code"/> (<see cref="WarningCodes"/>) and the values its message names.</summary>
+    public RunWarning(string? path, string code, string message, params string[] args)
+        : this(path, message)
+    {
+        Code = code;
+        Args = args;
+    }
+
+    /// <summary>The warning's stable code (<see cref="WarningCodes"/>), so a client can show it in its own language; empty for none.</summary>
+    public string Code { get; init; } = string.Empty;
+
+    /// <summary>The values <see cref="Message"/> names (a path, an error), in the order the code's texts use them.</summary>
+    public IReadOnlyList<string> Args { get; init; } = [];
+
+    public bool Equals(RunWarning? other) =>
+        other is not null && Path == other.Path && Message == other.Message && Code == other.Code && Args.SequenceEqual(other.Args);
+
+    public override int GetHashCode() => HashCode.Combine(Path, Message, Code, Args.Count);
+}
 
 /// <summary>What to back up.</summary>
 /// <param name="Sources">Folders or files. Each becomes a top-level entry of the Snapshot, named after its last path segment.</param>
@@ -70,7 +90,7 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     /// a reason refuses it. A refused entry (a folder with all its contents) is skipped with the reason as a warning.
     /// <see langword="null"/> reads everything the run can. It may be called from several threads at once.
     /// </summary>
-    public Func<SourceEntry, string?>? ReadGate { get; init; }
+    public Func<SourceEntry, RunWarning?>? ReadGate { get; init; }
 
     /// <summary>
     /// Warnings about the sources the caller found before the run, for example why they are not read from a shadow copy.

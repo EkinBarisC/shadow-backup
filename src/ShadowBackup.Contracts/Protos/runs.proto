@@ -360,6 +360,11 @@ message RunInfo {
   PruneRunSummary prune_summary = 23;
   // What a forget removed; unset when it ended before it began, for a dry run, and for other kinds.
   ForgetRunSummary forget_summary = 24;
+  // The stable code of error (ServiceMessageCodes in C#), so a client can show it in its user's language; empty for
+  // none. A client shows error as is for a code it does not know.
+  string error_code = 25;
+  // The values error names, in the order the code's texts use them.
+  repeated string error_args = 26;
 }
 
 // What run history keeps of a verify (the full report goes only to the clients watching it).
@@ -433,5 +438,11 @@ message BackupProgress {
 message RunWarning {
   // The affected path; empty when the warning is about the run as a whole.
   string path = 1;
+  // The warning, in English.
   string message = 2;
+  // The stable code of message (ServiceMessageCodes in C#), so a client can show it in its user's language; empty for
+  // none. A client shows message as is for a code it does not know.
+  string code = 3;
+  // The values message names (an error, a name), in the order the code's texts use them.
+  repeated string args = 4;
 }

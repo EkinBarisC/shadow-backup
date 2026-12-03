@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 using ShadowBackup.App.Shell;
 using ShadowBackup.App.Tests.Harness;
+using ShadowBackup.Contracts;
 using ShadowBackup.Service.State;
 
 using static ShadowBackup.App.Tests.Harness.RunHistory;
@@ -60,6 +61,64 @@ public sealed partial class TurkishTests
 
         Assert.Equal(["Czar", "Çiçek", "Dolap", "ılık", "ikinci"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
     }
+
+    [Fact]
+    public async Task Run_details_show_known_service_codes_in_Turkish_and_anything_else_in_the_services_English()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.Failed);
+        run.SetError("Unexpected error: The disk is full.", ServiceMessageCodes.UnexpectedError, "The disk is full.");
+        var skipped = Run(Monday.AddHours(1), status: RunStatusValue.Skipped, trigger: "schedule");
+        skipped.SetError(
+            "The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in.", ServiceMessageCodes.PlanOnBattery);
+        await PlantAsync(service, run, skipped);
+        await PlantWarningsAsync(service, run,
+            (@"C:\Data\a.txt", "Not restored: a file with this name is in the way.", ServiceMessageCodes.FileInTheWay, []),
+            (@"C:\Data\b.txt", "Cannot read file: Access is denied.", ServiceMessageCodes.CannotReadFile, ["Access is denied."]),
+            (@"C:\Data\c.txt", "Skipped: a newer service's reason.", "SomethingANewerServiceSays", ["x"]),
+            (@"C:\Data\d.txt", "Recorded before warnings had codes.", null, []));
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+
+        await app.OnUi(() => app.Activity.RefreshAsync());
+        var explanation = await app.OnUi(() => app.Activity.Runs[0].Explanation);
+        await app.OnUi(() => app.Activity.OpenRunAsync(run.Id.ToString()));
+        var details = await app.OnUi(() => app.Activity.Details!);
+
+        Assert.Equal(
+            "Bir koşul bu zamanlanmış çalıştırmayı erteledi: Bilgisayar pil gücüyle çalışıyor ve plan yalnızca şebeke gücünde çalışır. "
+            + "Bilgisayar prize takılınca çalışacak. Koşul ortadan kalkınca plan çalışır.",
+            explanation);
+        Assert.Equal("Beklenmeyen hata: The disk is full.", await app.OnUi(() => details.Error));
+        Assert.Equal(
+            [
+                "Geri yüklenmedi: aynı adda bir dosya zaten var.",
+                "Dosya okunamadı: Access is denied.",
+                "Skipped: a newer service's reason.",
+                "Recorded before warnings had codes.",
+            ],
+            await app.OnUi(() => details.Warnings.Select(w => w.Message).ToList()));
+    }
+
+    [Fact]
+    public async Task A_refusal_with_a_known_code_shows_in_Turkish_on_the_field_it_is_about()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var missing = temp.Combine("Nowhere");
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+
+        await app.OnUi(() => app.Plans.NewPlanAsync());
+        var editor = await app.OnUi(() => app.Plans.Editor!);
+        await app.OnUi(() =>
+        {
+            editor.Name = "Belgeler";
+            editor.AddSource(missing);
+        });
+        await app.OnUi(() => app.Plans.SaveEditorAsync());
+
+        Assert.Equal($"'{missing}' konumunda bir klasör ya da dosya yok.", await app.OnUi(() => editor.Sources[0].Error));    }
 
     [GeneratedRegex(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$")]
     private static partial Regex TurkishDateTime();

@@ -51,7 +51,7 @@ public static class RunText
         ArgumentNullException.ThrowIfNull(run);
         return run switch
         {
-            { Status: RunStatus.Skipped } => strings.Format("Run_Explanation_Skipped", run.Error),
+            { Status: RunStatus.Skipped } => strings.Format("Run_Explanation_Skipped", ServiceText.ErrorOf(strings, run)),
             { Status: RunStatus.Interrupted } => strings.Text("Run_Explanation_Interrupted"),
             { Trigger: "retention" } => strings.Text("Run_Explanation_Retention"),
             { Kind: RunKind.Verify or RunKind.Prune, Trigger: "schedule" or "catch-up" } => strings.Text("Run_Explanation_Maintenance"),

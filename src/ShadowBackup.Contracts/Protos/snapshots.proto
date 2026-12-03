@@ -9,12 +9,14 @@ import "runs.proto";
 
 // The Snapshots of a registered repository, as the caller may see them (ADR 0008): a standard user sees only snapshots
 // whose owner is their own account; administrators see every snapshot. Snapshots without an owner (taken before M2 or
-// in offline mode) are visible to administrators only. The repository is the source of truth; nothing is cached.
+// in offline mode) are visible to administrators only. The repository is the source of truth; Browse reads the
+// service's index cache (ADR 0012), which is only ever derived from it.
 service Snapshots {
   // The snapshots the caller may see that match the filter, oldest first. Any member may call it.
   rpc List(ListSnapshotsRequest) returns (ListSnapshotsReply);
 
-  // The files and folders of one snapshot. Its owner or an administrator.
+  // The files and folders of one snapshot, a page at a time. Its owner or an administrator. Served from the index cache
+  // once the snapshot is indexed; until then read from the repository, with index_building set.
   rpc Browse(BrowseSnapshotRequest) returns (BrowseSnapshotReply);
 }
 
@@ -75,6 +77,10 @@ message BrowseSnapshotRequest {
   string path = 3;
   // Every descendant instead of only the direct children.
   bool recursive = 4;
+  // The most entries to return; 0 for all of them.
+  uint32 page_size = 5;
+  // Where to continue: the previous reply's next_cursor; empty for the first page.
+  string cursor = 6;
 }
 
 message BrowseSnapshotReply {
@@ -82,6 +88,10 @@ message BrowseSnapshotReply {
   string snapshot_id = 1;
   // Depth-first, names sorted ordinally.
   repeated SnapshotEntry entries = 2;
+  // The cursor of the next page; empty when this page is the last.
+  string next_cursor = 3;
+  // The snapshot is not in the index cache yet, so it was read from the repository (slower, never wrong).
+  bool index_building = 4;
 }
 
 enum SnapshotEntryType {
@@ -103,4 +113,8 @@ message SnapshotEntry {
   google.protobuf.Timestamp mtime = 4;
   // A link's target exactly as stored; empty for files and folders.
   string link_target = 5;
+  // A file whose content differs from the same path in the previous snapshot of the same plan (for a manual backup,
+  // of the same host and sources), or that the previous snapshot lacks; also set when there is no previous snapshot.
+  // Always false for folders and links.
+  bool changed = 6;
 }

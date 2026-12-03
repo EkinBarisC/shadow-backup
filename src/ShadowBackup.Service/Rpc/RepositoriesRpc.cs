@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Feed;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
@@ -29,6 +30,7 @@ internal sealed partial class RepositoriesRpc(
     RunCoordinator coordinator,
     PlanScheduler scheduler,
     ServiceEvents events,
+    SnapshotIndexer indexer,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -80,6 +82,7 @@ internal sealed partial class RepositoriesRpc(
                 }
 
                 LogRegistered(logger, repository.Id, reply.Repository.Name, path, caller.Sid.Value, request.Init);
+                indexer.Request(repository.Id);
                 return reply;
             }
             finally
@@ -116,6 +119,7 @@ internal sealed partial class RepositoriesRpc(
         var callerSid = Caller.Of(context).Sid.Value;
         LogRemoved(logger, registration.Id, registration.Name, callerSid);
         events.RepositoryRemoved(registration);
+        indexer.Request(registration.Id);
         return new RemoveRepositoryReply { Repository = ToInfo(registration) };
     }
 

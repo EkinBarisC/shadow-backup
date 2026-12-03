@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Feed;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Service.State;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
@@ -30,6 +31,7 @@ internal sealed partial class RunCoordinator(
     TimeProvider time,
     RunMetrics metrics,
     ServiceEvents events,
+    SnapshotIndexer indexer,
     ILogger<RunCoordinator> logger,
     VssRequester? shadowCopies = null) : IHostedService
 {
@@ -563,6 +565,12 @@ internal sealed partial class RunCoordinator(
         if (record.Status == RunStatusValue.Failed)
         {
             LogRunFailed(logger, record.Id, record.RepositoryName, record.Error);
+        }
+
+        // A new snapshot to index, or snapshots and trees to drop from the index cache.
+        if (record.Kind is RunKindValue.Backup && record.SnapshotId is not null || record.Kind is RunKindValue.Forget or RunKindValue.Prune)
+        {
+            indexer.Request(record.RepositoryId);
         }
 
         // No progress after the end on the feed.

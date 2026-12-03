@@ -20,7 +20,7 @@ public sealed record RunWarningRow(string Path, string Message);
 /// One run's details: its summary, error and warnings (a page at a time, searchable), copy and export of the warnings,
 /// and, for a run in progress, its live progress until it ends.
 /// </summary>
-public sealed partial class RunDetailsViewModel : ObservableObject
+public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
@@ -32,6 +32,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject
     private int _generation;
     private string _nextWarningPageToken = string.Empty;
     private Task? _loadingMore;
+    private readonly CancellationTokenSource _closing = new();
 
     internal RunDetailsViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers pickers, string runId)
     {
@@ -155,8 +156,91 @@ public sealed partial class RunDetailsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Loads the run and the first page of its warnings.</summary>
-    internal Task LoadAsync() => ReloadWarningsAsync();
+    /// <summary>Whether the run is in progress: the details follow it live (<see cref="Progress"/>) until it ends.</summary>
+    [ObservableProperty]
+    public partial bool IsRunning { get; private set; }
+
+    /// <summary>A run in progress's latest progress, in words; empty before the first report and once it ended.</summary>
+    [ObservableProperty]
+    public partial string Progress { get; private set; } = string.Empty;
+
+    /// <summary>The file a run in progress is working on; empty when not known.</summary>
+    [ObservableProperty]
+    public partial string CurrentPath { get; private set; } = string.Empty;
+
+    /// <summary>Raised on the UI thread when a run these details followed ends, with how it ended.</summary>
+    public event EventHandler<RunRow>? Ended;
+
+    /// <summary>Loads the run and the first page of its warnings; a run in progress is then followed until it ends.</summary>
+    internal async Task LoadAsync()
+    {
+        await ReloadWarningsAsync().ConfigureAwait(true);
+        if (Run is { IsRunning: true })
+        {
+            _ = FollowAsync(_closing.Token);
+        }
+    }
+
+    /// <summary>Stops following the run (the run goes on in the service).</summary>
+    public void Dispose()
+    {
+        _closing.Cancel();
+        _closing.Dispose();
+    }
+
+    /// <summary>Follows the run in progress through <c>Runs.Attach</c>: its progress, then how it ended.</summary>
+    private async Task FollowAsync(CancellationToken cancellationToken)
+    {
+        IsRunning = true;
+        try
+        {
+            using var call = new Contracts.Runs.RunsClient(_session.Channel).Attach(new AttachRunRequest { RunId = Run.Id }, cancellationToken: cancellationToken);
+            await foreach (var e in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(true))
+            {
+                switch (e.EventCase)
+                {
+                    case RunEvent.EventOneofCase.Progress:
+                        Progress = _strings.Format("RunDetails_BackupProgress", e.Progress.Files, RunText.Size(_strings, e.Progress.BytesRead));
+                        CurrentPath = e.Progress.CurrentPath;
+                        break;
+                    case RunEvent.EventOneofCase.RestoreProgress:
+                        var restore = e.RestoreProgress;
+                        Progress = _strings.Format(
+                            "RunDetails_RestoreProgress",
+                            restore.FilesDone,
+                            restore.FilesTotal,
+                            RunText.Size(_strings, restore.BytesDone),
+                            RunText.Size(_strings, restore.BytesTotal));
+                        CurrentPath = restore.CurrentPath;
+                        break;
+                    case RunEvent.EventOneofCase.Ended:
+                        Show(e.Ended);
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (RpcException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (RpcException ex)
+        {
+            // The service went away mid-run; the details below show how history recorded it.
+            ErrorMessage = ex.Status.Detail;
+        }
+
+        IsRunning = false;
+        Progress = string.Empty;
+        CurrentPath = string.Empty;
+
+        // The warnings are recorded when the run ends: show them as history has them.
+        await ReloadWarningsAsync().ConfigureAwait(true);
+        Ended?.Invoke(this, Run);
+    }
 
     /// <summary>Loads the next page of warnings, as the list scrolls to its end.</summary>
     public Task LoadMoreWarningsAsync()

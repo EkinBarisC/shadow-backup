@@ -124,13 +124,35 @@ public sealed partial class ActivityViewModel : ObservableObject
     /// <summary>Opens the details of run <paramref name="runId"/> (an ID, or the start of one), from the list or a notification.</summary>
     public async Task OpenRunAsync(string runId)
     {
+        CloseDetails();
         var details = new RunDetailsViewModel(_session, _strings, _clipboard, _pickers, runId);
+        details.Ended += OnRunEnded;
         Details = details;
         await details.LoadAsync().ConfigureAwait(true);
     }
 
-    /// <summary>Closes the details and stops watching the run.</summary>
-    public void CloseDetails() => Details = null;
+    /// <summary>Closes the details and stops watching the run (it goes on in the service).</summary>
+    public void CloseDetails()
+    {
+        if (Details is { } details)
+        {
+            details.Ended -= OnRunEnded;
+            details.Dispose();
+            Details = null;
+        }
+    }
+
+    /// <summary>A run the details followed ended: its row shows how.</summary>
+    private void OnRunEnded(object? sender, RunRow ended)
+    {
+        for (var i = 0; i < Runs.Count; i++)
+        {
+            if (Runs[i].Id == ended.Id)
+            {
+                Runs[i] = ended;
+            }
+        }
+    }
 
     /// <summary>How many runs one page holds.</summary>
     public int PageSize { get; set; } = 50;

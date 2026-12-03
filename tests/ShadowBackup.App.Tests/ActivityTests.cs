@@ -149,6 +149,52 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task Opening_a_running_run_shows_its_live_progress_until_it_ends_and_then_how_it_ended()
+    {
+        using var temp = new TempDirectory();
+        var gate = GatedFileSystem.ForFileNamed("slow.bin");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        var source = Directory.CreateDirectory(temp.Combine("Documents")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alpha");
+        File.WriteAllText(Path.Combine(source, "b.txt"), "bravo");
+        File.WriteAllBytes(Path.Combine(source, "slow.bin"), TestData.Random(100_000, 1));
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        using var backup = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        await gate.Reached.WaitAsync(Ct);
+        await using var app = await TestApp.StartAsync(service);
+
+        await app.OnUi(() => app.Activity.RefreshAsync());
+        var row = await app.OnUi(() => app.Activity.Runs.Single());
+        await app.OnUi(() => app.Activity.OpenRunAsync(row.Id));
+        var details = await app.OnUi(() => app.Activity.Details!);
+        await app.UntilAsync(() => details.Progress.Length > 0, "the details show the run's progress");
+        var running = await app.OnUi(() => (details.IsRunning, details.Run.Outcome, details.Progress));
+        gate.Release();
+        await app.UntilAsync(() => !details.IsRunning, "the details show that the run ended");
+
+        Assert.Equal("Running", row.Outcome);
+        Assert.True(running.IsRunning);
+        Assert.Equal("Running", running.Outcome);
+        Assert.Matches(@"^\d+ files, .+ read$", running.Progress);
+        Assert.Equal("Succeeded", await app.OnUi(() => details.Run.Outcome));
+        Assert.StartsWith("3 files, 97.7 KB read, ", await app.OnUi(() => details.Run.Summary), StringComparison.Ordinal);
+        Assert.Empty(await app.OnUi(() => details.Progress));
+        Assert.Equal("Succeeded", await app.OnUi(() => app.Activity.Runs.Single().Outcome));
+    }
+
+    [Fact]
+    public void Every_kind_status_and_trigger_has_words()
+    {
+        var strings = new ReswStrings();
+
+        Assert.All(System.Enum.GetValues<RunKind>(), kind => Assert.NotEmpty(RunText.Kind(strings, kind)));
+        Assert.All(System.Enum.GetValues<RunStatus>(), status => Assert.NotEmpty(RunText.Outcome(strings, status)));
+        Assert.Equal(
+            ["Manual", "Scheduled", "Catch-up", "Drive connected", "Retention", "something-new"],
+            new[] { "manual", "schedule", "catch-up", "drive-connect", "retention", "something-new" }.Select(t => RunText.Trigger(strings, t)));
+    }
+
+    [Fact]
     public async Task Each_filter_narrows_the_history_and_All_widens_it_again()
     {
         using var temp = new TempDirectory();

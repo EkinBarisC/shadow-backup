@@ -36,6 +36,9 @@ public enum AttentionKind
 
     /// <summary>The service no longer holds a repository's key.</summary>
     KeyForgotten,
+
+    /// <summary>A repository's destination has little free space left.</summary>
+    DestinationNearlyFull,
 }
 
 /// <summary>Something that needs the user, with what it is about (a plan or repository ID) to act on it.</summary>
@@ -101,6 +104,9 @@ public sealed partial class HomeViewModel : ObservableObject
     /// <summary>What needs the user.</summary>
     public ObservableCollection<AttentionItem> Attention { get; } = [];
 
+    /// <summary>The repositories with their usage, by name.</summary>
+    public ObservableCollection<HomeRepositoryItem> Repositories { get; } = [];
+
     /// <summary>Starts a backup of the plan now (its owner's run), and returns once it started.</summary>
     internal async Task BackUpNowAsync(string planId)
     {
@@ -164,6 +170,10 @@ public sealed partial class HomeViewModel : ObservableObject
             _time.GetElapsedTime(0, now)));
         HasRuns = Runs.Count > 0;
 
+        var repositories = live.Repositories.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Sync(Repositories, repositories, repository => repository.Id, item => item.Id, repository => new HomeRepositoryItem(repository.Id), (item, repository) => item.Update(
+            repository, live.Usage.GetValueOrDefault(repository.Id), _strings));
+
         var attention = AttentionOf(live).ToList();
         if (!attention.SequenceEqual(Attention))
         {
@@ -206,6 +216,14 @@ public sealed partial class HomeViewModel : ObservableObject
             if (!repository.KeyStored)
             {
                 yield return new AttentionItem(AttentionKind.KeyForgotten, repository.Id, _strings.Format("Home_Attention_KeyForgotten", repository.Name));
+            }
+
+            if (live.Usage.GetValueOrDefault(repository.Id) is { } usage && UsageText.IsNearlyFull(usage))
+            {
+                yield return new AttentionItem(
+                    AttentionKind.DestinationNearlyFull,
+                    repository.Id,
+                    _strings.Format("Home_Attention_NearlyFull", repository.Name, RunText.Size(_strings, usage.FreeBytes), RunText.Size(_strings, usage.TotalBytes)));
             }
         }
     }

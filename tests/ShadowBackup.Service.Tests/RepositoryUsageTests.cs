@@ -2,11 +2,7 @@ using System.Text.RegularExpressions;
 
 using Grpc.Core;
 
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-
 using ShadowBackup.Contracts;
-using ShadowBackup.Service.Usage;
 using ShadowBackup.Storage;
 
 namespace ShadowBackup.Service.Tests;
@@ -137,8 +133,7 @@ public sealed partial class RepositoryUsageTests : IDisposable
         await using var service = await ServiceTestHost.StartAsync(services =>
         {
             ServiceTestHost.ReadLive(services);
-            services.RemoveAll<IDestinationSpace>();
-            services.AddSingleton<IDestinationSpace>(space);
+            space.Replace(services);
         });
         await service.RegisterRepositoryAsync(RepositoryPath, "laptop", Password);
 
@@ -199,15 +194,4 @@ public sealed partial class RepositoryUsageTests : IDisposable
 
     [GeneratedRegex("Snapshot ([0-9a-f]{64}) saved")]
     private static partial Regex SnapshotSaved();
-
-    private sealed class FixedDestinationSpace(long free, long total) : IDestinationSpace
-    {
-        public string? LastPath { get; private set; }
-
-        public DestinationSpace? Measure(string path)
-        {
-            LastPath = path;
-            return new DestinationSpace(free, total);
-        }
-    }
 }

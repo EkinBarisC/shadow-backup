@@ -182,3 +182,33 @@ public sealed partial class HomeRunItem : ObservableObject
         _ => strings.Format("Home_Run_Keys", run.RepositoryName),
     };
 }
+
+/// <summary>A repository on Home: its usage, and whether its destination is nearly full.</summary>
+public sealed partial class HomeRepositoryItem : ObservableObject
+{
+    internal HomeRepositoryItem(string id) => Id = id;
+
+    public string Id { get; }
+
+    [ObservableProperty]
+    public partial string Name { get; private set; } = string.Empty;
+
+    /// <summary>What its backups take and the destination's free space, in words.</summary>
+    [ObservableProperty]
+    public partial string UsageText { get; private set; } = string.Empty;
+
+    /// <summary>How much of the destination is used, from 0 to 1; 0 when unknown.</summary>
+    [ObservableProperty]
+    public partial double UsedShare { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsNearlyFull { get; private set; }
+
+    internal void Update(RepositoryInfo repository, RepositoryUsage? usage, IStrings strings)
+    {
+        Name = repository.Name;
+        UsageText = ViewModels.UsageText.Summary(strings, usage);
+        UsedShare = usage is { TotalBytes: > 0 } ? 1 - (double)usage.FreeBytes / usage.TotalBytes : 0;
+        IsNearlyFull = ViewModels.UsageText.IsNearlyFull(usage);
+    }
+}

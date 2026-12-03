@@ -148,6 +148,11 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
                     LogUnreachable(_logger, state, ex);
                 }
             }
+            catch (RpcException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Disposed during a handshake.
+                return;
+            }
 
             _lastLogged = state;
             if (state == ServiceConnectionState.Connected)

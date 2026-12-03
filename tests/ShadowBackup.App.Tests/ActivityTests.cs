@@ -125,10 +125,10 @@ public sealed class ActivityTests
         await app.OnUi(() => details.CopyWarningsAsync());
         var skipped = app.Clipboard.Text;
 
-        app.Pickers.SaveFile = null;
+        app.SaveFilePicker.NextSaveFile = null;
         await app.OnUi(() => details.ExportWarningsAsync());
         var cancelled = await app.OnUi(() => details.ExportResult);
-        app.Pickers.SaveFile = temp.Combine("warnings.csv");
+        app.SaveFilePicker.NextSaveFile = temp.Combine("warnings.csv");
         await app.OnUi(() => details.WarningSearch = string.Empty);
         await app.OnUi(() => details.ExportWarningsAsync());
 
@@ -137,7 +137,7 @@ public sealed class ActivityTests
             all);
         Assert.Equal("C:\\Data\\a.txt\tSkipped: in use\r\nC:\\Photos\\b, \"best\".jpg\tSkipped: access denied\r\n", skipped);
         Assert.Empty(cancelled);
-        Assert.Equal($"warnings-{run.Id.ToString()[..8]}.csv", app.Pickers.SuggestedFileName);
+        Assert.Equal($"warnings-{run.Id.ToString()[..8]}.csv", app.SaveFilePicker.SuggestedSaveFileNames[^1]);
         Assert.Equal(
             [
                 "Path,Message",

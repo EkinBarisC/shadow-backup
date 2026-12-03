@@ -82,41 +82,6 @@ internal sealed class WindowsClipboard : IClipboard
     }
 }
 
-/// <summary>
-/// File and folder pickers owned by the main window (Windows App SDK <c>Microsoft.Windows.Storage.Pickers</c>, which
-/// work unpackaged given the window's ID).
-/// </summary>
-internal sealed class WindowPickers(Func<Microsoft.UI.WindowId> window, IStrings strings) : IPickers
-{
-    public async Task<string?> PickFolderAsync()
-    {
-        var picker = new Microsoft.Windows.Storage.Pickers.FolderPicker(window());
-        return (await picker.PickSingleFolderAsync())?.Path;
-    }
-
-    public async Task<string?> PickFileAsync()
-    {
-        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(window());
-        picker.FileTypeFilter.Add("*");
-        return (await picker.PickSingleFileAsync())?.Path;
-    }
-
-    public async Task<string?> PickSaveFileAsync(string suggestedFileName)
-    {
-        var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(window())
-        {
-            SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedFileName),
-        };
-        var extension = Path.GetExtension(suggestedFileName);
-        if (extension.Length > 1)
-        {
-            picker.FileTypeChoices.Add(strings.Format("Pickers_FilesOfType", extension[1..].ToUpperInvariant()), [extension]);
-        }
-
-        return (await picker.PickSaveFileAsync())?.Path;
-    }
-}
-
 /// <summary>Opens files with their associated app through the shell.</summary>
 internal sealed class ShellLauncher : ILauncher
 {

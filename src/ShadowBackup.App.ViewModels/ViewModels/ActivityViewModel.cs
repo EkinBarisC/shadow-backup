@@ -23,7 +23,7 @@ public sealed partial class ActivityViewModel : ObservableObject
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IClipboard _clipboard;
-    private readonly IPickers _pickers;
+    private readonly ISaveFilePicker _saveFilePicker;
 
     // Each load of the first page starts a new generation; replies of older ones are dropped.
     private int _generation;
@@ -31,14 +31,14 @@ public sealed partial class ActivityViewModel : ObservableObject
     private string _nextPageToken = string.Empty;
     private Task? _loadingMore;
 
-    public ActivityViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers pickers)
+    public ActivityViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, ISaveFilePicker saveFilePicker)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         _session = session;
         _strings = strings;
         _clipboard = clipboard;
-        _pickers = pickers;
+        _saveFilePicker = saveFilePicker;
         PlanChoices = [new Choice<string>(string.Empty, strings.Text("Activity_AllPlans"))];
         RepositoryChoices = [new Choice<string>(string.Empty, strings.Text("Activity_AllRepositories"))];
         KindChoices =
@@ -125,7 +125,7 @@ public sealed partial class ActivityViewModel : ObservableObject
     public async Task OpenRunAsync(string runId)
     {
         CloseDetails();
-        var details = new RunDetailsViewModel(_session, _strings, _clipboard, _pickers, runId);
+        var details = new RunDetailsViewModel(_session, _strings, _clipboard, _saveFilePicker, runId);
         details.Ended += OnRunEnded;
         Details = details;
         await details.LoadAsync().ConfigureAwait(true);

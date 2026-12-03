@@ -25,7 +25,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IClipboard _clipboard;
-    private readonly IPickers _pickers;
+    private readonly ISaveFilePicker _saveFilePicker;
     private readonly string _runId;
 
     // Each load of the first page of warnings starts a new generation; replies of older ones are dropped.
@@ -34,12 +34,12 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     private Task? _loadingMore;
     private readonly CancellationTokenSource _closing = new();
 
-    internal RunDetailsViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers pickers, string runId)
+    internal RunDetailsViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, ISaveFilePicker saveFilePicker, string runId)
     {
         _session = session;
         _strings = strings;
         _clipboard = clipboard;
-        _pickers = pickers;
+        _saveFilePicker = saveFilePicker;
         _runId = runId;
     }
 
@@ -104,7 +104,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     public async Task ExportWarningsAsync()
     {
         ExportResult = string.Empty;
-        var path = await _pickers.PickSaveFileAsync($"warnings-{_runId[..Math.Min(8, _runId.Length)]}.csv").ConfigureAwait(true);
+        var path = await _saveFilePicker.PickSaveFileAsync($"warnings-{_runId[..Math.Min(8, _runId.Length)]}.csv").ConfigureAwait(true);
         if (path is null)
         {
             return;
@@ -233,13 +233,14 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
             ErrorMessage = ex.Status.Detail;
         }
 
-        IsRunning = false;
         Progress = string.Empty;
         CurrentPath = string.Empty;
 
-        // The warnings are recorded when the run ends: show them as history has them.
+        // The warnings are recorded when the run ends: show them as history has them. IsRunning changes last, once
+        // everything else shows how the run ended.
         await ReloadWarningsAsync().ConfigureAwait(true);
         Ended?.Invoke(this, Run);
+        IsRunning = false;
     }
 
     /// <summary>Loads the next page of warnings, as the list scrolls to its end.</summary>

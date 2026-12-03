@@ -232,10 +232,6 @@
   <data name="RunDetailsWarningList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Warnings</value>
   </data>
-  <data name="Pickers_FilesOfType" xml:space="preserve">
-    <value>{0} files</value>
-    <comment>A save dialog's file type; {0} is the extension, such as CSV.</comment>
-  </data>
   <data name="Activity_AllPlans" xml:space="preserve">
     <value>All plans</value>
   </data>
@@ -408,5 +404,43 @@
   </data>
   <data name="Size_TB" xml:space="preserve">
     <value>{0:N1} TB</value>
+  </data>
+
+  <!-- Settings: the diagnostics bundle -->
+  <data name="SettingsDiagnosticsHeader.Text" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="SettingsDiagnosticsDescription.Text" xml:space="preserve">
+    <value>A diagnostics bundle is a zip of logs and environment information you can attach to a support request. You see every file it holds before you save it.</value>
+  </data>
+  <data name="CreateDiagnosticsBundleButton.Content" xml:space="preserve">
+    <value>Create diagnostics bundle</value>
+  </data>
+  <data name="SaveDiagnosticsBundleButton.Content" xml:space="preserve">
+    <value>Save bundle</value>
+  </data>
+  <data name="DiagnosticsFilesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Files in the diagnostics bundle</value>
+  </data>
+  <data name="Diagnostics_NeedsService" xml:space="preserve">
+    <value>The diagnostics bundle needs the service: {0}</value>
+  </data>
+  <data name="Diagnostics_Creating" xml:space="preserve">
+    <value>Creating the diagnostics bundle</value>
+  </data>
+  <data name="Diagnostics_Ready" xml:space="preserve">
+    <value>The bundle holds the files below. It contains no file contents, passwords or keys.</value>
+  </data>
+  <data name="Diagnostics_CreateFailed" xml:space="preserve">
+    <value>Could not create the diagnostics bundle: {0}</value>
+  </data>
+  <data name="Diagnostics_Saved" xml:space="preserve">
+    <value>Saved the diagnostics bundle to {0}</value>
+  </data>
+  <data name="SaveFilePicker_FileType" xml:space="preserve">
+    <value>{0} file</value>
+  </data>
+  <data name="Diagnostics_SaveFailed" xml:space="preserve">
+    <value>Could not save the diagnostics bundle to {0}: {1}</value>
   </data>
 </root>

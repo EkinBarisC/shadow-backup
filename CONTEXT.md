@@ -56,6 +56,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Shadow Backup Users** | The local Windows group whose members may connect to the service's pipe. Membership only admits a caller; each call is still authorized against the caller's identity, and administrators may connect without it. |
 | **Shadow copy / VSS snapshot** | A Windows Volume Shadow Copy that a run reads from to get a consistent, unlocked view. Not to be confused with a backup **Snapshot**. |
 | **Cloud placeholder** | A OneDrive or Dropbox style file whose content is not stored locally. Skipped by default. |
+| **Diagnostics bundle** | A zip a user saves from Settings to attach to a support request: the service's environment info (OS, versions, service settings), the state schema version and run records, plus the app's own logs. An administrator's bundle holds every account's runs and the service's logs; a standard user's holds only their own runs. It never holds file contents, passwords, keys, share credentials or DPAPI blobs, and the user sees its file list before saving it. |
 
 ## Avoid
 

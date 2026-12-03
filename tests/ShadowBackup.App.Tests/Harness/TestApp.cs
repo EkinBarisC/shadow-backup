@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ShadowBackup.App.Services;
+using ShadowBackup.App.Shell;
 using ShadowBackup.App.ViewModels;
 using ShadowBackup.Contracts;
 
@@ -17,6 +18,8 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>How long <see cref="UntilAsync"/> waits before failing the test.</summary>
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
 
+    private readonly TempDirectory _appLogs = new();
+
     private TestApp(UiThread ui, ServiceSession session, RecordingNotifications notifications, ShellViewModel shell)
     {
         Ui = ui;
@@ -27,9 +30,8 @@ internal sealed class TestApp : IAsyncDisposable
 
     public RecordingClipboard Clipboard { get; private init; } = new();
 
-    public ScriptedPickers Pickers { get; private init; } = new();
-
-    public ActivityViewModel Activity { get; private init; } = null!;
+    /// <summary>Activity: run history and run details.</summary>
+    public ActivityViewModel Activity { get; private set; } = null!;
 
     public UiThread Ui { get; }
 
@@ -40,6 +42,15 @@ internal sealed class TestApp : IAsyncDisposable
     public ShellViewModel Shell { get; }
 
     public SettingsViewModel Settings => Shell.Settings;
+
+    /// <summary>Settings' diagnostics bundle.</summary>
+    public DiagnosticsViewModel Diagnostics { get; private set; } = null!;
+
+    /// <summary>The "save as" picker the user answers through.</summary>
+    public ScriptedSaveFilePicker SaveFilePicker { get; } = new();
+
+    /// <summary>The app's own log folder (a temp folder; <c>%LocalAppData%\ShadowBackup\logs</c> in the app).</summary>
+    public string AppLogsDirectory => _appLogs.Path;
 
     /// <summary>
     /// Session options for <paramref name="pipeName"/> with short timings, so losing and finding the service takes
@@ -72,15 +83,17 @@ internal sealed class TestApp : IAsyncDisposable
         {
             var notifications = new RecordingNotifications();
             var clipboard = new RecordingClipboard();
-            var pickers = new ScriptedPickers();
             return await ui.InvokeAsync(() =>
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
                 var strings = new ReswStrings();
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications));
-                var activity = new ActivityViewModel(session, strings, clipboard, pickers);
                 session.Start();
-                return new TestApp(ui, session, notifications, shell) { Clipboard = clipboard, Pickers = pickers, Activity = activity };
+                var app = new TestApp(ui, session, notifications, shell) { Clipboard = clipboard };
+                app.Diagnostics = new DiagnosticsViewModel(
+                    session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
+                app.Activity = new ActivityViewModel(session, strings, clipboard, app.SaveFilePicker);
+                return app;
             });
         }
         catch
@@ -124,5 +137,6 @@ internal sealed class TestApp : IAsyncDisposable
     {
         await Session.DisposeAsync();
         Ui.Dispose();
+        _appLogs.Dispose();
     }
 }

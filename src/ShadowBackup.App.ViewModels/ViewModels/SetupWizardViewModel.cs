@@ -39,6 +39,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     private readonly string _userSid;
 
     private bool _decided;
+    private bool _closed;
     private bool _sourcesSuggested;
     private AddRepositoryReply? _added;
     private string? _addedPath;
@@ -378,7 +379,11 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     }
 
     /// <summary>Closes the wizard; a first backup in progress goes on.</summary>
-    public void Close() => IsOpen = false;
+    public void Close()
+    {
+        _closed = true;
+        IsOpen = false;
+    }
 
     private void NextFromDestination()
     {
@@ -727,8 +732,9 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
         ShowSetupProblem();
 
-        // A first start that cannot reach the service: the wizard explains the setup problem.
-        if (!_decided && _session.State is ServiceConnectionState.NotInstalled or ServiceConnectionState.NotAMember)
+        // A first start that cannot reach the service: the wizard explains the setup problem (once: closed, it stays
+        // closed until the service shows the user without plans).
+        if (!_decided && !_closed && _session.State is ServiceConnectionState.NotInstalled or ServiceConnectionState.NotAMember)
         {
             IsOpen = true;
         }

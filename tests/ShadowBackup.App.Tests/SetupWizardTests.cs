@@ -406,6 +406,11 @@ public sealed class SetupWizardTests : IDisposable
             (true, "The Shadow Backup service is not installed"),
             await app.OnUi(() => (app.Setup.HasSetupProblem, app.Setup.SetupProblemTitle)));
         Assert.Contains("Install Shadow Backup again", await app.OnUi(() => app.Setup.SetupProblemGuidance), StringComparison.Ordinal);
+
+        // Closed, it stays closed while the session goes on retrying.
+        await app.OnUi(() => app.Setup.Close());
+        await Task.Delay(TimeSpan.FromSeconds(1.5), Ct);
+        Assert.False(await app.OnUi(() => app.Setup.IsOpen));
     }
 
     private static async Task<SetupWizardViewModel> OpenAsync(TestApp app)

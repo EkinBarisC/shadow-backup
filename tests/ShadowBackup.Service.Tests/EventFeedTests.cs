@@ -1,5 +1,7 @@
 using System.Security.Principal;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using ShadowBackup.Contracts;
 
 namespace ShadowBackup.Service.Tests;
@@ -13,6 +15,9 @@ public sealed class EventFeedTests : IDisposable
 {
     private const string Password = "correct horse battery staple";
     private const string OtherSid = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+
+    // Monday 1 June 2026, 10:00 UTC.
+    private static readonly DateTimeOffset June1 = new(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
 
     private readonly TempDirectory _temp = new();
 
@@ -175,6 +180,127 @@ public sealed class EventFeedTests : IDisposable
         Assert.Equal(added.Id, changed.Id);
         Assert.False(changed.KeyStored);
     }
+
+    [Fact]
+    public async Task A_standard_user_gets_only_their_own_runs_and_plans_but_every_repository_event()
+    {
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        var (feed, snapshot) = await WatchWhileAnotherAccountsPlanRunsAsync(service);
+        using (feed)
+        {
+            Assert.Equal(["Mine"], snapshot.Plans.Select(p => p.Definition.Name));
+            Assert.Contains(feed.Received, e => e.RunStarted?.PlanName == "Mine");
+            Assert.Contains(feed.Received, e => e.RunEnded?.PlanName == "Mine");
+            Assert.DoesNotContain(feed.Received, e => OwnerOf(e) == OtherSid);
+        }
+
+        // The other account's plan did run meanwhile.
+        await using var db = StateDatabase.Open(service.Host.DataDirectory);
+        Assert.Contains(db.Runs, r => r.OwnerSid == OtherSid && r.EndedAt != null);
+    }
+
+    [Fact]
+    public async Task An_administrator_gets_every_accounts_runs_and_plans()
+    {
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        var (feed, snapshot) = await WatchWhileAnotherAccountsPlanRunsAsync(service);
+        using (feed)
+        {
+            Assert.Equal(["Mine", "Theirs"], snapshot.Plans.Select(p => p.Definition.Name).Order());
+            Assert.Contains(feed.Received, e => e.RunStarted is { PlanName: "Theirs", OwnerSid: OtherSid });
+            Assert.Contains(feed.Received, e => e.RunEnded is { PlanName: "Theirs", OwnerSid: OtherSid });
+        }
+    }
+
+    [Fact]
+    public async Task After_the_service_restarts_a_new_watch_starts_from_a_state_that_includes_what_happened_meanwhile()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var held = await CreatePlanAsync(service, "Held");
+        File.WriteAllText(Path.Combine(held, "held.txt"), "held");
+        await CreatePlanAsync(service, "Docs");
+        var feed = EventFeed.Watch(service.CreateChannel());
+        await feed.NextAsync();
+        using var run = new Contracts.Plans.PlansClient(service.CreateChannel()).Run(new RunPlanRequest { Plan = "Held" }, cancellationToken: Ct);
+        var started = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.RunStarted)).RunStarted;
+        await gate.Reached;
+
+        await service.StopAsync();
+        var ended = await Record.ExceptionAsync(() => feed.UntilAsync(_ => false));
+        feed.Dispose();
+        gate.Release();
+        await service.StartAgainAsync();
+        await CliAsync(service, "plan", "run", "Docs");
+        using var again = EventFeed.Watch(service.CreateChannel());
+        var snapshot = (await again.NextAsync()).Snapshot;
+
+        Assert.NotNull(ended);
+        Assert.Empty(snapshot.ActiveRuns);
+        var interrupted = snapshot.Plans.Single(p => p.Definition.Name == "Held");
+        Assert.Equal(started.Id, interrupted.LastRun.Id);
+        Assert.Equal(RunStatus.Interrupted, interrupted.LastRun.Status);
+        Assert.Null(interrupted.LastSucceededAt);
+        var docs = snapshot.Plans.Single(p => p.Definition.Name == "Docs");
+        Assert.Equal(RunStatus.Succeeded, docs.LastRun.Status);
+        Assert.NotNull(docs.LastSucceededAt);
+    }
+
+    /// <summary>
+    /// A plan of the caller ("Mine") and one of another account ("Theirs", planted in the database) both run on their
+    /// interval triggers while the caller watches; the feed is read up to a repository registered afterwards, which every
+    /// member receives.
+    /// </summary>
+    private async Task<(EventFeed Feed, EventSnapshot Snapshot)> WatchWhileAnotherAccountsPlanRunsAsync(ScheduledService service)
+    {
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service.Host, "Mine", "--every", "30m");
+        var repository = (await service.Host.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories[0];
+        await using (var db = StateDatabase.Open(service.Host.DataDirectory))
+        {
+            var plan = new State.PlanRecord
+            {
+                Id = Guid.NewGuid(),
+                OwnerSid = OtherSid,
+                Name = "Theirs",
+                RepositoryId = Guid.Parse(repository.Id),
+                Sources = [_temp.Combine("Mine")],
+                KeepDaily = 30,
+                CreatedAt = service.Clock.GetUtcNow(),
+            };
+            plan.Triggers.Add(new State.PlanTriggerRecord { Kind = State.TriggerKindValue.Interval, IntervalMinutes = 30, Sequence = 0 });
+            db.Plans.Add(plan);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        // The scheduler counts the planted plan from its next pass.
+        await service.ActAsync(service.Host.Services.GetRequiredService<Scheduling.PlanScheduler>().Wake);
+        var feed = EventFeed.Watch(service.Host.CreateChannel());
+        var snapshot = (await feed.NextAsync()).Snapshot;
+        await service.AdvanceAsync(TimeSpan.FromMinutes(30));
+
+        // Moving on waits until both runs (and the forget after "Mine") ended.
+        await service.AdvanceAsync(TimeSpan.FromSeconds(1));
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("marker"), "marker", Password);
+        await feed.UntilAsync(e => e.RepositoryAdded?.Name == "marker");
+        return (feed, snapshot);
+    }
+
+    private static string? OwnerOf(ServiceEvent e) => e.EventCase switch
+    {
+        ServiceEvent.EventOneofCase.RunStarted => e.RunStarted.OwnerSid,
+        ServiceEvent.EventOneofCase.RunEnded => e.RunEnded.OwnerSid,
+        ServiceEvent.EventOneofCase.PlanCreated => e.PlanCreated.OwnerSid,
+        ServiceEvent.EventOneofCase.PlanChanged => e.PlanChanged.OwnerSid,
+        ServiceEvent.EventOneofCase.PlanPaused => e.PlanPaused.OwnerSid,
+        ServiceEvent.EventOneofCase.PlanResumed => e.PlanResumed.OwnerSid,
+        ServiceEvent.EventOneofCase.PlanWaitingChanged => e.PlanWaitingChanged.OwnerSid,
+        ServiceEvent.EventOneofCase.PlanDeleted => e.PlanDeleted.OwnerSid,
+        _ => null,
+    };
 
     private static async Task CliAsync(ServiceTestHost service, params string[] args)
     {

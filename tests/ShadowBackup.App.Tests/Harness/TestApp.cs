@@ -25,6 +25,12 @@ internal sealed class TestApp : IAsyncDisposable
         Shell = shell;
     }
 
+    public RecordingClipboard Clipboard { get; private init; } = new();
+
+    public ScriptedPickers Pickers { get; private init; } = new();
+
+    public ActivityViewModel Activity { get; private init; } = null!;
+
     public UiThread Ui { get; }
 
     public ServiceSession Session { get; }
@@ -65,13 +71,16 @@ internal sealed class TestApp : IAsyncDisposable
         try
         {
             var notifications = new RecordingNotifications();
+            var clipboard = new RecordingClipboard();
+            var pickers = new ScriptedPickers();
             return await ui.InvokeAsync(() =>
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
                 var strings = new ReswStrings();
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications));
+                var activity = new ActivityViewModel(session, strings, clipboard, pickers);
                 session.Start();
-                return new TestApp(ui, session, notifications, shell);
+                return new TestApp(ui, session, notifications, shell) { Clipboard = clipboard, Pickers = pickers, Activity = activity };
             });
         }
         catch
@@ -86,6 +95,12 @@ internal sealed class TestApp : IAsyncDisposable
 
     /// <summary>Runs <paramref name="action"/> on the UI thread (a click, a navigation).</summary>
     public Task OnUi(Action action) => Ui.InvokeAsync(action);
+
+    /// <summary>Runs <paramref name="action"/> on the UI thread and waits until it completes (an async command).</summary>
+    public Task OnUi(Func<Task> action) => Ui.InvokeAsync(action);
+
+    /// <summary>Runs <paramref name="function"/> on the UI thread and waits for its result.</summary>
+    public Task<T> OnUi<T>(Func<Task<T>> function) => Ui.InvokeAsync(function);
 
     /// <summary>Waits until <paramref name="condition"/>, checked on the UI thread, holds.</summary>
     public async Task UntilAsync(Func<bool> condition, string because)

@@ -15,6 +15,9 @@ public interface IPickers
 
     /// <summary>A file the user picks; <see langword="null"/> when they cancel.</summary>
     Task<string?> PickFileAsync();
+
+    /// <summary>Where the user chooses to save a new file, starting from <paramref name="suggestedFileName"/>; <see langword="null"/> when they cancel.</summary>
+    Task<string?> PickSaveFileAsync(string suggestedFileName);
 }
 
 /// <summary>The clipboard.</summary>

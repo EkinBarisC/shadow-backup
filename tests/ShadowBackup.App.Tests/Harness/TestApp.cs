@@ -60,6 +60,9 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The app's settings (notification preferences, "pause all"), in memory.</summary>
     public MemorySettingsStore SettingsStore { get; private init; } = new();
 
+    /// <summary>The per-user Run entry that starts the app in the tray at sign-in.</summary>
+    public MemoryStartup Startup { get; private init; } = new();
+
     /// <summary>The tray's toasts.</summary>
     public ToastNotifier Toasts { get; private init; } = null!;
 
@@ -106,6 +109,7 @@ internal sealed class TestApp : IAsyncDisposable
             var notifications = new RecordingNotifications();
             var clipboard = new RecordingClipboard();
             var settingsStore = new MemorySettingsStore();
+            var startup = new MemoryStartup();
             var appClock = clock ?? TimeProvider.System;
             return await ui.InvokeAsync(() =>
             {
@@ -113,7 +117,7 @@ internal sealed class TestApp : IAsyncDisposable
                 var strings = new ReswStrings();
                 var saveFilePicker = new ScriptedSaveFilePicker();
                 var activity = new ActivityViewModel(session, strings, clipboard, saveFilePicker);
-                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications), activity);
+                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup), activity);
                 var home = new HomeViewModel(session, strings, TimeProvider.System);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 session.Start();
@@ -122,6 +126,7 @@ internal sealed class TestApp : IAsyncDisposable
                     Clipboard = clipboard,
                     SaveFilePicker = saveFilePicker,
                     SettingsStore = settingsStore,
+                    Startup = startup,
                     Toasts = toasts,
                 };
                 app.Diagnostics = new DiagnosticsViewModel(

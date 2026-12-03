@@ -977,4 +977,49 @@
   <data name="Diagnostics_SaveFailed" xml:space="preserve">
     <value>Could not save the diagnostics bundle to {0}: {1}</value>
   </data>
+  <data name="Toast_RunSubject" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Toast_RunFailed_Title" xml:space="preserve">
+    <value>{0} failed</value>
+  </data>
+  <data name="Toast_RunInterrupted_Title" xml:space="preserve">
+    <value>{0} was interrupted</value>
+  </data>
+  <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
+    <value>{0} completed with warnings</value>
+  </data>
+  <data name="Toast_RunSucceeded_Title" xml:space="preserve">
+    <value>{0} succeeded</value>
+  </data>
+  <data name="Toast_OneWarning_Body" xml:space="preserve">
+    <value>1 file or folder could not be backed up. Open the details to see which.</value>
+  </data>
+  <data name="Toast_Warnings_Body" xml:space="preserve">
+    <value>{0} files or folders could not be backed up. Open the details to see which.</value>
+  </data>
+  <data name="Toast_OpenDetails" xml:space="preserve">
+    <value>Open details</value>
+  </data>
+  <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
+    <value>Backing up to {0}</value>
+  </data>
+  <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
+    <value>The drive was connected, so {0} is being backed up. Keep it plugged in until it&apos;s safe to unplug.</value>
+  </data>
+  <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
+    <value>{0} is safe to unplug</value>
+  </data>
+  <data name="Toast_SafeToUnplug_Body" xml:space="preserve">
+    <value>The backup finished and nothing else is using the drive.</value>
+  </data>
+  <data name="Toast_StaleProtection_Title" xml:space="preserve">
+    <value>{0} hasn&apos;t been backed up for {1} days</value>
+  </data>
+  <data name="Toast_StaleProtection_Body" xml:space="preserve">
+    <value>Its last backup was {0}. Open Shadow Backup to see why.</value>
+  </data>
+  <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
+    <value>It has never been backed up. Open Shadow Backup to see why.</value>
+  </data>
 </root>

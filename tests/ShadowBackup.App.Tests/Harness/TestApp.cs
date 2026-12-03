@@ -55,7 +55,13 @@ internal sealed class TestApp : IAsyncDisposable
     public DiagnosticsViewModel Diagnostics { get; private set; } = null!;
 
     /// <summary>The "save as" picker the user answers through.</summary>
-    public ScriptedSaveFilePicker SaveFilePicker { get; } = new();
+    public ScriptedSaveFilePicker SaveFilePicker { get; private init; } = new();
+
+    /// <summary>The app's settings (notification preferences, "pause all"), in memory.</summary>
+    public MemorySettingsStore SettingsStore { get; private init; } = new();
+
+    /// <summary>The tray's toasts.</summary>
+    public ToastNotifier Toasts { get; private init; } = null!;
 
     /// <summary>The Restore screen (timeline, browser, restore), on a clock in a fixed time zone (<see cref="ZonedClock.Istanbul"/>).</summary>
     public RestoreViewModel Restore { get; private set; } = null!;
@@ -82,31 +88,45 @@ internal sealed class TestApp : IAsyncDisposable
     };
 
     /// <summary>The app connected to <paramref name="service"/>; <paramref name="configure"/> adjusts the session's options.</summary>
-    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null)
+    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null, TimeProvider? clock = null)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options));
+        return StartAsync(configure is null ? options : configure(options), clock);
     }
 
-    /// <summary>The app with a session started from <paramref name="options"/>.</summary>
-    public static async Task<TestApp> StartAsync(ServiceSessionOptions options)
+    /// <summary>
+    /// The app with a session started from <paramref name="options"/>; the tray and its toasts run on
+    /// <paramref name="clock"/> (the system clock when <see langword="null"/>).
+    /// </summary>
+    public static async Task<TestApp> StartAsync(ServiceSessionOptions options, TimeProvider? clock = null)
     {
         var ui = new UiThread();
         try
         {
             var notifications = new RecordingNotifications();
             var clipboard = new RecordingClipboard();
+            var settingsStore = new MemorySettingsStore();
+            var appClock = clock ?? TimeProvider.System;
             return await ui.InvokeAsync(() =>
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
                 var strings = new ReswStrings();
-                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications));
+                var saveFilePicker = new ScriptedSaveFilePicker();
+                var activity = new ActivityViewModel(session, strings, clipboard, saveFilePicker);
+                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications), activity);
                 var home = new HomeViewModel(session, strings, TimeProvider.System);
+                var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 session.Start();
-                var app = new TestApp(ui, session, notifications, shell, home) { Clipboard = clipboard };
+                var app = new TestApp(ui, session, notifications, shell, home)
+                {
+                    Clipboard = clipboard,
+                    SaveFilePicker = saveFilePicker,
+                    SettingsStore = settingsStore,
+                    Toasts = toasts,
+                };
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
-                app.Activity = new ActivityViewModel(session, strings, clipboard, app.SaveFilePicker);
+                app.Activity = activity;
                 app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, ZonedClock.Istanbul);
                 app.Plans = new PlansViewModel(session, strings, app.Pickers);
                 return app;
@@ -151,6 +171,7 @@ internal sealed class TestApp : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await Ui.InvokeAsync(Toasts.Dispose);
         await Session.DisposeAsync();
         Ui.Dispose();
         _appLogs.Dispose();

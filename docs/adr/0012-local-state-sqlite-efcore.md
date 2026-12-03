@@ -34,6 +34,13 @@ The cache of repository contents that the decision above allows is built in M3 (
 - **Correctness:** the repository still decides which snapshots exist and who may see them; `Browse` resolves the snapshot from the repository's snapshot list with the owner rules of ADR 0008, then reads trees from the cache, or from the repository for a snapshot not indexed yet (and the reply says the index is still building). A browse never differs from reading the repository, only its speed does.
 - **Privacy:** the cache holds names, sizes and times of every registered repository's snapshots, never content. It stays for a repository whose key was forgotten (the service cannot refresh it then) and goes when the registration is removed.
 
+### Search (issue #53)
+
+- **Names once, in an FTS5 trigram index.** Every distinct entry name is stored once (`Names`) with its folded form (lower case, and the Turkish I, İ, ı and i one letter), and `NameSearch` indexes the folded forms with SQLite's trigram tokenizer, so a substring or the literal runs of a `*`/`?` pattern find candidate names without reading them all; each candidate is then checked against the pattern itself, so the index only narrows. Folding the same way for every caller keeps the cache independent of anyone's language.
+- **Paths are rebuilt upwards.** A matching name's entries are found by name, and their paths are built from each entry's tree up through every folder that holds it to the snapshots whose root it reaches, so a tree shared by many snapshots is still searched once.
+- **The repository still decides.** The snapshots searched are the repository's snapshot list filtered by owner (ADR 0008), plan and time; cached rows of other snapshots are ignored, and snapshots not indexed yet are walked in the repository (the reply says the index is still building). Each hit is one path with every snapshot that holds it, and results stream name by name, so a hit arrives complete.
+- The migration that added this empties the cache once, so the indexer caches every tree again with its names.
+
 ### Prototype (before the rest was built)
 
 A generated history of 1,000,000 files in a two-level folder tree plus one flat folder of 100,000 files, 300 snapshots, 200 files changed at random between snapshots (`IndexPrototype`, `dotnet run -c Release --project benchmarks/ShadowBackup.Benchmarks -- index-prototype`), on a desktop NVMe disk:

@@ -28,6 +28,10 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
         return await db.Repositories.SingleOrDefaultAsync(r => r.Name == trimmed, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Every registration, by name.</summary>
+    public async Task<List<RepositoryRegistration>> ListAsync(CancellationToken cancellationToken) =>
+        [.. (await db.Repositories.ToListAsync(cancellationToken).ConfigureAwait(false)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)];
+
     /// <summary>
     /// Opens a registered repository with its stored master key, connecting its share with the stored credential.
     /// Its storage is always reached as the service account (<see cref="ServiceAccountBackend"/>), even from code that

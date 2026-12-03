@@ -20,6 +20,15 @@ namespace ShadowBackup.Service.Rpc;
 internal sealed partial class SnapshotsRpc(
     RegisteredRepositories registered, IndexStore index, SnapshotIndexer indexer, ILogger<SnapshotsRpc> logger) : Contracts.Snapshots.SnapshotsBase
 {
+    // For the other parts of this class (primary constructor parameters are in scope only in this one).
+    private RegisteredRepositories Registered => registered;
+
+    private IndexStore IndexCache => index;
+
+    private SnapshotIndexer Indexer => indexer;
+
+    private ILogger<SnapshotsRpc> Logger => logger;
+
     [AuthorizeCaller(CallerRequirement.AnyMember)]
     public override async Task<ListSnapshotsReply> List(ListSnapshotsRequest request, ServerCallContext context)
     {

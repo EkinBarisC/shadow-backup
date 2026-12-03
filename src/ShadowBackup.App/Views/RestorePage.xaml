@@ -28,6 +28,14 @@
         </Grid.RowDefinitions>
 
         <TextBlock x:Uid="RestoreTitle" Grid.ColumnSpan="2" Style="{StaticResource TitleTextBlockStyle}" />
+        <!-- Search across snapshots (RestoreSearchPanel); opening a result closes the flyout and shows it in the tree. -->
+        <Button x:Uid="RestoreSearchOpenButton" Grid.Column="1" HorizontalAlignment="Right">
+            <Button.Flyout>
+                <Flyout x:Name="SearchFlyout" Placement="BottomEdgeAlignedRight">
+                    <local:RestoreSearchPanel ResultOpened="OnSearchResultOpened" />
+                </Flyout>
+            </Button.Flyout>
+        </Button>
         <InfoBar
             Grid.Row="1"
             Grid.ColumnSpan="2"
@@ -92,6 +100,14 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="12">
+                <!-- File history of the focused file, in a flyout (FileHistoryPanel). -->
+                <Button x:Uid="RestoreHistoryButton" Command="{x:Bind ViewModel.ShowHistoryCommand}">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <local:FileHistoryPanel />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
                 <TextBlock x:Uid="RestoreIndexBuilding" Visibility="{x:Bind ViewModel.Tree.IndexBuilding, Mode=OneWay}" />
                 <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />

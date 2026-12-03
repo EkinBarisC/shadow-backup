@@ -32,6 +32,7 @@ public sealed partial class PlansViewModel : ObservableObject
         _session = session;
         _strings = strings;
         _pickers = pickers;
+        _session.PropertyChanged += OnSessionChanged;
     }
 
     /// <summary>The plans the user may see, by name.</summary>
@@ -241,6 +242,18 @@ public sealed partial class PlansViewModel : ObservableObject
     {
         RecentRunsPlan = null;
         RecentRuns.Clear();
+    }
+
+    /// <summary>Once the service says whether the user is an administrator, the list shows owners (or stops).</summary>
+    private void OnSessionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ServiceSession.Status) || Plans.Count == 0 || Plans[0].Owner.Length > 0 == ShowsOwners)
+        {
+            return;
+        }
+
+        Plans.ReplaceWith([.. Plans.Select(plan => Item(plan.Info, plan.LastBackup))]);
+        OnPropertyChanged(nameof(ShowsOwners));
     }
 
     private async Task OpenEditorAsync(PlanEditorViewModel editor)

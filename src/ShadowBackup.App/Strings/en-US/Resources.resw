@@ -1476,4 +1476,55 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Setup_PlanName" xml:space="preserve">
     <value>My files</value>
   </data>
+  <data name="SetupTitle.Text" xml:space="preserve">
+    <value>Set up Shadow Backup</value>
+  </data>
+  <data name="SetupDestinationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Drives</value>
+  </data>
+  <data name="SetupRefreshDrivesButton.Content" xml:space="preserve">
+    <value>Refresh drives</value>
+  </data>
+  <data name="SetupUseShare.Content" xml:space="preserve">
+    <value>Back up to a network share instead</value>
+  </data>
+  <data name="SetupSharePath.Header" xml:space="preserve">
+    <value>Share folder</value>
+  </data>
+  <data name="SetupSharePath.PlaceholderText" xml:space="preserve">
+    <value>\\nas\backups\pc</value>
+  </data>
+  <data name="SetupPasswordHint.Text" xml:space="preserve">
+    <value>Your backups are encrypted with this password. You need it, or the recovery key, to restore your files on another PC.</value>
+  </data>
+  <data name="SetupPasswordStrengthLabel.Text" xml:space="preserve">
+    <value>Strength:</value>
+  </data>
+  <data name="SetupConfirmation.Header" xml:space="preserve">
+    <value>Group of the recovery key</value>
+  </data>
+  <data name="SetupSourcesHint.Text" xml:space="preserve">
+    <value>These folders hold your files. Untick what you don't need, or add another folder.</value>
+  </data>
+  <data name="SetupExcludesLabel.Text" xml:space="preserve">
+    <value>Left out of backups</value>
+  </data>
+  <data name="SetupSchedule.Header" xml:space="preserve">
+    <value>Back up</value>
+  </data>
+  <data name="SetupDriveConnect.Content" xml:space="preserve">
+    <value>Also back up when the drive is connected</value>
+  </data>
+  <data name="SetupFirstBackupHint.Text" xml:space="preserve">
+    <value>Your first backup is running. You can close this window: the backup goes on, and Home shows how it went.</value>
+  </data>
+  <data name="SetupCloseButton.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="SetupBackButton.Content" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="SetupNextButton.Content" xml:space="preserve">
+    <value>Next</value>
+  </data>
 </root>

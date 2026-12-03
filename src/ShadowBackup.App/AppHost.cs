@@ -79,6 +79,9 @@ internal static class AppHost
         services.AddSingleton<RepositoriesViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<RestoreViewModel>();
+        services.AddSingleton<IVolumes, WindowsVolumes>();
+        services.AddSingleton<IKnownFolders, WindowsKnownFolders>();
+        services.AddSingleton<SetupWizardViewModel>();
         return builder.Build();
     }
 

@@ -40,6 +40,18 @@ public sealed class RestoreSearchTests : IDisposable
         var second = await BackUpAsync(service, source);
         await using var app = await StartAppAsync(service);
         var search = await app.OnUi(() => app.Restore.Search);
+        await app.OnUi(() => search.Query = "REPORT");
+        // A snapshot not indexed yet is walked in the repository and its results come at the end, all at once: wait
+        // until the service serves the search from its index, name by name.
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The snapshots were not indexed in time.");
+            await Task.Delay(50, Ct);
+            await app.OnUi(() => search.SearchCommand.ExecuteAsync(null));
+        }
+        while (await app.OnUi(() => search.IndexBuilding));
+
         var seen = new List<(int Count, bool Searching)>();
         await app.OnUi(() => search.PropertyChanged += (_, e) =>
         {

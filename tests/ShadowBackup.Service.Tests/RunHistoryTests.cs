@@ -2,6 +2,8 @@ using System.Security.Principal;
 
 using Google.Protobuf.WellKnownTypes;
 
+using Microsoft.EntityFrameworkCore;
+
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.State;
 
@@ -175,6 +177,86 @@ public sealed class RunHistoryTests
             new GetRunRequest { RunId = theirs.Id.ToString(), WarningLimit = 10 }, cancellationToken: Ct).ResponseAsync);
 
         Assert.Equal(Grpc.Core.StatusCode.PermissionDenied, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task Warnings_come_a_page_at_a_time_in_the_order_they_were_recorded()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.CompletedWithWarnings);
+        await PlantAsync(service, run);
+        await PlantWarningsAsync(service, run.Id, Enumerable.Range(1, 5).Select(i => ($@"C:\Data\file{i}.txt", "Skipped: in use")).ToArray());
+
+        var pages = new List<GetRunReply>();
+        var token = string.Empty;
+        do
+        {
+            var page = await GetAsync(service, new GetRunRequest { RunId = run.Id.ToString(), WarningLimit = 2, WarningPageToken = token });
+            pages.Add(page);
+            token = page.NextWarningPageToken;
+        }
+        while (token.Length > 0);
+
+        Assert.Equal([2, 2, 1], pages.Select(p => p.Warnings.Count));
+        Assert.Equal(Enumerable.Range(1, 5).Select(i => $@"C:\Data\file{i}.txt"), pages.SelectMany(p => p.Warnings).Select(w => w.Path));
+        Assert.All(pages, p => Assert.Equal(run.Id.ToString(), p.Run.Id));
+    }
+
+    [Fact]
+    public async Task Without_a_warning_limit_every_warning_comes_at_once()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.CompletedWithWarnings);
+        await PlantAsync(service, run);
+        await PlantWarningsAsync(service, run.Id, Enumerable.Range(1, 300).Select(i => ($"f{i}", "Skipped")).ToArray());
+
+        var reply = await GetAsync(service, new GetRunRequest { RunId = run.Id.ToString() });
+
+        Assert.Equal(300, reply.Warnings.Count);
+        Assert.Empty(reply.NextWarningPageToken);
+    }
+
+    [Fact]
+    public async Task The_warning_filter_keeps_warnings_whose_path_or_message_contains_the_text_ignoring_case_across_pages()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.CompletedWithWarnings);
+        await PlantAsync(service, run);
+        await PlantWarningsAsync(service, run.Id,
+            (@"C:\Photos\a.jpg", "Skipped: in use"),
+            (@"C:\Data\b.txt", "Skipped: access denied"),
+            (@"C:\PHOTOS\c.jpg", "Skipped: access denied"),
+            (@"C:\Data\d.txt", "Skipped: in use"),
+            (string.Empty, "The photos folder was renamed during the backup"));
+
+        var first = await GetAsync(service, new GetRunRequest { RunId = run.Id.ToString(), WarningFilter = "photos", WarningLimit = 2 });
+        var second = await GetAsync(service, new GetRunRequest
+        {
+            RunId = run.Id.ToString(), WarningFilter = "photos", WarningLimit = 2, WarningPageToken = first.NextWarningPageToken,
+        });
+        var denied = await GetAsync(service, new GetRunRequest { RunId = run.Id.ToString(), WarningFilter = "ACCESS DENIED" });
+
+        Assert.Equal([@"C:\Photos\a.jpg", @"C:\PHOTOS\c.jpg", string.Empty], first.Warnings.Concat(second.Warnings).Select(w => w.Path));
+        Assert.Empty(second.NextWarningPageToken);
+        Assert.Equal([@"C:\Data\b.txt", @"C:\PHOTOS\c.jpg"], denied.Warnings.Select(w => w.Path));
+    }
+
+    private static async Task<GetRunReply> GetAsync(ServiceTestHost service, GetRunRequest request) =>
+        await service.RunsClient().GetAsync(request, cancellationToken: Ct);
+
+    private static async Task PlantWarningsAsync(ServiceTestHost service, Guid runId, params (string Path, string Message)[] warnings)
+    {
+        await using var db = StateDatabase.Open(service.DataDirectory);
+        db.RunWarnings.AddRange(warnings.Select((w, i) => new RunWarningRecord
+        {
+            RunId = runId,
+            Sequence = i + 1,
+            Path = w.Path.Length == 0 ? null : w.Path,
+            Message = w.Message,
+        }));
+        var run = await db.Runs.SingleAsync(r => r.Id == runId, Ct);
+        run.WarningCount = warnings.Length;
+        await db.SaveChangesAsync(Ct);
     }
 
     private static DateTimeOffset StartedAt(RunInfo run) => run.StartedAt.ToDateTimeOffset();

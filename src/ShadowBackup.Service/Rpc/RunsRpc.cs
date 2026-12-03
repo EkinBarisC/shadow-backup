@@ -328,11 +328,50 @@ internal sealed partial class RunsRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var id = await ResolveRunIdAsync(request.RunId, caller, context.CancellationToken).ConfigureAwait(false);
-        var (run, warnings) = await LoadAsync(id, caller, context.CancellationToken).ConfigureAwait(false);
+        var run = await LoadRunAsync(id, caller, context.CancellationToken).ConfigureAwait(false);
+
+        var warnings = db.RunWarnings.AsNoTracking().Where(w => w.RunId == id);
+        if (request.WarningPageToken.Length > 0)
+        {
+            var after = int.TryParse(request.WarningPageToken, NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)
+                ? sequence
+                : throw Invalid("The warning page token is not one this service gave; read the warnings again from the first page.");
+            warnings = warnings.Where(w => w.Sequence > after);
+        }
+
+        // The text filter runs here rather than in SQLite, whose LIKE folds only ASCII case. Warnings stream in order,
+        // so a page reads only as far as it needs.
+        var filter = request.WarningFilter.Trim();
+        var limit = request.WarningLimit == 0 ? int.MaxValue : (int)Math.Min(request.WarningLimit, int.MaxValue - 1);
+        var page = new List<RunWarningRecord>();
+        var more = false;
+        await foreach (var warning in warnings.OrderBy(w => w.Sequence).AsAsyncEnumerable().WithCancellation(context.CancellationToken).ConfigureAwait(false))
+        {
+            if (filter.Length > 0 && !Contains(warning.Path, filter) && !Contains(warning.Message, filter))
+            {
+                continue;
+            }
+
+            if (page.Count == limit)
+            {
+                more = true;
+                break;
+            }
+
+            page.Add(warning);
+        }
 
         var reply = new GetRunReply { Run = ToInfo(run) };
-        reply.Warnings.AddRange(warnings.Select(ToWarning));
+        reply.Warnings.AddRange(page.Select(ToWarning));
+        if (more)
+        {
+            reply.NextWarningPageToken = page[^1].Sequence.ToString(CultureInfo.InvariantCulture);
+        }
+
         return reply;
+
+        static bool Contains(string? text, string value) =>
+            text is not null && CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, value, CompareOptions.IgnoreCase) >= 0;
     }
 
     /// <summary>
@@ -470,13 +509,19 @@ internal sealed partial class RunsRpc(
         };
     }
 
-    /// <summary>A run from history with its warnings in order; refused unless the caller owns it or is an administrator.</summary>
-    private async Task<(RunRecord Run, List<RunWarningRecord> Warnings)> LoadAsync(Guid id, Caller caller, CancellationToken cancellationToken)
+    /// <summary>A run from history; refused unless the caller owns it or is an administrator.</summary>
+    private async Task<RunRecord> LoadRunAsync(Guid id, Caller caller, CancellationToken cancellationToken)
     {
         var run = await db.Runs.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false)
             ?? throw NoSuchRun(id.ToString("D"));
         caller.DemandOwnerOrAdministrator(run.OwnerSid, $"run {Short(id)}");
+        return run;
+    }
 
+    /// <summary>A run from history with its warnings in order; refused unless the caller owns it or is an administrator.</summary>
+    private async Task<(RunRecord Run, List<RunWarningRecord> Warnings)> LoadAsync(Guid id, Caller caller, CancellationToken cancellationToken)
+    {
+        var run = await LoadRunAsync(id, caller, cancellationToken).ConfigureAwait(false);
         var warnings = await db.RunWarnings.AsNoTracking()
             .Where(w => w.RunId == id)
             .OrderBy(w => w.Sequence)

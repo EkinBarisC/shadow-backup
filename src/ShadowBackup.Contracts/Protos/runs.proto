@@ -31,10 +31,12 @@ service Runs {
   // Asks a run in progress to stop; it ends Cancelled and leaves no snapshot. Its owner or an administrator.
   rpc Cancel(CancelRunRequest) returns (CancelRunReply);
 
-  // Run history, newest first: the caller's runs, or every run for an administrator. Any member may call it.
+  // Run history, newest first: the caller's runs, or every run for an administrator, optionally filtered, a page at a
+  // time. Any member may call it.
   rpc List(ListRunsRequest) returns (ListRunsReply);
 
-  // One run with every warning it recorded. Its owner or an administrator.
+  // One run with the warnings it recorded (all of them, or a page at a time, optionally only those containing some
+  // text). Its owner or an administrator.
   rpc Get(GetRunRequest) returns (GetRunReply);
 
   // Verifies a registered repository as a run and streams its events, as Backup does; RunEvent.verify carries the
@@ -138,20 +140,46 @@ message CancelRunReply {
 message ListRunsRequest {
   // At most this many runs, newest first; 0 for the service's default (50).
   uint32 limit = 1;
+  // Only the runs of this plan: its ID, or its name as the run recorded it (kept after the plan is deleted). Empty for
+  // any.
+  string plan = 2;
+  // Only the runs into this repository: its ID, or its name as the run recorded it. Empty for any.
+  string repository = 3;
+  // Only runs of these kinds; none for any.
+  repeated RunKind kinds = 4;
+  // Only runs with these statuses (RUN_STATUS_RUNNING for runs in progress); none for any.
+  repeated RunStatus outcomes = 5;
+  // Only runs that started at or after this time; unset for no lower bound.
+  google.protobuf.Timestamp from = 6;
+  // Only runs that started before this time; unset for no upper bound.
+  google.protobuf.Timestamp to = 7;
+  // The next_page_token of the previous page (with the same filters); empty for the first page. Paging is stable:
+  // runs that start after the first page never shift the later pages.
+  string page_token = 8;
 }
 
 message ListRunsReply {
   repeated RunInfo runs = 1;
+  // Pass as page_token for the next page; empty when this is the last.
+  string next_page_token = 2;
 }
 
 message GetRunRequest {
   // A run ID, or a prefix of one that matches exactly one run the caller may see.
   string run_id = 1;
+  // At most this many warnings, in the order they were recorded; 0 for all of them.
+  uint32 warning_limit = 2;
+  // The next_warning_page_token of the previous page (with the same filter); empty for the first page.
+  string warning_page_token = 3;
+  // Only warnings whose path or message contains this text, ignoring case; empty for all.
+  string warning_filter = 4;
 }
 
 message GetRunReply {
   RunInfo run = 1;
   repeated RunWarning warnings = 2;
+  // Pass as warning_page_token for the next page of warnings; empty when this is the last.
+  string next_warning_page_token = 3;
 }
 
 // One event of a run's feed.

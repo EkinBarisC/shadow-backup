@@ -16,7 +16,14 @@ internal sealed class UiThread : IDisposable
 
     public UiThread()
     {
-        _thread = new Thread(Pump) { IsBackground = true, Name = "Test UI thread" };
+        // English formatting, to match the English resources the tests read, whatever the machine's culture.
+        _thread = new Thread(Pump)
+        {
+            IsBackground = true,
+            Name = "Test UI thread",
+            CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+            CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+        };
         _thread.Start();
     }
 

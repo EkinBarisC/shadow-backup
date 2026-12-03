@@ -59,6 +59,7 @@ internal static class AppHost
         services.AddSingleton<ISaveFilePicker>(provider => provider.GetRequiredService<SaveFilePicker>());
         services.AddSingleton(new AppLogs(AppDataFolder.LogsDirectory));
         services.AddSingleton<DiagnosticsViewModel>();
+        services.AddSingleton<ActivityViewModel>();
         services.AddSingleton<ShellViewModel>();
         return builder.Build();
     }

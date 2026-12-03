@@ -189,6 +189,223 @@
     <value>The test notification reached the app.</value>
   </data>
 
+  <!-- Activity -->
+  <data name="ActivityPlanFilter.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="ActivityRepositoryFilter.Header" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="ActivityKindFilter.Header" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="ActivityOutcomeFilter.Header" xml:space="preserve">
+    <value>Outcome</value>
+  </data>
+  <data name="ActivityFromDate.Header" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="ActivityToDate.Header" xml:space="preserve">
+    <value>To</value>
+  </data>
+  <data name="ActivityClearFiltersButton.Content" xml:space="preserve">
+    <value>Clear filters</value>
+  </data>
+  <data name="ActivityRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="ActivityRunList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run history</value>
+  </data>
+  <data name="RunDetailsCloseButton.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="RunDetailsCopyButton.Content" xml:space="preserve">
+    <value>Copy warnings</value>
+  </data>
+  <data name="RunDetailsExportButton.Content" xml:space="preserve">
+    <value>Export warnings…</value>
+  </data>
+  <data name="RunDetailsSearch.Header" xml:space="preserve">
+    <value>Search warnings</value>
+  </data>
+  <data name="RunDetailsWarningList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Warnings</value>
+  </data>
+  <data name="Activity_AllPlans" xml:space="preserve">
+    <value>All plans</value>
+  </data>
+  <data name="Activity_AllRepositories" xml:space="preserve">
+    <value>All repositories</value>
+  </data>
+  <data name="Activity_AllKinds" xml:space="preserve">
+    <value>All kinds</value>
+  </data>
+  <data name="Activity_AllOutcomes" xml:space="preserve">
+    <value>All outcomes</value>
+  </data>
+
+  <!-- Run details -->
+  <data name="RunDetails_NoWarnings" xml:space="preserve">
+    <value>No warnings</value>
+  </data>
+  <data name="RunDetails_OneWarning" xml:space="preserve">
+    <value>1 warning</value>
+  </data>
+  <data name="RunDetails_Warnings" xml:space="preserve">
+    <value>{0:N0} warnings</value>
+  </data>
+
+  <data name="RunDetails_BackupProgress" xml:space="preserve">
+    <value>{0:N0} files, {1} read</value>
+  </data>
+  <data name="RunDetails_RestoreProgress" xml:space="preserve">
+    <value>{0:N0} of {1:N0} files, {2} of {3}</value>
+  </data>
+  <data name="RunDetails_CsvPath" xml:space="preserve">
+    <value>Path</value>
+    <comment>Column header of an exported warnings CSV file.</comment>
+  </data>
+  <data name="RunDetails_CsvMessage" xml:space="preserve">
+    <value>Message</value>
+    <comment>Column header of an exported warnings CSV file.</comment>
+  </data>
+  <data name="RunDetails_ExportedOne" xml:space="preserve">
+    <value>Saved 1 warning to {0}</value>
+  </data>
+  <data name="RunDetails_Exported" xml:space="preserve">
+    <value>Saved {0:N0} warnings to {1}</value>
+  </data>
+  <data name="RunDetails_ExportFailed" xml:space="preserve">
+    <value>The warnings could not be saved: {0}</value>
+  </data>
+
+  <!-- Runs in words (RunText) -->
+  <data name="Run_Kind_Unspecified" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Run_Kind_Backup" xml:space="preserve">
+    <value>Backup</value>
+  </data>
+  <data name="Run_Kind_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="Run_Kind_Verify" xml:space="preserve">
+    <value>Verify</value>
+  </data>
+  <data name="Run_Kind_Forget" xml:space="preserve">
+    <value>Forget</value>
+  </data>
+  <data name="Run_Kind_Prune" xml:space="preserve">
+    <value>Prune</value>
+  </data>
+  <data name="Run_Kind_ChangePassword" xml:space="preserve">
+    <value>Password change</value>
+  </data>
+  <data name="Run_Kind_NewRecoveryKey" xml:space="preserve">
+    <value>New recovery key</value>
+  </data>
+  <data name="Run_Status_Unspecified" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Run_Status_Running" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="Run_Status_Succeeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="Run_Status_CompletedWithWarnings" xml:space="preserve">
+    <value>Completed with warnings</value>
+  </data>
+  <data name="Run_Status_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Run_Status_Cancelled" xml:space="preserve">
+    <value>Cancelled</value>
+  </data>
+  <data name="Run_Status_Interrupted" xml:space="preserve">
+    <value>Interrupted</value>
+  </data>
+  <data name="Run_Status_Skipped" xml:space="preserve">
+    <value>Skipped</value>
+  </data>
+  <data name="Run_Trigger_Manual" xml:space="preserve">
+    <value>Manual</value>
+  </data>
+  <data name="Run_Trigger_Schedule" xml:space="preserve">
+    <value>Scheduled</value>
+  </data>
+  <data name="Run_Trigger_CatchUp" xml:space="preserve">
+    <value>Catch-up</value>
+  </data>
+  <data name="Run_Trigger_DriveConnect" xml:space="preserve">
+    <value>Drive connected</value>
+  </data>
+  <data name="Run_Trigger_Retention" xml:space="preserve">
+    <value>Retention</value>
+  </data>
+  <data name="Run_NoPlan" xml:space="preserve">
+    <value>No plan</value>
+  </data>
+  <data name="Run_Explanation_Skipped" xml:space="preserve">
+    <value>A condition held this scheduled run back: {0} The plan runs once the condition clears.</value>
+    <comment>{0} is the service's reason, a sentence.</comment>
+  </data>
+  <data name="Run_Explanation_Interrupted" xml:space="preserve">
+    <value>The service stopped in the middle of this run (a shutdown, a crash or a power loss). The next backup reuses the data it already stored.</value>
+  </data>
+  <data name="Run_Explanation_Retention" xml:space="preserve">
+    <value>Applied the plan's retention policy after its backup.</value>
+  </data>
+  <data name="Run_Explanation_Maintenance" xml:space="preserve">
+    <value>Repository maintenance the service runs on its own schedule.</value>
+  </data>
+  <data name="Run_Explanation_CatchUp" xml:space="preserve">
+    <value>It came due while the PC was off or asleep, so it ran late.</value>
+  </data>
+  <data name="Run_Explanation_DriveConnect" xml:space="preserve">
+    <value>Started when the destination drive was connected.</value>
+  </data>
+  <data name="Run_Summary_Backup" xml:space="preserve">
+    <value>{0:N0} files, {1} read, {2} added</value>
+  </data>
+  <data name="Run_Summary_Restore" xml:space="preserve">
+    <value>{0:N0} files restored, {1} written</value>
+  </data>
+  <data name="Run_Summary_Verify" xml:space="preserve">
+    <value>{0:N0} packs checked, {1:N0} problems found</value>
+  </data>
+  <data name="Run_Summary_Prune" xml:space="preserve">
+    <value>{0} freed</value>
+  </data>
+  <data name="Run_Summary_Forget" xml:space="preserve">
+    <value>{0:N0} snapshots removed, {1:N0} kept</value>
+  </data>
+  <data name="Duration_Seconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="Duration_Minutes" xml:space="preserve">
+    <value>{0} min {1} s</value>
+  </data>
+  <data name="Duration_Hours" xml:space="preserve">
+    <value>{0} h {1} min</value>
+  </data>
+  <data name="Size_Bytes" xml:space="preserve">
+    <value>{0:N0} bytes</value>
+  </data>
+  <data name="Size_KB" xml:space="preserve">
+    <value>{0:N1} KB</value>
+  </data>
+  <data name="Size_MB" xml:space="preserve">
+    <value>{0:N1} MB</value>
+  </data>
+  <data name="Size_GB" xml:space="preserve">
+    <value>{0:N1} GB</value>
+  </data>
+  <data name="Size_TB" xml:space="preserve">
+    <value>{0:N1} TB</value>
+  </data>
+
   <!-- Settings: the diagnostics bundle -->
   <data name="SettingsDiagnosticsHeader.Text" xml:space="preserve">
     <value>Diagnostics</value>

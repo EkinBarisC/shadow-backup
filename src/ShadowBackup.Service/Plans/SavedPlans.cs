@@ -123,7 +123,10 @@ internal sealed class SavedPlans(StateDbContext db)
             problems.Add($"No folder or file exists at {Join(missing)}.");
         }
 
-        throw Invalid($"The plan was not saved. {string.Join(' ', problems)}");
+        // Each source's own error too, for a client to show beside it.
+        var violations = unreadable.Select(source => new Contracts.FieldViolation { Field = Contracts.PlanFields.Sources, Value = source, Message = $"Your account cannot read '{source}'." })
+            .Concat(missing.Select(source => new Contracts.FieldViolation { Field = Contracts.PlanFields.Sources, Value = source, Message = $"No folder or file exists at '{source}'." }));
+        throw Contracts.FieldViolationTrailer.Refusal(StatusCode.InvalidArgument, $"The plan was not saved. {string.Join(' ', problems)}", [.. violations]);
     }
 
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);

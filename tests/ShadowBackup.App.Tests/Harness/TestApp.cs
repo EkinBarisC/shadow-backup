@@ -30,6 +30,12 @@ internal sealed class TestApp : IAsyncDisposable
 
     public RecordingClipboard Clipboard { get; private init; } = new();
 
+    /// <summary>Plans: the list, the create/edit form and the plan actions.</summary>
+    public PlansViewModel Plans { get; private set; } = null!;
+
+    /// <summary>The folder and file pickers the user answers through.</summary>
+    public ScriptedPickers Pickers { get; } = new();
+
     /// <summary>Activity: run history and run details.</summary>
     public ActivityViewModel Activity { get; private set; } = null!;
 
@@ -93,6 +99,7 @@ internal sealed class TestApp : IAsyncDisposable
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
                 app.Activity = new ActivityViewModel(session, strings, clipboard, app.SaveFilePicker);
+                app.Plans = new PlansViewModel(session, strings, app.Pickers);
                 return app;
             });
         }

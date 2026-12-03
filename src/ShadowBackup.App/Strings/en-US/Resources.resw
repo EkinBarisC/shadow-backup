@@ -121,6 +121,285 @@
   <data name="PlansTitle.Text" xml:space="preserve">
     <value>Plans</value>
   </data>
+  <data name="Plans_Editor_NewTitle" xml:space="preserve">
+    <value>New plan</value>
+  </data>
+  <data name="Plans_Editor_EditTitle" xml:space="preserve">
+    <value>Edit plan</value>
+  </data>
+  <data name="Plans_ExcludePreset_Caches" xml:space="preserve">
+    <value>Caches</value>
+  </data>
+  <data name="Plans_ExcludePreset_Temporary" xml:space="preserve">
+    <value>Temporary files</value>
+  </data>
+  <data name="Plans_ExcludePreset_BuildOutput" xml:space="preserve">
+    <value>Build output</value>
+  </data>
+  <data name="Plans_ExcludePreset_NodeModules" xml:space="preserve">
+    <value>node_modules folders</value>
+  </data>
+  <data name="Plans_ExcludePreset_RecycleBin" xml:space="preserve">
+    <value>Recycle bin</value>
+  </data>
+  <data name="Plans_ExcludeSyntaxHint" xml:space="preserve">
+    <value>One pattern per line. * matches within a folder or file name, ? one character, ** any number of folders. A pattern without a drive (node_modules, *.log) matches at any depth; an excluded folder is skipped with everything in it.</value>
+  </data>
+  <data name="Plans_TriggerKind_Interval" xml:space="preserve">
+    <value>Every</value>
+  </data>
+  <data name="Plans_TriggerKind_Daily" xml:space="preserve">
+    <value>Daily</value>
+  </data>
+  <data name="Plans_TriggerKind_Weekly" xml:space="preserve">
+    <value>Weekly</value>
+  </data>
+  <data name="Plans_IntervalUnit_Minutes" xml:space="preserve">
+    <value>minutes</value>
+  </data>
+  <data name="Plans_IntervalUnit_Hours" xml:space="preserve">
+    <value>hours</value>
+  </data>
+  <data name="Plans_RepositoryGone" xml:space="preserve">
+    <value>Repository no longer registered</value>
+  </data>
+  <data name="Plans_Status_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="Plans_Status_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Plans_Status_Waiting" xml:space="preserve">
+    <value>Waiting for its conditions</value>
+  </data>
+  <data name="Plans_LastResult" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Plans_LastResult_Never" xml:space="preserve">
+    <value>Never backed up</value>
+  </data>
+  <data name="Plans_NextRun_Paused" xml:space="preserve">
+    <value>Paused: no scheduled runs</value>
+  </data>
+  <data name="Plans_NextRun_DriveConnect" xml:space="preserve">
+    <value>When its drive is connected</value>
+  </data>
+  <data name="Plans_NextRun_None" xml:space="preserve">
+    <value>Not scheduled</value>
+  </data>
+  <data name="Plans_Owner" xml:space="preserve">
+    <value>Owner: {0}</value>
+  </data>
+  <data name="Plans_DeleteConfirmation" xml:space="preserve">
+    <value>Delete the plan "{0}"? Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
+  </data>
+  <data name="Retention_Keeps" xml:space="preserve">
+    <value>Keeps {0}.</value>
+  </data>
+  <data name="Retention_KeepsNothing" xml:space="preserve">
+    <value>Keeps no snapshots.</value>
+  </data>
+  <data name="List_Separator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="List_Last" xml:space="preserve">
+    <value>{0} and {1}</value>
+  </data>
+  <data name="Retention_Last_One" xml:space="preserve">
+    <value>the last snapshot</value>
+  </data>
+  <data name="Retention_Last_Many" xml:space="preserve">
+    <value>the last {0} snapshots</value>
+  </data>
+  <data name="Retention_Last_Forever" xml:space="preserve">
+    <value>every snapshot</value>
+  </data>
+  <data name="Retention_Hourly_One" xml:space="preserve">
+    <value>one for the last hour</value>
+  </data>
+  <data name="Retention_Hourly_Many" xml:space="preserve">
+    <value>one an hour for the last {0} hours</value>
+  </data>
+  <data name="Retention_Hourly_Forever" xml:space="preserve">
+    <value>one an hour forever</value>
+  </data>
+  <data name="Retention_Daily_One" xml:space="preserve">
+    <value>one for the last day</value>
+  </data>
+  <data name="Retention_Daily_Many" xml:space="preserve">
+    <value>one a day for the last {0} days</value>
+  </data>
+  <data name="Retention_Daily_Forever" xml:space="preserve">
+    <value>one a day forever</value>
+  </data>
+  <data name="Retention_Weekly_One" xml:space="preserve">
+    <value>one for the last week</value>
+  </data>
+  <data name="Retention_Weekly_Many" xml:space="preserve">
+    <value>one a week for the last {0} weeks</value>
+  </data>
+  <data name="Retention_Weekly_Forever" xml:space="preserve">
+    <value>one a week forever</value>
+  </data>
+  <data name="Retention_Monthly_One" xml:space="preserve">
+    <value>one for the last month</value>
+  </data>
+  <data name="Retention_Monthly_Many" xml:space="preserve">
+    <value>one a month for the last {0} months</value>
+  </data>
+  <data name="Retention_Monthly_Forever" xml:space="preserve">
+    <value>one a month forever</value>
+  </data>
+  <data name="Retention_Yearly_One" xml:space="preserve">
+    <value>one for the last year</value>
+  </data>
+  <data name="Retention_Yearly_Many" xml:space="preserve">
+    <value>one a year for the last {0} years</value>
+  </data>
+  <data name="Retention_Yearly_Forever" xml:space="preserve">
+    <value>one a year forever</value>
+  </data>
+  <data name="PlansNewButton.Content" xml:space="preserve">
+    <value>New plan</value>
+  </data>
+  <data name="PlansRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="PlansList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="PlansLastResultLabel.Text" xml:space="preserve">
+    <value>Last backup:</value>
+  </data>
+  <data name="PlansNextRunLabel.Text" xml:space="preserve">
+    <value>Next run:</value>
+  </data>
+  <data name="PlansRunNowButton.Content" xml:space="preserve">
+    <value>Back up now</value>
+  </data>
+  <data name="PlansEditButton.Content" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="PlansPauseButton.Content" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="PlansResumeButton.Content" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="PlansRecentRunsButton.Content" xml:space="preserve">
+    <value>Recent runs</value>
+  </data>
+  <data name="PlansDeleteButton.Content" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="PlansRecentRunsTitle.Text" xml:space="preserve">
+    <value>Recent runs of</value>
+  </data>
+  <data name="PlansCloseRecentRunsButton.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="PlansRecentRunsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Recent runs of the plan</value>
+  </data>
+  <data name="Plans_DeleteTitle" xml:space="preserve">
+    <value>Delete this plan?</value>
+  </data>
+  <data name="Plans_DeleteConfirm" xml:space="preserve">
+    <value>Delete plan</value>
+  </data>
+  <data name="Plans_DeleteCancel" xml:space="preserve">
+    <value>Keep plan</value>
+  </data>
+  <data name="PlanEditorName.Header" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="PlanEditorSourcesLabel.Text" xml:space="preserve">
+    <value>Folders and files to back up</value>
+  </data>
+  <data name="PlanEditorRemoveSourceButton.Content" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="PlanEditorAddSourceButton.Content" xml:space="preserve">
+    <value>Add folder…</value>
+  </data>
+  <data name="PlanEditorExcludesLabel.Text" xml:space="preserve">
+    <value>Leave out</value>
+  </data>
+  <data name="PlanEditorCustomExcludes.Header" xml:space="preserve">
+    <value>More patterns to leave out</value>
+  </data>
+  <data name="PlanEditorRepository.Header" xml:space="preserve">
+    <value>Back up to</value>
+  </data>
+  <data name="PlanEditorTriggersLabel.Text" xml:space="preserve">
+    <value>When to back up</value>
+  </data>
+  <data name="PlanEditorTriggerKind.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Trigger</value>
+  </data>
+  <data name="PlanEditorTriggerEvery.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Every</value>
+  </data>
+  <data name="PlanEditorTriggerUnit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Unit</value>
+  </data>
+  <data name="PlanEditorTriggerTime.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Time of day</value>
+  </data>
+  <data name="PlanEditorRemoveTriggerButton.Content" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="PlanEditorAddTriggerButton.Content" xml:space="preserve">
+    <value>Add a time</value>
+  </data>
+  <data name="PlanEditorDriveConnect.Content" xml:space="preserve">
+    <value>When the backup drive is connected</value>
+  </data>
+  <data name="PlanEditorConditionsLabel.Text" xml:space="preserve">
+    <value>Conditions</value>
+  </data>
+  <data name="PlanEditorNotOnBattery.Content" xml:space="preserve">
+    <value>Not while on battery</value>
+  </data>
+  <data name="PlanEditorNotOnMetered.Content" xml:space="preserve">
+    <value>Not on a metered connection (cloud destinations)</value>
+  </data>
+  <data name="PlanEditorRetentionLabel.Text" xml:space="preserve">
+    <value>Keep snapshots</value>
+  </data>
+  <data name="PlanEditorRetentionHint.Text" xml:space="preserve">
+    <value>For each rule, how many to keep. Leave a box empty to keep without limit; 0 turns the rule off.</value>
+  </data>
+  <data name="PlanEditorKeepLast.Header" xml:space="preserve">
+    <value>Last</value>
+  </data>
+  <data name="PlanEditorKeepHourly.Header" xml:space="preserve">
+    <value>Hourly</value>
+  </data>
+  <data name="PlanEditorKeepDaily.Header" xml:space="preserve">
+    <value>Daily</value>
+  </data>
+  <data name="PlanEditorKeepWeekly.Header" xml:space="preserve">
+    <value>Weekly</value>
+  </data>
+  <data name="PlanEditorKeepMonthly.Header" xml:space="preserve">
+    <value>Monthly</value>
+  </data>
+  <data name="PlanEditorKeepYearly.Header" xml:space="preserve">
+    <value>Yearly</value>
+  </data>
+  <data name="PlanEditorCloudOnly.Content" xml:space="preserve">
+    <value>Also back up cloud-only files</value>
+  </data>
+  <data name="PlanEditorCloudOnlyHint.Text" xml:space="preserve">
+    <value>Files that OneDrive and similar services keep only online are skipped by default. Backing them up downloads them to this PC first.</value>
+  </data>
+  <data name="PlanEditorSaveButton.Content" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="PlanEditorCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
   <data name="RepositoriesTitle.Text" xml:space="preserve">
     <value>Repositories</value>
   </data>

@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+// Which fields of a request a refusal is about, so a client can show each error beside the field that failed instead
+// of re-implementing the service's rules. The service sends it, besides the status message (which says the same in one
+// sentence), as the binary trailer "shadowbackup-field-violations-bin" (FieldViolationTrailer in C#).
+message FieldViolations {
+  repeated FieldViolation violations = 1;
+}
+
+message FieldViolation {
+  // The field of the request: for a plan definition "name", "sources", "excludes", "repository", "triggers" or
+  // "retention" (PlanFields in C#).
+  string field = 1;
+  // For a repeated field, the value the error is about (for example the source path); empty for the field as a whole.
+  string value = 2;
+  // The error, for the user.
+  string message = 3;
+}

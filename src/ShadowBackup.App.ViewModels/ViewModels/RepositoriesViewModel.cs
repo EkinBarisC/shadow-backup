@@ -1,0 +1,570 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Security.Principal;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+
+using Grpc.Core;
+
+using ShadowBackup.App.Services;
+using ShadowBackup.App.Shell;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App.ViewModels;
+
+/// <summary>
+/// Repositories: everything <c>repo</c> does. The list shows each registered repository's destination, usage, whether
+/// its key is stored and its maintenance schedule, kept current by the event feed. Any member can add one (create or
+/// attach), forget a key and unlock it again, make a new recovery key (shown once) and verify on demand; changing the
+/// password, removing a registration and editing maintenance need an administrator, so for anyone else they are
+/// disabled with "Restart as administrator" (an elevated, window-only instance).
+/// </summary>
+public sealed partial class RepositoriesViewModel : ObservableObject
+{
+    /// <summary>The share of packs an on-demand data verify reads, as the default maintenance schedule does.</summary>
+    public const double DataSampleShare = 0.05;
+
+    private readonly ServiceSession _session;
+    private readonly IStrings _strings;
+    private readonly IPickers _pickers;
+    private readonly IClipboard _clipboard;
+    private readonly ISaveFilePicker _saveFilePicker;
+    private readonly IPrinter _printer;
+    private readonly IElevation _elevation;
+    private readonly string _callerSid;
+    private readonly Dictionary<string, MaintenanceInfo> _maintenance = new(StringComparer.Ordinal);
+
+    public RepositoriesViewModel(
+        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, ISaveFilePicker saveFilePicker, IPrinter printer, IElevation elevation)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(strings);
+        ArgumentNullException.ThrowIfNull(pickers);
+        ArgumentNullException.ThrowIfNull(clipboard);
+        ArgumentNullException.ThrowIfNull(saveFilePicker);
+        ArgumentNullException.ThrowIfNull(printer);
+        ArgumentNullException.ThrowIfNull(elevation);
+        _session = session;
+        _strings = strings;
+        _pickers = pickers;
+        _clipboard = clipboard;
+        _saveFilePicker = saveFilePicker;
+        _printer = printer;
+        _elevation = elevation;
+        using (var identity = WindowsIdentity.GetCurrent())
+        {
+            _callerSid = identity.User!.Value;
+        }
+
+        _session.Live.Changed += OnLiveChanged;
+        _session.PropertyChanged += OnSessionChanged;
+        Sync();
+    }
+
+    /// <summary>The registered repositories, by name.</summary>
+    public ObservableCollection<RepositoryItem> Repositories { get; } = [];
+
+    /// <summary>Whether the service treats the user as an administrator.</summary>
+    public bool IsAdministrator => _session.Status?.CallerIsAdministrator == true;
+
+    public bool CanChangePassword => IsAdministrator;
+
+    public bool CanRemove => IsAdministrator;
+
+    public bool CanEditMaintenance => IsAdministrator;
+
+    /// <summary>Whether the administrator-only actions are unavailable, so "Restart as administrator" is offered.</summary>
+    public bool NeedsAdministrator => _session.Status is not null && !IsAdministrator;
+
+    /// <summary>Why the administrator-only actions are unavailable, and how to get them.</summary>
+    public string AdministratorNote => _strings.Text("Repositories_AdministratorNote");
+
+    /// <summary>Why the last action failed; empty when it did not.</summary>
+    [ObservableProperty]
+    public partial string ErrorMessage { get; private set; } = string.Empty;
+
+    /// <summary>The "add repository" form when open.</summary>
+    [ObservableProperty]
+    public partial AddRepositoryViewModel? Add { get; private set; }
+
+    /// <summary>A recovery key being shown, once; <see langword="null"/> otherwise.</summary>
+    [ObservableProperty]
+    public partial RecoveryKeyViewModel? RecoveryKey { get; private set; }
+
+    [ObservableProperty]
+    public partial RepositoryItem? PendingForgetKey { get; private set; }
+
+    /// <summary>What forgetting <see cref="PendingForgetKey"/>'s key stops, to confirm.</summary>
+    [ObservableProperty]
+    public partial string ForgetKeyConfirmation { get; private set; } = string.Empty;
+
+    /// <summary>The repository being unlocked with its password.</summary>
+    [ObservableProperty]
+    public partial RepositoryItem? PendingUnlock { get; private set; }
+
+    [ObservableProperty]
+    public partial string UnlockPassword { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string UnlockError { get; private set; } = string.Empty;
+
+    /// <summary>The repository whose password is being changed (administrators).</summary>
+    [ObservableProperty]
+    public partial RepositoryItem? PendingChangePassword { get; private set; }
+
+    [ObservableProperty]
+    public partial string NewPassword { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ConfirmNewPassword { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string PasswordError { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial RepositoryItem? PendingRemove { get; private set; }
+
+    /// <summary>What removing <see cref="PendingRemove"/> does (its backups stay), to confirm.</summary>
+    [ObservableProperty]
+    public partial string RemoveConfirmation { get; private set; } = string.Empty;
+
+    /// <summary>The maintenance schedule form when open (administrators).</summary>
+    [ObservableProperty]
+    public partial MaintenanceEditorViewModel? Maintenance { get; private set; }
+
+    /// <summary>Reads each repository's maintenance schedule again (the list itself follows the event feed).</summary>
+    public async Task RefreshAsync()
+    {
+        try
+        {
+            var reply = await Client().ListAsync(new ListRepositoriesRequest()).ResponseAsync.ConfigureAwait(true);
+            foreach (var repository in reply.Repositories)
+            {
+                await LoadMaintenanceAsync(repository.Id).ConfigureAwait(true);
+            }
+
+            ErrorMessage = string.Empty;
+            Sync(reply.Repositories);
+        }
+        catch (RpcException ex)
+        {
+            ErrorMessage = ex.Status.Detail;
+        }
+    }
+
+    /// <summary>Starts an elevated, window-only instance for the administrator-only actions.</summary>
+    public void RestartAsAdministrator() => _elevation.RestartElevated();
+
+    /// <summary>Opens the "add repository" form.</summary>
+    public void StartAdd() => Add = new AddRepositoryViewModel(_session, _strings, _pickers);
+
+    public void CloseAdd() => Add = null;
+
+    /// <summary>Adds the repository the form describes; a new repository's recovery key is then shown, once.</summary>
+    public async Task<bool> SaveAddAsync()
+    {
+        if (Add is not { } form || await form.SaveAsync().ConfigureAwait(true) is not { } reply)
+        {
+            return false;
+        }
+
+        if (Add == form)
+        {
+            CloseAdd();
+        }
+
+        await AddedAsync(reply.Repository).ConfigureAwait(true);
+        if (reply.RecoveryKey.Length > 0)
+        {
+            RecoveryKey = new RecoveryKeyViewModel(reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _saveFilePicker, _printer);
+        }
+
+        return true;
+    }
+
+    /// <summary>Closes the recovery key; it is not shown again.</summary>
+    public void CloseRecoveryKey() => RecoveryKey = null;
+
+    public void RequestForgetKey(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        PendingForgetKey = repository;
+        ForgetKeyConfirmation = _strings.Format("Repositories_ForgetKeyConfirmation", repository.Name);
+    }
+
+    public void CancelForgetKey()
+    {
+        PendingForgetKey = null;
+        ForgetKeyConfirmation = string.Empty;
+    }
+
+    /// <summary>Forgets the key the user confirmed: the service can no longer open the repository on its own.</summary>
+    public async Task ConfirmForgetKeyAsync()
+    {
+        if (PendingForgetKey is not { } repository)
+        {
+            return;
+        }
+
+        CancelForgetKey();
+        await ActAsync(async () => Updated((await Client().ForgetKeyAsync(new ForgetKeyRequest { Repository = repository.Id }).ResponseAsync.ConfigureAwait(true)).Repository))
+            .ConfigureAwait(true);
+    }
+
+    public void StartUnlock(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        PendingUnlock = repository;
+        UnlockPassword = string.Empty;
+        UnlockError = string.Empty;
+    }
+
+    public void CancelUnlock()
+    {
+        PendingUnlock = null;
+        UnlockPassword = string.Empty;
+        UnlockError = string.Empty;
+    }
+
+    /// <summary>Stores the key of <see cref="PendingUnlock"/> again, unlocked with the password (attaching it again).</summary>
+    public async Task<bool> ConfirmUnlockAsync()
+    {
+        if (PendingUnlock is not { } repository)
+        {
+            return false;
+        }
+
+        UnlockError = string.Empty;
+        try
+        {
+            var reply = await Client().AddAsync(new AddRepositoryRequest { Path = repository.Info.Path, Name = repository.Name, Password = UnlockPassword })
+                .ResponseAsync.ConfigureAwait(true);
+            CancelUnlock();
+            Updated(reply.Repository);
+            return true;
+        }
+        catch (RpcException ex)
+        {
+            UnlockError = ex.Status.Detail;
+            return false;
+        }
+    }
+
+    /// <summary>Makes a new recovery key (the old one stops working) and shows it once.</summary>
+    public async Task NewRecoveryKeyAsync(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        await ActAsync(async () =>
+        {
+            var reply = await Client().NewRecoveryKeyAsync(new NewRecoveryKeyRequest { Repository = repository.Id }).ResponseAsync.ConfigureAwait(true);
+            RecoveryKey = new RecoveryKeyViewModel(repository.Name, reply.RecoveryKey, isNewRepository: false, _strings, _clipboard, _saveFilePicker, _printer);
+        }).ConfigureAwait(true);
+    }
+
+    /// <summary>Verifies the repository now: its structure, or with <paramref name="dataSample"/> also a sample of its data; the result shows on the item.</summary>
+    public async Task VerifyAsync(RepositoryItem repository, bool dataSample)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        repository.IsVerifying = true;
+        repository.VerifyResult = _strings.Text("Verify_Running");
+        repository.VerifyProblems.Clear();
+        try
+        {
+            VerifyReport? report = null;
+            RunInfo? ended = null;
+            var request = new StartVerifyRequest { Repository = repository.Id, ReadData = dataSample, ReadDataSubset = dataSample ? DataSampleShare : 0 };
+            using (var call = new Contracts.Runs.RunsClient(_session.Channel).Verify(request))
+            {
+                while (await call.ResponseStream.MoveNext(CancellationToken.None).ConfigureAwait(true))
+                {
+                    switch (call.ResponseStream.Current.EventCase)
+                    {
+                        case RunEvent.EventOneofCase.Verify:
+                            report = call.ResponseStream.Current.Verify;
+                            break;
+                        case RunEvent.EventOneofCase.Ended:
+                            ended = call.ResponseStream.Current.Ended;
+                            break;
+                    }
+                }
+            }
+
+            ShowVerify(repository, report, ended);
+            ErrorMessage = string.Empty;
+        }
+        catch (RpcException ex)
+        {
+            repository.VerifyResult = _strings.Format("Verify_CouldNotRun", ex.Status.Detail);
+        }
+        finally
+        {
+            repository.IsVerifying = false;
+        }
+    }
+
+    public void StartChangePassword(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        PendingChangePassword = repository;
+        NewPassword = ConfirmNewPassword = PasswordError = string.Empty;
+    }
+
+    public void CancelChangePassword()
+    {
+        PendingChangePassword = null;
+        NewPassword = ConfirmNewPassword = PasswordError = string.Empty;
+    }
+
+    /// <summary>Changes the password of <see cref="PendingChangePassword"/> (administrators).</summary>
+    public async Task<bool> ConfirmChangePasswordAsync()
+    {
+        if (PendingChangePassword is not { } repository)
+        {
+            return false;
+        }
+
+        if (NewPassword != ConfirmNewPassword)
+        {
+            PasswordError = _strings.Text("AddRepository_PasswordsDiffer");
+            return false;
+        }
+
+        try
+        {
+            await Client().ChangePasswordAsync(new ChangePasswordRequest { Repository = repository.Id, NewPassword = NewPassword }).ResponseAsync.ConfigureAwait(true);
+            CancelChangePassword();
+            return true;
+        }
+        catch (RpcException ex)
+        {
+            PasswordError = ex.Status.Detail;
+            return false;
+        }
+    }
+
+    public void RequestRemove(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        PendingRemove = repository;
+        RemoveConfirmation = _strings.Format("Repositories_RemoveConfirmation", repository.Name);
+    }
+
+    public void CancelRemove()
+    {
+        PendingRemove = null;
+        RemoveConfirmation = string.Empty;
+    }
+
+    /// <summary>Removes the registration the user confirmed (administrators); the destination's data is not touched.</summary>
+    public async Task ConfirmRemoveAsync()
+    {
+        if (PendingRemove is not { } repository)
+        {
+            return;
+        }
+
+        CancelRemove();
+        await ActAsync(async () =>
+        {
+            await Client().RemoveAsync(new RemoveRepositoryRequest { Repository = repository.Id }).ResponseAsync.ConfigureAwait(true);
+            _maintenance.Remove(repository.Id);
+            if (Repositories.FirstOrDefault(r => r.Id == repository.Id) is { } shown)
+            {
+                Repositories.Remove(shown);
+            }
+        }).ConfigureAwait(true);
+    }
+
+    /// <summary>Opens the maintenance schedule form on the schedule as the service has it now (administrators).</summary>
+    public async Task EditMaintenanceAsync(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        await ActAsync(async () =>
+        {
+            var info = await Client().GetMaintenanceAsync(new GetMaintenanceRequest { Repository = repository.Id }).ResponseAsync.ConfigureAwait(true);
+            Maintenance = new MaintenanceEditorViewModel(repository, info.Schedule);
+        }).ConfigureAwait(true);
+    }
+
+    public void CloseMaintenance() => Maintenance = null;
+
+    /// <summary>Saves the maintenance form; once the service saved it the form closes.</summary>
+    public async Task<bool> SaveMaintenanceAsync()
+    {
+        if (Maintenance is not { } editor)
+        {
+            return false;
+        }
+
+        try
+        {
+            var info = await Client().SetMaintenanceAsync(new SetMaintenanceRequest { Repository = editor.Repository.Id, Schedule = editor.Schedule() })
+                .ResponseAsync.ConfigureAwait(true);
+            _maintenance[editor.Repository.Id] = info;
+            editor.Repository.UpdateMaintenance(info, _strings);
+            if (Maintenance == editor)
+            {
+                CloseMaintenance();
+            }
+
+            return true;
+        }
+        catch (RpcException ex)
+        {
+            editor.ErrorMessage = ex.Status.Detail;
+            return false;
+        }
+    }
+
+    private void ShowVerify(RepositoryItem repository, VerifyReport? report, RunInfo? ended)
+    {
+        if (report is null || report.Error.Length > 0)
+        {
+            repository.VerifyResult = _strings.Format("Verify_CouldNotRun", report?.Error is { Length: > 0 } error ? error : ended?.Error ?? string.Empty);
+            return;
+        }
+
+        foreach (var problem in report.Problems)
+        {
+            repository.VerifyProblems.Add(_strings.Format("Verify_ProblemLine", problem.Subject, problem.Message));
+        }
+
+        var summary = report.Summary;
+        repository.VerifyResult = report.Problems.Count switch
+        {
+            0 when summary.PacksDataRead > 0 => _strings.Format("Verify_NoProblems_Data", summary.Packs, summary.PacksDataRead),
+            0 => _strings.Format("Verify_NoProblems", summary.Packs),
+            1 => _strings.Text("Verify_OneProblem"),
+            var count => _strings.Format("Verify_Problems", count),
+        };
+    }
+
+    private async Task ActAsync(Func<Task> act)
+    {
+        try
+        {
+            await act().ConfigureAwait(true);
+            ErrorMessage = string.Empty;
+        }
+        catch (RpcException ex)
+        {
+            ErrorMessage = ex.Status.Detail;
+        }
+    }
+
+    /// <summary>A repository was added or attached: it shows at once, with its maintenance schedule.</summary>
+    private async Task AddedAsync(RepositoryInfo repository)
+    {
+        try
+        {
+            await LoadMaintenanceAsync(repository.Id).ConfigureAwait(true);
+        }
+        catch (RpcException)
+        {
+            // Shown without its schedule; the next refresh reads it.
+        }
+
+        Updated(repository);
+    }
+
+    /// <summary>Shows the repository as the service just returned it, without waiting for the feed.</summary>
+    private void Updated(RepositoryInfo repository)
+    {
+        var current = Repositories.Select(r => r.Info).Where(r => r.Id != repository.Id).Append(repository).ToList();
+        Sync(current);
+    }
+
+    private async Task LoadMaintenanceAsync(string repositoryId) =>
+        _maintenance[repositoryId] = await Client().GetMaintenanceAsync(new GetMaintenanceRequest { Repository = repositoryId }).ResponseAsync.ConfigureAwait(true);
+
+    private async void OnLiveChanged(object? sender, ServiceEvent change)
+    {
+        // A new or changed registration may come with a new maintenance schedule; a new connection may know new ones.
+        var schedulesToRead = change.EventCase switch
+        {
+            ServiceEvent.EventOneofCase.RepositoryAdded => [change.RepositoryAdded.Id],
+            ServiceEvent.EventOneofCase.RepositoryChanged => [change.RepositoryChanged.Id],
+            ServiceEvent.EventOneofCase.Snapshot => change.Snapshot.Repositories.Select(r => r.Id).Where(id => !_maintenance.ContainsKey(id)).ToList(),
+            _ => new List<string>(),
+        };
+        foreach (var id in schedulesToRead)
+        {
+            try
+            {
+                await LoadMaintenanceAsync(id).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is RpcException or ObjectDisposedException or InvalidOperationException)
+            {
+                // Removed meanwhile, or the service went away: the feed tells what follows.
+            }
+        }
+
+        if (change.EventCase is ServiceEvent.EventOneofCase.Snapshot
+            or ServiceEvent.EventOneofCase.RepositoryAdded
+            or ServiceEvent.EventOneofCase.RepositoryChanged
+            or ServiceEvent.EventOneofCase.RepositoryRemoved
+            or ServiceEvent.EventOneofCase.RepositoryUsageChanged)
+        {
+            Sync();
+        }
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ServiceSession.Status))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(IsAdministrator));
+        OnPropertyChanged(nameof(CanChangePassword));
+        OnPropertyChanged(nameof(CanRemove));
+        OnPropertyChanged(nameof(CanEditMaintenance));
+        OnPropertyChanged(nameof(NeedsAdministrator));
+        Sync(Repositories.Select(r => r.Info).ToList());
+    }
+
+    /// <summary>Shows the repositories the feed knows.</summary>
+    private void Sync()
+    {
+        if (_session.Live.IsCurrent)
+        {
+            Sync([.. _session.Live.Repositories.Values]);
+        }
+    }
+
+    /// <summary>Makes the list show <paramref name="repositories"/> by name, keeping (and updating) the items that stay.</summary>
+    private void Sync(IReadOnlyList<RepositoryInfo> repositories)
+    {
+        var ordered = repositories.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var ids = ordered.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        for (var i = Repositories.Count - 1; i >= 0; i--)
+        {
+            if (!ids.Contains(Repositories[i].Id))
+            {
+                Repositories.RemoveAt(i);
+            }
+        }
+
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var info = ordered[index];
+            var at = Repositories.Select((item, position) => (item, position)).FirstOrDefault(pair => pair.item.Id == info.Id);
+            var item = at.item;
+            if (item is null)
+            {
+                item = new RepositoryItem(info);
+                Repositories.Insert(index, item);
+            }
+            else if (at.position != index)
+            {
+                Repositories.Move(at.position, index);
+            }
+
+            item.Update(info, _session.Live.Usage.GetValueOrDefault(info.Id), IsAdministrator, _callerSid, _strings);
+            item.UpdateMaintenance(_maintenance.GetValueOrDefault(info.Id), _strings);
+        }
+    }
+
+    private Contracts.Repositories.RepositoriesClient Client() => new(_session.Channel);
+}

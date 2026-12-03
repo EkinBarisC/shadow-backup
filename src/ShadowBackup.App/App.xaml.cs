@@ -30,7 +30,7 @@ public partial class App : Application
 
         // Resolved on the UI thread: the session raises its changes here, and notifications dispatch clicks here.
         var shell = _host.Services.GetRequiredService<ShellViewModel>();
-        var notifications = (AppNotifications)_host.Services.GetRequiredService<INotifications>();
+        var notifications = _host.Services.GetRequiredService<INotifications>() as IDisposable;
         _host.Services.GetRequiredService<ServiceSession>().Start();
 
         _window = new MainWindow(shell, _host.Services.GetRequiredService<IStrings>());
@@ -38,7 +38,7 @@ public partial class App : Application
         _host.Services.GetRequiredService<Pickers>().Owner = _window;
         _window.Closed += async (_, _) =>
         {
-            notifications.Dispose();
+            notifications?.Dispose();
             await _host.Services.GetRequiredService<ServiceSession>().DisposeAsync();
             _host.Dispose();
         };

@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Security.Principal;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -36,6 +35,9 @@ public enum AttentionKind
 
     /// <summary>The service no longer holds a repository's key.</summary>
     KeyForgotten,
+
+    /// <summary>A repository's destination has little free space left.</summary>
+    DestinationNearlyFull,
 }
 
 /// <summary>Something that needs the user, with what it is about (a plan or repository ID) to act on it.</summary>
@@ -53,7 +55,6 @@ public sealed partial class HomeViewModel : ObservableObject
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly TimeProvider _time;
-    private readonly Dictionary<string, string> _accountNames = new(StringComparer.OrdinalIgnoreCase);
 
     public HomeViewModel(ServiceSession session, IStrings strings, TimeProvider time)
     {
@@ -100,6 +101,9 @@ public sealed partial class HomeViewModel : ObservableObject
 
     /// <summary>What needs the user.</summary>
     public ObservableCollection<AttentionItem> Attention { get; } = [];
+
+    /// <summary>The repositories with their usage, by name.</summary>
+    public ObservableCollection<HomeRepositoryItem> Repositories { get; } = [];
 
     /// <summary>Starts a backup of the plan now (its owner's run), and returns once it started.</summary>
     internal async Task BackUpNowAsync(string planId)
@@ -152,17 +156,21 @@ public sealed partial class HomeViewModel : ObservableObject
         Sync(Plans, plans, plan => plan.Id, item => item.Id, plan => new HomePlanItem(plan.Id, this), (item, plan) => item.Update(
             plan,
             running: live.ActiveRuns.Values.Any(run => run.Run.Kind == RunKind.Backup && run.Run.PlanId == plan.Id),
-            showsOwner ? _strings.Format("Home_Owner", AccountName(plan.OwnerSid)) : null,
+            showsOwner ? _strings.Format("Home_Owner", OwnerText.Name(plan.OwnerSid)) : null,
             _strings,
             _time.LocalTimeZone));
 
         var runs = live.ActiveRuns.Values.OrderBy(run => run.Run.StartedAt).ToList();
         Sync(Runs, runs, run => run.Run.Id, item => item.Id, run => new HomeRunItem(run.Run.Id, this), (item, run) => item.Update(
             run,
-            showsOwner ? _strings.Format("Home_Owner", AccountName(run.Run.OwnerSid)) : null,
+            showsOwner ? _strings.Format("Home_Owner", OwnerText.Name(run.Run.OwnerSid)) : null,
             _strings,
             _time.GetElapsedTime(0, now)));
         HasRuns = Runs.Count > 0;
+
+        var repositories = live.Repositories.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Sync(Repositories, repositories, repository => repository.Id, item => item.Id, repository => new HomeRepositoryItem(repository.Id), (item, repository) => item.Update(
+            repository, live.Usage.GetValueOrDefault(repository.Id), _strings));
 
         var attention = AttentionOf(live).ToList();
         if (!attention.SequenceEqual(Attention))
@@ -207,27 +215,15 @@ public sealed partial class HomeViewModel : ObservableObject
             {
                 yield return new AttentionItem(AttentionKind.KeyForgotten, repository.Id, _strings.Format("Home_Attention_KeyForgotten", repository.Name));
             }
-        }
-    }
 
-    /// <summary>The account's name (DOMAIN\user), or its SID when Windows does not know it here.</summary>
-    private string AccountName(string sid)
-    {
-        if (!_accountNames.TryGetValue(sid, out var name))
-        {
-            try
+            if (live.Usage.GetValueOrDefault(repository.Id) is { } usage && UsageText.IsNearlyFull(usage))
             {
-                name = new SecurityIdentifier(sid).Translate(typeof(NTAccount)).Value;
+                yield return new AttentionItem(
+                    AttentionKind.DestinationNearlyFull,
+                    repository.Id,
+                    _strings.Format("Home_Attention_NearlyFull", repository.Name, RunText.Size(_strings, usage.FreeBytes), RunText.Size(_strings, usage.TotalBytes)));
             }
-            catch (Exception ex) when (ex is IdentityNotMappedException or ArgumentException or SystemException)
-            {
-                name = sid;
-            }
-
-            _accountNames[sid] = name;
         }
-
-        return name;
     }
 
     /// <summary>Makes <paramref name="items"/> show <paramref name="values"/> in order, keeping (and updating) the items whose key stays.</summary>

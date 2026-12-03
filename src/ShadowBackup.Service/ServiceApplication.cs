@@ -17,6 +17,7 @@ using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Usage;
 using ShadowBackup.Windows;
 
 using Vss.Net;
@@ -97,6 +98,10 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton(services => IndexStore.Open(settings.IndexPath, services.GetRequiredService<ILoggerFactory>().CreateLogger<IndexStore>()));
         builder.Services.AddSingleton<IndexingGate>();
         builder.Services.AddSingleton<SnapshotIndexer>();
+
+        // Repository usage (Repositories.GetUsage), measured after each reconcile of the index cache.
+        builder.Services.AddSingleton<IDestinationSpace, WindowsDestinationSpace>();
+        builder.Services.AddSingleton<RepositoryUsageMonitor>();
         builder.Services.AddHostedService(services => services.GetRequiredService<SnapshotIndexer>());
 
         // Every call goes through the authorization layer; each handler declares what its caller must be (ADR 0008).

@@ -35,6 +35,11 @@ service Repositories {
 
   // Replaces the repository's maintenance schedule. Administrators only.
   rpc SetMaintenance(SetMaintenanceRequest) returns (MaintenanceInfo);
+
+  // What the repository takes on its destination, the deduplicated size of the snapshots the caller may see, and the
+  // destination's free and total space, as the service last measured them (after each backup, forget and prune, and
+  // when the service starts or the repository is added). Any member may call it.
+  rpc GetUsage(GetRepositoryUsageRequest) returns (RepositoryUsage);
 }
 
 // What kind of Destination a repository lives on.
@@ -168,4 +173,26 @@ message MaintenanceInfo {
   google.protobuf.Timestamp next_data_verify_at = 5;
   // Maintenance is due but waits for its conditions (AC power).
   bool waiting_for_conditions = 6;
+}
+
+message GetRepositoryUsageRequest {
+  // Name or ID.
+  string repository = 1;
+}
+
+// A repository's usage, as last measured. The logical size depends on who asks: a standard user's counts their own
+// snapshots, an administrator's every snapshot.
+message RepositoryUsage {
+  string repository_id = 1;
+  // The bytes of the repository's files on the destination (packs, indexes, snapshots, keys).
+  int64 stored_bytes = 2;
+  // The size of the files in the snapshots the caller may see, each distinct content counted once.
+  int64 logical_bytes = 3;
+  // The destination's free space for the service, and its size; 0 when unknown.
+  int64 free_bytes = 4;
+  int64 total_bytes = 5;
+  // When it was measured; unset before the first measurement.
+  google.protobuf.Timestamp measured_at = 6;
+  // Why the last measurement could not reach the destination (the values are the last known); empty when it could.
+  string error = 7;
 }

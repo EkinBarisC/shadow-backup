@@ -1060,6 +1060,301 @@
     <value>{0:N1} TB</value>
   </data>
 
+  <!-- Repository usage (Home and Repositories) -->
+  <data name="Usage_NotMeasured" xml:space="preserve">
+    <value>Usage not measured yet</value>
+  </data>
+  <data name="Usage_Summary" xml:space="preserve">
+    <value>Backups take {0}; {1} free of {2}</value>
+  </data>
+  <data name="Usage_Stored" xml:space="preserve">
+    <value>Backups take {0}</value>
+  </data>
+  <data name="Usage_Logical" xml:space="preserve">
+    <value>Your files in it: {0}</value>
+  </data>
+  <data name="Home_Attention_NearlyFull" xml:space="preserve">
+    <value>The destination of repository {0} is nearly full: {1} free of {2}.</value>
+  </data>
+
+  <!-- Repositories (#49) -->
+  <data name="HomeRepositoriesHeader.Text" xml:space="preserve">
+    <value>Repositories</value>
+  </data>
+  <data name="RepositoriesAddButton.Content" xml:space="preserve">
+    <value>Add repository</value>
+  </data>
+  <data name="RepositoriesRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="RepositoriesRestartAsAdministratorButton.Content" xml:space="preserve">
+    <value>Restart as administrator</value>
+  </data>
+  <data name="RepositoriesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Repositories</value>
+  </data>
+  <data name="RepositoriesMaintenanceLabel.Text" xml:space="preserve">
+    <value>Maintenance:</value>
+  </data>
+  <data name="RepositoriesVerifyButton.Content" xml:space="preserve">
+    <value>Verify</value>
+  </data>
+  <data name="RepositoriesVerifyDataButton.Content" xml:space="preserve">
+    <value>Verify with a data sample</value>
+  </data>
+  <data name="RepositoriesUnlockButton.Content" xml:space="preserve">
+    <value>Unlock</value>
+  </data>
+  <data name="RepositoriesForgetKeyButton.Content" xml:space="preserve">
+    <value>Forget key</value>
+  </data>
+  <data name="RepositoriesNewRecoveryKeyButton.Content" xml:space="preserve">
+    <value>New recovery key</value>
+  </data>
+  <data name="RepositoriesChangePasswordButton.Content" xml:space="preserve">
+    <value>Change password</value>
+  </data>
+  <data name="RepositoriesMaintenanceButton.Content" xml:space="preserve">
+    <value>Edit maintenance</value>
+  </data>
+  <data name="RepositoriesRemoveButton.Content" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="AddRepositoryTitle.Text" xml:space="preserve">
+    <value>Add a repository</value>
+  </data>
+  <data name="AddRepositoryMode.Header" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="AddRepositoryCreateNew.Content" xml:space="preserve">
+    <value>Create a new repository</value>
+  </data>
+  <data name="AddRepositoryAttach.Content" xml:space="preserve">
+    <value>Attach an existing repository</value>
+  </data>
+  <data name="AddRepositoryPath.Header" xml:space="preserve">
+    <value>Destination folder: a folder on a disk, or a share such as \\nas\backups\pc</value>
+  </data>
+  <data name="AddRepositoryBrowseButton.Content" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="AddRepositoryName.Header" xml:space="preserve">
+    <value>Name (optional)</value>
+  </data>
+  <data name="AddRepositoryUseRecoveryKey.Content" xml:space="preserve">
+    <value>Use the recovery key instead of the password</value>
+  </data>
+  <data name="AddRepositoryPassword.Header" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="AddRepositoryConfirmPassword.Header" xml:space="preserve">
+    <value>Password again</value>
+  </data>
+  <data name="AddRepositoryRecoveryKey.Header" xml:space="preserve">
+    <value>Recovery key</value>
+  </data>
+  <data name="AddRepositoryShareHint.Text" xml:space="preserve">
+    <value>The service connects to the share with this computer's account, unless you give a user name and password for the share.</value>
+  </data>
+  <data name="AddRepositoryShareUser.Header" xml:space="preserve">
+    <value>Share user name (optional)</value>
+  </data>
+  <data name="AddRepositorySharePassword.Header" xml:space="preserve">
+    <value>Share password</value>
+  </data>
+  <data name="AddRepositorySaveButton.Content" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="AddRepositoryCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RecoveryKeyTitle.Text" xml:space="preserve">
+    <value>Recovery key</value>
+  </data>
+  <data name="RecoveryKeyCopyButton.Content" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="RecoveryKeySaveButton.Content" xml:space="preserve">
+    <value>Save to file…</value>
+  </data>
+  <data name="RecoveryKeyPrintButton.Content" xml:space="preserve">
+    <value>Print</value>
+  </data>
+  <data name="RecoveryKeyDoneButton.Content" xml:space="preserve">
+    <value>I have kept it</value>
+  </data>
+  <data name="UnlockTitle.Text" xml:space="preserve">
+    <value>Unlock repository</value>
+  </data>
+  <data name="UnlockPassword.Header" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="UnlockButton.Content" xml:space="preserve">
+    <value>Unlock</value>
+  </data>
+  <data name="UnlockCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ChangePasswordTitle.Text" xml:space="preserve">
+    <value>Change password</value>
+  </data>
+  <data name="ChangePasswordNew.Header" xml:space="preserve">
+    <value>New password</value>
+  </data>
+  <data name="ChangePasswordConfirm.Header" xml:space="preserve">
+    <value>New password again</value>
+  </data>
+  <data name="ChangePasswordButton.Content" xml:space="preserve">
+    <value>Change password</value>
+  </data>
+  <data name="ChangePasswordCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="MaintenanceTitle.Text" xml:space="preserve">
+    <value>Maintenance schedule</value>
+  </data>
+  <data name="MaintenanceHint.Text" xml:space="preserve">
+    <value>Intervals are in days; 0 means never.</value>
+  </data>
+  <data name="MaintenancePruneDays.Header" xml:space="preserve">
+    <value>Prune every (days)</value>
+  </data>
+  <data name="MaintenanceVerifyDays.Header" xml:space="preserve">
+    <value>Verify every (days)</value>
+  </data>
+  <data name="MaintenanceDataVerifyDays.Header" xml:space="preserve">
+    <value>Data verify every (days)</value>
+  </data>
+  <data name="MaintenanceDataVerifyPercent.Header" xml:space="preserve">
+    <value>Share of the data a data verify reads (%)</value>
+  </data>
+  <data name="MaintenanceNotOnBattery.Content" xml:space="preserve">
+    <value>Not while on battery</value>
+  </data>
+  <data name="MaintenanceSaveButton.Content" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="MaintenanceCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Repositories_ForgetKeyTitle" xml:space="preserve">
+    <value>Forget the key?</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
+    <value>Forget key</value>
+  </data>
+  <data name="Repositories_RemoveTitle" xml:space="preserve">
+    <value>Remove the repository?</value>
+  </data>
+  <data name="Repositories_RemoveConfirm" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Repositories_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="AddRepository_PathMissing" xml:space="preserve">
+    <value>Choose the destination folder.</value>
+  </data>
+  <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
+    <value>The passwords don't match.</value>
+  </data>
+  <data name="RecoveryKey_Explanation_New" xml:space="preserve">
+    <value>This is the recovery key of the new repository "{0}". It is shown only now: copy it, save it to a file or print it, and keep it somewhere safe. With it you can open your backups if the password is lost.</value>
+  </data>
+  <data name="RecoveryKey_Explanation_Replaced" xml:space="preserve">
+    <value>This is the new recovery key of "{0}". It is shown only now: copy it, save it to a file or print it, and keep it somewhere safe. The old recovery key no longer works.</value>
+  </data>
+  <data name="RecoveryKey_Copied" xml:space="preserve">
+    <value>Copied to the clipboard.</value>
+  </data>
+  <data name="RecoveryKey_FileName" xml:space="preserve">
+    <value>Shadow Backup recovery key - {0}.txt</value>
+  </data>
+  <data name="RecoveryKey_Saved" xml:space="preserve">
+    <value>Saved to {0}.</value>
+  </data>
+  <data name="RecoveryKey_SaveFailed" xml:space="preserve">
+    <value>Could not save to {0}: {1}</value>
+  </data>
+  <data name="RecoveryKey_Printed" xml:space="preserve">
+    <value>Sent to the printer.</value>
+  </data>
+  <data name="RecoveryKey_Document" xml:space="preserve">
+    <value>Shadow Backup recovery key
+
+Repository: {0}
+Recovery key: {1}
+
+Keep this somewhere safe. With it you can open the repository's backups if the password is lost.
+</value>
+  </data>
+  <data name="Repositories_Kind_Local" xml:space="preserve">
+    <value>Local disk</value>
+  </data>
+  <data name="Repositories_Kind_External" xml:space="preserve">
+    <value>External disk</value>
+  </data>
+  <data name="Repositories_Kind_Smb" xml:space="preserve">
+    <value>Network share</value>
+  </data>
+  <data name="Repositories_Key_Stored" xml:space="preserve">
+    <value>Key stored</value>
+  </data>
+  <data name="Repositories_Key_Forgotten" xml:space="preserve">
+    <value>Key forgotten: scheduled backups stop until you unlock it</value>
+  </data>
+  <data name="Repositories_Owner" xml:space="preserve">
+    <value>Owner: {0}</value>
+  </data>
+  <data name="Maintenance_Prune" xml:space="preserve">
+    <value>Prune every {0} days</value>
+  </data>
+  <data name="Maintenance_Verify" xml:space="preserve">
+    <value>verify every {0} days</value>
+  </data>
+  <data name="Maintenance_DataVerify" xml:space="preserve">
+    <value>read {0}% of the data every {1} days</value>
+  </data>
+  <data name="Maintenance_None" xml:space="preserve">
+    <value>No automatic maintenance</value>
+  </data>
+  <data name="Maintenance_NotOnBattery" xml:space="preserve">
+    <value>not on battery</value>
+  </data>
+  <data name="Maintenance_Separator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="Repositories_AdministratorNote" xml:space="preserve">
+    <value>Changing a repository's password, removing a repository and editing maintenance schedules need an administrator. Restart the app as administrator to do them.</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
+    <value>Forget the key of repository "{0}"? The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.</value>
+  </data>
+  <data name="Repositories_RemoveConfirmation" xml:space="preserve">
+    <value>Remove the repository "{0}" from this PC? Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.</value>
+  </data>
+  <data name="Verify_Running" xml:space="preserve">
+    <value>Verifying…</value>
+  </data>
+  <data name="Verify_CouldNotRun" xml:space="preserve">
+    <value>Verify could not run: {0}</value>
+  </data>
+  <data name="Verify_ProblemLine" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Verify_NoProblems" xml:space="preserve">
+    <value>No problems found. Checked {0} packs.</value>
+  </data>
+  <data name="Verify_NoProblems_Data" xml:space="preserve">
+    <value>No problems found. Checked {0} packs and read the data of {1}.</value>
+  </data>
+  <data name="Verify_OneProblem" xml:space="preserve">
+    <value>Found 1 problem.</value>
+  </data>
+  <data name="Verify_Problems" xml:space="preserve">
+    <value>Found {0} problems.</value>
+  </data>
+
   <!-- Settings: the diagnostics bundle -->
   <data name="SettingsDiagnosticsHeader.Text" xml:space="preserve">
     <value>Diagnostics</value>

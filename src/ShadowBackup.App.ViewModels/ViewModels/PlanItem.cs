@@ -1,5 +1,3 @@
-using System.Security.Principal;
-
 using ShadowBackup.App.Shell;
 using ShadowBackup.Contracts;
 
@@ -54,22 +52,4 @@ public sealed record PlanItem
     public string Owner { get; }
 
     public bool IsPaused => Info.Paused;
-}
-
-/// <summary>An account in words.</summary>
-public static class OwnerText
-{
-    /// <summary>The account name of <paramref name="sid"/> (DOMAIN\user), or the SID itself when Windows cannot name it.</summary>
-    public static string Name(string sid)
-    {
-        try
-        {
-            return new SecurityIdentifier(sid).Translate(typeof(NTAccount)).Value;
-        }
-        // Not mapped, not a SID, or no domain controller to ask.
-        catch (Exception ex) when (ex is SystemException)
-        {
-            return sid;
-        }
-    }
 }

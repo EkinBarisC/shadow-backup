@@ -224,6 +224,38 @@ public sealed class HomeTests : IDisposable
         Assert.False(await app.OnUi(() => mine.ShowsOwner));
     }
 
+    [Fact]
+    public async Task Home_shows_each_repositorys_usage_and_warns_when_its_destination_is_nearly_full()
+    {
+        const long GiB = 1024L * 1024 * 1024;
+        var space = new FixedDestinationSpace(free: 40 * GiB, total: 100 * GiB);
+        await using var service = await ServiceTestHost.StartAsync(services =>
+        {
+            ServiceTestHost.ReadLive(services);
+            space.Replace(services);
+        });
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(
+            () => app.Home.Status == ProtectionStatus.Protected && app.Home.Repositories.Count == 1 && app.Home.Repositories[0].UsageText.StartsWith("Backups take ", StringComparison.Ordinal),
+            "Home shows the repository's usage after the backup");
+        var roomy = await app.OnUi(() => (app.Home.Repositories[0].Name, app.Home.Repositories[0].UsageText, app.Home.Repositories[0].IsNearlyFull));
+
+        space.Free = 3 * GiB;
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NeedsAttention, "the nearly full destination needs attention");
+
+        Assert.Equal("laptop", roomy.Name);
+        Assert.Matches(@"^Backups take [\d.,]+ (bytes|KB); 40\.0 GB free of 100\.0 GB$", roomy.UsageText);
+        Assert.False(roomy.IsNearlyFull);
+        Assert.True(await app.OnUi(() => app.Home.Repositories[0].IsNearlyFull));
+        var attention = Assert.Single(await app.OnUi(() => app.Home.Attention.ToList()));
+        Assert.Equal(AttentionKind.DestinationNearlyFull, attention.Kind);
+        Assert.Equal("The destination of repository laptop is nearly full: 3.0 GB free of 100.0 GB.", attention.Text);
+    }
+
     /// <summary>Waits until Home shows the plan named <paramref name="name"/> and returns it.</summary>
     private static async Task<HomePlanItem> PlanAsync(TestApp app, string name)
     {

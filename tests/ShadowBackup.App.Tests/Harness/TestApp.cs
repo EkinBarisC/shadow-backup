@@ -60,6 +60,15 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The Restore screen (timeline, browser, restore), on a clock in a fixed time zone (<see cref="ZonedClock.Istanbul"/>).</summary>
     public RestoreViewModel Restore { get; private set; } = null!;
 
+    /// <summary>Repositories: the list, add, key actions, verify and the administrator-only actions.</summary>
+    public RepositoriesViewModel Repositories { get; private set; } = null!;
+
+    /// <summary>What the app printed (a recovery key).</summary>
+    public RecordingPrinter Printer { get; } = new();
+
+    /// <summary>"Restart as administrator", counted.</summary>
+    public RecordingElevation Elevation { get; } = new();
+
     /// <summary>What the app opened with the default app (a restored folder, a file).</summary>
     public RecordingLauncher Launcher { get; } = new();
 
@@ -109,6 +118,7 @@ internal sealed class TestApp : IAsyncDisposable
                 app.Activity = new ActivityViewModel(session, strings, clipboard, app.SaveFilePicker);
                 app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, ZonedClock.Istanbul);
                 app.Plans = new PlansViewModel(session, strings, app.Pickers);
+                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.SaveFilePicker, app.Printer, app.Elevation);
                 return app;
             });
         }

@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
-using BenchmarkDotNet.Jobs;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -13,7 +12,7 @@ namespace ShadowBackup.Benchmarks;
 /// browsing pages of a 100,000-entry folder with the <c>changed</c> comparison. For the figures at a million entries and
 /// hundreds of snapshots, run the prototype (<see cref="IndexPrototype"/>).
 /// </summary>
-[SimpleJob(RunStrategy.Monitoring, RuntimeMoniker.Net10_0, launchCount: 1, warmupCount: 1, iterationCount: 5)]
+[SimpleJob(RunStrategy.Monitoring, launchCount: 1, warmupCount: 1, iterationCount: 5)]
 [MemoryDiagnoser]
 public class IndexCacheBenchmarks
 {

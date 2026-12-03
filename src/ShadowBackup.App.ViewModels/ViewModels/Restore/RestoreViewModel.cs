@@ -143,7 +143,7 @@ public sealed partial class RestoreViewModel : ObservableObject
             Repositories.Clear();
             foreach (var repository in repositories.Repositories.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                Repositories.Add(new RepositoryChoice(repository.Id, repository.Name));
+                Repositories.Add(new RepositoryChoice(repository, repository.Name));
             }
 
             SelectedRepository = Repositories.FirstOrDefault(r => r.Id == selectedId) ?? Repositories.FirstOrDefault();

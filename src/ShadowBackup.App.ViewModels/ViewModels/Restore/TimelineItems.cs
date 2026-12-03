@@ -5,12 +5,6 @@ using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.ViewModels;
 
-/// <summary>A registered repository the Restore screen can show the snapshots of.</summary>
-public sealed record RepositoryChoice(string Id, string Name)
-{
-    public override string ToString() => Name;
-}
-
 /// <summary>A plan to narrow the timeline to; <see cref="Id"/> is <see langword="null"/> for "every snapshot".</summary>
 public sealed record PlanChoice(string? Id, string Name)
 {

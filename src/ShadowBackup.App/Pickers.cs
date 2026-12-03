@@ -6,8 +6,8 @@ using ShadowBackup.App.Shell;
 namespace ShadowBackup.App;
 
 /// <summary>
-/// Folder and file pickers through the Windows App SDK pickers, owned by the main window (<see cref="Owner"/>, set once it
-/// exists). Like <see cref="SaveFilePicker"/>, they take the window's ID, so they work unpackaged and elevated.
+/// Folder and file pickers through the Windows App SDK, owned by the main window (<see cref="Owner"/>, set once it
+/// exists). These pickers take the window's ID instead of a WinRT window handle, so they work unpackaged and elevated.
 /// </summary>
 internal sealed class Pickers : IPickers
 {
@@ -24,6 +24,7 @@ internal sealed class Pickers : IPickers
     public async Task<string?> PickFileAsync()
     {
         var picker = new FileOpenPicker(OwnerWindow().AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add("*");
         var result = await picker.PickSingleFileAsync();
         return result?.Path;
     }

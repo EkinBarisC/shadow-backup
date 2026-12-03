@@ -245,7 +245,7 @@ public sealed class RestoreTests : IDisposable
             restore.RestoreToOriginalLocation = false;
         });
         Assert.False(await app.OnUi(() => restore.RestoreCommand.CanExecute(null)));
-        app.Pickers.NextFolder = target;
+        app.Pickers.NextFolders.Enqueue(target);
         await app.OnUi(() => restore.PickTargetFolderCommand.ExecuteAsync(null));
         Assert.Equal(target, await app.OnUi(() => restore.TargetFolder));
         await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
@@ -340,7 +340,7 @@ public sealed class RestoreTests : IDisposable
         await service.RepositoriesClient().AddAsync(new AddRepositoryRequest { Path = RepositoryPath, Name = "old disk", Password = Password }, cancellationToken: Ct);
 
         await app.OnUi(() => restore.RefreshCommand.ExecuteAsync(null));
-        Assert.Equal("old disk", (await app.OnUi(() => restore.SelectedRepository))?.Name);
+        Assert.Equal("old disk", (await app.OnUi(() => restore.SelectedRepository))?.Title);
         await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
         await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
         Assert.Equal([@"Documents", @"Documents\a.txt", @"Documents\sub"], await app.OnUi(() => restore.Tree.Rows.Select(r => r.Path).ToList()));

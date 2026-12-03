@@ -135,7 +135,7 @@ internal sealed class TestApp : IAsyncDisposable
             var settingsStore = settings ?? new MemorySettingsStore();
             var startup = new MemoryStartup();
             var appClock = clock ?? TimeProvider.System;
-            return await ui.InvokeAsync(() =>
+            var started = await ui.InvokeAsync(() =>
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
                 var strings = new ReswStrings();
@@ -166,6 +166,11 @@ internal sealed class TestApp : IAsyncDisposable
                 app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.SaveFilePicker, app.Printer, app.Elevation);
                 return app;
             });
+
+            // Building every ViewModel at once (and JIT-compiling them, slow on a loaded machine) is the app starting,
+            // not the UI thread blocked by what a test does: measure from here.
+            ui.ResetLongestWorkItem();
+            return started;
         }
         catch
         {

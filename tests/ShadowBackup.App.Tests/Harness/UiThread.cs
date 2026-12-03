@@ -30,6 +30,9 @@ internal sealed class UiThread : IDisposable
     /// <summary>The longest any one work item kept the thread busy.</summary>
     public TimeSpan LongestWorkItem => TimeSpan.FromTicks(Interlocked.Read(ref _longestWorkItemTicks));
 
+    /// <summary>Forgets the longest work item so far, so <see cref="LongestWorkItem"/> covers only what comes next.</summary>
+    public void ResetLongestWorkItem() => Interlocked.Exchange(ref _longestWorkItemTicks, 0);
+
     /// <summary>Whether the calling code runs on this thread.</summary>
     public bool IsCurrent => Thread.CurrentThread == _thread;
 

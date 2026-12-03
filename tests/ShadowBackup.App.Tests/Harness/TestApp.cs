@@ -1,0 +1,113 @@
+using Microsoft.Extensions.Logging.Abstractions;
+
+using ShadowBackup.App.Services;
+using ShadowBackup.App.ViewModels;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App.Tests.Harness;
+
+/// <summary>
+/// The app as the ViewModel tests see it: the real <see cref="ServiceSession"/> talking to a real service through the
+/// real pipe, the real ViewModels built on a test <see cref="UiThread"/>, the app's real English resources, and fakes
+/// only at the shell edge (<see cref="RecordingNotifications"/>). Read ViewModel state through <see cref="OnUi{T}"/>
+/// and wait for it with <see cref="UntilAsync"/>, as the UI would.
+/// </summary>
+internal sealed class TestApp : IAsyncDisposable
+{
+    /// <summary>How long <see cref="UntilAsync"/> waits before failing the test.</summary>
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
+
+    private TestApp(UiThread ui, ServiceSession session, RecordingNotifications notifications, ShellViewModel shell)
+    {
+        Ui = ui;
+        Session = session;
+        Notifications = notifications;
+        Shell = shell;
+    }
+
+    public UiThread Ui { get; }
+
+    public ServiceSession Session { get; }
+
+    public RecordingNotifications Notifications { get; }
+
+    public ShellViewModel Shell { get; }
+
+    public SettingsViewModel Settings => Shell.Settings;
+
+    /// <summary>
+    /// Session options for <paramref name="pipeName"/> with short timings, so losing and finding the service takes
+    /// milliseconds, and the service control manager reporting the service as running.
+    /// </summary>
+    public static ServiceSessionOptions OptionsFor(string pipeName) => new()
+    {
+        PipeName = pipeName,
+        ServiceAccount = ServiceTestHost.ServiceAccount,
+        ClientVersion = "test",
+        ConnectTimeout = TimeSpan.FromMilliseconds(500),
+        HeartbeatInterval = TimeSpan.FromMilliseconds(100),
+        InitialRetryDelay = TimeSpan.FromMilliseconds(50),
+        MaxRetryDelay = TimeSpan.FromMilliseconds(500),
+        QueryInstalledService = () => InstalledServiceState.Running,
+    };
+
+    /// <summary>The app connected to <paramref name="service"/>; <paramref name="configure"/> adjusts the session's options.</summary>
+    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null)
+    {
+        var options = OptionsFor(service.PipeName);
+        return StartAsync(configure is null ? options : configure(options));
+    }
+
+    /// <summary>The app with a session started from <paramref name="options"/>.</summary>
+    public static async Task<TestApp> StartAsync(ServiceSessionOptions options)
+    {
+        var ui = new UiThread();
+        try
+        {
+            var notifications = new RecordingNotifications();
+            return await ui.InvokeAsync(() =>
+            {
+                var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
+                var strings = new ReswStrings();
+                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications));
+                session.Start();
+                return new TestApp(ui, session, notifications, shell);
+            });
+        }
+        catch
+        {
+            ui.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Reads ViewModel state on the UI thread.</summary>
+    public Task<T> OnUi<T>(Func<T> read) => Ui.InvokeAsync(read);
+
+    /// <summary>Runs <paramref name="action"/> on the UI thread (a click, a navigation).</summary>
+    public Task OnUi(Action action) => Ui.InvokeAsync(action);
+
+    /// <summary>Waits until <paramref name="condition"/>, checked on the UI thread, holds.</summary>
+    public async Task UntilAsync(Func<bool> condition, string because)
+    {
+        var deadline = DateTime.UtcNow + WaitLimit;
+        while (!await Ui.InvokeAsync(condition))
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail($"Timed out after {WaitLimit.TotalSeconds:0} s waiting until {because}. Session state: {Session.State}.");
+            }
+
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>Waits until the session is in <paramref name="state"/>.</summary>
+    public Task UntilStateAsync(ServiceConnectionState state) => UntilAsync(() => Session.State == state, $"the session is {state}");
+
+    public async ValueTask DisposeAsync()
+    {
+        await Session.DisposeAsync();
+        Ui.Dispose();
+    }
+}

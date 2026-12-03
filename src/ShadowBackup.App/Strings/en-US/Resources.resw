@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every user-visible string of the app (ADR 0011). ViewModels read entries by name through IStrings; XAML elements take
+  theirs through x:Uid ("SettingsTitle.Text"). ShadowBackup.App.Tests fails on a user-visible literal in XAML or in a
+  ViewModel, and on an x:Uid or a key a ViewModel uses that has no entry here.
+-->
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- The app -->
+  <data name="AppTitle" xml:space="preserve">
+    <value>Shadow Backup</value>
+  </data>
+
+  <!-- Navigation -->
+  <data name="Navigation_Home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Navigation_Plans" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="Navigation_Repositories" xml:space="preserve">
+    <value>Repositories</value>
+  </data>
+  <data name="Navigation_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="Navigation_Activity" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="Navigation_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Navigation.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Main navigation</value>
+  </data>
+
+  <!-- Connection states (ServiceConnectionState): a title, and what to do -->
+  <data name="Connection_Connecting_Title" xml:space="preserve">
+    <value>Connecting to the Shadow Backup service…</value>
+  </data>
+  <data name="Connection_Connected_Title" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="Connection_NotInstalled_Title" xml:space="preserve">
+    <value>The Shadow Backup service is not installed</value>
+  </data>
+  <data name="Connection_NotInstalled_Guidance" xml:space="preserve">
+    <value>Shadow Backup needs its service to make backups. Install Shadow Backup again to add it.</value>
+  </data>
+  <data name="Connection_NotRunning_Title" xml:space="preserve">
+    <value>The Shadow Backup service is not running</value>
+  </data>
+  <data name="Connection_NotRunning_Guidance" xml:space="preserve">
+    <value>Start the "Shadow Backup" service in Services (services.msc), or restart your PC. The app reconnects on its own.</value>
+  </data>
+  <data name="Connection_NotAnswering_Title" xml:space="preserve">
+    <value>The Shadow Backup service does not answer</value>
+  </data>
+  <data name="Connection_NotAnswering_Guidance" xml:space="preserve">
+    <value>Restart the "Shadow Backup" service in Services (services.msc), or restart your PC. The app reconnects on its own.</value>
+  </data>
+  <data name="Connection_NotAMember_Title" xml:space="preserve">
+    <value>Your account can't use Shadow Backup yet</value>
+  </data>
+  <data name="Connection_NotAMember_Guidance" xml:space="preserve">
+    <value>Your account is not in the "Shadow Backup Users" group. Ask an administrator of this PC to add it, then sign out and back in.</value>
+  </data>
+  <data name="Connection_NotTheService_Title" xml:space="preserve">
+    <value>Shadow Backup could not verify its service</value>
+  </data>
+  <data name="Connection_NotTheService_Guidance" xml:space="preserve">
+    <value>Another program answered in place of the Shadow Backup service, so nothing was sent to it. Restart your PC; if this keeps happening, install Shadow Backup again.</value>
+  </data>
+  <data name="Connection_ProtocolMismatch_Title" xml:space="preserve">
+    <value>The app and the service are different versions</value>
+  </data>
+  <data name="Connection_ProtocolMismatch_Guidance" xml:space="preserve">
+    <value>An update may not have finished. Install Shadow Backup again so the app and its service match.</value>
+  </data>
+
+  <!-- Placeholder screens -->
+  <data name="PlaceholderText.Text" xml:space="preserve">
+    <value>This screen arrives in a later update.</value>
+  </data>
+  <data name="HomeTitle.Text" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="PlansTitle.Text" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="RepositoriesTitle.Text" xml:space="preserve">
+    <value>Repositories</value>
+  </data>
+  <data name="RestoreTitle.Text" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="ActivityTitle.Text" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+
+  <!-- Settings -->
+  <data name="SettingsTitle.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="SettingsServiceHeader.Text" xml:space="preserve">
+    <value>Service</value>
+  </data>
+  <data name="SettingsVersionLabel.Text" xml:space="preserve">
+    <value>Version</value>
+  </data>
+  <data name="SettingsStatusLabel.Text" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="SettingsActivityLabel.Text" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="SettingsRoleLabel.Text" xml:space="preserve">
+    <value>Your role</value>
+  </data>
+  <data name="Settings_Unknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Settings_NothingRunning" xml:space="preserve">
+    <value>Nothing is running</value>
+  </data>
+  <data name="Settings_OneRunInProgress" xml:space="preserve">
+    <value>1 run in progress</value>
+  </data>
+  <data name="Settings_RunsInProgress" xml:space="preserve">
+    <value>{0} runs in progress</value>
+  </data>
+  <data name="Settings_Role_Administrator" xml:space="preserve">
+    <value>You are an administrator to the service</value>
+  </data>
+  <data name="Settings_Role_StandardUser" xml:space="preserve">
+    <value>You are a standard user of the service</value>
+  </data>
+  <data name="SettingsNotificationsHeader.Text" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="SendTestNotificationButton.Content" xml:space="preserve">
+    <value>Send a test notification</value>
+  </data>
+
+  <!-- The test notification -->
+  <data name="TestNotification_Title" xml:space="preserve">
+    <value>Shadow Backup notifications work</value>
+  </data>
+  <data name="TestNotification_Body" xml:space="preserve">
+    <value>Click this notification to open Shadow Backup.</value>
+  </data>
+  <data name="TestNotification_Sent" xml:space="preserve">
+    <value>Test notification sent. Click it to check that it opens the app.</value>
+  </data>
+  <data name="TestNotification_Received" xml:space="preserve">
+    <value>The test notification reached the app.</value>
+  </data>
+</root>

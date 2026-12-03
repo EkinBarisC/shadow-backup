@@ -2,6 +2,8 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
+using ShadowBackup.Contracts;
+
 namespace ShadowBackup.Service.Tests;
 
 public sealed class ServiceStatusCommandTests

@@ -1,3 +1,5 @@
+using ShadowBackup.Contracts;
+
 namespace ShadowBackup.Cli.Tests;
 
 /// <summary>

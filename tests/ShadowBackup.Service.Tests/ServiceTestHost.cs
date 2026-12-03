@@ -84,6 +84,9 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     /// <summary>Stops the service but keeps its data folder, so a test can inspect what it left behind.</summary>
     public Task StopAsync() => StopAppAsync();
 
+    /// <summary>Starts a new instance on the same pipe and data folder after <see cref="StopAsync"/>, as when the service is started again.</summary>
+    public Task StartAgainAsync() => _app is null ? StartAppAsync() : throw new InvalidOperationException("The service is already running.");
+
     /// <summary>A channel to this instance through the real client connection code.</summary>
     public GrpcChannel CreateChannel()
     {

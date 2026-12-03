@@ -15,8 +15,7 @@ internal static class ServiceCommand
         {
             using var channel = context.CreateServiceChannel();
             var reply = await new ServiceInfo.ServiceInfoClient(channel).GetInfoAsync(
-                new GetInfoRequest { ProtocolVersion = ServiceProtocol.Version, ClientVersion = ClientVersion },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                ServiceConnection.Handshake(ClientVersion), cancellationToken: cancellationToken).ConfigureAwait(false);
 
             var output = context.Host.Output;
             await output.WriteLineAsync($"Service:   reachable on pipe {context.Host.ServicePipeName}").ConfigureAwait(false);
@@ -35,7 +34,7 @@ internal static class ServiceCommand
                 }
             }
 
-            if (reply.ProtocolVersion != ServiceProtocol.Version)
+            if (ServiceConnection.StateAfter(reply) == ServiceConnectionState.ProtocolMismatch)
             {
                 throw new CliException(
                     ExitCode.Failure,

@@ -13,8 +13,11 @@ public static class ServiceEndpoint
     public const string UsersGroupName = "Shadow Backup Users";
 }
 
-/// <summary>The version of the gRPC protocol in <c>Protos/</c>. Bump it on any change a peer cannot ignore.</summary>
+/// <summary>
+/// The version of the gRPC protocol in <c>Protos/</c>. Bump it on any change a peer cannot ignore; M3 bumps it once for
+/// all its additions (version 2).
+/// </summary>
 public static class ServiceProtocol
 {
-    public const uint Version = 1;
+    public const uint Version = 2;
 }

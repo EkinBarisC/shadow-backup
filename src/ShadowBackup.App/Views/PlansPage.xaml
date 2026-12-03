@@ -252,6 +252,13 @@
                     <TextBlock x:Uid="PlanEditorConditionsLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <CheckBox x:Uid="PlanEditorNotOnBattery" IsChecked="{x:Bind ViewModel.Editor.NotOnBattery, Mode=TwoWay, FallbackValue=False}" />
                     <CheckBox x:Uid="PlanEditorNotOnMetered" IsChecked="{x:Bind ViewModel.Editor.NotOnMeteredConnection, Mode=TwoWay, FallbackValue=False}" />
+                    <!-- Wait for idle (ADR 0020): the tray app reports when the user is away. -->
+                    <CheckBox x:Uid="PlanEditorWaitForIdle" IsChecked="{x:Bind ViewModel.Editor.WaitForIdle, Mode=TwoWay, FallbackValue=False}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.Editor.WaitForIdle, Mode=OneWay, FallbackValue=Collapsed}">
+                        <NumberBox x:Uid="PlanEditorIdleMinutes" Minimum="1" Maximum="1440" Value="{x:Bind ViewModel.Editor.IdleMinutes, Mode=TwoWay, FallbackValue=10}" />
+                        <NumberBox x:Uid="PlanEditorIdleMaxWaitMinutes" Minimum="1" Maximum="10080" Value="{x:Bind ViewModel.Editor.IdleMaxWaitMinutes, Mode=TwoWay, FallbackValue=240}" />
+                    </StackPanel>
+                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.ConditionsError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
                 <!-- Retention: an empty box keeps without limit, 0 turns the rule off. -->

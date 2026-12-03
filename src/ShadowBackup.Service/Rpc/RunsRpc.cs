@@ -293,7 +293,7 @@ internal sealed partial class RunsRpc(
         var caller = Caller.Of(context);
         var limit = request.Limit == 0 ? DefaultListLimit : (int)Math.Min(request.Limit, int.MaxValue);
 
-        var runs = await Visible(caller)
+        var runs = await Filtered(Visible(caller), request)
             .OrderByDescending(r => r.StartedAt)
             .Take(limit)
             .ToListAsync(context.CancellationToken)
@@ -367,6 +367,54 @@ internal sealed partial class RunsRpc(
     private IQueryable<RunRecord> Visible(Caller caller)
     {
         return db.Runs.AsNoTracking().VisibleTo(caller);
+    }
+
+    /// <summary>The runs a list request's filters keep.</summary>
+    private static IQueryable<RunRecord> Filtered(IQueryable<RunRecord> runs, ListRunsRequest request)
+    {
+        var plan = request.Plan.Trim();
+        if (plan.Length > 0)
+        {
+            runs = Guid.TryParse(plan, out var planId)
+                ? runs.Where(r => r.PlanId == planId)
+                : runs.Where(r => r.PlanName == plan);
+        }
+
+        var repository = request.Repository.Trim();
+        if (repository.Length > 0)
+        {
+            runs = Guid.TryParse(repository, out var repositoryId)
+                ? runs.Where(r => r.RepositoryId == repositoryId)
+                : runs.Where(r => r.RepositoryName == repository);
+        }
+
+        // The contract's kinds and statuses carry the stored numbers (both are "never renumber").
+        if (request.Kinds.Count > 0)
+        {
+            var kinds = request.Kinds.Select(kind => (RunKindValue)(int)kind).ToList();
+            runs = runs.Where(r => kinds.Contains(r.Kind));
+        }
+
+        if (request.Outcomes.Count > 0)
+        {
+            var statuses = request.Outcomes.Select(status => (RunStatusValue)(int)status).ToList();
+            runs = runs.Where(r => statuses.Contains(r.Status));
+        }
+
+        // Start times are stored in UTC; compare in UTC so the stored numbers order as the times do.
+        if (request.From is { } from)
+        {
+            var since = from.ToDateTimeOffset().ToUniversalTime();
+            runs = runs.Where(r => r.StartedAt >= since);
+        }
+
+        if (request.To is { } to)
+        {
+            var before = to.ToDateTimeOffset().ToUniversalTime();
+            runs = runs.Where(r => r.StartedAt < before);
+        }
+
+        return runs;
     }
 
     /// <summary>The run a full ID or a unique prefix of one names, among the runs the caller may see.</summary>

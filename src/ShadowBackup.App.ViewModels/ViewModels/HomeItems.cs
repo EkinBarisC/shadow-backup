@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -155,7 +153,7 @@ public sealed partial class HomeRunItem : ObservableObject
         };
         Files = files;
         FilesText = files == 1 ? strings.Text("Home_Run_OneFile") : strings.Format("Home_Run_Files", files);
-        BytesText = strings.Format("Home_Run_Bytes", Sizes.Format(bytes, strings));
+        BytesText = strings.Format("Home_Run_Bytes", RunText.Size(strings, bytes));
         CurrentPath = path;
 
         // The speed between two progress reports, smoothed so it does not jump with every file.
@@ -163,7 +161,7 @@ public sealed partial class HomeRunItem : ObservableObject
         {
             var sample = (bytes - lastBytes) / (now - _lastAt).TotalSeconds;
             _bytesPerSecond = _bytesPerSecond is { } speed ? (speed + sample) / 2 : sample;
-            SpeedText = strings.Format("Home_Run_Speed", Sizes.Format((long)_bytesPerSecond.Value, strings));
+            SpeedText = strings.Format("Home_Run_Speed", RunText.Size(strings, (long)_bytesPerSecond.Value));
         }
 
         if (_lastBytes != bytes)
@@ -183,30 +181,4 @@ public sealed partial class HomeRunItem : ObservableObject
         RunKind.Prune => strings.Format("Home_Run_Prune", run.RepositoryName),
         _ => strings.Format("Home_Run_Keys", run.RepositoryName),
     };
-}
-
-/// <summary>Sizes in bytes, in words ("1.5 MB").</summary>
-internal static class Sizes
-{
-    public static string Format(long bytes, IStrings strings)
-    {
-        const double Unit = 1024;
-        if (bytes < Unit)
-        {
-            return strings.Format("Size_Bytes", bytes);
-        }
-
-        var value = bytes / Unit;
-        foreach (var key in new[] { "Size_KB", "Size_MB", "Size_GB" })
-        {
-            if (value < Unit)
-            {
-                return strings.Format(key, Math.Round(value, 1).ToString("0.#", CultureInfo.CurrentCulture));
-            }
-
-            value /= Unit;
-        }
-
-        return strings.Format("Size_TB", Math.Round(value, 1).ToString("0.#", CultureInfo.CurrentCulture));
-    }
 }

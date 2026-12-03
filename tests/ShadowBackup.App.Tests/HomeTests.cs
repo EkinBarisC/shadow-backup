@@ -33,13 +33,13 @@ public sealed class HomeTests : IDisposable
         await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NotProtected, "Home says nothing is protected without plans");
         var noPlans = await app.OnUi(() => app.Home.StatusDetail);
 
-        await CreatePlanAsync(service, "Docs");
+        var source = await CreatePlanAsync(service, "Docs");
         var docs = await PlanAsync(app, "Docs");
         var neverRun = await app.OnUi(() => (app.Home.Status, docs.LastSuccess));
         await CliAsync(service, "plan", "run", "Docs");
         await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the plan's backup makes Home protected");
         var succeeded = await app.OnUi(() => (app.Home.StatusText, docs.LastSuccess, app.Home.Attention.Count));
-        Directory.Move(repository, repository + ".moved");
+        Directory.Delete(source, recursive: true);
         Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
         await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NeedsAttention, "the failed backup needs attention");
 
@@ -96,7 +96,7 @@ public sealed class HomeTests : IDisposable
 
         Assert.Equal("Backing up Docs", live.Title);
         Assert.Matches(@"^\d+ files?$", live.FilesText);
-        Assert.Matches(@"^\d+(\.\d)? (B|KB) read$", live.BytesText);
+        Assert.Matches(@"^([\d,]+ bytes|\d+\.\d KB) read$", live.BytesText);
         Assert.StartsWith(source, live.CurrentPath, StringComparison.OrdinalIgnoreCase);
         Assert.True(live.IsRunning);
 

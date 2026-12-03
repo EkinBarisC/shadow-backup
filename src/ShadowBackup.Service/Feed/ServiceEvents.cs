@@ -92,6 +92,15 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
     /// <summary>Publishes the plan as it is saved now, as <paramref name="change"/>; nothing when it no longer exists.</summary>
     public async Task PlanChangedAsync(Guid planId, PlanChange change)
     {
+        lock (_lock)
+        {
+            if (_subscriptions.Count == 0)
+            {
+                // Nobody watches: no need to read the plan.
+                return;
+            }
+        }
+
         PlanInfo? info;
         try
         {

@@ -311,7 +311,8 @@ public sealed class SchedulerTests : IDisposable
         Assert.True(waiting.WaitingForConditions);
         Assert.Equal(PlanWaitingReason.DriveNotConnected, waiting.WaitingReason);
         Assert.Contains("Next run:    waiting for its repository's disk to be connected", show.Output, StringComparison.Ordinal);
-        Assert.Equal(RunStatus.Succeeded, runs[1].Status);
+        // Both start at the same (fake) instant, so the order between them is not known.
+        Assert.Equal(RunStatus.Succeeded, runs.Single(r => r.Id != skipped.Id).Status);
         Assert.False((await GetPlanAsync(service, "Docs")).WaitingForConditions);
     }
 

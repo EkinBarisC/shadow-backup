@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Principal;
 
 using Google.Protobuf.WellKnownTypes;
@@ -293,14 +294,30 @@ internal sealed partial class RunsRpc(
         var caller = Caller.Of(context);
         var limit = request.Limit == 0 ? DefaultListLimit : (int)Math.Min(request.Limit, int.MaxValue);
 
-        var runs = await Visible(caller)
+        var runs = Filtered(Visible(caller), request);
+        if (request.PageToken.Length > 0)
+        {
+            // Newest first, ties broken by ID: the next page starts strictly after the last run of the previous one,
+            // so runs that start meanwhile (always newer) never shift it.
+            var (after, afterId) = ParsePageToken(request.PageToken);
+            runs = runs.Where(r => r.StartedAt < after || (r.StartedAt == after && r.Id.CompareTo(afterId) < 0));
+        }
+
+        var page = await runs
             .OrderByDescending(r => r.StartedAt)
-            .Take(limit)
+            .ThenByDescending(r => r.Id)
+            .Take(limit + 1)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
 
         var reply = new ListRunsReply();
-        reply.Runs.AddRange(runs.Select(ToInfo));
+        reply.Runs.AddRange(page.Take(limit).Select(ToInfo));
+        if (page.Count > limit)
+        {
+            var last = page[limit - 1];
+            reply.NextPageToken = string.Create(CultureInfo.InvariantCulture, $"{last.StartedAt.UtcTicks}_{last.Id:N}");
+        }
+
         return reply;
     }
 
@@ -311,11 +328,50 @@ internal sealed partial class RunsRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var id = await ResolveRunIdAsync(request.RunId, caller, context.CancellationToken).ConfigureAwait(false);
-        var (run, warnings) = await LoadAsync(id, caller, context.CancellationToken).ConfigureAwait(false);
+        var run = await LoadRunAsync(id, caller, context.CancellationToken).ConfigureAwait(false);
+
+        var warnings = db.RunWarnings.AsNoTracking().Where(w => w.RunId == id);
+        if (request.WarningPageToken.Length > 0)
+        {
+            var after = int.TryParse(request.WarningPageToken, NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)
+                ? sequence
+                : throw Invalid("The warning page token is not one this service gave; read the warnings again from the first page.");
+            warnings = warnings.Where(w => w.Sequence > after);
+        }
+
+        // The text filter runs here rather than in SQLite, whose LIKE folds only ASCII case. Warnings stream in order,
+        // so a page reads only as far as it needs.
+        var filter = request.WarningFilter.Trim();
+        var limit = request.WarningLimit == 0 ? int.MaxValue : (int)Math.Min(request.WarningLimit, int.MaxValue - 1);
+        var page = new List<RunWarningRecord>();
+        var more = false;
+        await foreach (var warning in warnings.OrderBy(w => w.Sequence).AsAsyncEnumerable().WithCancellation(context.CancellationToken).ConfigureAwait(false))
+        {
+            if (filter.Length > 0 && !Contains(warning.Path, filter) && !Contains(warning.Message, filter))
+            {
+                continue;
+            }
+
+            if (page.Count == limit)
+            {
+                more = true;
+                break;
+            }
+
+            page.Add(warning);
+        }
 
         var reply = new GetRunReply { Run = ToInfo(run) };
-        reply.Warnings.AddRange(warnings.Select(ToWarning));
+        reply.Warnings.AddRange(page.Select(ToWarning));
+        if (more)
+        {
+            reply.NextWarningPageToken = page[^1].Sequence.ToString(CultureInfo.InvariantCulture);
+        }
+
         return reply;
+
+        static bool Contains(string? text, string value) =>
+            text is not null && CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, value, CompareOptions.IgnoreCase) >= 0;
     }
 
     /// <summary>
@@ -369,6 +425,66 @@ internal sealed partial class RunsRpc(
         return db.Runs.AsNoTracking().VisibleTo(caller);
     }
 
+    /// <summary>The start time and ID of the last run of the previous page, as <see cref="List"/> wrote them.</summary>
+    private static (DateTimeOffset StartedAt, Guid Id) ParsePageToken(string token)
+    {
+        var parts = token.Split('_');
+        return parts.Length == 2
+            && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            && ticks <= DateTimeOffset.MaxValue.UtcTicks
+            && Guid.TryParseExact(parts[1], "N", out var id)
+            ? (new DateTimeOffset(ticks, TimeSpan.Zero), id)
+            : throw Invalid("The page token is not one this service gave; list again from the first page.");
+    }
+
+    /// <summary>The runs a list request's filters keep.</summary>
+    private static IQueryable<RunRecord> Filtered(IQueryable<RunRecord> runs, ListRunsRequest request)
+    {
+        var plan = request.Plan.Trim();
+        if (plan.Length > 0)
+        {
+            runs = Guid.TryParse(plan, out var planId)
+                ? runs.Where(r => r.PlanId == planId)
+                : runs.Where(r => r.PlanName == plan);
+        }
+
+        var repository = request.Repository.Trim();
+        if (repository.Length > 0)
+        {
+            runs = Guid.TryParse(repository, out var repositoryId)
+                ? runs.Where(r => r.RepositoryId == repositoryId)
+                : runs.Where(r => r.RepositoryName == repository);
+        }
+
+        // The contract's kinds and statuses carry the stored numbers (both are "never renumber").
+        if (request.Kinds.Count > 0)
+        {
+            var kinds = request.Kinds.Select(kind => (RunKindValue)(int)kind).ToList();
+            runs = runs.Where(r => kinds.Contains(r.Kind));
+        }
+
+        if (request.Outcomes.Count > 0)
+        {
+            var statuses = request.Outcomes.Select(status => (RunStatusValue)(int)status).ToList();
+            runs = runs.Where(r => statuses.Contains(r.Status));
+        }
+
+        // Start times are stored in UTC; compare in UTC so the stored numbers order as the times do.
+        if (request.From is { } from)
+        {
+            var since = from.ToDateTimeOffset().ToUniversalTime();
+            runs = runs.Where(r => r.StartedAt >= since);
+        }
+
+        if (request.To is { } to)
+        {
+            var before = to.ToDateTimeOffset().ToUniversalTime();
+            runs = runs.Where(r => r.StartedAt < before);
+        }
+
+        return runs;
+    }
+
     /// <summary>The run a full ID or a unique prefix of one names, among the runs the caller may see.</summary>
     private async Task<Guid> ResolveRunIdAsync(string idOrPrefix, Caller caller, CancellationToken cancellationToken)
     {
@@ -393,13 +509,19 @@ internal sealed partial class RunsRpc(
         };
     }
 
-    /// <summary>A run from history with its warnings in order; refused unless the caller owns it or is an administrator.</summary>
-    private async Task<(RunRecord Run, List<RunWarningRecord> Warnings)> LoadAsync(Guid id, Caller caller, CancellationToken cancellationToken)
+    /// <summary>A run from history; refused unless the caller owns it or is an administrator.</summary>
+    private async Task<RunRecord> LoadRunAsync(Guid id, Caller caller, CancellationToken cancellationToken)
     {
         var run = await db.Runs.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false)
             ?? throw NoSuchRun(id.ToString("D"));
         caller.DemandOwnerOrAdministrator(run.OwnerSid, $"run {Short(id)}");
+        return run;
+    }
 
+    /// <summary>A run from history with its warnings in order; refused unless the caller owns it or is an administrator.</summary>
+    private async Task<(RunRecord Run, List<RunWarningRecord> Warnings)> LoadAsync(Guid id, Caller caller, CancellationToken cancellationToken)
+    {
+        var run = await LoadRunAsync(id, caller, cancellationToken).ConfigureAwait(false);
         var warnings = await db.RunWarnings.AsNoTracking()
             .Where(w => w.RunId == id)
             .OrderBy(w => w.Sequence)

@@ -272,11 +272,12 @@ public sealed class PlanTests : IDisposable
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
         var repository = _temp.Combine("repo");
         await service.RegisterRepositoryAsync(repository, "laptop", Password);
-        await CreatePlanAsync(service, "Docs", CreateSource("Documents"));
+        var source = CreateSource("Documents");
+        await CreatePlanAsync(service, "Docs", source);
         var never = await service.Cli().RunAsync("plan", "show", "Docs");
         Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
         var succeeded = await GetPlanAsync(service, "Docs");
-        Directory.Move(repository, repository + ".moved");
+        Directory.Delete(source, recursive: true);
         Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
 
         var table = await service.Cli().RunAsync("plan", "list");

@@ -71,7 +71,7 @@ public sealed class TrayTests : IDisposable
         await Task.Delay(200, Ct);
         var after59Minutes = await PausedAsync(service);
         clock.Advance(TimeSpan.FromMinutes(1));
-        await app.UntilAsync(() => app.Session.Live.Plans.Values.Count(p => p.Paused) == 1, "the plans resume after the hour");
+        await app.UntilAsync(() => app.Session.Live.Plans.Values.Count(p => p.Paused) == 1 && app.SettingsStore.Load().PausedAll is null, "the plans resume after the hour");
 
         Assert.Equal(["Docs", "Music", "Pictures"], paused);
         Assert.Contains("All plans paused until 11:00 AM", menu);
@@ -117,7 +117,7 @@ public sealed class TrayTests : IDisposable
         settings.Save(new AppSettings { PausedAll = new PauseAll([docs], DateTimeOffset.UtcNow.AddMinutes(-5)) });
 
         await using var app = await TestApp.StartAsync(service, settings: settings);
-        await app.UntilAsync(() => app.Session.Live.Plans.Values.Count(p => p.Paused) == 1, "the app resumes the plan its pause paused");
+        await app.UntilAsync(() => app.Session.Live.Plans.Values.Count(p => p.Paused) == 1 && settings.Load().PausedAll is null, "the app resumes the plan its pause paused");
 
         Assert.Equal(["Music"], await PausedAsync(service));
         Assert.Null(settings.Load().PausedAll);

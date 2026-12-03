@@ -14,6 +14,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ShadowBackup.Core.Tests" />
     <InternalsVisibleTo Include="ShadowBackup.Cli.Tests" />
+    <InternalsVisibleTo Include="ShadowBackup.Windows.Tests" />
+    <InternalsVisibleTo Include="ShadowBackup.Service.Tests" />
     <InternalsVisibleTo Include="ShadowBackup.Benchmarks" />
   </ItemGroup>
 

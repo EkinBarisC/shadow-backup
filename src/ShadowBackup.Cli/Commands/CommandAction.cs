@@ -1,9 +1,13 @@
 using System.CommandLine;
 
+using Grpc.Core;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ShadowBackup.Cli.Logging;
+using ShadowBackup.Contracts;
+using ShadowBackup.Storage;
 
 namespace ShadowBackup.Cli.Commands;
 
@@ -34,7 +38,8 @@ internal static partial class CommandAction
         LogCommandStarted(logger, commandName);
         try
         {
-            var exitCode = await handler(new CommandContext(host, parseResult, globals, logger), cancellationToken).ConfigureAwait(false);
+            using var context = new CommandContext(host, parseResult, globals, logger);
+            var exitCode = await handler(context, cancellationToken).ConfigureAwait(false);
             LogCommandFinished(logger, commandName, exitCode);
             return exitCode;
         }
@@ -44,6 +49,21 @@ internal static partial class CommandAction
         }
         catch (RepositoryException ex)
         {
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Message).ConfigureAwait(false);
+        }
+        catch (RpcException ex) when (ServiceChannel.ClassifyFailure(ex) is var failure && failure != ServiceConnectionFailure.None)
+        {
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ServiceUnreachableMessage(failure, host)).ConfigureAwait(false);
+        }
+        catch (RpcException ex) when (ex.StatusCode is StatusCode.PermissionDenied or StatusCode.NotFound or StatusCode.InvalidArgument
+            or StatusCode.AlreadyExists or StatusCode.FailedPrecondition or StatusCode.Unauthenticated)
+        {
+            // The service refused the call and said why (a permission error, an unknown repository, a wrong password).
+            return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Status.Detail).ConfigureAwait(false);
+        }
+        catch (StorageConnectionException ex)
+        {
+            // An unreachable share or refused credentials: the message says what to fix.
             return await FailAsync(host, logger, ex, ExitCode.Failure, ex.Message).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
@@ -57,6 +77,33 @@ internal static partial class CommandAction
             var hint = verbose ? string.Empty : " Run with --verbose for details.";
             return await FailAsync(host, logger, ex, ExitCode.Failure, $"Unexpected error: {ex.Message}{hint}").ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Why the service could not be reached, and what to do about it.</summary>
+    private static string ServiceUnreachableMessage(ServiceConnectionFailure failure, CliHost host)
+    {
+        if (failure == ServiceConnectionFailure.AccessDenied)
+        {
+            return $"Access to the Shadow Backup service was denied: your account is not in the \"{ServiceEndpoint.UsersGroupName}\" group. "
+                + "Ask an administrator to add it, then sign out and back in.";
+        }
+
+        if (failure == ServiceConnectionFailure.NotTheService)
+        {
+            return $"Refused to talk to the process serving pipe {host.ServicePipeName}: it is not the Shadow Backup service "
+                + "(it does not run as the service account), so nothing was sent to it. Make sure the real service is running.";
+        }
+
+        return host.QueryInstalledService() switch
+        {
+            InstalledServiceState.NotInstalled =>
+                "The Shadow Backup service is not installed. Install it first (in a development checkout: scripts/dev-setup.ps1, elevated), "
+                + "or work on a repository folder without it: add --offline.",
+            InstalledServiceState.Running =>
+                $"The Shadow Backup service is running but does not answer on pipe {host.ServicePipeName}.",
+            var state =>
+                $"The Shadow Backup service is not running (it is {state.ToString().ToLowerInvariant()}). Start it with: sc.exe start {ServiceEndpoint.ServiceName}",
+        };
     }
 
     private static async Task<ExitCode> FailAsync(CliHost host, ILogger logger, Exception exception, ExitCode exitCode, string message)

@@ -29,7 +29,7 @@ internal static partial class LocksCommand
                 throw CliException.Usage("--force only applies together with --remove.");
             }
 
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             if (idOrPrefix is not null)
             {
                 var removed = await repository.RemoveLockAsync(idOrPrefix, context.ParseResult.GetValue(force), cancellationToken).ConfigureAwait(false);

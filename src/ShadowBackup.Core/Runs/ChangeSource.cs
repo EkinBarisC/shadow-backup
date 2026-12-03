@@ -13,9 +13,16 @@ internal interface IChangeSource
     /// <summary>The change source for the subfolder <paramref name="name"/> of this folder, found at <paramref name="path"/> in the sources.</summary>
     ValueTask<IChangeSource> EnterAsync(string name, string path, CancellationToken cancellationToken);
 
-    /// <summary>The content of file <paramref name="name"/> if it is unchanged; <see langword="null"/> if it must be read.</summary>
-    IReadOnlyList<BlobId>? FindUnchanged(string name, FileState current);
+    /// <summary>What file <paramref name="name"/> can reuse if it is unchanged; <see langword="null"/> if it must be read.</summary>
+    UnchangedFile? FindUnchanged(string name, FileState current);
 }
+
+/// <summary>
+/// What an unchanged file reuses: its <paramref name="Content"/>, and its <paramref name="Streams"/> (none when
+/// <see langword="null"/>) unless <paramref name="StreamsKnown"/> is <see langword="false"/>: then only the content is
+/// reused and the streams must be read.
+/// </summary>
+internal sealed record UnchangedFile(IReadOnlyList<BlobId> Content, IReadOnlyList<NodeStream>? Streams, bool StreamsKnown);
 
 /// <summary>Treats every file as changed: the first backup, or <see cref="BackupRequest.ForceReread"/>.</summary>
 internal sealed class ReadEverythingChangeSource : IChangeSource
@@ -24,13 +31,15 @@ internal sealed class ReadEverythingChangeSource : IChangeSource
 
     public ValueTask<IChangeSource> EnterAsync(string name, string path, CancellationToken cancellationToken) => ValueTask.FromResult<IChangeSource>(this);
 
-    public IReadOnlyList<BlobId>? FindUnchanged(string name, FileState current) => null;
+    public UnchangedFile? FindUnchanged(string name, FileState current) => null;
 }
 
 /// <summary>
 /// Compares files with the same path in the Parent snapshot: a file is unchanged if its size, last-write time,
-/// change time and file ID all match and all of its content is still indexed. Parent trees are loaded lazily,
-/// one folder at a time, as the walk enters them. A parent tree that cannot be read only costs speed (its files are read
+/// change time and file ID all match and all of its content is still indexed. Its streams are reused too (a stream
+/// change moves the change time), but only from a node that recorded them: a node with neither <c>streams</c> nor a
+/// <c>securityDescriptor</c> was written before M2 read either, so its streams are unknown and read again (as are streams
+/// with a blob no longer indexed). Parent trees are loaded lazily, one folder at a time, as the walk enters them. A parent tree that cannot be read only costs speed (its files are read
 /// again), but it is reported through <c>warn</c> (path, message): it means the repository is damaged.
 /// </summary>
 internal sealed class ParentSnapshotChangeSource : IChangeSource
@@ -57,16 +66,23 @@ internal sealed class ParentSnapshotChangeSource : IChangeSource
             ? await LoadAsync(_reader, _index, subtree, path, _warn, cancellationToken).ConfigureAwait(false)
             : ReadEverythingChangeSource.Instance;
 
-    public IReadOnlyList<BlobId>? FindUnchanged(string name, FileState current) =>
-        _nodes.TryGetValue(name, out var node)
-        && node is { Type: NodeType.File, Content: { } content, Ctime: not null, FileId: not null }
-        && node.Size == current.Size
-        && node.Mtime == current.Mtime
-        && node.Ctime == current.Ctime
-        && node.FileId == current.FileId
-        && content.All(_index.Contains)
-            ? content
-            : null;
+    public UnchangedFile? FindUnchanged(string name, FileState current)
+    {
+        if (!_nodes.TryGetValue(name, out var node)
+            || node is not { Type: NodeType.File, Content: { } content, Ctime: not null, FileId: not null }
+            || node.Size != current.Size
+            || node.Mtime != current.Mtime
+            || node.Ctime != current.Ctime
+            || node.FileId != current.FileId
+            || !content.All(_index.Contains))
+        {
+            return null;
+        }
+
+        var streamsKnown = (node.Streams is not null || node.SecurityDescriptor is not null)
+            && (node.Streams ?? []).All(stream => stream.Content.All(_index.Contains));
+        return new UnchangedFile(content, node.Streams, streamsKnown);
+    }
 
     private static async Task<IChangeSource> LoadAsync(
         BlobReader reader, RepositoryIndex index, BlobId tree, string? path, Action<string?, string> warn, CancellationToken cancellationToken)

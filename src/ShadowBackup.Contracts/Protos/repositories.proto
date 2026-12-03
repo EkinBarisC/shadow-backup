@@ -1,0 +1,171 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+import "google/protobuf/timestamp.proto";
+
+// The Repositories registered with the service. The service keeps each one's master key DPAPI-protected, so plans
+// run into it without a password. A repository is addressed by its registered name or its ID.
+service Repositories {
+  // Registers a repository: unlocks an existing one with its password or recovery key, or creates a new one
+  // (init). Registering an already registered repository again stores its key again (after ForgetKey).
+  // Any member may call it.
+  rpc Add(AddRepositoryRequest) returns (AddRepositoryReply);
+
+  // Every registered repository. Any member may call it.
+  rpc List(ListRepositoriesRequest) returns (ListRepositoriesReply);
+
+  // Unregisters a repository and deletes its stored key. The repository's data is not touched. Administrators only.
+  rpc Remove(RemoveRepositoryRequest) returns (RemoveRepositoryReply);
+
+  // Deletes the stored master key, revoking unattended access, and keeps the registration. Its owner or an administrator.
+  rpc ForgetKey(ForgetKeyRequest) returns (ForgetKeyReply);
+
+  // Replaces the repository's password, using the stored key. Administrators only.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordReply);
+
+  // Generates a new recovery key and invalidates the old one, using the stored key. Its owner or an administrator.
+  rpc NewRecoveryKey(NewRecoveryKeyRequest) returns (NewRecoveryKeyReply);
+
+  // The repository's maintenance schedule (prune and verify) and when each maintenance run comes due next. Any member
+  // may call it.
+  rpc GetMaintenance(GetMaintenanceRequest) returns (MaintenanceInfo);
+
+  // Replaces the repository's maintenance schedule. Administrators only.
+  rpc SetMaintenance(SetMaintenanceRequest) returns (MaintenanceInfo);
+}
+
+// What kind of Destination a repository lives on.
+enum DestinationKind {
+  DESTINATION_KIND_UNSPECIFIED = 0;
+  DESTINATION_KIND_LOCAL = 1;
+  DESTINATION_KIND_EXTERNAL = 2;
+  DESTINATION_KIND_SMB = 3;
+}
+
+// The account the service connects an SMB share with. Without one it uses the computer account.
+message ShareCredential {
+  string user_name = 1;
+  string password = 2;
+}
+
+message AddRepositoryRequest {
+  // The destination folder: a fully qualified local path or a UNC path (\\nas\backups\pc).
+  string path = 1;
+  // The name to register it under. Empty: the destination folder's name.
+  string name = 2;
+  // What unlocks the repository; with init, the new repository's password.
+  oneof unlock {
+    string password = 3;
+    string recovery_key = 4;
+  }
+  // Create a new repository in the (empty) destination instead of attaching an existing one.
+  bool init = 5;
+  // For an SMB destination only.
+  ShareCredential share_credential = 6;
+}
+
+message AddRepositoryReply {
+  RepositoryInfo repository = 1;
+  // The new repository's recovery key, in display form. Only set by init; shown to the user exactly once.
+  string recovery_key = 2;
+  // True when the repository was already registered and only its key was stored again.
+  bool already_registered = 3;
+}
+
+message ListRepositoriesRequest {}
+
+message ListRepositoriesReply {
+  repeated RepositoryInfo repositories = 1;
+}
+
+message RemoveRepositoryRequest {
+  // Name or ID.
+  string repository = 1;
+}
+
+message RemoveRepositoryReply {
+  RepositoryInfo repository = 1;
+}
+
+message ForgetKeyRequest {
+  // Name or ID.
+  string repository = 1;
+}
+
+message ForgetKeyReply {
+  RepositoryInfo repository = 1;
+}
+
+message ChangePasswordRequest {
+  // Name or ID.
+  string repository = 1;
+  string new_password = 2;
+}
+
+message ChangePasswordReply {}
+
+message NewRecoveryKeyRequest {
+  // Name or ID.
+  string repository = 1;
+}
+
+message NewRecoveryKeyReply {
+  // In display form; shown to the user exactly once.
+  string recovery_key = 1;
+}
+
+// A registered repository. Never carries a secret.
+message RepositoryInfo {
+  string id = 1;
+  string name = 2;
+  DestinationKind destination_kind = 3;
+  string path = 4;
+  // Whether the service holds the master key (false after ForgetKey).
+  bool key_stored = 5;
+  // Whether a share credential is stored (SMB only).
+  bool has_share_credential = 6;
+  // The SID of the account that registered it.
+  string owner_sid = 7;
+}
+
+// When the service maintains a repository on its own: Maintenance runs (prune, structural verify, data verify) on the
+// scheduler, at background priority. Every interval counts from the run before (or from when the repository was
+// registered). Default: prune weekly, structural verify weekly, a data verify of 5% of the packs every 30 days.
+message MaintenanceSchedule {
+  // Days between prunes; 0 for never.
+  uint32 prune_every_days = 1;
+  // Days between structural verifies; 0 for never.
+  uint32 verify_every_days = 2;
+  // Days between data verifies (a structural verify that also reads a sample of the packs); 0 for never.
+  uint32 data_verify_every_days = 3;
+  // The share of packs a data verify reads, in percent: 1 to 100.
+  uint32 data_verify_percent = 4;
+  // Condition: maintenance waits while the PC runs on battery.
+  bool not_on_battery = 5;
+}
+
+message GetMaintenanceRequest {
+  // Name or ID.
+  string repository = 1;
+}
+
+message SetMaintenanceRequest {
+  // Name or ID.
+  string repository = 1;
+  // The whole schedule; replaces the stored one.
+  MaintenanceSchedule schedule = 2;
+}
+
+message MaintenanceInfo {
+  RepositoryInfo repository = 1;
+  MaintenanceSchedule schedule = 2;
+  // When each comes due next; unset for never.
+  google.protobuf.Timestamp next_prune_at = 3;
+  google.protobuf.Timestamp next_verify_at = 4;
+  google.protobuf.Timestamp next_data_verify_at = 5;
+  // Maintenance is due but waits for its conditions (AC power).
+  bool waiting_for_conditions = 6;
+}

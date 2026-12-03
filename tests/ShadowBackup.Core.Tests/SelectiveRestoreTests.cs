@@ -127,7 +127,7 @@ public sealed class SelectiveRestoreTests
         }
 
         var (pack, bytes) = packs.MaxBy(p => p.Bytes.Length);
-        bytes[20] ^= 0x01;
+        bytes[bytes.Length / 2] ^= 0x01; // inside the file data, not the small security descriptor blob before it
         await backend.DeleteAsync(pack, Ct);
         await backend.PutIfAbsentAsync(pack, bytes, Ct);
 

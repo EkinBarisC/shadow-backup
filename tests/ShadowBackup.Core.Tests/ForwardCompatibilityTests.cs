@@ -12,10 +12,15 @@ using ShadowBackup.Storage;
 namespace ShadowBackup.Tests;
 
 /// <summary>
-/// docs/format.md §15: a later v1 writer may add optional descriptive properties to tree nodes (M2: <c>securityDescriptor</c>,
-/// <c>streams</c>). This reader must never drop such metadata silently, and must never crash on a node type it does not know.
-/// The snapshots here are synthetic: a real backup whose trees are rewritten with extra JSON.
+/// docs/format.md §15: a later v1 writer may add optional descriptive properties to tree nodes. This reader must never
+/// drop such metadata silently, and must never crash on a node type it does not know. The snapshots here are synthetic: a
+/// real backup whose trees are rewritten with extra JSON.
 /// </summary>
+/// <remarks>
+/// The extra properties <c>futureDescriptor</c> (a Blob ID) and <c>futureStreams</c> (a list of <c>{ name, content }</c>)
+/// have the shapes of M2's <c>securityDescriptor</c> and <c>streams</c> under names this build does not know: this is
+/// exactly how an M1 reader sees a snapshot that M2 wrote (contents restored, one warning per entry, blobs kept by prune).
+/// </remarks>
 public sealed class ForwardCompatibilityTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -29,8 +34,8 @@ public sealed class ForwardCompatibilityTests
         {
             if (path == @"Documents\notes.txt")
             {
-                node["securityDescriptor"] = new string('a', 64);
-                node["streams"] = new JsonArray(new JsonObject { ["name"] = "Zone.Identifier", ["content"] = new JsonArray() });
+                node["futureDescriptor"] = new string('a', 64);
+                node["futureStreams"] = new JsonArray(new JsonObject { ["name"] = "Zone.Identifier", ["content"] = new JsonArray() });
             }
         });
 
@@ -39,8 +44,8 @@ public sealed class ForwardCompatibilityTests
         Assert.Equal(RunOutcome.CompletedWithWarnings, result.Outcome);
         var warning = Assert.Single(result.Warnings);
         Assert.Equal(@"Documents\notes.txt", warning.Path);
-        Assert.Contains("securityDescriptor", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("streams", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("futureDescriptor", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("futureStreams", warning.Message, StringComparison.Ordinal);
         TestData.AssertSameTree(source, temp.Combine("restored", "Documents"));
         TestData.AssertSameMetadata(source, temp.Combine("restored", "Documents"));
     }
@@ -50,7 +55,7 @@ public sealed class ForwardCompatibilityTests
     {
         using var temp = new TempDirectory();
         var (repository, source, snapshotId) = await BackUpAsync(temp);
-        var rewritten = await RewriteAsync(repository, snapshotId, (_, node) => node["securityDescriptor"] = new string('b', 64));
+        var rewritten = await RewriteAsync(repository, snapshotId, (_, node) => node["futureDescriptor"] = new string('b', 64));
 
         var result = await repository.RestoreAsync(new RestoreRequest(rewritten, temp.Combine("restored")), Ct);
 
@@ -58,7 +63,7 @@ public sealed class ForwardCompatibilityTests
         Assert.Equal(
             ["Documents", @"Documents\notes.txt", @"Documents\sub", @"Documents\sub\data.bin"],
             result.Warnings.Select(warning => warning.Path).Order(StringComparer.Ordinal));
-        Assert.All(result.Warnings, warning => Assert.Contains("securityDescriptor", warning.Message, StringComparison.Ordinal));
+        Assert.All(result.Warnings, warning => Assert.Contains("futureDescriptor", warning.Message, StringComparison.Ordinal));
         TestData.AssertSameTree(source, temp.Combine("restored", "Documents"));
         TestData.AssertSameMetadata(source, temp.Combine("restored", "Documents"));
     }
@@ -68,7 +73,7 @@ public sealed class ForwardCompatibilityTests
     {
         using var temp = new TempDirectory();
         var (repository, _, snapshotId) = await BackUpAsync(temp);
-        var rewritten = await RewriteAsync(repository, snapshotId, (_, node) => node["streams"] = new JsonArray());
+        var rewritten = await RewriteAsync(repository, snapshotId, (_, node) => node["futureStreams"] = new JsonArray());
 
         var snapshots = await repository.ListSnapshotsAsync(cancellationToken: Ct);
         var listing = await repository.ListTreeAsync(new TreeListRequest(rewritten) { Recursive = true }, Ct);
@@ -97,12 +102,12 @@ public sealed class ForwardCompatibilityTests
         using var temp = new TempDirectory();
         var (repository, _, snapshotId) = await BackUpAsync(temp);
         // Two generations, so the pack written first holds a still-used tree next to unused ones and gets repacked.
-        var first = await RewriteAsync(repository, snapshotId, (_, node) => node["securityDescriptor"] = new string('c', 64));
+        var first = await RewriteAsync(repository, snapshotId, (_, node) => node["futureDescriptor"] = new string('c', 64));
         var rewritten = await RewriteAsync(repository, first, (path, node) =>
         {
             if (path == @"Documents\notes.txt")
             {
-                node["securityDescriptor"] = new string('e', 64);
+                node["futureDescriptor"] = new string('e', 64);
             }
         });
         var before = await TreeBlobsAsync(repository, rewritten);
@@ -135,8 +140,8 @@ public sealed class ForwardCompatibilityTests
         {
             if (path == @"Documents\notes.txt")
             {
-                node["securityDescriptor"] = descriptor;
-                node["streams"] = new JsonArray(new JsonObject { ["name"] = "Zone.Identifier", ["content"] = new JsonArray(stream) });
+                node["futureDescriptor"] = descriptor;
+                node["futureStreams"] = new JsonArray(new JsonObject { ["name"] = "Zone.Identifier", ["content"] = new JsonArray(stream) });
             }
         });
         await repository.Backend.DeleteAsync(RepositoryLayout.SnapshotName(snapshotId), Ct);
@@ -158,7 +163,7 @@ public sealed class ForwardCompatibilityTests
     {
         using var temp = new TempDirectory();
         var (repository, source, snapshotId) = await BackUpAsync(temp);
-        var parent = await RewriteAsync(repository, snapshotId, (_, node) => node["securityDescriptor"] = new string('d', 64));
+        var parent = await RewriteAsync(repository, snapshotId, (_, node) => node["futureDescriptor"] = new string('d', 64));
 
         var backup = await repository.BackupAsync(new BackupRequest([source]), Ct);
 

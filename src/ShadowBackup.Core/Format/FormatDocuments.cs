@@ -61,6 +61,14 @@ internal sealed record SnapshotDocument(
     /// <summary>Absent for a manual backup. Optional on read: older snapshots have no <c>plan</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SnapshotPlanDocument? Plan { get; init; }
+
+    /// <summary>The SID of the account that owns the snapshot (string form); absent for an unowned snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OwnerSid { get; init; }
+
+    /// <summary><see langword="true"/> when every source was read from a shadow copy; omitted otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShadowCopy { get; init; }
 }
 
 /// <summary>The Plan a snapshot was taken for (docs/format.md §11).</summary>
@@ -95,6 +103,17 @@ internal sealed record TreeNode(string Name, NodeType Type)
     /// <summary>File ID (<c>0x</c> + 16 hex digits); used only for change detection, never restored.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FileId { get; init; }
+
+    /// <summary>
+    /// Blob ID of the data blob holding the entry's self-relative security descriptor (owner, group and DACL; no SACL),
+    /// so identical ACLs are stored once. Only on <c>file</c> and <c>dir</c> nodes; absent where none was read.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BlobId? SecurityDescriptor { get; init; }
+
+    /// <summary>The entry's named <c>$DATA</c> streams; absent (never empty) where it has none. Only on <c>file</c> and <c>dir</c> nodes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NodeStream>? Streams { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BlobId>? Content { get; init; }
@@ -134,6 +153,11 @@ internal sealed record TreeNode(string Name, NodeType Type)
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
+
+/// <summary>A named alternate data stream of a node (docs/format.md §10): its content is a chunk list exactly like a file's.</summary>
+/// <param name="Name">The stream name, without the leading colon or the <c>:$DATA</c> type.</param>
+/// <param name="Content">Blob IDs of the stream's chunks, in order.</param>
+internal sealed record NodeStream(string Name, IReadOnlyList<BlobId> Content);
 
 [JsonConverter(typeof(NodeTypeConverter))]
 internal enum NodeType

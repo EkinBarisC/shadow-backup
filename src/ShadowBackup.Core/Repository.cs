@@ -20,12 +20,15 @@ namespace ShadowBackup;
 
 /// <summary>
 /// An open, encrypted Repository: the single facade over the storage engine.
-/// Obtain one with <see cref="InitAsync(IStorageBackend, Credential, CancellationToken)"/> or <see cref="OpenAsync"/>.
+/// Obtain one with <see cref="InitAsync(IStorageBackend, Credential, CancellationToken)"/>, <see cref="OpenAsync"/> or
+/// <see cref="OpenWithMasterKeyAsync"/>. Disposing it zeroes the master key and the keys derived from it.
 /// </summary>
-public sealed class Repository
+public sealed class Repository : IDisposable
 {
     /// <summary>Kept so key files can be re-wrapped (password change, recovery-key rotation) without re-opening.</summary>
     private readonly byte[] _masterSecret;
+
+    private bool _disposed;
 
     private Repository(IStorageBackend backend, Guid id, ReadOnlySpan<byte> masterSecret, RepositoryKeys keys, RepositoryConfig config)
     {
@@ -205,6 +208,62 @@ public sealed class Repository
         {
             CryptographicOperations.ZeroMemory(masterSecret);
         }
+    }
+
+    /// <summary>
+    /// Opens an existing repository with its master key instead of a password: the service keeps the key DPAPI-protected
+    /// so scheduled runs need no password. The key is checked by authenticating the repository config. The caller keeps
+    /// ownership of <paramref name="masterKey"/> (and zeroes it); the repository holds its own copy until disposed.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="masterKey"/> is not a master key (wrong length).</exception>
+    /// <exception cref="RepositoryException">
+    /// <see cref="RepositoryError.NotARepository"/>, <see cref="RepositoryError.UnsupportedFormat"/>,
+    /// <see cref="RepositoryError.WrongCredential"/> (the key belongs to another repository) or <see cref="RepositoryError.Corrupt"/>.
+    /// </exception>
+    public static async Task<Repository> OpenWithMasterKeyAsync(IStorageBackend backend, ReadOnlyMemory<byte> masterKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        if (masterKey.Length != RepositoryKeys.MasterSecretSize)
+        {
+            throw new ArgumentException($"A master key is {RepositoryKeys.MasterSecretSize} bytes.", nameof(masterKey));
+        }
+
+        var marker = await ReadMarkerAsync(backend, cancellationToken).ConfigureAwait(false);
+        var keys = RepositoryKeys.Derive(masterKey.Span, marker.RepositoryId);
+        var sealedConfig = await backend.GetAsync(RepositoryLayout.ConfigName, cancellationToken).ConfigureAwait(false);
+        if (!Envelope.TryOpen(keys.EncKey, ObjectType.Config, sealedConfig, out var configPlaintext))
+        {
+            keys.Clear();
+            throw new RepositoryException(RepositoryError.WrongCredential, "The stored master key does not open this repository.");
+        }
+
+        var config = ParseDocument(RepositoryLayout.ConfigName, configPlaintext, FormatJson.Default.RepositoryConfig);
+        EnsureSupportedFormat(config.FormatVersion);
+        return new Repository(backend, marker.RepositoryId, masterKey.Span, keys, config);
+    }
+
+    /// <summary>
+    /// A copy of the master key, for the service to store DPAPI-protected after a password unlock. The caller owns the
+    /// copy and must zero it (<see cref="CryptographicOperations.ZeroMemory"/>) once it is protected.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The repository was disposed.</exception>
+    public byte[] ExportMasterKey()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _masterSecret.ToArray();
+    }
+
+    /// <summary>Zeroes the master key and the keys derived from it. The repository cannot be used afterwards.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        CryptographicOperations.ZeroMemory(_masterSecret);
+        Keys.Clear();
     }
 
     /// <summary>
@@ -598,6 +657,7 @@ public sealed class Repository
     /// </summary>
     private async Task ReplaceKeyFilesAsync(Credential credential, KdfParameters kdf, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var written = await WriteKeyFileAsync(Backend, credential, _masterSecret, kdf, cancellationToken).ConfigureAwait(false);
 
         var kind = credential.Kind.ToFormatString();

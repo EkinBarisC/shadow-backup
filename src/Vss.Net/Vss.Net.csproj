@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Vss.Net</RootNamespace>
+    <!-- Pure managed COM interop (no native assets): the one AnyCPU assembly runs on x64 and ARM64. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <!-- Source-generated COM ([GeneratedComInterface]) and P/Invoke ([LibraryImport]) need unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Turns on the trim, AOT and single-file analyzers; their warnings fail the build. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package">
+    <IsPackable>true</IsPackable>
+    <PackageId>Vss.Net</PackageId>
+    <Product>Vss.Net</Product>
+    <Version>0.1.0</Version>
+    <Authors>Ekin Barış Çakır</Authors>
+    <Description>Volume Shadow Copy (VSS) snapshots from managed code: create a shadow copy set for some volumes, read files through it, delete it on dispose. Source-generated COM interop, no C++/CLI, x64 and ARM64, trim- and AOT-friendly.</Description>
+    <PackageTags>vss;volume-shadow-copy;shadow-copy;snapshot;backup;windows</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- SourceLink ships with the .NET SDK; these make the package debuggable from the GitHub sources. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

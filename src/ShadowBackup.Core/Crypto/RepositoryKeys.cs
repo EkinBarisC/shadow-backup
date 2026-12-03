@@ -25,6 +25,14 @@ internal sealed class RepositoryKeys
     /// <summary>Seed for the FastCDC gear table.</summary>
     public byte[] GearSeed { get; }
 
+    /// <summary>Zeroes every subkey (when the repository is disposed).</summary>
+    public void Clear()
+    {
+        CryptographicOperations.ZeroMemory(EncKey);
+        CryptographicOperations.ZeroMemory(MacKey);
+        CryptographicOperations.ZeroMemory(GearSeed);
+    }
+
     public static byte[] NewMasterSecret() => RandomNumberGenerator.GetBytes(MasterSecretSize);
 
     /// <param name="masterSecret">The unwrapped master secret (IKM).</param>

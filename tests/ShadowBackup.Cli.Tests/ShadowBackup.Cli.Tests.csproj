@@ -3,7 +3,15 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>ShadowBackup.Cli.Tests</RootNamespace>
+    <!-- The linked Cloud Filter API test provider uses pointers and an unmanaged callback. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Real cloud placeholders in a temp sync root (ShadowBackup.Windows.Tests owns it). -->
+    <Compile Include="..\ShadowBackup.Windows.Tests\CloudSyncRoot.cs" Link="Shared\CloudSyncRoot.cs" />
+    <Using Include="ShadowBackup.Windows.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ShadowBackup.Cli\ShadowBackup.Cli.csproj" />

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Service.Tests</RootNamespace>
+    <!-- RestrictedCaller.cs calls CreateRestrictedToken through a source-generated P/Invoke. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ShadowBackup.Service\ShadowBackup.Service.csproj" />
+    <ProjectReference Include="..\..\src\ShadowBackup.Cli\ShadowBackup.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="ShadowBackup.Cli" />
+    <Using Include="ShadowBackup.Cli.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The CLI-to-service path: the same in-process CLI runner the M1 command tests use. -->
+    <Compile Include="..\ShadowBackup.Cli.Tests\CliRunner.cs" Link="Cli\CliRunner.cs" />
+
+    <!-- Repositories with test parameters (fast key derivation, small packs) and random test files. -->
+    <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Shared\TestRepository.cs" />
+    <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Shared\TestData.cs" />
+    <Using Include="ShadowBackup.Tests" />
+  </ItemGroup>
+
+</Project>

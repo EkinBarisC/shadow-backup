@@ -27,7 +27,9 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 
 | Term | Meaning |
 |---|---|
-| **Run** | One execution of a plan (or a manual action). It has an outcome: **Succeeded**, **Completed with warnings**, **Failed** or **Cancelled**. |
+| **Run** | One execution of a plan, a manual action or a **Maintenance run**. It has an outcome: **Succeeded**, **Completed with warnings**, **Failed**, **Cancelled**, **Interrupted** or **Skipped**. The service keeps each run, with every warning, in its run history. |
+| **Skipped** | The outcome of a scheduled run that a **Condition** held back (for example on battery). It is recorded once, with the reason, and the run starts when the condition allows it. |
+| **Interrupted** | The status of a run the service could not finish because it stopped in the middle (a shutdown, a crash or a power loss). A crashed run is marked Interrupted when the service starts again. The next backup reuses the data the interrupted run already stored. |
 | **Backup** | A run that produces a new snapshot. |
 | **Restore** | Writing the contents of a snapshot (or part of one) to the original or another location. |
 | **Conflict policy** | What a restore does when a file already exists at the target: **skip** it, **overwrite** it, or **keep both** (restore under a new name such as `name (1).ext`). |
@@ -35,6 +37,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Retention policy** | The rules (GFS: hourly, daily, weekly, monthly, yearly, plus keep-last-N) that decide which snapshots of a plan are kept. |
 | **Forget** | Removing snapshots that fall outside the retention policy. This only deletes snapshot files. |
 | **Prune** | Removing data that no snapshot references anymore: it repacks, writes new indexes, and only then deletes. Crash-safe by construction. |
+| **Maintenance run** | A prune or verify that the service starts on its own, on the repository's **maintenance schedule** (by default a weekly prune, a weekly structural verify and a monthly data verify of 5% of the packs). It runs at background priority, follows the scheduler's catch-up and conditions, and appears in run history like any other run. The forget that applies a plan's retention policy after each backup that **Succeeded** (not one that completed with warnings, which may have missed files an older snapshot still has) is a run too, recorded with the trigger `retention`. |
 | **Warning** | A non-fatal problem recorded against a run, for example a skipped cloud placeholder or a VSS fallback. Warnings are never silent. |
 
 ## Product
@@ -49,6 +52,8 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Condition** | A gate on a trigger, such as not on battery, not on a metered connection for cloud, or when idle. |
 | **Service** | `ShadowBackup.Service`, the LocalSystem Windows service that owns the engine, VSS, scheduling and state. |
 | **Client** | The GUI (`ShadowBackup.App`) or the CLI (`ShadowBackup.Cli`). Clients talk to the service over gRPC on a named pipe. |
+| **Offline mode** | The CLI working on a repository folder in its own process, without the service (`--offline`), exactly as before the service existed. It is for disaster recovery on a PC without the service, and covers every command that works on a repository (init, backup, snapshots, ls, restore, verify, forget, prune, locks, key); commands that only exist in the service (plans, run history, registered repositories, service status) refuse `--offline`. Offline `backup` reads live files without trying VSS unless the CLI runs elevated. Snapshots made offline have no owner, and nothing done offline is recorded in run history. |
+| **Shadow Backup Users** | The local Windows group whose members may connect to the service's pipe. Membership only admits a caller; each call is still authorized against the caller's identity, and administrators may connect without it. |
 | **Shadow copy / VSS snapshot** | A Windows Volume Shadow Copy that a run reads from to get a consistent, unlocked view. Not to be confused with a backup **Snapshot**. |
 | **Cloud placeholder** | A OneDrive or Dropbox style file whose content is not stored locally. Skipped by default. |
 

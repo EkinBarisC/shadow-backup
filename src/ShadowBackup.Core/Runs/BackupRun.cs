@@ -16,7 +16,7 @@ namespace ShadowBackup.Runs;
 /// scan (this walker: metadata, change detection) → read+chunk (<see cref="BackupPipelineOptions.Readers"/> files at
 /// once) → hash → compress+encrypt → pack → write (the <see cref="BlobWriter"/> stages). Folder trees are stored
 /// bottom-up as soon as their children have IDs; then packs and the index are flushed, and only then is the snapshot
-/// written. Links are never followed. Files unchanged since the Parent snapshot reuse its content without being read
+/// written. Links are never followed. Files unchanged since the Parent snapshot reuse its content and streams without being read
 /// (<see cref="IChangeSource"/>). Cancellation before the snapshot write leaves no snapshot; the first failing stage
 /// fails the run with its error. <see cref="RunAsync"/> throws both; the caller turns them into a Cancelled or Failed
 /// result with <see cref="EndedWithoutSnapshot"/>.
@@ -33,14 +33,27 @@ internal sealed class BackupRun(
 {
     private const string CannotReadFile = "Cannot read file";
     private const string CannotReadLink = "Cannot read link";
+    private const string CannotReadDescriptor = "Cannot read the security descriptor";
+    private const string CannotReadStreams = "Cannot read the alternate data streams";
+
+    /// <summary>How many distinct descriptors <see cref="_descriptors"/> remembers before starting over (the writer still deduplicates).</summary>
+    private const int DescriptorCacheSize = 4096;
 
     private readonly Lock _lock = new();
     private readonly List<RunWarning> _warnings = [];
+
+    /// <summary>Descriptors already queued this run, by their bytes (Base64): most entries share a few ACLs. Only the scan stage uses it.</summary>
+    private readonly Dictionary<string, Task<BlobId>> _descriptors = new(StringComparer.Ordinal);
     private long _files;
     private long _dirs;
     private long _bytesRead;
     private long _bytesReused;
     private ExcludeMatcher _excludes = new([]);
+    private Func<SourceEntry, string?>? _readGate;
+
+    /// <summary>The sources read somewhere else than where they are recorded (the source view), longest read path first.</summary>
+    private Source[] _mapped = [];
+    private bool _includeCloudOnlyFiles;
     private BlobWriter? _writer;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
@@ -48,10 +61,14 @@ internal sealed class BackupRun(
         ArgumentNullException.ThrowIfNull(request);
         var stopwatch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
-        var sources = ResolveSources(request.Sources);
+        var sources = ResolveSources(request.Sources, request.SourceView);
+        _mapped = [.. sources.Where(source => !string.Equals(source.Path, source.Info.FullName, StringComparison.OrdinalIgnoreCase)).OrderByDescending(source => source.Info.FullName.Length)];
         _excludes = new ExcludeMatcher(request.Excludes);
+        _readGate = request.ReadGate;
+        _warnings.AddRange(request.SourceWarnings);
+        _includeCloudOnlyFiles = request.IncludeCloudOnlyFiles;
         var host = Environment.MachineName;
-        var paths = sources.Select(source => source.Info.FullName).ToList();
+        var paths = sources.Select(source => source.Path).ToList();
 
         var parent = await snapshots.FindParentAsync(request.Plan?.Id, host, paths, cancellationToken).ConfigureAwait(false);
         var changes = parent is { } found && !request.ForceReread
@@ -78,6 +95,8 @@ internal sealed class BackupRun(
             Program: ProgramName)
         {
             Plan = request.Plan is { } plan ? new SnapshotPlanDocument(plan.Id, plan.Name) : null,
+            ShadowCopy = request.ShadowCopy ? true : null,
+            OwnerSid = request.OwnerSid,
         };
         var snapshotId = await snapshots.WriteAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
         return new BackupResult(outcome, snapshotId, summary, [.. _warnings]);
@@ -109,7 +128,7 @@ internal sealed class BackupRun(
     /// no stage is running any more, also when it fails (the lock is released right after).
     /// </summary>
     private async Task<(BlobId RootTree, long BytesAdded)> StoreAsync(
-        List<(string Name, FileSystemInfo Info)> sources,
+        List<Source> sources,
         IChangeSource changes,
         CancellationToken cancellationToken)
     {
@@ -126,8 +145,13 @@ internal sealed class BackupRun(
             var roots = new List<Task<TreeNode?>>();
             try
             {
-                foreach (var (name, info) in sources)
+                foreach (var (name, _, info) in sources)
                 {
+                    if (!MayRead(info))
+                    {
+                        continue;
+                    }
+
                     roots.Add(info is DirectoryInfo directory
                         ? await ScanDirectoryAsync(name, directory, changes, walk).ConfigureAwait(false)
                         : await ScanFileAsync(name, (FileInfo)info, changes, walk).ConfigureAwait(false));
@@ -158,20 +182,35 @@ internal sealed class BackupRun(
         }
     }
 
-    /// <summary>Each source becomes a top-level node named after its last path segment (a drive root after its letter).</summary>
-    private static List<(string Name, FileSystemInfo Info)> ResolveSources(IReadOnlyList<string> paths)
+    /// <summary>
+    /// Each source becomes a top-level node named after its last path segment (a drive root after its letter). Its
+    /// <see cref="Source.Info"/> is where it is read: through <paramref name="view"/> if it maps the source.
+    /// </summary>
+    private static List<Source> ResolveSources(IReadOnlyList<string> paths, IReadOnlyDictionary<string, string>? view)
     {
         if (paths.Count == 0)
         {
             throw new RepositoryException(RepositoryError.InvalidSource, "No sources given.");
         }
 
-        var sources = new List<(string Name, FileSystemInfo Info)>();
+        var readPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (source, readPath) in view ?? new Dictionary<string, string>())
+        {
+            readPaths[FullPath(source)] = readPath;
+        }
+
+        var sources = new List<Source>();
         foreach (var path in paths)
         {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            FileSystemInfo info = Directory.Exists(full) ? new DirectoryInfo(full)
-                : File.Exists(full) ? new FileInfo(full)
+            var full = FullPath(path);
+
+            // A volume root keeps its separator (C:\), and so does what it maps to: without it a device path names the
+            // device, not its root folder.
+            var read = readPaths.TryGetValue(full, out var mapped)
+                ? Path.EndsInDirectorySeparator(full) ? Path.GetFullPath(mapped).TrimEnd('\\', '/') + Path.DirectorySeparatorChar : FullPath(mapped)
+                : full;
+            FileSystemInfo info = Directory.Exists(read) ? new DirectoryInfo(read)
+                : File.Exists(read) ? new FileInfo(read)
                 : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.");
             var name = Path.GetFileName(full);
             if (name.Length == 0)
@@ -186,7 +225,7 @@ internal sealed class BackupRun(
                     $"Source '{path}' has the same name as another source; back them up in separate snapshots or pick their parent folder.");
             }
 
-            sources.Add((name, info));
+            sources.Add(new Source(name, full, info));
         }
 
         return sources;
@@ -200,6 +239,11 @@ internal sealed class BackupRun(
     private async Task<Task<TreeNode?>> ScanDirectoryAsync(string name, DirectoryInfo directory, IChangeSource changes, Walk walk)
     {
         changes = await changes.EnterAsync(name, directory.FullName, walk.Token).ConfigureAwait(false);
+        var descriptor = await StoreDescriptorAsync(directory.FullName, walk).ConfigureAwait(false);
+
+        // Folders are never reused from the Parent snapshot, so their streams are read on every run; a folder whose
+        // streams cannot be read is still backed up (with a warning), without them.
+        var streams = await ReadStreamsAsync(directory.FullName, walk.Writer, walk.Token).ConfigureAwait(false);
         if (!TryReadSource(directory.FullName, "Cannot list folder", () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
         {
             entries = [];
@@ -209,20 +253,46 @@ internal sealed class BackupRun(
         foreach (var entry in entries)
         {
             walk.Token.ThrowIfCancellationRequested();
-            if (_excludes.IsExcluded(entry.FullName))
+            if (_excludes.IsExcluded(Recorded(entry.FullName)))
             {
                 // Never stored, so never carried over from the Parent snapshot either.
                 continue;
             }
 
-            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (!MayRead(entry))
             {
-                if (BackupLink(entry) is { } link)
-                {
-                    children.Add(Task.FromResult<TreeNode?>(link));
-                }
-
                 continue;
+            }
+
+            if (!TryReadSource(entry.FullName, CannotReadFile, () => fileSystem.Classify(entry.FullName, entry.Attributes), out var kind))
+            {
+                continue;
+            }
+
+            switch (kind)
+            {
+                case EntryKind.Symlink or EntryKind.Junction:
+                    if (BackupLink(entry, kind) is { } link)
+                    {
+                        children.Add(Task.FromResult<TreeNode?>(link));
+                    }
+
+                    continue;
+                case EntryKind.Regular or EntryKind.HydratedCloudPlaceholder:
+                    // A hydrated placeholder is read like any file: its content is local, so nothing is downloaded.
+                    break;
+                case EntryKind.CloudPlaceholder when _includeCloudOnlyFiles:
+                    // Opted in: reading it downloads it.
+                    break;
+                case EntryKind.CloudPlaceholder:
+                    Warn(entry.FullName, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
+                    continue;
+                case EntryKind.Encrypted:
+                    Warn(entry.FullName, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
+                    continue;
+                default:
+                    Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+                    continue;
             }
 
             children.Add(entry is DirectoryInfo subdirectory
@@ -231,10 +301,11 @@ internal sealed class BackupRun(
         }
 
         await walk.PendingFolders.WaitAsync(walk.Token).ConfigureAwait(false);
-        return FinishDirectoryAsync(name, directory, children, walk);
+        return FinishDirectoryAsync(name, directory, children, descriptor, streams, walk);
     }
 
-    private async Task<TreeNode?> FinishDirectoryAsync(string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Walk walk)
+    private async Task<TreeNode?> FinishDirectoryAsync(
+        string name, DirectoryInfo directory, List<Task<TreeNode?>> children, Task<BlobId>? descriptor, List<PendingStream>? streams, Walk walk)
     {
         try
         {
@@ -245,13 +316,14 @@ internal sealed class BackupRun(
             // Enumeration metadata comes from the parent's directory index, which NTFS updates lazily for folders;
             // re-read it so unchanged folders always produce identical trees.
             directory.Refresh();
-            return new TreeNode(name, NodeType.Dir)
+            var node = new TreeNode(name, NodeType.Dir)
             {
                 Btime = Utc(directory.CreationTimeUtc),
                 Mtime = Utc(directory.LastWriteTimeUtc),
                 Attributes = (int)directory.Attributes,
                 Subtree = subtree,
             };
+            return await CompleteNodeAsync(node, descriptor, streams).ConfigureAwait(false);
         }
         finally
         {
@@ -273,8 +345,17 @@ internal sealed class BackupRun(
             return Task.FromResult<TreeNode?>(null);
         }
 
-        if (changes.FindUnchanged(name, state) is { } content)
+        // Read on every run, also for unchanged files: it is cheap and deduplicates.
+        var descriptor = await StoreDescriptorAsync(file.FullName, walk).ConfigureAwait(false);
+        if (changes.FindUnchanged(name, state) is { } unchanged)
         {
+            // The parent recorded no streams for this file (written before streams were stored): read them, not the content.
+            List<PendingStream>? streams = null;
+            if (!unchanged.StreamsKnown && (streams = await ReadStreamsAsync(file.FullName, walk.Writer, walk.Token).ConfigureAwait(false)) is null)
+            {
+                return Task.FromResult<TreeNode?>(null);
+            }
+
             Update(
                 () =>
                 {
@@ -282,15 +363,16 @@ internal sealed class BackupRun(
                     _bytesReused += state.Size;
                 },
                 file.FullName);
-            return Task.FromResult<TreeNode?>(FileNode(name, state, content, state.Size));
+            var node = FileNode(name, state, unchanged.Content, state.Size) with { Streams = unchanged.StreamsKnown ? unchanged.Streams : null };
+            return CompleteNodeAsync(node, descriptor, streams);
         }
 
         var job = new FileJob(file, new TaskCompletionSource<FileContent?>(TaskCreationOptions.RunContinuationsAsynchronously));
         await walk.Files.WriteAsync(job, walk.Token).ConfigureAwait(false);
-        return CompleteFileAsync(name, state, job.Result.Task);
+        return CompleteFileAsync(name, state, job.Result.Task, descriptor);
     }
 
-    private static async Task<TreeNode?> CompleteFileAsync(string name, FileState state, Task<FileContent?> read)
+    private static async Task<TreeNode?> CompleteFileAsync(string name, FileState state, Task<FileContent?> read, Task<BlobId>? descriptor)
     {
         if (await read.ConfigureAwait(false) is not { } content)
         {
@@ -298,7 +380,90 @@ internal sealed class BackupRun(
         }
 
         var ids = await Task.WhenAll(content.Chunks).ConfigureAwait(false);
-        return FileNode(name, state, ids, content.Size);
+        return await CompleteNodeAsync(FileNode(name, state, ids, content.Size), descriptor, content.Streams).ConfigureAwait(false);
+    }
+
+    /// <summary>Gives <paramref name="node"/> its descriptor and the streams read this run (if any) once their blobs have IDs.</summary>
+    private static async Task<TreeNode?> CompleteNodeAsync(TreeNode node, Task<BlobId>? descriptor, List<PendingStream>? streams)
+    {
+        if (descriptor is not null)
+        {
+            node = node with { SecurityDescriptor = await descriptor.ConfigureAwait(false) };
+        }
+
+        if (streams is { Count: > 0 })
+        {
+            var stored = new List<NodeStream>(streams.Count);
+            foreach (var stream in streams)
+            {
+                stored.Add(new NodeStream(stream.Name, await Task.WhenAll(stream.Chunks).ConfigureAwait(false)));
+            }
+
+            node = node with { Streams = stored };
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Reads the entry's named streams and queues their chunks like file content. Returns them (empty when there are
+    /// none), or <see langword="null"/> with a warning when they cannot be listed or read. A stream whose name cannot be
+    /// stored (docs/format.md §10) is skipped with a warning.
+    /// </summary>
+    private async Task<List<PendingStream>?> ReadStreamsAsync(string path, BlobWriter writer, CancellationToken token)
+    {
+        if (!TryReadSource(path, CannotReadStreams, () => fileSystem.ListStreams(path), out var names))
+        {
+            return null;
+        }
+
+        var streams = new List<PendingStream>(names.Count);
+        foreach (var name in names)
+        {
+            if (!TreeCodec.IsSafeStreamName(name))
+            {
+                Warn(path, $"Skipped the alternate data stream '{name}': its name cannot be stored.");
+                continue;
+            }
+
+            if (await ChunkAsync(path, $"Cannot read the alternate data stream '{name}'", () => fileSystem.OpenStream(path, name), writer, token).ConfigureAwait(false)
+                is not { } chunks)
+            {
+                return null;
+            }
+
+            streams.Add(new PendingStream(name, chunks.Chunks));
+        }
+
+        return streams;
+    }
+
+    /// <summary>
+    /// Reads the entry's security descriptor and queues it as a data blob, once per distinct descriptor this run.
+    /// Returns its pending ID, or <see langword="null"/> when the platform has none or it cannot be read (a warning; the
+    /// entry is still backed up, without it).
+    /// </summary>
+    private async ValueTask<Task<BlobId>?> StoreDescriptorAsync(string path, Walk walk)
+    {
+        if (!TryReadSource(path, CannotReadDescriptor, () => fileSystem.ReadSecurityDescriptor(path), out var descriptor) || descriptor is null)
+        {
+            return null;
+        }
+
+        var key = Convert.ToBase64String(descriptor);
+        if (_descriptors.TryGetValue(key, out var stored))
+        {
+            return stored;
+        }
+
+        if (_descriptors.Count >= DescriptorCacheSize)
+        {
+            _descriptors.Clear();
+        }
+
+        var id = await walk.Writer.AddAsync(BlobType.Data, descriptor).ConfigureAwait(false);
+        _descriptors.Add(key, id);
+        return id;
     }
 
     private static TreeNode FileNode(string name, FileState state, IReadOnlyList<BlobId> content, long size) =>
@@ -331,15 +496,36 @@ internal sealed class BackupRun(
         }
     }
 
+    /// <summary>
+    /// Reads the file's content, then its named streams. A file whose content or streams cannot be read is left out
+    /// (<see langword="null"/>, with a warning): stored without its streams, a later run would reuse it as complete.
+    /// </summary>
     private async Task<FileContent?> ReadFileAsync(FileInfo file, BlobWriter writer, CancellationToken token)
+    {
+        var content = await ChunkAsync(
+            file.FullName,
+            CannotReadFile,
+            () => fileSystem.OpenRead(file.FullName),
+            writer,
+            token).ConfigureAwait(false);
+        if (content is null || await ReadStreamsAsync(file.FullName, writer, token).ConfigureAwait(false) is not { } streams)
+        {
+            return null;
+        }
+
+        Update(() => _files++, file.FullName);
+        return new FileContent(content.Value.Chunks, content.Value.Size, streams);
+    }
+
+    /// <summary>
+    /// Chunks what <paramref name="open"/> opens and queues every chunk as a data blob. Returns the pending chunk IDs and
+    /// the size, or <see langword="null"/> with a warning (<paramref name="what"/> plus the error) when it cannot be read.
+    /// </summary>
+    private async Task<(List<Task<BlobId>> Chunks, long Size)?> ChunkAsync(string path, string what, Func<Stream> open, BlobWriter writer, CancellationToken token)
     {
         var content = new List<Task<BlobId>>();
         long size = 0;
-        if (!TryReadSource(
-            file.FullName,
-            CannotReadFile,
-            () => new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, FileOptions.SequentialScan | FileOptions.Asynchronous),
-            out var stream))
+        if (!TryReadSource(path, what, open, out var stream))
         {
             return null;
         }
@@ -360,33 +546,31 @@ internal sealed class BackupRun(
                     }
                     catch (Exception ex) when (IsSourceError(ex))
                     {
-                        WarnSourceError(file.FullName, CannotReadFile, ex);
+                        WarnSourceError(path, what, ex);
                         return null;
                     }
 
                     var length = chunks.Current.Length;
                     content.Add(await writer.AddAsync(BlobType.Data, chunks.Current).ConfigureAwait(false));
                     size += length;
-                    Update(() => _bytesRead += length, file.FullName);
+                    Update(() => _bytesRead += length, path);
                 }
             }
         }
 
-        Update(() => _files++, file.FullName);
-        return new FileContent(content, size);
+        return (content, size);
     }
 
     /// <summary>
     /// Records a symlink or junction as a link node; it is never followed. Other reparse points are skipped with a warning.
     /// </summary>
-    private TreeNode? BackupLink(FileSystemInfo entry)
+    private TreeNode? BackupLink(FileSystemInfo entry, EntryKind kind)
     {
-        if (!TryReadSource(entry.FullName, CannotReadLink, () => fileSystem.GetLinkKind(entry.FullName), out var kind))
+        if (!TryReadSource(entry.FullName, CannotReadLink, () => entry.LinkTarget, out var target))
         {
             return null;
         }
 
-        var target = kind == LinkKind.None ? null : entry.LinkTarget;
         if (string.IsNullOrEmpty(target))
         {
             Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
@@ -400,13 +584,13 @@ internal sealed class BackupRun(
         }
 
         // Links have no content, so they are never reused from the Parent snapshot: they are always recorded afresh.
-        return new TreeNode(entry.Name, kind == LinkKind.Symlink ? NodeType.Symlink : NodeType.Junction)
+        return new TreeNode(entry.Name, kind == EntryKind.Symlink ? NodeType.Symlink : NodeType.Junction)
         {
             Btime = state.Btime,
             Mtime = state.Mtime,
             Attributes = (int)state.Attributes,
             LinkTarget = target,
-            Relative = kind == LinkKind.Symlink && !Path.IsPathFullyQualified(target) ? true : null,
+            Relative = kind == EntryKind.Symlink && !Path.IsPathFullyQualified(target) ? true : null,
         };
     }
 
@@ -416,8 +600,77 @@ internal sealed class BackupRun(
         lock (_lock)
         {
             change();
-            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, currentPath));
+            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath)));
         }
+    }
+
+    /// <summary>
+    /// Asks <see cref="BackupRequest.ReadGate"/> whether the entry may be read. A refusal is a warning with its reason;
+    /// a gate that cannot answer (the entry cannot be inspected) is a warning too, and the entry is skipped either way.
+    /// </summary>
+    private bool MayRead(FileSystemInfo entry)
+    {
+        if (_readGate is not { } gate)
+        {
+            return true;
+        }
+
+        var path = Recorded(entry.FullName);
+        if (!TryReadSource(entry.FullName, CannotReadFile, () => gate(new SourceEntry(path, entry.FullName, entry is DirectoryInfo)), out var refusal))
+        {
+            return false;
+        }
+
+        if (refusal is not null)
+        {
+            Warn(path, refusal);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The original path of <paramref name="path"/>, a path the run reads: the same path for a live source, else
+    /// rebased from where a source is read (through the source view) onto where it is recorded.
+    /// </summary>
+    private string Recorded(string path)
+    {
+        foreach (var source in _mapped)
+        {
+            var read = source.Info.FullName;
+            if (!path.StartsWith(read, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var rest = path.AsSpan(read.Length);
+            if (rest.IsEmpty)
+            {
+                return source.Path;
+            }
+
+            if (Path.EndsInDirectorySeparator(read) || rest[0] is '\\' or '/')
+            {
+                return Path.Join(source.Path.AsSpan(), rest.TrimStart(['\\', '/']));
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary>Replaces every read path in an error message by the original path, so no view path ever shows.</summary>
+    private string RecordedMessage(string message)
+    {
+        foreach (var source in _mapped)
+        {
+            message = message.Replace(
+                Path.TrimEndingDirectorySeparator(source.Info.FullName),
+                Path.TrimEndingDirectorySeparator(source.Path),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        return message;
     }
 
     /// <summary>
@@ -441,17 +694,24 @@ internal sealed class BackupRun(
 
     private static bool IsSourceError(Exception ex) => ex is IOException or UnauthorizedAccessException;
 
-    private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {ex.Message}");
+    private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {RecordedMessage(ex.Message)}");
 
+    /// <summary>Records a warning; <paramref name="path"/> may be a path the run reads, and is recorded as the original path.</summary>
     private void Warn(string? path, string message)
     {
+        var recorded = path is null ? null : Recorded(path);
         lock (_lock)
         {
-            _warnings.Add(new RunWarning(path, message));
+            _warnings.Add(new RunWarning(recorded, message));
         }
     }
 
+    private static string FullPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
     private static DateTimeOffset Utc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+
+    /// <summary>A source: its top-level name, its original full path (recorded) and where it is read (<see cref="Info"/>).</summary>
+    private sealed record Source(string Name, string Path, FileSystemInfo Info);
 
     /// <summary>What the scan stage works with: the writer, the readers' queue, the folder throttle and the pipeline token.</summary>
     private sealed record Walk(BlobWriter Writer, ChannelWriter<FileJob> Files, SemaphoreSlim PendingFolders, CancellationToken Token);
@@ -459,5 +719,8 @@ internal sealed class BackupRun(
     /// <summary>A file the readers must read and chunk; completes with its chunk IDs (still pending) and size, or null if unreadable.</summary>
     private sealed record FileJob(FileInfo File, TaskCompletionSource<FileContent?> Result);
 
-    private sealed record FileContent(IReadOnlyList<Task<BlobId>> Chunks, long Size);
+    private sealed record FileContent(IReadOnlyList<Task<BlobId>> Chunks, long Size, List<PendingStream> Streams);
+
+    /// <summary>A named stream read this run, with its chunk IDs still pending.</summary>
+    private sealed record PendingStream(string Name, IReadOnlyList<Task<BlobId>> Chunks);
 }

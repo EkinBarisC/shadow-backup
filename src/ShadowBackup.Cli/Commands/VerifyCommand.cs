@@ -3,6 +3,8 @@ using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
+using ShadowBackup.Contracts;
+
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary><c>verify</c>: check that the Repository is intact, structurally or down to every byte. Never writes.</summary>
@@ -27,47 +29,96 @@ internal static partial class VerifyCommand
                 ReadData = subsetText is not null || context.ParseResult.GetValue(readData),
                 ReadDataSubset = subsetText is null ? 1.0 : ParseSubset(subsetText),
             };
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
-
-            var result = await repository.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
-
-            var output = context.Host.Output;
-            var summary = result.Summary;
-            await output.WriteLineAsync(
-                $"Checked {Count(summary.Snapshots, "snapshot")}, {Count(summary.IndexFiles, "index file")}, {Count(summary.Packs, "pack")} "
-                + $"({summary.PacksDataRead} read in full, {Count(summary.BlobsRead, "blob")} authenticated).").ConfigureAwait(false);
-            if (summary.UnreferencedPacks > 0)
+            var lockWait = context.LockWaitSeconds;
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
             {
-                await output.WriteLineAsync(
-                    $"{Count(summary.UnreferencedPacks, "pack")} no index lists (left by an interrupted run; prune removes them).").ConfigureAwait(false);
-            }
-
-            foreach (var problem in result.Problems)
-            {
-                LogProblem(context.Logger, problem.Subject, problem.Message, problem.Affected.Count);
-                await output.WriteLineAsync($"problem: {problem.Subject}: {problem.Message}").ConfigureAwait(false);
-                foreach (var affected in problem.Affected)
+                var start = new StartVerifyRequest
                 {
-                    await output.WriteLineAsync(
-                        affected.Path is null
-                            ? $"  affects snapshot {affected.SnapshotId} (all of it)"
-                            : $"  affects snapshot {affected.SnapshotId}: {affected.Path}").ConfigureAwait(false);
-                }
+                    Repository = registered,
+                    ReadData = request.ReadData,
+                    ReadDataSubset = request.ReadDataSubset,
+                    LockWaitSeconds = (uint)lockWait,
+                };
+                var run = await RunFeed.StartAsync(context, client => client.Verify(start, cancellationToken: CancellationToken.None), cancellationToken).ConfigureAwait(false);
+                return await WriteServiceResultAsync(context, run).ConfigureAwait(false);
             }
 
-            await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
-            if (result.IsIntact)
-            {
-                await output.WriteLineAsync("No problems found.").ConfigureAwait(false);
-            }
-
-            return await context.ExitCodeForAsync(
-                result.Outcome,
-                result.Error is { } error
-                    ? $"Verify could not read the repository: {error}"
-                    : $"Verify found {Count(result.Problems.Count, "problem")}.").ConfigureAwait(false);
+            using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+            var result = await repository.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
+            return await WriteResultAsync(context, result).ConfigureAwait(false);
         });
         return command;
+    }
+
+    /// <summary>Writes how a verify run in the service ended exactly as an in-process verify does, with the same exit code.</summary>
+    internal static async Task<ExitCode> WriteServiceResultAsync(CommandContext context, FollowedRun run)
+    {
+        if (await RunFeed.WriteWithoutReportAsync(context, run, run.Verify is not null).ConfigureAwait(false) is { } ended)
+        {
+            return ended;
+        }
+
+        var report = run.Verify!;
+        var summary = report.Summary ?? new Contracts.VerifySummary();
+        var result = new VerifyResult(
+            RunFeed.OutcomeOf(run.Run.Status),
+            [.. report.Problems.Select(problem => new VerifyProblem(
+                problem.Subject,
+                problem.Message,
+                [.. problem.Affected.Select(affected => new VerifyAffected(affected.SnapshotId, affected.Path.Length > 0 ? affected.Path : null))]))],
+            new VerifySummary(
+                summary.Snapshots,
+                summary.IndexFiles,
+                summary.Packs,
+                summary.PacksDataRead,
+                summary.BlobsRead,
+                summary.UnreferencedPacks,
+                summary.Duration?.ToTimeSpan() ?? TimeSpan.Zero),
+            run.Warnings)
+        {
+            Error = report.Error.Length > 0 ? report.Error : null,
+        };
+        return await WriteResultAsync(context, result).ConfigureAwait(false);
+    }
+
+    /// <summary>Writes what verify found and returns its exit code. In-process and service runs write exactly the same.</summary>
+    private static async Task<ExitCode> WriteResultAsync(CommandContext context, VerifyResult result)
+    {
+        var output = context.Host.Output;
+        var summary = result.Summary;
+        await output.WriteLineAsync(
+            $"Checked {Count(summary.Snapshots, "snapshot")}, {Count(summary.IndexFiles, "index file")}, {Count(summary.Packs, "pack")} "
+            + $"({summary.PacksDataRead} read in full, {Count(summary.BlobsRead, "blob")} authenticated).").ConfigureAwait(false);
+        if (summary.UnreferencedPacks > 0)
+        {
+            await output.WriteLineAsync(
+                $"{Count(summary.UnreferencedPacks, "pack")} no index lists (left by an interrupted run; prune removes them).").ConfigureAwait(false);
+        }
+
+        foreach (var problem in result.Problems)
+        {
+            LogProblem(context.Logger, problem.Subject, problem.Message, problem.Affected.Count);
+            await output.WriteLineAsync($"problem: {problem.Subject}: {problem.Message}").ConfigureAwait(false);
+            foreach (var affected in problem.Affected)
+            {
+                await output.WriteLineAsync(
+                    affected.Path is null
+                        ? $"  affects snapshot {affected.SnapshotId} (all of it)"
+                        : $"  affects snapshot {affected.SnapshotId}: {affected.Path}").ConfigureAwait(false);
+            }
+        }
+
+        await context.WriteWarningsAsync(result.Warnings).ConfigureAwait(false);
+        if (result.IsIntact)
+        {
+            await output.WriteLineAsync("No problems found.").ConfigureAwait(false);
+        }
+
+        return await context.ExitCodeForAsync(
+            result.Outcome,
+            result.Error is { } error
+                ? $"Verify could not read the repository: {error}"
+                : $"Verify found {Count(result.Problems.Count, "problem")}.").ConfigureAwait(false);
     }
 
     /// <summary>Parses <c>5%</c> or <c>5</c> (percent) into a share above 0 and at most 1.</summary>

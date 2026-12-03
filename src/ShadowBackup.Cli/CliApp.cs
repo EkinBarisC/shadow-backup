@@ -16,6 +16,7 @@ internal static class CliApp
             globals.UseRecoveryKey,
             globals.Verbose,
             globals.LockWait,
+            globals.Offline,
         };
         root.Subcommands.Add(InitCommand.Create(host, globals));
         root.Subcommands.Add(KeyCommand.Create(host, globals));
@@ -27,6 +28,10 @@ internal static class CliApp
         root.Subcommands.Add(LocksCommand.Create(host, globals));
         root.Subcommands.Add(ForgetCommand.Create(host, globals));
         root.Subcommands.Add(PruneCommand.Create(host, globals));
+        root.Subcommands.Add(ServiceCommand.Create(host, globals));
+        root.Subcommands.Add(RepoCommand.Create(host, globals));
+        root.Subcommands.Add(RunsCommand.Create(host, globals));
+        root.Subcommands.Add(PlanCommand.Create(host, globals));
 
         var parseResult = root.Parse(args);
         if (parseResult.Errors.Count > 0)

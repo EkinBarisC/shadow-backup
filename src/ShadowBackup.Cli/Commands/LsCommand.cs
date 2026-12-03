@@ -1,6 +1,8 @@
 using System.CommandLine;
 using System.Globalization;
 
+using ShadowBackup.Contracts;
+
 namespace ShadowBackup.Cli.Commands;
 
 /// <summary><c>ls</c>: list the files and folders of a Snapshot.</summary>
@@ -28,14 +30,23 @@ internal static class LsCommand
         var command = new Command("ls", "List the files and folders of a snapshot.") { snapshot, path, recursive, json };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
             var request = new TreeListRequest(context.ParseResult.GetValue(snapshot)!)
             {
                 Path = context.ParseResult.GetValue(path),
                 Recursive = context.ParseResult.GetValue(recursive),
             };
 
-            var listing = await repository.ListTreeAsync(request, cancellationToken).ConfigureAwait(false);
+            // Unless --offline, the repository is browsed through the service, which lists only a snapshot the caller may see.
+            TreeListing listing;
+            if (await context.ResolveServiceRepositoryAsync(cancellationToken).ConfigureAwait(false) is { } registered)
+            {
+                listing = await BrowseInServiceAsync(context, registered, request, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                using var repository = await context.OpenRepositoryAsync(cancellationToken).ConfigureAwait(false);
+                listing = await repository.ListTreeAsync(request, cancellationToken).ConfigureAwait(false);
+            }
 
             if (context.ParseResult.GetValue(json))
             {
@@ -56,6 +67,36 @@ internal static class LsCommand
             return ExitCode.Success;
         });
         return command;
+    }
+
+    private static async Task<TreeListing> BrowseInServiceAsync(
+        CommandContext context, string repository, TreeListRequest request, CancellationToken cancellationToken)
+    {
+        using var channel = context.CreateServiceChannel();
+        var reply = await new Contracts.Snapshots.SnapshotsClient(channel).BrowseAsync(
+            new BrowseSnapshotRequest
+            {
+                Repository = repository,
+                Snapshot = request.SnapshotId,
+                Path = request.Path ?? string.Empty,
+                Recursive = request.Recursive,
+            },
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return new TreeListing(reply.SnapshotId, [.. reply.Entries.Select(entry => new TreeEntry(
+            entry.Path,
+            entry.Type switch
+            {
+                SnapshotEntryType.Dir => TreeEntryType.Dir,
+                SnapshotEntryType.Symlink => TreeEntryType.Symlink,
+                SnapshotEntryType.Junction => TreeEntryType.Junction,
+                _ => TreeEntryType.File,
+            },
+            entry.HasSize ? entry.Size : null,
+            entry.Mtime?.ToDateTimeOffset())
+        {
+            LinkTarget = entry.LinkTarget.Length > 0 ? entry.LinkTarget : null,
+        })]);
     }
 
     /// <summary>

@@ -35,11 +35,55 @@ public sealed record BackupRequest(IReadOnlyList<string> Sources)
     public bool ForceReread { get; init; }
 
     /// <summary>
+    /// Also back up cloud placeholders whose content is not stored locally (OneDrive, Dropbox...), by reading them, which
+    /// downloads them. Off by default: such placeholders are skipped with a warning (ADR 0014).
+    /// </summary>
+    public bool IncludeCloudOnlyFiles { get; init; }
+
+    /// <summary>
     /// The Plan this backup runs for, recorded in the Snapshot; <see langword="null"/> for a manual backup.
     /// The Parent snapshot is the latest snapshot of this Plan.
     /// </summary>
     public SnapshotPlan? Plan { get; init; }
+
+    /// <summary>
+    /// The source view: for each source (as given in <see cref="Sources"/>), the path the run actually reads it from,
+    /// such as the same folder inside a shadow copy. The Snapshot, its tree, warnings and progress always name the
+    /// original paths. A source without an entry is read where it is. <see langword="null"/> reads every source live.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? SourceView { get; init; }
+
+    /// <summary>
+    /// Whether every source is read from a shadow copy (through <see cref="SourceView"/>); recorded in the Snapshot as
+    /// <c>shadowCopy: true</c>. The caller that built the view decides it.
+    /// </summary>
+    public bool ShadowCopy { get; init; }
+
+    /// <summary>
+    /// The SID (string form) of the account the Snapshot belongs to, recorded as its <c>ownerSid</c>; the service sets
+    /// the caller's or the plan owner's. <see langword="null"/> records no owner (offline mode).
+    /// </summary>
+    public string? OwnerSid { get; init; }
+
+    /// <summary>
+    /// Asked before each file, folder and link (the sources too) is read: <see langword="null"/> lets it be backed up,
+    /// a reason refuses it. A refused entry (a folder with all its contents) is skipped with the reason as a warning.
+    /// <see langword="null"/> reads everything the run can. It may be called from several threads at once.
+    /// </summary>
+    public Func<SourceEntry, string?>? ReadGate { get; init; }
+
+    /// <summary>
+    /// Warnings about the sources the caller found before the run, for example why they are not read from a shadow copy.
+    /// They are recorded first and count like the run's own: the run ends Completed with warnings.
+    /// </summary>
+    public IReadOnlyList<RunWarning> SourceWarnings { get; init; } = [];
 }
+
+/// <summary>An entry a backup is about to read, as <see cref="BackupRequest.ReadGate"/> sees it.</summary>
+/// <param name="Path">The original path, as the Snapshot records it.</param>
+/// <param name="ReadPath">Where the run reads it (through <see cref="BackupRequest.SourceView"/>); the same as <paramref name="Path"/> for a live source.</param>
+/// <param name="IsFolder">Whether it is a folder (refusing it skips everything in it).</param>
+public sealed record SourceEntry(string Path, string ReadPath, bool IsFolder);
 
 /// <summary>Live progress of a backup Run; counts so far.</summary>
 /// <param name="Files">Files finished so far (read or reused unchanged from the Parent snapshot).</param>
@@ -91,6 +135,13 @@ public sealed record RestoreRequest(string SnapshotId, string TargetPath)
     /// empty (<see cref="RepositoryError.TargetNotEmpty"/>); with a policy, existing folders are merged into.
     /// </summary>
     public ConflictPolicy? Conflicts { get; init; }
+
+    /// <summary>
+    /// Apply each restored file's and folder's stored security descriptor (owner, group and DACL). Off by default, so a
+    /// restore onto another PC or account does not create entries the user cannot open (ADR 0014); the service allows it
+    /// for administrators only. A descriptor that cannot be applied is a warning for that entry.
+    /// </summary>
+    public bool RestoreSecurityDescriptors { get; init; }
 }
 
 /// <summary>What a restore does when the target already has an entry where a file or folder is to be restored.</summary>

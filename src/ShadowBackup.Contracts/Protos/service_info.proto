@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+// What a client learns about the service before anything else: its version, the protocol it speaks
+// and what it is doing right now.
+service ServiceInfo {
+  // The handshake. Every member of "Shadow Backup Users" may call it.
+  rpc GetInfo(GetInfoRequest) returns (GetInfoReply);
+}
+
+message GetInfoRequest {
+  // The protocol version the client speaks (ServiceProtocol.Version on the client side).
+  uint32 protocol_version = 1;
+  // The client's product version, for the service's logs.
+  string client_version = 2;
+}
+
+message GetInfoReply {
+  // The service's product version, for example "0.1.0".
+  string version = 1;
+  // The protocol version the service speaks. A client must not call anything else when it differs from its own.
+  uint32 protocol_version = 2;
+  // Runs in progress right now: the caller's own, or every run for an administrator.
+  repeated ActiveRun running = 3;
+}
+
+// A run in progress.
+message ActiveRun {
+  string run_id = 1;
+  // "backup", "restore", "verify", "forget" or "prune".
+  string kind = 2;
+  // The plan the run belongs to; empty for a run without a plan.
+  string plan_name = 3;
+}

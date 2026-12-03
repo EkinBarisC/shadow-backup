@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+import "google/protobuf/timestamp.proto";
+import "runs.proto";
+
+// The Snapshots of a registered repository, as the caller may see them (ADR 0008): a standard user sees only snapshots
+// whose owner is their own account; administrators see every snapshot. Snapshots without an owner (taken before M2 or
+// in offline mode) are visible to administrators only. The repository is the source of truth; nothing is cached.
+service Snapshots {
+  // The snapshots the caller may see that match the filter, oldest first. Any member may call it.
+  rpc List(ListSnapshotsRequest) returns (ListSnapshotsReply);
+
+  // The files and folders of one snapshot. Its owner or an administrator.
+  rpc Browse(BrowseSnapshotRequest) returns (BrowseSnapshotReply);
+}
+
+message ListSnapshotsRequest {
+  // The registered repository's name or ID.
+  string repository = 1;
+  // Only snapshots whose sources include every one of these paths.
+  repeated string paths = 2;
+  // Only snapshots carrying every one of these tags.
+  repeated string tags = 3;
+  // Only snapshots of this plan (name or ID); empty for any.
+  string plan = 4;
+}
+
+message ListSnapshotsReply {
+  repeated Snapshot snapshots = 1;
+}
+
+// How the backup that took a snapshot ended.
+enum SnapshotOutcome {
+  SNAPSHOT_OUTCOME_UNSPECIFIED = 0;
+  SNAPSHOT_OUTCOME_SUCCEEDED = 1;
+  SNAPSHOT_OUTCOME_COMPLETED_WITH_WARNINGS = 2;
+}
+
+// A snapshot as listed (Core SnapshotInfo).
+message Snapshot {
+  // The full ID (64 hex characters).
+  string id = 1;
+  google.protobuf.Timestamp time = 2;
+  // The Parent snapshot's ID; empty for none.
+  string parent = 3;
+  string host = 4;
+  // The plan it was taken for; unset for a manual backup.
+  PlanRef plan = 5;
+  repeated string paths = 6;
+  repeated string tags = 7;
+  SnapshotOutcome outcome = 8;
+  BackupSummary summary = 9;
+  // The SID of the account that owns it; empty for an unowned snapshot.
+  string owner_sid = 10;
+  // Whether every source was read from a shadow copy.
+  bool shadow_copy = 11;
+}
+
+// The plan a snapshot was taken for.
+message PlanRef {
+  string id = 1;
+  string name = 2;
+}
+
+message BrowseSnapshotRequest {
+  // The registered repository's name or ID.
+  string repository = 1;
+  // A snapshot ID, or a prefix of one that matches exactly one snapshot the caller may see.
+  string snapshot = 2;
+  // A folder inside the snapshot, starting at a top-level entry (Documents\reports); empty for the top level.
+  string path = 3;
+  // Every descendant instead of only the direct children.
+  bool recursive = 4;
+}
+
+message BrowseSnapshotReply {
+  // The full ID of the listed snapshot.
+  string snapshot_id = 1;
+  // Depth-first, names sorted ordinally.
+  repeated SnapshotEntry entries = 2;
+}
+
+enum SnapshotEntryType {
+  SNAPSHOT_ENTRY_TYPE_UNSPECIFIED = 0;
+  SNAPSHOT_ENTRY_TYPE_FILE = 1;
+  SNAPSHOT_ENTRY_TYPE_DIR = 2;
+  SNAPSHOT_ENTRY_TYPE_SYMLINK = 3;
+  SNAPSHOT_ENTRY_TYPE_JUNCTION = 4;
+}
+
+// One file, folder or link of a snapshot (Core TreeEntry).
+message SnapshotEntry {
+  // The path inside the snapshot, segments separated by '\', starting at a top-level entry.
+  string path = 1;
+  SnapshotEntryType type = 2;
+  // A file's size; unset for folders and links.
+  optional int64 size = 3;
+  // The last-write time, if stored.
+  google.protobuf.Timestamp mtime = 4;
+  // A link's target exactly as stored; empty for files and folders.
+  string link_target = 5;
+}

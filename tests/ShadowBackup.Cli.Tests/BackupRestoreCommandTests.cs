@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
 
 namespace ShadowBackup.Cli.Tests;
@@ -183,6 +185,57 @@ public sealed partial class BackupRestoreCommandTests
         Assert.Equal(ExitCode.Failure, missing.ExitCode);
         Assert.Contains("Documents/nope", missing.Error, StringComparison.Ordinal);
         Assert.Equal(ExitCode.UsageError, invalid.ExitCode);
+    }
+
+    [Fact]
+    public async Task Restore_applies_the_stored_ACLs_only_with_restore_acls()
+    {
+        using var temp = new TempDirectory();
+        var source = temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        var file = new FileInfo(Path.Combine(source, "a.txt"));
+        await File.WriteAllTextAsync(file.FullName, "alpha", Ct);
+        var security = new FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.Modify | FileSystemRights.ChangePermissions, AccessControlType.Allow));
+        file.SetAccessControl(security);
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+        var snapshotId = SnapshotIdPattern().Match((await cli.RunAsync("backup", source)).Output).Groups[1].Value;
+
+        var plain = await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("plain"));
+        var withAcls = await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("acls"), "--restore-acls");
+
+        Assert.Equal(ExitCode.Success, plain.ExitCode);
+        Assert.Equal(ExitCode.Success, withAcls.ExitCode);
+        Assert.NotEqual(Sddl(file.FullName), Sddl(temp.Combine("plain", "Documents", "a.txt")));
+        Assert.Equal(Sddl(file.FullName), Sddl(temp.Combine("acls", "Documents", "a.txt")));
+    }
+
+    private static string Sddl(string path) =>
+        new FileInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access);
+
+    [Fact]
+    public async Task Backup_skips_cloud_only_files_with_a_warning_unless_include_cloud_only_files_is_given()
+    {
+        using var temp = new TempDirectory();
+        using var cloud = CloudSyncRoot.Create(temp.Combine("OneDrive"));
+        cloud.AddCloudOnlyFile("in-the-cloud.txt", "from the cloud"u8.ToArray());
+        var cli = new CliRunner().WithEnvironment(CliEnvironment.RepositoryVariable, temp.Combine("repo")).WithPassword("pw");
+        await cli.RunAsync("init");
+
+        var skipped = await cli.RunAsync("backup", cloud.Path);
+        var downloads = cloud.Downloads;
+        var included = await cli.RunAsync("backup", cloud.Path, "--include-cloud-only-files");
+        var snapshotId = SnapshotIdPattern().Match(included.Output).Groups[1].Value;
+        await cli.RunAsync("restore", snapshotId, "--target", temp.Combine("restored"));
+
+        Assert.Equal(ExitCode.CompletedWithWarnings, skipped.ExitCode);
+        Assert.Contains("in-the-cloud.txt", skipped.Error, StringComparison.Ordinal);
+        Assert.Equal(0, downloads);
+        Assert.Equal(ExitCode.Success, included.ExitCode);
+        Assert.Equal(1, cloud.Downloads);
+        Assert.Equal("from the cloud", await File.ReadAllTextAsync(temp.Combine("restored", "OneDrive", "in-the-cloud.txt"), Ct));
     }
 
     [GeneratedRegex("Snapshot ([0-9a-f]{64}) saved")]

@@ -59,7 +59,7 @@ public sealed class ListCommandTests
         var snapshots = json.RootElement.EnumerateArray().ToList();
         Assert.Equal(2, snapshots.Count);
         Assert.Equal(
-            ["id", "time", "parent", "host", "plan", "paths", "tags", "outcome", "summary"],
+            ["id", "time", "parent", "host", "plan", "paths", "tags", "outcome", "shadowCopy", "summary"],
             snapshots[0].EnumerateObject().Select(p => p.Name));
         Assert.Equal(
             ["files", "dirs", "bytesRead", "bytesAdded", "warnings", "durationMs"],

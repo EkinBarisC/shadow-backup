@@ -35,6 +35,8 @@ The legacy app scheduled runs through Task Scheduler. Its periodic full backup d
 - The last N snapshots are always kept.
 - When the destination is nearly full, the oldest snapshots are thinned first.
 
+The policy is applied by a forget of the plan's own snapshots after each backup of the plan that **Succeeded**. A backup that completed with warnings does not trigger it: it may have missed files that an older snapshot still holds.
+
 **Prune** runs in two phases under an exclusive lock:
 
 1. Mark the data referenced by the snapshots being kept.

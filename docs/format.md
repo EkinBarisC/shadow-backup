@@ -1,7 +1,7 @@
 # Repository Format v1
 
 > Status: **Normative**, frozen when M1 shipped. This file is the definition of format version 1: an implementation that writes what it describes, and reads what it describes, is compatible. The words *must*, *never* and *rejects* are requirements.
-> Freeze: repositories written by any v1 build open, list, verify and restore with every later build. A committed fixture repository (`tests/ShadowBackup.Core.Tests/Fixtures/repository-v1`, checked by `FormatFixtureTests` on every build) holds that promise; when a test against it fails, the change is wrong, not the fixture. Changing what v1 writers produce or v1 readers accept needs a new `formatVersion` (§15).
+> Freeze: repositories written by any v1 build open, list, verify and restore with every later build. Committed fixture repositories hold that promise, checked on every build: `tests/ShadowBackup.Core.Tests/Fixtures/repository-v1` (`FormatFixtureTests`, written by M1) and `Fixtures/repository-v1-metadata` (`MetadataFormatFixtureTests`, with the descriptive properties M2 added under §15); when a test against it fails, the change is wrong, not the fixture. Changing what v1 writers produce or v1 readers accept needs a new `formatVersion` (§15).
 > Background and rationale: [ADR 0004](adr/0004-content-addressed-storage-engine.md), [ADR 0005](adr/0005-encryption-and-key-management.md), [ADR 0006](adr/0006-compression-zstd.md). Vocabulary: [CONTEXT.md](../CONTEXT.md).
 
 ## 1. Goals and invariants
@@ -148,9 +148,10 @@ A tree blob uses **deterministic** UTF-8 JSON: nodes sorted by `name` with ordin
   { "name": "latest", "type": "symlink", "btime": "...", "mtime": "...", "attributes": 1056, "linkTarget": "v2\\build", "relative": true },
   { "name": "report.docx", "type": "file",
     "size": 48213, "btime": "2026-01-15T09:00:00+00:00", "mtime": "2026-01-15T09:30:12.1234567+00:00", "ctime": "...",
-    "attributes": 32, "fileId": "0x0001000000001a2b",
+    "attributes": 32, "fileId": "0x0001000000001a2b", "securityDescriptor": "<blob id>",
+    "streams": [ { "name": "Zone.Identifier", "content": ["<blob id>"] } ],
     "content": ["<blob id>", ...] },
-  { "name": "src", "type": "dir", "btime": "...", "mtime": "...", "attributes": 16, "subtree": "<tree blob id>" }
+  { "name": "src", "type": "dir", "btime": "...", "mtime": "...", "attributes": 16, "securityDescriptor": "<blob id>", "subtree": "<tree blob id>" }
 ] }
 ```
 
@@ -158,12 +159,12 @@ The properties of each node type, in the order they are written; a v1 writer wri
 
 | `type` | Properties |
 |---|---|
-| `file` | `name`, `type`, `size`, `btime`, `mtime`, `ctime`?, `attributes`, `fileId`?, `content` |
-| `dir` | `name`, `type`, `btime`, `mtime`, `attributes`, `subtree` |
+| `file` | `name`, `type`, `size`, `btime`, `mtime`, `ctime`?, `attributes`, `fileId`?, `securityDescriptor`?, `streams`?, `content` |
+| `dir` | `name`, `type`, `btime`, `mtime`, `attributes`, `securityDescriptor`?, `streams`?, `subtree` |
 | `symlink` | `name`, `type`, `btime`, `mtime`, `attributes`, `linkTarget`, `relative`? |
 | `junction` | `name`, `type`, `btime`, `mtime`, `attributes`, `linkTarget` |
 
-`?` = optional: `ctime` and `fileId` are absent where the platform does not provide them (non-Windows); `relative` is present only as `true`. An empty file has `"size": 0` and `"content": []`. Readers reject a `file` without `content`, a `dir` without `subtree`, and a link without `linkTarget`. A node of any other `type` is not v1 data (§15); a reader that meets one reports it by path and never skips it silently: restore fails that entry and restores the rest, `ls` and verify report it, and prune stops without deleting anything, because it cannot tell which blobs such a node uses.
+`?` = optional: `ctime` and `fileId` are absent where the platform does not provide them (non-Windows); `securityDescriptor` is absent where none was read; `streams` is present only when the entry has named streams (never as `[]`); `relative` is present only as `true`. An empty file has `"size": 0` and `"content": []`. Readers reject a `file` without `content`, a `dir` without `subtree`, and a link without `linkTarget`. A node of any other `type` is not v1 data (§15); a reader that meets one reports it by path and never skips it silently: restore fails that entry and restores the rest, `ls` and verify report it, and prune stops without deleting anything, because it cannot tell which blobs such a node uses.
 
 - Timestamps are UTC, written as `yyyy-MM-ddTHH:mm:ss[.fffffff]+00:00`: up to seven fractional digits (100 ns, the NTFS resolution) with trailing zeros dropped, and no fraction at all when it is zero. This is the round-trip form of System.Text.Json; the same rule applies to every timestamp in this document. `attributes` is the numeric Windows file-attribute mask.
 - A `name` is one path segment: never empty, `.` or `..`, and without `/`, `\`, `:` or NUL. Readers reject other names.
@@ -173,7 +174,10 @@ The properties of each node type, in the order they are written; a v1 writer wri
 - `atime` is not stored: reading a file for backup can change it, which would defeat tree deduplication.
 - `symlink` and `junction` nodes record the link itself and are never followed: `linkTarget` is the target exactly as stored in the link (a junction's print name, e.g. `D:\Archive`), plus `btime`, `mtime` and `attributes` of the link; they have no `size`, `content` or `subtree`. `relative` is `true` for a symlink whose target is not fully qualified and omitted otherwise. Whether a symlink is a file or a directory symlink is the `0x10` (directory) bit of its `attributes`. Readers reject link nodes without a `linkTarget`. Other reparse points (for example cloud placeholders) are skipped with a warning.
 - Restore re-applies `btime`, `mtime` and the settable attribute bits (read-only, hidden, system, archive, temporary, offline, not-content-indexed); the others follow from how the entry is created. A folder gets its timestamps after its contents are restored. Links are recreated as links of the same kind with the same target, which is neither checked nor followed. A symlink that cannot be created (no create-symlink privilege or Developer Mode) is reported as a warning and the restore completes with warnings. When restoring into a folder with a conflict policy, a folder that already existed keeps its own metadata, and an existing entry is never replaced by a link (keep-both restores the link under a free name).
-- Alternate data streams and security descriptors are **not written** by the first v1 writer. The optional node properties `streams` (a list of `{ "name", "content" }`) and `securityDescriptor` (the Blob ID of the self-relative binary descriptor, so identical ACLs deduplicate) are reserved for them and are added within v1 by M2 ([ADR 0014](adr/0014-windows-metadata-fidelity.md)), under the rule for descriptive properties in §15: a reader that does not know them still restores the entry and warns that it could not restore that metadata.
+- `securityDescriptor` and `streams` were added within v1 by M2 ([ADR 0014](adr/0014-windows-metadata-fidelity.md)), under the rule for descriptive properties in §15: the M1 reader does not know them, and still restores the entry's contents, timestamps and attributes with one warning per entry, and its prune keeps the blobs they reference.
+  - `securityDescriptor` is the Blob ID of a **data blob** holding the entry's security descriptor in self-relative binary form, with owner, group and DACL and never the SACL (`GetSecurityInfo` with `OWNER`, `GROUP` and `DACL_SECURITY_INFORMATION`). Equal ACLs give equal bytes and so one blob, however many entries share them. It is read on every backup, also for files reused unchanged from the Parent snapshot (a changed ACL also moves `ctime`). Restore applies it only when asked (owner, group and DACL exactly as stored, using `SeRestorePrivilege` where held, so other owners can be set); a descriptor that cannot be applied is a warning for that entry.
+  - `streams` lists the entry's named `$DATA` streams (alternate data streams such as `Zone.Identifier`) in ordinal order of `name`: `name` is the stream name without the leading colon or the `:$DATA` type, never empty and without `/`, `\`, `:` or NUL; `content` is the stream's chunk list, exactly like a file's `content`. Readers reject a stream without a valid `name` or without `content`.
+  - Prune keeps, and verify checks, the blobs these properties reference like `content`.
 
 ## 11. Snapshots (`snapshots/<id>`, encrypted, JSON)
 
@@ -197,7 +201,12 @@ The properties of each node type, in the order they are written; a v1 writer wri
 - `bytesAdded` counts the stored bytes of the packs and index files the run wrote; a backup of unchanged content adds 0.
 - `parent` is the Parent snapshot the run compared against (§13.1), or `null` for the first backup of the plan or sources. It is informational: restore never needs it.
 - `plan` is omitted for a manual backup; readers treat a missing `plan` as none. The implementation writes it after `program`: property order in snapshots carries no meaning (unlike trees, they are never deduplicated).
-- `ownerSid` (the SID of the account that owns the snapshot) and `shadowCopy` (whether the sources were read from a VSS snapshot) are reserved names for M2; v1 writers do not write them.
+- `ownerSid` and `shadowCopy` were added within v1 by M2 (§15). `ownerSid` is the SID (string form, `S-1-5-21-…`) of the account that owns the snapshot; it is absent for an unowned snapshot (made by the offline CLI or before M2). `shadowCopy` is `true` when every source was read from a VSS shadow copy and is omitted otherwise. Both are written after `plan`:
+
+```json
+{ "time": "...", "tree": "...", ..., "program": "ShadowBackup/1.0.0", "plan": { "id": "<uuid>", "name": "Documents" },
+  "ownerSid": "S-1-5-21-1000000001-2000000002-3000000003-1001", "shadowCopy": true }
+```
 
 ## 12. Locks (`locks/<id>`, encrypted, JSON)
 
@@ -217,7 +226,7 @@ The properties of each node type, in the order they are written; a v1 writer wri
 
 1. Load the index and the parent snapshot. The parent is the latest snapshot (by `time`) of the same `plan` (by `id`). For a manual backup (no plan) it is the latest snapshot with the same `host` and the same `paths` in the same order, compared case-insensitively.
 2. Walk the sources (from M2, inside one VSS snapshot set; M1 reads the live files). For each file:
-   - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step.
+   - If size, mtime, ctime and fileId match the node at the same path in the parent (both present), and every blob of its `content` is in the index, reuse the parent's `content` without reading the file. "Force reread" skips this step. Its `streams` are reused the same way (a stream change moves ctime), but only from a parent node that recorded them: a node with neither `streams` nor `securityDescriptor` was written before streams were stored, so the file's streams are read (not assumed absent), and so are streams with a blob missing from the index.
    - Otherwise, chunk the file, compute Blob IDs, and queue only the blobs not already in the index.
    - A file that cannot be read is left out of the snapshot and recorded as a warning; the run's outcome becomes `completedWithWarnings`.
 3. Fill packs, then upload each pack when full.
@@ -290,7 +299,13 @@ All questions raised while v1 was a draft were settled before the freeze:
 
 - **JSON documents** (marker, key files, config, index files, snapshots, trees, locks) are UTF-8 JSON with camelCase property names. Readers require the properties this document lists as present and ignore properties they do not know, with the restore warning and prune rule below for tree nodes; writers of v1 write only the properties defined here (and the descriptive properties added to it under the rule below). Tree blobs additionally follow the deterministic encoding of §10, because their bytes are hashed into Blob IDs.
 - **Binary structures** (envelope §5, pack layout and header entries §8, chunker and gear table §7) have no extension points.
-- **Descriptive properties stay in v1.** A new *optional* property on a tree node or a snapshot that only describes the entry or the run further (for example `securityDescriptor` and `streams` on nodes, §10; `ownerSid` and `shadowCopy` on snapshots, §11) is added within v1, through a PR that updates this file and its tests together. Its absence must keep today's meaning, and ignoring it must lose no file contents. Readers that do not know such a property:
+- **Descriptive properties stay in v1.** A new *optional* property on a tree node or a snapshot that only describes the entry or the run further is added within v1, through a PR that updates this file and its tests together, and adds or extends a committed fixture that holds it. M2 added `securityDescriptor` and `streams` on nodes (§10) and `ownerSid` and `shadowCopy` on snapshots (§11) this way; an M1 reader sees a node such as
+
+  ```json
+  { "name": "a.txt", "type": "file", ..., "fileId": "0x…", "securityDescriptor": "<blob id>", "streams": [ { "name": "Zone.Identifier", "content": ["<blob id>"] } ], "content": [...] }
+  ```
+
+  restores `a.txt`'s contents, timestamps and attributes, warns once that it cannot restore its `securityDescriptor, streams` metadata, and its prune keeps both referenced blobs. Its absence must keep today's meaning, and ignoring it must lose no file contents. Readers that do not know such a property:
   - ignore it everywhere else, so `snapshots`, `ls`, verify, forget and prune work on such snapshots unchanged. Prune copies blobs verbatim and never re-encodes a tree, so the property survives;
   - keep the blobs it may use: a descriptive property references blobs only as Blob ID strings (64 lowercase hex characters, anywhere in its value, as `securityDescriptor` and `streams[].content` do). Prune treats every such string in a node's unknown properties as used if the index holds that blob, and walks it if it is a tree blob; a string that merely looks like a Blob ID only keeps a blob longer. Verify does not check these references;
   - **warn on restore**: each restored entry whose node has unknown properties gets one warning naming its path and those properties, saying this version cannot restore that metadata. Contents, timestamps and attributes are still restored, and the restore completes with warnings, not succeeded. Unknown snapshot properties are not warned about: nothing is restored from them;

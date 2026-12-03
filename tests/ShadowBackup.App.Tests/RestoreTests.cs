@@ -134,6 +134,90 @@ public sealed class RestoreTests : IDisposable
         Assert.False(root.IsExpanded);
     }
 
+    [Fact]
+    public async Task Switching_snapshots_keeps_the_open_folders_and_the_focused_entry()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        File.WriteAllText(Path.Combine(source, "sub", "c.txt"), "gamma");
+        File.WriteAllText(Path.Combine(source, "sub", "b.txt"), "beta, edited");
+        await BackUpAsync(service, source);
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the newest snapshot is shown");
+
+        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows[0]));
+        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows.Single(r => r.Name == "sub")));
+        await app.OnUi(() => tree.FocusedRow = tree.Rows.Single(r => r.Name == "c.txt"));
+        Assert.Equal(
+            [@"Documents", @"Documents\a.txt", @"Documents\sub", @"Documents\sub\b.txt *", @"Documents\sub\c.txt *"],
+            await app.OnUi(() => Shape(tree)));
+
+        // The older snapshot has no c.txt: the same folders open and the focus goes to its folder.
+        await app.OnUi(() => app.Restore.SelectedSnapshot = app.Restore.Timeline.SelectMany(d => d.Snapshots).Last());
+        await app.UntilAsync(() => !tree.IsLoading && tree.Rows.Count == 4, "the older snapshot is shown");
+        Assert.Equal(
+            [@"Documents", @"Documents\a.txt *", @"Documents\sub", @"Documents\sub\b.txt *"],
+            await app.OnUi(() => Shape(tree)));
+        Assert.Equal(@"Documents\sub", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        Assert.Equal(@"Documents", await app.OnUi(() => tree.CurrentFolder));
+
+        await app.OnUi(() => tree.FocusedRow = tree.Rows.Single(r => r.Name == "b.txt"));
+        await app.OnUi(() => app.Restore.SelectedSnapshot = app.Restore.Timeline.SelectMany(d => d.Snapshots).First());
+        await app.UntilAsync(() => !tree.IsLoading && tree.Rows.Count == 5, "the newer snapshot is shown again");
+        Assert.Equal(@"Documents\sub\b.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        Assert.Equal(@"Documents\sub", await app.OnUi(() => tree.CurrentFolder));
+    }
+
+    [Fact]
+    public async Task The_tree_answers_the_keyboard_like_a_tree()
+    {
+        await using var service = await StartServiceAsync();
+        await BackUpAsync(service, CreateSource("Documents"));
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the snapshot is shown");
+        Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
+
+        // Right opens a closed folder, then moves into it; Down and Up move; End and Home jump.
+        await await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        Assert.Equal(3, await app.OnUi(() => tree.Rows.Count));
+        Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        await await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        Assert.Equal(@"Documents\a.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        await app.OnUi(() => tree.MoveDownCommand.Execute(null));
+        Assert.Equal(@"Documents\sub", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        await await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.MoveToLastCommand.Execute(null));
+        Assert.Equal(@"Documents\sub\b.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        await app.OnUi(() => tree.MoveDownCommand.Execute(null));
+        Assert.Equal(@"Documents\sub\b.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
+
+        // Space checks; Left moves to the folder, then closes it.
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(null));
+        Assert.Equal([@"Documents\sub\b.txt"], await app.OnUi(() => tree.CheckedPaths));
+        await app.OnUi(() => tree.CollapseCommand.Execute(null));
+        Assert.Equal(@"Documents\sub", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        await app.OnUi(() => tree.CollapseCommand.Execute(null));
+        Assert.Equal([@"Documents", @"Documents\a.txt", @"Documents\sub"], await app.OnUi(() => tree.Rows.Select(r => r.Path).ToList()));
+
+        // A checked folder stands for all of it.
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(null));
+        await app.OnUi(() => tree.MoveToFirstCommand.Execute(null));
+        Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        await app.OnUi(() => tree.MoveUpCommand.Execute(null));
+        Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
+        Assert.Equal([@"Documents\sub"], await app.OnUi(() => tree.CheckedPaths));
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(null));
+        Assert.Equal(["Documents"], await app.OnUi(() => tree.CheckedPaths));
+        Assert.Equal(3, await app.OnUi(() => tree.CheckedCount));
+        await app.OnUi(() => tree.CollapseCommand.Execute(null));
+        Assert.Equal(["Documents"], await app.OnUi(() => tree.Rows.Select(r => r.Path).ToList()));
+    }
+
+    private static List<string> Shape(SnapshotTree tree) => [.. tree.Rows.Select(r => r.Path + (r.IsChanged ? " *" : string.Empty))];
+
     private static List<string> Timeline(RestoreViewModel restore) =>
         [.. restore.Timeline.Select(day => $"{day.Date:yyyy-MM-dd}: " + string.Join(", ", day.Snapshots.Select(s => $"{s.Id[..8]} {s.Time:HH:mm}")))];
 

@@ -8,6 +8,8 @@ namespace ShadowBackup.App.Tests;
 
 public sealed class ActivityTests
 {
+    private const string Password = "correct horse battery staple";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -46,5 +48,68 @@ public sealed class ActivityTests
         Assert.Equal("1 min 35 s", rows[^1].Duration);
         Assert.Equal("1,234 files, 5.0 MB read, 1.0 KB added", rows[^1].Summary);
         Assert.All(rows, r => Assert.NotEmpty(r.StartedAt));
+    }
+
+    [Fact]
+    public async Task Each_filter_narrows_the_history_and_All_widens_it_again()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(temp.Combine("laptop"), "laptop", Password);
+        await service.RegisterRepositoryAsync(temp.Combine("nas"), "nas", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Documents")).FullName;
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Documents", source, "--repo", "nas")).ExitCode);
+        var plan = (await service.PlansClient().GetAsync(new GetPlanRequest { Plan = "Documents" }, cancellationToken: Ct)).Plan;
+        var repositories = (await service.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories;
+        var nas = repositories.Single(r => r.Name == "nas");
+        var noon = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        RunRecord Into(RunRecord run, string repository)
+        {
+            run.RepositoryId = Guid.Parse(repositories.Single(r => r.Name == repository).Id);
+            run.RepositoryName = repository;
+            return run;
+        }
+
+        var planned = Into(Run(noon, plan: (Guid.Parse(plan.Id), "Documents")), "nas");
+        var verify = Into(Run(noon.AddDays(1), kind: RunKindValue.Verify, trigger: "schedule"), "nas");
+        var failed = Into(Run(noon.AddDays(2), status: RunStatusValue.Failed, error: "The repository is not reachable."), "laptop");
+        var restore = Into(Run(noon.AddDays(3), kind: RunKindValue.Restore), "laptop");
+        await PlantAsync(service, planned, verify, failed, restore);
+        await using var app = await TestApp.StartAsync(service);
+        await app.OnUi(() => app.Activity.RefreshAsync());
+
+        async Task FilterAsync(Action change, params RunRecord[] expected)
+        {
+            var ids = expected.Select(r => r.Id.ToString("D")).ToList();
+            await app.OnUi(change);
+            await app.UntilAsync(() => app.Activity.Runs.Select(r => r.Id).SequenceEqual(ids), $"Activity shows {ids.Count} runs");
+        }
+
+        Assert.Equal(["All plans", "Documents"], await app.OnUi(() => app.Activity.PlanChoices.Select(c => c.Title).ToList()));
+        Assert.Equal(["All repositories", "laptop", "nas"], await app.OnUi(() => app.Activity.RepositoryChoices.Select(c => c.Title).ToList()));
+        Assert.Equal("All kinds", await app.OnUi(() => app.Activity.KindChoices[0].Title));
+        Assert.Equal("All outcomes", await app.OnUi(() => app.Activity.OutcomeChoices[0].Title));
+
+        await FilterAsync(() => app.Activity.SelectedPlan = app.Activity.PlanChoices[1], planned);
+        await FilterAsync(() => app.Activity.SelectedPlan = app.Activity.PlanChoices[0], restore, failed, verify, planned);
+        await FilterAsync(() => app.Activity.SelectedRepository = app.Activity.RepositoryChoices.Single(c => c.Title == "nas"), verify, planned);
+        await FilterAsync(() => app.Activity.SelectedKind = app.Activity.KindChoices.Single(c => c.Title == "Verify"), verify);
+        await FilterAsync(
+            () =>
+            {
+                app.Activity.SelectedRepository = app.Activity.RepositoryChoices[0];
+                app.Activity.SelectedKind = app.Activity.KindChoices[0];
+                app.Activity.SelectedOutcome = app.Activity.OutcomeChoices.Single(c => c.Title == "Failed");
+            },
+            failed);
+        await FilterAsync(
+            () =>
+            {
+                app.Activity.SelectedOutcome = app.Activity.OutcomeChoices[0];
+                app.Activity.FromDate = noon.AddDays(1).ToLocalTime().Date;
+                app.Activity.ToDate = noon.AddDays(2).ToLocalTime().Date;
+            },
+            failed, verify);
+        await FilterAsync(() => app.Activity.ClearFilters(), restore, failed, verify, planned);
     }
 }

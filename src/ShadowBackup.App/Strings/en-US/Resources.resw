@@ -189,6 +189,20 @@
     <value>The test notification reached the app.</value>
   </data>
 
+  <!-- Activity -->
+  <data name="Activity_AllPlans" xml:space="preserve">
+    <value>All plans</value>
+  </data>
+  <data name="Activity_AllRepositories" xml:space="preserve">
+    <value>All repositories</value>
+  </data>
+  <data name="Activity_AllKinds" xml:space="preserve">
+    <value>All kinds</value>
+  </data>
+  <data name="Activity_AllOutcomes" xml:space="preserve">
+    <value>All outcomes</value>
+  </data>
+
   <!-- Runs in words (RunText) -->
   <data name="Run_Kind_Unspecified" xml:space="preserve">
     <value>Unknown</value>

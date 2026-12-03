@@ -34,6 +34,7 @@ public partial class App : Application
         _host.Services.GetRequiredService<ServiceSession>().Start();
 
         _window = new MainWindow(shell, _host.Services.GetRequiredService<IStrings>());
+        _host.Services.GetRequiredService<SaveFilePicker>().Owner = _window;
         _window.Closed += async (_, _) =>
         {
             notifications.Dispose();

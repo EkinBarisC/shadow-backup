@@ -220,6 +220,9 @@
   <data name="Diagnostics_Saved" xml:space="preserve">
     <value>Saved the diagnostics bundle to {0}</value>
   </data>
+  <data name="SaveFilePicker_FileType" xml:space="preserve">
+    <value>{0} file</value>
+  </data>
   <data name="Diagnostics_SaveFailed" xml:space="preserve">
     <value>Could not save the diagnostics bundle to {0}: {1}</value>
   </data>

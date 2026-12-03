@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File history: a file's distinct versions, oldest first, with "restore this version" (the Restore screen's options) and
+  "open" (a copy in the temp folder, opened in its default app). Hosted by the Restore screen in a flyout.
+-->
+<UserControl
+    x:Class="ShadowBackup.App.Views.FileHistoryPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ShadowBackup.App.Views"
+    xmlns:vm="using:ShadowBackup.App.ViewModels">
+
+    <StackPanel Width="440" Spacing="8">
+        <TextBlock x:Uid="FileHistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Path, Mode=OneWay}" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.History.IsLoading, Mode=OneWay}" />
+            <TextBlock x:Uid="FileHistoryIndexBuilding" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.History.IndexBuilding, Mode=OneWay}" />
+        </StackPanel>
+        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Error, Mode=OneWay}" />
+        <ListView
+            x:Name="VersionList"
+            x:Uid="FileHistoryVersionList"
+            MaxHeight="360"
+            ItemsSource="{x:Bind ViewModel.History.Versions}"
+            SelectionMode="Single"
+            SelectionChanged="OnVersionChanged">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:FileVersionItem">
+                    <StackPanel Padding="0,4" AutomationProperties.Name="{x:Bind Description}">
+                        <TextBlock Text="{x:Bind ModifiedText}" />
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind local:FileHistoryPanel.Details(SizeText, SnapshotsText)}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Uid="FileHistoryRestoreButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.RestoreVersionCommand}" />
+            <Button x:Uid="FileHistoryOpenButton" Command="{x:Bind ViewModel.OpenVersionCommand}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

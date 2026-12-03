@@ -49,6 +49,7 @@ public sealed partial class RestoreViewModel : ObservableObject
         ];
         SelectedConflict = ConflictChoices[0];
         Tree.PropertyChanged += OnTreeChanged;
+        InitializeHistory();
         _session.PropertyChanged += OnSessionChanged;
         UpdateRole();
         if (_session.State == ServiceConnectionState.Connected)

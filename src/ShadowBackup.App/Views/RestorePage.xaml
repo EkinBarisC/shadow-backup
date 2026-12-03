@@ -92,6 +92,14 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="12">
+                <!-- File history of the focused file, in a flyout (FileHistoryPanel). -->
+                <Button x:Uid="RestoreHistoryButton" Command="{x:Bind ViewModel.ShowHistoryCommand}">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <local:FileHistoryPanel />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
                 <TextBlock x:Uid="RestoreIndexBuilding" Visibility="{x:Bind ViewModel.Tree.IndexBuilding, Mode=OneWay}" />
                 <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />

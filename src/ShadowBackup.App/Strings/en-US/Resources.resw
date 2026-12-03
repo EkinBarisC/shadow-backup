@@ -524,6 +524,35 @@
   <data name="Restore_Outcome_CompletedWithWarnings" xml:space="preserve">
     <value>Completed with warnings</value>
   </data>
+  <!-- File history (view) -->
+  <data name="RestoreHistoryButton.Content" xml:space="preserve">
+    <value>File history</value>
+  </data>
+  <data name="FileHistoryTitle.Text" xml:space="preserve">
+    <value>File history</value>
+  </data>
+  <data name="FileHistoryIndexBuilding.Text" xml:space="preserve">
+    <value>Some snapshots are still being indexed, so the history was read more slowly.</value>
+  </data>
+  <data name="FileHistoryVersionList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Versions</value>
+  </data>
+  <data name="FileHistoryRestoreButton.Content" xml:space="preserve">
+    <value>Restore this version</value>
+  </data>
+  <data name="FileHistoryOpenButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <!-- File history (ViewModel text) -->
+  <data name="History_InOneSnapshot" xml:space="preserve">
+    <value>In 1 snapshot</value>
+  </data>
+  <data name="History_InSnapshots" xml:space="preserve">
+    <value>In {0} snapshots</value>
+  </data>
+  <data name="History_LoadFailed" xml:space="preserve">
+    <value>The file's history could not be read: {0}</value>
+  </data>
   <data name="Restore_SnapshotSize" xml:space="preserve">
     <value>{0} new</value>
   </data>

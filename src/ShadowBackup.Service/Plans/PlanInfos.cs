@@ -117,7 +117,14 @@ internal sealed class PlanInfos(StateDbContext db, PlanWaitingReasons waiting)
         {
             Name = plan.Name,
             Repository = repository?.Name ?? plan.RepositoryId.ToString("D"),
-            Conditions = new PlanConditions { NotOnBattery = plan.NotOnBattery, NotOnMeteredConnection = plan.NotOnMeteredConnection },
+            Conditions = new PlanConditions
+            {
+                NotOnBattery = plan.NotOnBattery,
+                NotOnMeteredConnection = plan.NotOnMeteredConnection,
+                WaitForIdle = plan.WaitForIdle,
+                IdleMinutes = (uint)plan.IdleMinutes,
+                IdleMaxWaitMinutes = (uint)plan.IdleMaxWaitMinutes,
+            },
             Retention = new ContractRetention(),
             IncludeCloudOnlyFiles = plan.IncludeCloudOnlyFiles,
         };

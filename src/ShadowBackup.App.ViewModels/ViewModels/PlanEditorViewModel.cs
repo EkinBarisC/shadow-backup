@@ -25,6 +25,10 @@ public sealed partial class PlanEditorViewModel : ObservableObject
     private const double DefaultKeepMonthly = 60;
     private const double DefaultKeepYearly = double.NaN;
 
+    // Wait for idle (ADR 0020): the defaults the service also applies.
+    private const double DefaultIdleMinutes = 10;
+    private const double DefaultIdleMaxWaitMinutes = 240;
+
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IPickers _pickers;
@@ -55,6 +59,8 @@ public sealed partial class PlanEditorViewModel : ObservableObject
             KeepWeekly = DefaultKeepWeekly;
             KeepMonthly = DefaultKeepMonthly;
             KeepYearly = DefaultKeepYearly;
+            IdleMinutes = DefaultIdleMinutes;
+            IdleMaxWaitMinutes = DefaultIdleMaxWaitMinutes;
         }
         else
         {
@@ -129,6 +135,18 @@ public sealed partial class PlanEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial bool NotOnMeteredConnection { get; set; }
 
+    /// <summary>Scheduled runs wait until the user has not used the keyboard or mouse for <see cref="IdleMinutes"/> (needs the tray app).</summary>
+    [ObservableProperty]
+    public partial bool WaitForIdle { get; set; }
+
+    /// <summary>How long the user must be idle, in minutes; NaN (an empty box) for the default.</summary>
+    [ObservableProperty]
+    public partial double IdleMinutes { get; set; }
+
+    /// <summary>How long a run waits for idle at most before it starts anyway, in minutes; NaN (an empty box) for the default.</summary>
+    [ObservableProperty]
+    public partial double IdleMaxWaitMinutes { get; set; }
+
     // Retention: each a number of periods; NaN (an empty box) keeps without limit, 0 turns the rule off.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RetentionSummary))]
@@ -159,6 +177,9 @@ public sealed partial class PlanEditorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string RetentionError { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ConditionsError { get; private set; } = string.Empty;
 
     /// <summary>Also back up cloud files that are not stored on this PC (downloading them).</summary>
     [ObservableProperty]
@@ -275,7 +296,14 @@ public sealed partial class PlanEditorViewModel : ObservableObject
         {
             Name = Name.Trim(),
             Repository = SelectedRepository?.Info.Id ?? string.Empty,
-            Conditions = new PlanConditions { NotOnBattery = NotOnBattery, NotOnMeteredConnection = NotOnMeteredConnection },
+            Conditions = new PlanConditions
+            {
+                NotOnBattery = NotOnBattery,
+                NotOnMeteredConnection = NotOnMeteredConnection,
+                WaitForIdle = WaitForIdle,
+                IdleMinutes = Minutes(IdleMinutes),
+                IdleMaxWaitMinutes = Minutes(IdleMaxWaitMinutes),
+            },
             Retention = new RetentionPolicy(),
             IncludeCloudOnlyFiles = IncludeCloudOnlyFiles,
         };
@@ -295,6 +323,9 @@ public sealed partial class PlanEditorViewModel : ObservableObject
         SetCount(KeepYearly, value => definition.Retention.KeepYearly = value);
         return definition;
     }
+
+    /// <summary>Whole minutes, at least one; 0 (the service's default) for an empty box.</summary>
+    private static uint Minutes(double minutes) => double.IsNaN(minutes) ? 0 : (uint)Math.Clamp(Math.Round(minutes), 1, uint.MaxValue);
 
     private static void SetCount(double count, Action<uint> set)
     {
@@ -335,6 +366,9 @@ public sealed partial class PlanEditorViewModel : ObservableObject
 
         NotOnBattery = definition.Conditions?.NotOnBattery ?? false;
         NotOnMeteredConnection = definition.Conditions?.NotOnMeteredConnection ?? false;
+        WaitForIdle = definition.Conditions?.WaitForIdle ?? false;
+        IdleMinutes = definition.Conditions is { IdleMinutes: > 0 and var idle } ? idle : DefaultIdleMinutes;
+        IdleMaxWaitMinutes = definition.Conditions is { IdleMaxWaitMinutes: > 0 and var wait } ? wait : DefaultIdleMaxWaitMinutes;
         var retention = definition.Retention ?? new RetentionPolicy();
         KeepLast = retention.HasKeepLast ? retention.KeepLast : double.NaN;
         KeepHourly = retention.HasKeepHourly ? retention.KeepHourly : double.NaN;
@@ -347,7 +381,7 @@ public sealed partial class PlanEditorViewModel : ObservableObject
 
     private void ClearErrors()
     {
-        NameError = SourcesError = ExcludesError = RepositoryError = TriggersError = RetentionError = ErrorMessage = string.Empty;
+        NameError = SourcesError = ExcludesError = RepositoryError = TriggersError = RetentionError = ConditionsError = ErrorMessage = string.Empty;
         foreach (var source in Sources)
         {
             source.Error = string.Empty;
@@ -393,6 +427,9 @@ public sealed partial class PlanEditorViewModel : ObservableObject
                 return true;
             case PlanFields.Retention:
                 RetentionError = violation.Message;
+                return true;
+            case PlanFields.Conditions:
+                ConditionsError = violation.Message;
                 return true;
             default:
                 return false;

@@ -89,6 +89,9 @@ public partial class App : Application
             Exit();
         };
         _ = services.GetRequiredService<ToastNotifier>();
+
+        // The service's wait-for-idle condition counts this session from here on (ADR 0020).
+        _ = services.GetRequiredService<IdleReporter>();
     }
 
     /// <summary>Closing the tray app's window hides it: the app stays in the tray.</summary>

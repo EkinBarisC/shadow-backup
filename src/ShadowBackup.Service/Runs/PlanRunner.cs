@@ -117,7 +117,10 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
         {
             var finished = await backup.Ended.ConfigureAwait(false);
             // Only after a fully successful backup: one with warnings may have missed files an older snapshot still has.
-            var succeeded = finished.Run.Status == RunStatusValue.Succeeded && finished.Run.SnapshotId is not null;
+            // Warnings known before it started (a condition it could not honour) say nothing about its files.
+            var succeeded = finished.Run.SnapshotId is not null
+                && (finished.Run.Status == RunStatusValue.Succeeded
+                    || (finished.Run.Status == RunStatusValue.CompletedWithWarnings && finished.Run.WarningCount == run.Warnings.Count));
             if (succeeded && await StartForgetAsync(run).ConfigureAwait(false) is { } forget)
             {
                 await forget.Ended.ConfigureAwait(false);
@@ -213,7 +216,11 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
         };
         // It reads only what the owner may read: checked with an S4U token of the owner taken when the run starts, so it
         // works while the owner is logged off (ADR 0008).
-        return new BackupStart(registration, request, OwnerAccess.OfAccount(plan.OwnerSid), run.LockWait, run.Trigger, run.Priority);
+        return new BackupStart(registration, request, OwnerAccess.OfAccount(plan.OwnerSid), run.LockWait, run.Trigger, run.Priority)
+        {
+            TriggerDetails = run.TriggerDetails,
+            Warnings = run.Warnings,
+        };
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The retention policy of plan {PlanId} could not be applied after its backup")]
@@ -272,7 +279,14 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
 /// <param name="Trigger">What asks for it (<see cref="RunTrigger.Manual"/>, or a scheduler trigger).</param>
 /// <param name="Priority">Normal for a client's request, background for a scheduled one.</param>
 /// <param name="LockWait">How long the run waits for a conflicting repository lock.</param>
-internal sealed record PlanRun(Guid PlanId, string Trigger, RunPriority Priority, TimeSpan LockWait);
+internal sealed record PlanRun(Guid PlanId, string Trigger, RunPriority Priority, TimeSpan LockWait)
+{
+    /// <summary>More about what asks for it, kept in the run's history (<see cref="State.RunRecord.TriggerDetails"/>).</summary>
+    public string? TriggerDetails { get; init; }
+
+    /// <summary>Warnings known before it starts (a condition it could not honour), recorded first among the run's warnings.</summary>
+    public IReadOnlyList<RunWarning> Warnings { get; init; } = [];
+}
 
 /// <summary>What became of a <see cref="PlanRun"/>.</summary>
 /// <param name="Run">Completes with the run serving it once it started; faults if it could not start.</param>

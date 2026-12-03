@@ -51,6 +51,8 @@ message ServiceEvent {
     // Its key was forgotten or stored again, or its maintenance schedule changed.
     RepositoryInfo repository_changed = 21;
     RepositoryInfo repository_removed = 22;
+    // A repository's usage was measured again (after a backup, forget or prune), with the caller's logical size.
+    RepositoryUsage repository_usage_changed = 23;
   }
 }
 
@@ -62,6 +64,8 @@ message EventSnapshot {
   repeated PlanInfo plans = 2;
   // Every registered repository.
   repeated RepositoryInfo repositories = 3;
+  // The usage of each repository measured so far, with the caller's logical size.
+  repeated RepositoryUsage repository_usage = 4;
 }
 
 // A run in progress and its latest progress.

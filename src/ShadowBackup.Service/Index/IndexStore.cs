@@ -247,6 +247,46 @@ internal sealed class IndexReader(SqliteConnection connection) : IDisposable
         return ReadItems(command).FirstOrDefault();
     }
 
+    /// <summary>The accounts that own cached snapshots of <paramref name="repositoryId"/> (unowned ones left out).</summary>
+    public List<string> SnapshotOwners(Guid repositoryId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DISTINCT OwnerSid FROM Snapshots WHERE RepositoryId = $repository AND OwnerSid IS NOT NULL";
+        command.Parameters.AddWithValue("$repository", IndexStore.Key(repositoryId));
+        using var reader = command.ExecuteReader();
+        var owners = new List<string>();
+        while (reader.Read())
+        {
+            owners.Add(reader.GetString(0));
+        }
+
+        return owners;
+    }
+
+    /// <summary>
+    /// The size of the files in the cached snapshots of <paramref name="repositoryId"/> that <paramref name="ownerFilter"/>
+    /// owns (every snapshot for <see langword="null"/>), each distinct content (fingerprint) counted once.
+    /// </summary>
+    public long LogicalSize(Guid repositoryId, string? ownerFilter)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            WITH RECURSIVE reached(Id) AS (
+                SELECT RootTreeId FROM Snapshots
+                WHERE RepositoryId = $repository AND ($owner IS NULL OR OwnerSid = $owner COLLATE NOCASE)
+                UNION
+                SELECT e.SubtreeId FROM Entries e JOIN reached r ON e.TreeId = r.Id WHERE e.SubtreeId IS NOT NULL)
+            SELECT COALESCE(SUM(Size), 0) FROM (
+                SELECT MAX(e.Size) AS Size FROM Entries e JOIN reached r ON e.TreeId = r.Id
+                WHERE e.Type = 1 AND e.Fingerprint IS NOT NULL
+                GROUP BY e.Fingerprint)
+            """;
+        command.Parameters.AddWithValue("$repository", IndexStore.Key(repositoryId));
+        command.Parameters.AddWithValue("$owner", (object?)ownerFilter ?? DBNull.Value);
+        return command.ExecuteScalar() is long size ? size : 0;
+    }
+
     public void Dispose() => connection.Dispose();
 
     private static List<CachedItem> ReadItems(SqliteCommand command)

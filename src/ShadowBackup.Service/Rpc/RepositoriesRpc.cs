@@ -15,6 +15,7 @@ using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Usage;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
 
@@ -31,6 +32,7 @@ internal sealed partial class RepositoriesRpc(
     PlanScheduler scheduler,
     ServiceEvents events,
     SnapshotIndexer indexer,
+    RepositoryUsageMonitor usage,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -222,6 +224,15 @@ internal sealed partial class RepositoriesRpc(
         LogMaintenanceChanged(logger, registration.Id, registration.Name, callerSid);
         events.RepositoryChanged(registration);
         return ToInfo(registration, schedule);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task<RepositoryUsage> GetUsage(GetRepositoryUsageRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
+        return usage.UsageOf(registration.Id, Caller.Of(context).OwnerFilter);
     }
 
     /// <summary>

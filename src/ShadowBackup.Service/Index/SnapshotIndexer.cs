@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Usage;
 using ShadowBackup.Windows;
 
 namespace ShadowBackup.Service.Index;
@@ -18,7 +19,7 @@ namespace ShadowBackup.Service.Index;
 /// A repository whose key was forgotten keeps its cached rows until it is removed.
 /// </summary>
 internal sealed partial class SnapshotIndexer(
-    IServiceScopeFactory scopes, IndexStore store, IndexingGate gate, ILogger<SnapshotIndexer> logger) : BackgroundService
+    IServiceScopeFactory scopes, IndexStore store, IndexingGate gate, RepositoryUsageMonitor usage, ILogger<SnapshotIndexer> logger) : BackgroundService
 {
     private readonly Channel<Guid> _requests = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, byte> _pending = new();
@@ -61,6 +62,22 @@ internal sealed partial class SnapshotIndexer(
 #pragma warning restore CA1031
                 {
                     LogReconcileFailed(logger, id, ex);
+                }
+
+                // The logical size comes from the cache just brought up to date; the stored bytes changed with the run.
+                try
+                {
+                    await usage.MeasureAsync(id, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+#pragma warning disable CA1031 // Usage is informational: a failure is logged, and the next reconcile measures again.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    LogUsageFailed(logger, id, ex);
                 }
             }
         },
@@ -163,6 +180,9 @@ internal sealed partial class SnapshotIndexer(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Snapshot {SnapshotId} of repository '{Repository}' cannot be indexed: {Reason}")]
     private static partial void LogSnapshotUnreadable(ILogger logger, string snapshotId, string repository, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Measuring the usage of repository {RepositoryId} failed")]
+    private static partial void LogUsageFailed(ILogger logger, Guid repositoryId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Bringing the index cache of repository {RepositoryId} up to date failed")]
     private static partial void LogReconcileFailed(ILogger logger, Guid repositoryId, Exception exception);

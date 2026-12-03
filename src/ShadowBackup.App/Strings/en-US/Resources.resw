@@ -190,6 +190,52 @@
   </data>
 
   <!-- Activity -->
+  <data name="ActivityPlanFilter.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="ActivityRepositoryFilter.Header" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="ActivityKindFilter.Header" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="ActivityOutcomeFilter.Header" xml:space="preserve">
+    <value>Outcome</value>
+  </data>
+  <data name="ActivityFromDate.Header" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="ActivityToDate.Header" xml:space="preserve">
+    <value>To</value>
+  </data>
+  <data name="ActivityClearFiltersButton.Content" xml:space="preserve">
+    <value>Clear filters</value>
+  </data>
+  <data name="ActivityRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="ActivityRunList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run history</value>
+  </data>
+  <data name="RunDetailsCloseButton.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="RunDetailsCopyButton.Content" xml:space="preserve">
+    <value>Copy warnings</value>
+  </data>
+  <data name="RunDetailsExportButton.Content" xml:space="preserve">
+    <value>Export warnings…</value>
+  </data>
+  <data name="RunDetailsSearch.Header" xml:space="preserve">
+    <value>Search warnings</value>
+  </data>
+  <data name="RunDetailsWarningList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Warnings</value>
+  </data>
+  <data name="Pickers_FilesOfType" xml:space="preserve">
+    <value>{0} files</value>
+    <comment>A save dialog's file type; {0} is the extension, such as CSV.</comment>
+  </data>
   <data name="Activity_AllPlans" xml:space="preserve">
     <value>All plans</value>
   </data>

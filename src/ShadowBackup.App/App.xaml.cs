@@ -22,6 +22,9 @@ public partial class App : Application
     public App() => InitializeComponent();
 
     /// <summary>The app's services, for views that resolve their ViewModel.</summary>
+    /// <summary>The main window's ID, which owns the file and folder pickers.</summary>
+    internal static Microsoft.UI.WindowId MainWindowId => ((App)Current)._window?.AppWindow.Id ?? throw new InvalidOperationException("The window is not open.");
+
     public static IServiceProvider Services => ((App)Current)._host?.Services ?? throw new InvalidOperationException("The app has not started.");
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

@@ -54,7 +54,9 @@ internal static class AppHost
         services.AddSingleton<IAppSettingsStore>(new JsonAppSettingsStore(AppDataFolder.SettingsFile));
         services.AddSingleton<IClipboard, WindowsClipboard>();
         services.AddSingleton<ILauncher, ShellLauncher>();
+        services.AddSingleton<IPickers>(provider => new WindowPickers(() => App.MainWindowId, provider.GetRequiredService<IStrings>()));
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<ActivityViewModel>();
         services.AddSingleton<ShellViewModel>();
         return builder.Build();
     }

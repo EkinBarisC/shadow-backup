@@ -171,5 +171,11 @@ public sealed partial class RestorePage : Page
 
     private void OnLoadMoreClick(object sender, RoutedEventArgs e) => ViewModel.Tree.LoadMoreCommand.Execute(RowOf(sender));
 
+    private void OnSearchResultOpened(object? sender, EventArgs e)
+    {
+        SearchFlyout.Hide();
+        TreeItems.Focus(FocusState.Programmatic);
+    }
+
     private static TreeRow? RowOf(object sender) => (sender as FrameworkElement)?.Tag as TreeRow;
 }

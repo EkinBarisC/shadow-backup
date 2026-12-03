@@ -36,4 +36,5 @@ public static class PlanFields
     public const string Repository = "repository";
     public const string Triggers = "triggers";
     public const string Retention = "retention";
+    public const string Conditions = "conditions";
 }

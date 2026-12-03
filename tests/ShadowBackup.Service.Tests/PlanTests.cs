@@ -57,7 +57,7 @@ public sealed class PlanTests : IDisposable
         Assert.Equal(
             """[{"kind":"interval","everyMinutes":120},{"kind":"daily","time":"21:30"},{"kind":"weekly","days":["monday","friday"],"time":"08:15"},{"kind":"driveConnect"}]""",
             Compact(plan.GetProperty("triggers")));
-        Assert.Equal("""{"notOnBattery":true,"notOnMeteredConnection":false}""", Compact(plan.GetProperty("conditions")));
+        Assert.Equal("""{"notOnBattery":true,"notOnMeteredConnection":false,"waitForIdle":false,"idleMinutes":10,"idleMaxWaitMinutes":240}""", Compact(plan.GetProperty("conditions")));
         Assert.Equal(
             """{"keepLast":0,"keepHourly":24,"keepDaily":30,"keepWeekly":12,"keepMonthly":60,"keepYearly":null}""",
             Compact(plan.GetProperty("retention")));

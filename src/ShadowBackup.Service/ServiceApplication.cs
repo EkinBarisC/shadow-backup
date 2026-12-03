@@ -90,6 +90,10 @@ internal static partial class ServiceApplication
         // Plans run on their triggers (ADR 0015). Registered after the coordinator, so it stops first on shutdown.
         builder.Services.AddSingleton<ISystemEvents>(_ => new WindowsSystemEvents());
         builder.Services.AddSingleton<PlanRunner>();
+
+        // The tray apps' idle reports, for the wait-for-idle condition (ADR 0020).
+        builder.Services.AddSingleton<IdleReports>();
+        builder.Services.AddSingleton<IIdleSource>(services => services.GetRequiredService<IdleReports>());
         builder.Services.AddSingleton<MaintenanceScheduler>();
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
@@ -123,6 +127,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<PlansRpc>();
         app.MapGrpcService<EventsRpc>();
         app.MapGrpcService<DiagnosticsRpc>();
+        app.MapGrpcService<PresenceRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         foreach (var path in untrusted)

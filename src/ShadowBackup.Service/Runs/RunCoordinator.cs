@@ -67,6 +67,7 @@ internal sealed partial class RunCoordinator(
             Kind = RunKindValue.Backup,
             Status = RunStatusValue.Running,
             Trigger = start.Trigger,
+            TriggerDetails = start.TriggerDetails,
             OwnerSid = start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
             RepositoryId = start.Repository.Id,
             RepositoryName = start.Repository.Name,
@@ -325,7 +326,7 @@ internal sealed partial class RunCoordinator(
     private async Task ExecuteBackupAsync(RunHandle handle, BackupStart start)
     {
         var record = handle.Started;
-        var warnings = new List<RunWarning>();
+        var warnings = new List<RunWarning>(start.Warnings);
         var queued = true;
         if (start.Priority == RunPriority.Background)
         {
@@ -372,6 +373,11 @@ internal sealed partial class RunCoordinator(
             record.BytesAdded = result.Summary.BytesAdded;
             record.DurationMs = (long)result.Summary.Duration.TotalMilliseconds;
             warnings.AddRange(result.Warnings);
+            if (record.Status == RunStatusValue.Succeeded && warnings.Count > 0)
+            {
+                record.Status = RunStatusValue.CompletedWithWarnings;
+            }
+
             if (result.SnapshotId is not null)
             {
                 metrics.BackupStored(result.Summary.Files, result.Summary.BytesAdded);
@@ -686,7 +692,14 @@ internal sealed record BackupStart(
     OwnerAccess Access,
     TimeSpan LockWait,
     string Trigger = RunTrigger.Manual,
-    RunPriority Priority = RunPriority.Normal);
+    RunPriority Priority = RunPriority.Normal)
+{
+    /// <summary>More about what started it, for history; <see langword="null"/> for nothing more.</summary>
+    public string? TriggerDetails { get; init; }
+
+    /// <summary>Warnings known before it starts, recorded first among its warnings; any makes a backup that succeeded Completed with warnings.</summary>
+    public IReadOnlyList<RunWarning> Warnings { get; init; } = [];
+}
 
 /// <summary>The CPU and IO priority a run executes at (ADR 0015).</summary>
 internal enum RunPriority

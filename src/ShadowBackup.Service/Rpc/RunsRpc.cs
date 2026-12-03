@@ -585,6 +585,7 @@ internal sealed partial class RunsRpc(
             PlanName = run.PlanName ?? string.Empty,
             PlanId = run.PlanId?.ToString("D") ?? string.Empty,
             Trigger = run.Trigger,
+            TriggerDetails = run.TriggerDetails ?? string.Empty,
             StartedAt = Timestamp.FromDateTimeOffset(run.StartedAt),
             EndedAt = run.EndedAt is { } ended ? Timestamp.FromDateTimeOffset(ended) : null,
             SnapshotId = run.SnapshotId ?? string.Empty,

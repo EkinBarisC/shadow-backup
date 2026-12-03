@@ -62,6 +62,7 @@ internal static class PlanCommand
                     NotOnMeteredConnection = context.ParseResult.GetValue(options.NotOnMeteredConnection) ?? false,
                 },
             };
+            options.ApplyIdle(context.ParseResult, definition.Conditions);
             definition.Sources.AddRange((context.ParseResult.GetValue(sources) ?? []).Select(Path.GetFullPath));
             definition.Excludes.AddRange(context.ParseResult.GetValue(options.Excludes) ?? []);
             definition.Triggers.AddRange(options.Triggers(context.ParseResult) ?? []);
@@ -224,6 +225,7 @@ internal static class PlanCommand
             definition.Conditions ??= new PlanConditions();
             definition.Conditions.NotOnBattery = parse.GetValue(options.NotOnBattery) ?? definition.Conditions.NotOnBattery;
             definition.Conditions.NotOnMeteredConnection = parse.GetValue(options.NotOnMeteredConnection) ?? definition.Conditions.NotOnMeteredConnection;
+            options.ApplyIdle(parse, definition.Conditions);
             definition.IncludeCloudOnlyFiles = parse.GetValue(options.IncludeCloudOnlyFiles) ?? definition.IncludeCloudOnlyFiles;
 
             var baseRetention = parse.GetValue(defaultRetention) ? DefaultRetention() : definition.Retention ?? DefaultRetention();
@@ -322,7 +324,8 @@ internal static class PlanCommand
     /// The <c>--json</c> shape of one plan:
     /// <c>{ id, name, ownerSid, repository: { id, name | null }, sources, excludes, triggers: [ { kind: "interval",
     /// everyMinutes } | { kind: "daily", time: "HH:mm" } | { kind: "weekly", days: ["monday", ...], time } |
-    /// { kind: "driveConnect" } ], conditions: { notOnBattery, notOnMeteredConnection }, retention: { keepLast,
+    /// { kind: "driveConnect" } ], conditions: { notOnBattery, notOnMeteredConnection, waitForIdle,
+    /// idleMinutes, idleMaxWaitMinutes }, retention: { keepLast,
     /// keepHourly, keepDaily, keepWeekly, keepMonthly, keepYearly } (null = unlimited), includeCloudOnlyFiles, paused,
     /// createdAt, nextRunAt (null = none), waitingForConditions, waitingReason ("battery" | "idle" | "driveNotConnected" |
     /// null), lastSucceededAt (null = never), lastRun ({ id, status, startedAt, endedAt, error } | null) }</c>. Keep it
@@ -386,6 +389,9 @@ internal static class PlanCommand
         writer.WriteStartObject("conditions");
         writer.WriteBoolean("notOnBattery", definition.Conditions?.NotOnBattery ?? false);
         writer.WriteBoolean("notOnMeteredConnection", definition.Conditions?.NotOnMeteredConnection ?? false);
+        writer.WriteBoolean("waitForIdle", definition.Conditions?.WaitForIdle ?? false);
+        writer.WriteNumber("idleMinutes", definition.Conditions?.IdleMinutes ?? 0);
+        writer.WriteNumber("idleMaxWaitMinutes", definition.Conditions?.IdleMaxWaitMinutes ?? 0);
         writer.WriteEndObject();
         var retention = definition.Retention ?? new ContractRetention();
         writer.WriteStartObject("retention");
@@ -569,6 +575,11 @@ internal static class PlanCommand
             parts.Add("not on a metered connection");
         }
 
+        if (conditions?.WaitForIdle == true)
+        {
+            parts.Add($"when idle for {IntervalText(TimeSpan.FromMinutes(conditions.IdleMinutes))} (waits at most {IntervalText(TimeSpan.FromMinutes(conditions.IdleMaxWaitMinutes))})");
+        }
+
         return parts.Count == 0 ? "none" : string.Join(", ", parts);
     }
 
@@ -637,6 +648,21 @@ internal static class PlanCommand
             Description = "Scheduled runs into a cloud destination wait on a metered connection.",
         };
 
+        public Option<bool?> WaitForIdle { get; } = new("--wait-for-idle")
+        {
+            Description = "Scheduled runs wait until you have not used the keyboard or mouse for a while (--idle-for) in any of your sessions; needs the tray app.",
+        };
+
+        public Option<string?> IdleFor { get; } = new("--idle-for")
+        {
+            Description = "How long you must be idle for --wait-for-idle: '10m' (the default), '1h'.",
+        };
+
+        public Option<string?> IdleMaxWait { get; } = new("--idle-max-wait")
+        {
+            Description = "How long a run waits for idle at most before it starts anyway: '4h' (the default), '90m'.",
+        };
+
         public Option<bool?> IncludeCloudOnlyFiles { get; } = new("--include-cloud-only-files")
         {
             Description = "Also back up cloud files that are not stored on this PC (OneDrive, Dropbox...), which downloads them.",
@@ -663,6 +689,7 @@ internal static class PlanCommand
                 Excludes.Description = "Add an exclude pattern, e.g. '**/node_modules'. Repeat for several.";
                 NotOnBattery.Description += " 'false' turns it off.";
                 NotOnMeteredConnection.Description += " 'false' turns it off.";
+                WaitForIdle.Description += " 'false' turns it off.";
                 IncludeCloudOnlyFiles.Description += " 'false' turns it off.";
             }
 
@@ -673,10 +700,28 @@ internal static class PlanCommand
             command.Options.Add(OnDriveConnect);
             command.Options.Add(NotOnBattery);
             command.Options.Add(NotOnMeteredConnection);
+            command.Options.Add(WaitForIdle);
+            command.Options.Add(IdleFor);
+            command.Options.Add(IdleMaxWait);
             command.Options.Add(IncludeCloudOnlyFiles);
             foreach (var keep in KeepOptions)
             {
                 command.Options.Add(keep);
+            }
+        }
+
+        /// <summary>Sets the wait-for-idle condition from the options given, keeping what <paramref name="conditions"/> has for the others.</summary>
+        public void ApplyIdle(ParseResult parse, PlanConditions conditions)
+        {
+            conditions.WaitForIdle = parse.GetValue(WaitForIdle) ?? conditions.WaitForIdle;
+            if (parse.GetValue(IdleFor) is { } idleFor)
+            {
+                conditions.IdleMinutes = (uint)ParseInterval(idleFor, "--idle-for").TotalMinutes;
+            }
+
+            if (parse.GetValue(IdleMaxWait) is { } maxWait)
+            {
+                conditions.IdleMaxWaitMinutes = (uint)ParseInterval(maxWait, "--idle-max-wait").TotalMinutes;
             }
         }
 
@@ -736,7 +781,7 @@ internal static class PlanCommand
             HelpName = "count|all",
         };
 
-        private static TimeSpan ParseInterval(string text)
+        private static TimeSpan ParseInterval(string text, string option = "--every")
         {
             var trimmed = text.Trim();
             if (trimmed.Length >= 2 && uint.TryParse(trimmed.AsSpan(0, trimmed.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0)
@@ -750,7 +795,7 @@ internal static class PlanCommand
                 }
             }
 
-            throw CliException.Usage($"--every takes minutes or hours, such as '30m' or '2h', not '{text}'.");
+            throw CliException.Usage($"{option} takes minutes or hours, such as '30m' or '2h', not '{text}'.");
         }
 
         private static uint ParseTime(string text, string option) =>

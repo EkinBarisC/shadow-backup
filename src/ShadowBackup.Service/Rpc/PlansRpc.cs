@@ -209,6 +209,19 @@ internal sealed partial class PlansRpc(
             throw Invalid(ex.Message, PlanFields.Retention);
         }
 
+        var conditions = definition.Conditions ?? new PlanConditions();
+        var idleMinutes = conditions.IdleMinutes == 0 ? PlanRecord.DefaultIdleMinutes : (int)Math.Min(conditions.IdleMinutes, int.MaxValue);
+        var idleMaxWaitMinutes = conditions.IdleMaxWaitMinutes == 0 ? PlanRecord.DefaultIdleMaxWaitMinutes : (int)Math.Min(conditions.IdleMaxWaitMinutes, int.MaxValue);
+        if (idleMinutes > MaxIdleMinutes)
+        {
+            throw Invalid($"Wait for at most {MaxIdleMinutes / 60} hours of idle time.", PlanFields.Conditions);
+        }
+
+        if (idleMaxWaitMinutes > MaxIdleWaitMinutes)
+        {
+            throw Invalid($"A run can wait for idle for at most {MaxIdleWaitMinutes / 60 / 24} days.", PlanFields.Conditions);
+        }
+
         var repository = await registered.FindAsync(definition.Repository, cancellationToken).ConfigureAwait(false)
             ?? throw FieldViolationTrailer.Refusal(
                 StatusCode.NotFound,
@@ -244,6 +257,9 @@ internal sealed partial class PlansRpc(
         plan.Triggers.AddRange(triggers);
         plan.NotOnBattery = definition.Conditions?.NotOnBattery ?? false;
         plan.NotOnMeteredConnection = definition.Conditions?.NotOnMeteredConnection ?? false;
+        plan.WaitForIdle = conditions.WaitForIdle;
+        plan.IdleMinutes = idleMinutes;
+        plan.IdleMaxWaitMinutes = idleMaxWaitMinutes;
         plan.KeepLast = retention.KeepLast;
         plan.KeepHourly = retention.KeepHourly;
         plan.KeepDaily = retention.KeepDaily;
@@ -255,6 +271,12 @@ internal sealed partial class PlansRpc(
     }
 
     private Task<PlanInfo> InfoAsync(PlanRecord plan, CancellationToken cancellationToken) => infos.InfoAsync(plan, cancellationToken);
+
+    /// <summary>The longest idle time a plan may wait for: a day.</summary>
+    private const int MaxIdleMinutes = 24 * 60;
+
+    /// <summary>The longest a run may wait for idle: a week.</summary>
+    private const int MaxIdleWaitMinutes = 7 * 24 * 60;
 
     /// <summary>The triggers as comparable text, to tell whether an edit changed them.</summary>
     private static string TriggerText(IEnumerable<PlanTriggerRecord> triggers) =>

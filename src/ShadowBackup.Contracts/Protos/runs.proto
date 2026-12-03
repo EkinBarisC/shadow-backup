@@ -360,6 +360,9 @@ message RunInfo {
   PruneRunSummary prune_summary = 23;
   // What a forget removed; unset when it ended before it began, for a dry run, and for other kinds.
   ForgetRunSummary forget_summary = 24;
+  // More about what started it, for history; empty for nothing more. For example, a scheduled run that waited for the
+  // owner to be idle as long as its plan allows and started anyway says so here.
+  string trigger_details = 25;
 }
 
 // What run history keeps of a verify (the full report goes only to the clients watching it).

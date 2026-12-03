@@ -107,7 +107,7 @@ public sealed class RestoreTests : IDisposable
 
         var root = await app.OnUi(() => tree.Rows[0]);
         Assert.Equal(("Big", true, 0), (root.Name, root.IsFolder, root.Depth));
-        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(root));
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(root));
 
         // The first page sits below the folder, one level deeper, followed by a row that loads the next page.
         var rows = await app.OnUi(() => tree.Rows.ToList());
@@ -123,13 +123,13 @@ public sealed class RestoreTests : IDisposable
 
         while (await app.OnUi(() => tree.Rows[^1].IsMore))
         {
-            await await app.OnUi(() => tree.LoadMoreCommand.ExecuteAsync(tree.Rows[^1]));
+            await app.OnUi(() => tree.LoadMoreCommand.ExecuteAsync(tree.Rows[^1]));
         }
 
         Assert.Equal(expected, await app.OnUi(() => tree.Rows.Skip(1).Select(r => r.Name).ToList()));
 
         // Collapsing takes the children out again.
-        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(root));
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(root));
         Assert.Equal([root], await app.OnUi(() => tree.Rows.ToList()));
         Assert.False(root.IsExpanded);
     }
@@ -147,8 +147,8 @@ public sealed class RestoreTests : IDisposable
         var tree = app.Restore.Tree;
         await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the newest snapshot is shown");
 
-        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows[0]));
-        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows.Single(r => r.Name == "sub")));
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows[0]));
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows.Single(r => r.Name == "sub")));
         await app.OnUi(() => tree.FocusedRow = tree.Rows.Single(r => r.Name == "c.txt"));
         Assert.Equal(
             [@"Documents", @"Documents\a.txt", @"Documents\sub", @"Documents\sub\b.txt *", @"Documents\sub\c.txt *"],
@@ -181,14 +181,14 @@ public sealed class RestoreTests : IDisposable
         Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
 
         // Right opens a closed folder, then moves into it; Down and Up move; End and Home jump.
-        await await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
         Assert.Equal(3, await app.OnUi(() => tree.Rows.Count));
         Assert.Equal("Documents", (await app.OnUi(() => tree.FocusedRow))?.Path);
-        await await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
         Assert.Equal(@"Documents\a.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
         await app.OnUi(() => tree.MoveDownCommand.Execute(null));
         Assert.Equal(@"Documents\sub", (await app.OnUi(() => tree.FocusedRow))?.Path);
-        await await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
         await app.OnUi(() => tree.MoveToLastCommand.Execute(null));
         Assert.Equal(@"Documents\sub\b.txt", (await app.OnUi(() => tree.FocusedRow))?.Path);
         await app.OnUi(() => tree.MoveDownCommand.Execute(null));
@@ -236,7 +236,7 @@ public sealed class RestoreTests : IDisposable
         Assert.False(await app.OnUi(() => restore.RestoreCommand.CanExecute(null)));
 
         // a.txt and the sub folder, not c.txt; into a folder the user picks.
-        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
         await app.OnUi(() =>
         {
             restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "a.txt"));
@@ -246,9 +246,9 @@ public sealed class RestoreTests : IDisposable
         });
         Assert.False(await app.OnUi(() => restore.RestoreCommand.CanExecute(null)));
         app.Pickers.NextFolder = target;
-        await await app.OnUi(() => restore.PickTargetFolderCommand.ExecuteAsync(null));
+        await app.OnUi(() => restore.PickTargetFolderCommand.ExecuteAsync(null));
         Assert.Equal(target, await app.OnUi(() => restore.TargetFolder));
-        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
 
         Assert.False(await app.OnUi(() => restore.IsRestoring));
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
@@ -283,10 +283,10 @@ public sealed class RestoreTests : IDisposable
         await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
         Assert.True(await app.OnUi(() => restore.RestoreToOriginalLocation));
 
-        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
-        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows.Single(r => r.Name == "sub")));
+        await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows.Single(r => r.Name == "sub")));
         await app.OnUi(() => restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "b.txt")));
-        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
 
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
         Assert.Equal(["a.txt=alpha", @"sub\b (1).txt=beta", @"sub\b.txt=beta, edited"], Files(source));
@@ -316,7 +316,7 @@ public sealed class RestoreTests : IDisposable
         Assert.Equal(Elevation.IsElevated, await app.OnUi(() => restore.RestoreSecurityDescriptors));
 
         // A standard user's restore never asks for what the service would refuse.
-        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
         Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(Path.Combine(target, "Documents")));
     }
@@ -335,12 +335,14 @@ public sealed class RestoreTests : IDisposable
         await using var app = await TestApp.StartAsync(service);
         await app.UntilStateAsync(ServiceConnectionState.Connected);
         var restore = app.Restore;
+        await app.UntilAsync(() => !restore.IsLoadingTimeline, "the app has read that there is no repository");
+        Assert.Empty(await app.OnUi(() => restore.Repositories.ToList()));
         await service.RepositoriesClient().AddAsync(new AddRepositoryRequest { Path = RepositoryPath, Name = "old disk", Password = Password }, cancellationToken: Ct);
 
-        await await app.OnUi(() => restore.RefreshCommand.ExecuteAsync(null));
+        await app.OnUi(() => restore.RefreshCommand.ExecuteAsync(null));
         Assert.Equal("old disk", (await app.OnUi(() => restore.SelectedRepository))?.Name);
         await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
-        await await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
         Assert.Equal([@"Documents", @"Documents\a.txt", @"Documents\sub"], await app.OnUi(() => restore.Tree.Rows.Select(r => r.Path).ToList()));
 
         var target = _temp.Combine("recovered");
@@ -350,7 +352,7 @@ public sealed class RestoreTests : IDisposable
             restore.RestoreToOriginalLocation = false;
             restore.TargetFolder = target;
         });
-        await await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
 
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
         Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(Path.Combine(target, "Documents")));

@@ -22,21 +22,46 @@ internal static class RunsCommand
             Description = "Show at most this many runs, newest first.",
             DefaultValueFactory = _ => 50,
         };
+        var plan = new Option<string>("--plan") { Description = "Only the runs of this plan (its name or ID)." };
+        var repository = new Option<string>("--repo") { Description = "Only the runs into this repository (its name or ID)." };
+        var kinds = new Option<string[]>("--kind")
+        {
+            Description = "Only runs of this kind: backup, restore, verify, forget, prune, changePassword or newRecoveryKey. Repeat for several.",
+            AllowMultipleArgumentsPerToken = false,
+        };
+        var statuses = new Option<string[]>("--status")
+        {
+            Description = "Only runs with this status: running, succeeded, completedWithWarnings, failed, cancelled, interrupted or skipped. Repeat for several.",
+            AllowMultipleArgumentsPerToken = false,
+        };
+        var from = new Option<string>("--from") { Description = "Only runs that started at or after this date or time (local unless it gives an offset)." };
+        var to = new Option<string>("--to") { Description = "Only runs that started before this date or time (local unless it gives an offset)." };
         var command = new Command("runs", "List the service's run history, newest first: outcome, summary and duration.")
         {
-            json, limit, Show(host, globals), Attach(host, globals), Cancel(host, globals),
+            json, limit, plan, repository, kinds, statuses, from, to, Show(host, globals), Attach(host, globals), Cancel(host, globals),
         };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            var count = context.ParseResult.GetValue(limit);
+            var parsed = context.ParseResult;
+            var count = parsed.GetValue(limit);
             if (count < 1)
             {
                 throw CliException.Usage("--limit must be at least 1.");
             }
 
+            var request = new ListRunsRequest
+            {
+                Limit = (uint)count,
+                Plan = parsed.GetValue(plan) ?? string.Empty,
+                Repository = parsed.GetValue(repository) ?? string.Empty,
+                From = TimeOption(parsed.GetValue(from), "--from"),
+                To = TimeOption(parsed.GetValue(to), "--to"),
+            };
+            request.Kinds.AddRange((parsed.GetValue(kinds) ?? []).Select(ParseKind));
+            request.Outcomes.AddRange((parsed.GetValue(statuses) ?? []).Select(ParseStatus));
+
             using var channel = context.CreateServiceChannel();
-            var reply = await new Contracts.Runs.RunsClient(channel).ListAsync(
-                new ListRunsRequest { Limit = (uint)count }, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var reply = await new Contracts.Runs.RunsClient(channel).ListAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false);
 
             if (context.ParseResult.GetValue(json))
             {
@@ -162,6 +187,40 @@ internal static class RunsCommand
             return ExitCode.Success;
         });
         return command;
+    }
+
+    private static readonly RunKind[] Kinds =
+        [RunKind.Backup, RunKind.Restore, RunKind.Verify, RunKind.Forget, RunKind.Prune, RunKind.ChangePassword, RunKind.NewRecoveryKey];
+
+    private static readonly RunStatus[] Statuses =
+    [
+        RunStatus.Running, RunStatus.Succeeded, RunStatus.CompletedWithWarnings, RunStatus.Failed, RunStatus.Cancelled,
+        RunStatus.Interrupted, RunStatus.Skipped,
+    ];
+
+    /// <summary>A <c>--kind</c> value: a kind's JSON name, ignoring case.</summary>
+    private static RunKind ParseKind(string name) =>
+        Kinds.FirstOrDefault(kind => string.Equals(KindName(kind), name, StringComparison.OrdinalIgnoreCase)) is var kind and not RunKind.Unspecified
+            ? kind
+            : throw CliException.Usage($"Unknown --kind '{name}'; use {string.Join(", ", Kinds.Select(KindName))}.");
+
+    /// <summary>A <c>--status</c> value: a status's JSON name, ignoring case.</summary>
+    private static RunStatus ParseStatus(string name) =>
+        Statuses.FirstOrDefault(status => string.Equals(StatusName(status), name, StringComparison.OrdinalIgnoreCase)) is var status and not RunStatus.Unspecified
+            ? status
+            : throw CliException.Usage($"Unknown --status '{name}'; use {string.Join(", ", Statuses.Select(StatusName))}.");
+
+    /// <summary>A <c>--from</c> or <c>--to</c> value: a date or date and time, local unless it gives an offset; unset when not given.</summary>
+    private static Google.Protobuf.WellKnownTypes.Timestamp? TimeOption(string? text, string option)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)
+            ? Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(time)
+            : throw CliException.Usage($"{option} '{text}' is not a date or time; use for example 2026-11-30 or 2026-11-30T09:00.");
     }
 
     private static Argument<string> RunArgument() => new("run") { Description = "The run's ID, or the start of it as 'runs' shows it." };

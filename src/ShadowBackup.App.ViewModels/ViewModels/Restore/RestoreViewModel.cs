@@ -26,6 +26,7 @@ public sealed partial class RestoreViewModel : ObservableObject
     private List<PlanInfo> _plans = [];
     private bool _refreshing;
     private int _timelineVersion;
+    private int _refreshVersion;
 
     public RestoreViewModel(ServiceSession session, IStrings strings, IPickers pickers, ILauncher launcher, TimeProvider time)
     {
@@ -100,7 +101,7 @@ public sealed partial class RestoreViewModel : ObservableObject
     public partial string Error { get; private set; } = string.Empty;
 
     /// <summary>Reads the repositories, the plans and the timeline again, keeping what is selected where it still exists.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RefreshAsync()
     {
         if (_session.State != ServiceConnectionState.Connected)
@@ -108,12 +109,36 @@ public sealed partial class RestoreViewModel : ObservableObject
             return;
         }
 
-        _refreshing = true;
+        var version = ++_refreshVersion;
         IsLoadingTimeline = true;
+        ListRepositoriesReply repositories;
+        List<PlanInfo> plans;
         try
         {
-            var repositories = await new Contracts.Repositories.RepositoriesClient(_session.Channel).ListAsync(new ListRepositoriesRequest()).ConfigureAwait(true);
-            _plans = [.. (await new Contracts.Plans.PlansClient(_session.Channel).ListAsync(new ListPlansRequest()).ConfigureAwait(true)).Plans];
+            repositories = await new Contracts.Repositories.RepositoriesClient(_session.Channel).ListAsync(new ListRepositoriesRequest()).ConfigureAwait(true);
+            plans = [.. (await new Contracts.Plans.PlansClient(_session.Channel).ListAsync(new ListPlansRequest()).ConfigureAwait(true)).Plans];
+        }
+        catch (RpcException ex)
+        {
+            if (version == _refreshVersion)
+            {
+                Error = _strings.Format("Restore_LoadFailed", ex.Status.Detail);
+                IsLoadingTimeline = false;
+            }
+
+            return;
+        }
+
+        // A refresh started meanwhile (a reconnect, the user) has the newer lists.
+        if (version != _refreshVersion)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        try
+        {
+            _plans = plans;
             var selectedId = SelectedRepository?.Id;
             Repositories.Clear();
             foreach (var repository in repositories.Repositories.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -124,10 +149,6 @@ public sealed partial class RestoreViewModel : ObservableObject
             SelectedRepository = Repositories.FirstOrDefault(r => r.Id == selectedId) ?? Repositories.FirstOrDefault();
             FillPlans();
             Error = string.Empty;
-        }
-        catch (RpcException ex)
-        {
-            Error = _strings.Format("Restore_LoadFailed", ex.Status.Detail);
         }
         finally
         {
@@ -158,10 +179,7 @@ public sealed partial class RestoreViewModel : ObservableObject
     partial void OnSelectedSnapshotChanged(TimelineSnapshot? value)
     {
         RestoreCommand.NotifyCanExecuteChanged();
-        if (SelectedRepository is { } repository)
-        {
-            _ = Tree.ShowAsync(repository.Id, value?.Id);
-        }
+        _ = Tree.ShowAsync(SelectedRepository?.Id ?? string.Empty, value?.Id);
     }
 
     private void FillPlans()
@@ -188,6 +206,7 @@ public sealed partial class RestoreViewModel : ObservableObject
         {
             Timeline.Clear();
             SelectedSnapshot = null;
+            IsLoadingTimeline = false;
             return;
         }
 

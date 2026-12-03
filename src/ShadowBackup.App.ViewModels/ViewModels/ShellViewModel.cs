@@ -19,14 +19,16 @@ public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
+    private readonly ActivityViewModel? _activity;
 
-    public ShellViewModel(ServiceSession session, IStrings strings, INotifications notifications, SettingsViewModel settings)
+    public ShellViewModel(ServiceSession session, IStrings strings, INotifications notifications, SettingsViewModel settings, ActivityViewModel? activity = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(notifications);
         _session = session;
         _strings = strings;
+        _activity = activity;
         Settings = settings;
         Pages = [.. Enum.GetValues<PageKind>().Select(page => new NavigationItem(page, strings.Text($"Navigation_{page}")))];
         _session.PropertyChanged += OnSessionChanged;
@@ -61,7 +63,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>
     /// Handles an activation argument (a toast click, or the arguments the app was launched with by one): opens the
-    /// screen it names. Unknown arguments are ignored.
+    /// screen it names, and a run's details when it names a run. Unknown arguments are ignored.
     /// </summary>
     public void Activate(string? argument)
     {
@@ -74,6 +76,11 @@ public sealed partial class ShellViewModel : ObservableObject
         if (activation.IsTestNotification)
         {
             Settings.OnTestNotificationActivated();
+        }
+
+        if (activation.RunId is { } runId && _activity is not null)
+        {
+            _ = _activity.OpenRunAsync(runId);
         }
     }
 

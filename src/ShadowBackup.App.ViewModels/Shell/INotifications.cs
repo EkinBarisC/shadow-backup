@@ -16,7 +16,16 @@ public interface INotifications
 /// <param name="Title">The first line.</param>
 /// <param name="Body">The second line.</param>
 /// <param name="Activation">The argument the app is activated with on a click (see <c>AppActivation</c>).</param>
-public sealed record Toast(string Title, string Body, string Activation);
+public sealed record Toast(string Title, string Body, string Activation)
+{
+    /// <summary>The toast's buttons, in order; none by default.</summary>
+    public IReadOnlyList<ToastButton> Buttons { get; init; } = [];
+}
+
+/// <summary>A button on a toast.</summary>
+/// <param name="Text">Its label.</param>
+/// <param name="Activation">The argument the app is activated with when it is clicked (see <c>AppActivation</c>).</param>
+public sealed record ToastButton(string Text, string Activation);
 
 public sealed class ToastActivatedEventArgs(string activation) : EventArgs
 {

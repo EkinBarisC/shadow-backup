@@ -79,6 +79,11 @@ internal static class AppHost
         services.AddSingleton<RepositoriesViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<RestoreViewModel>();
+        services.AddSingleton<IStartAtSignIn, StartAtSignIn>();
+        services.AddSingleton<TrayIcon>();
+        services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());
+        services.AddSingleton<TrayViewModel>();
+        services.AddSingleton<ToastNotifier>();
         return builder.Build();
     }
 

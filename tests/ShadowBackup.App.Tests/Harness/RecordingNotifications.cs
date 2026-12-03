@@ -31,4 +31,7 @@ internal sealed class RecordingNotifications : INotifications
 
     /// <summary>The user clicks <paramref name="toast"/>: the app is activated with its argument, as Windows does.</summary>
     public void Click(Toast toast) => Activated?.Invoke(this, new ToastActivatedEventArgs(toast.Activation));
+
+    /// <summary>The user clicks a toast's <paramref name="button"/>: the app is activated with the button's argument.</summary>
+    public void Click(ToastButton button) => Activated?.Invoke(this, new ToastActivatedEventArgs(button.Activation));
 }

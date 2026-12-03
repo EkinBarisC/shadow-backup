@@ -197,6 +197,49 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task The_history_follows_runs_as_they_start_and_end_within_the_filters()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        using var temp = new TempDirectory();
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Docs", source, "--repo", "laptop")).ExitCode);
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.Session.Live.Plans.Count == 1, "the app knows the plan");
+        await app.OnUi(() => app.Activity.RefreshAsync());
+        await app.OnUi(() => app.Activity.SelectedKind = app.Activity.KindChoices.Single(choice => choice.Value == RunKind.Backup));
+        await app.UntilAsync(() => !app.Activity.IsLoading, "the filtered history loaded");
+
+        var run = service.Cli().RunAsync("plan", "run", "Docs");
+        await gate.Reached;
+        await app.UntilAsync(() => app.Activity.Runs.Count == 1, "the started run shows");
+        var running = await app.OnUi(() => app.Activity.Runs[0]);
+        gate.Release();
+        Assert.Equal(ExitCode.Success, (await run).ExitCode);
+        await app.UntilAsync(() => app.Activity.Runs.Count == 1 && !app.Activity.Runs[0].IsRunning, "the run's row shows how it ended");
+        await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 0, "the retention forget after the backup ended");
+
+        // A run outside the filters does not show.
+        await app.OnUi(() => app.Activity.SelectedOutcome = app.Activity.OutcomeChoices.Single(choice => choice.Value == RunStatus.Failed));
+        await app.UntilAsync(() => !app.Activity.IsLoading && app.Activity.Runs.Count == 0, "the failed-only history loaded");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Session.Live.Plans.Values.Single().LastRun?.Id is { } last && last != running.Id, "the app saw the second backup end");
+        await Task.Delay(200, Ct);
+
+        Assert.Equal(("Running", "Backup", "Docs"), (running.Outcome, running.Kind, running.Plan));
+        Assert.Empty(await app.OnUi(() => app.Activity.Runs.ToList()));
+        await app.OnUi(() => app.Activity.SelectedOutcome = app.Activity.OutcomeChoices[0]);
+        await app.UntilAsync(() => !app.Activity.IsLoading, "the backup history loaded");
+        var rows = await app.OnUi(() => app.Activity.Runs.ToList());
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(running.Id, rows[1].Id);
+        Assert.Equal(["Succeeded", "Succeeded"], rows.Select(r => r.Outcome));
+    }
+
+    [Fact]
     public async Task Each_filter_narrows_the_history_and_All_widens_it_again()
     {
         using var temp = new TempDirectory();

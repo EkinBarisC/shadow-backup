@@ -1392,4 +1392,103 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Diagnostics_SaveFailed" xml:space="preserve">
     <value>Could not save the diagnostics bundle to {0}: {1}</value>
   </data>
+  <data name="Toast_RunSubject" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Toast_RunFailed_Title" xml:space="preserve">
+    <value>{0} failed</value>
+  </data>
+  <data name="Toast_RunInterrupted_Title" xml:space="preserve">
+    <value>{0} was interrupted</value>
+  </data>
+  <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
+    <value>{0} completed with warnings</value>
+  </data>
+  <data name="Toast_RunSucceeded_Title" xml:space="preserve">
+    <value>{0} succeeded</value>
+  </data>
+  <data name="Toast_OneWarning_Body" xml:space="preserve">
+    <value>1 file or folder could not be backed up. Open the details to see which.</value>
+  </data>
+  <data name="Toast_Warnings_Body" xml:space="preserve">
+    <value>{0} files or folders could not be backed up. Open the details to see which.</value>
+  </data>
+  <data name="Toast_OpenDetails" xml:space="preserve">
+    <value>Open details</value>
+  </data>
+  <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
+    <value>Backing up to {0}</value>
+  </data>
+  <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
+    <value>The drive was connected, so {0} is being backed up. Keep it plugged in until it&apos;s safe to unplug.</value>
+  </data>
+  <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
+    <value>{0} is safe to unplug</value>
+  </data>
+  <data name="Toast_SafeToUnplug_Body" xml:space="preserve">
+    <value>The backup finished and nothing else is using the drive.</value>
+  </data>
+  <data name="Toast_StaleProtection_Title" xml:space="preserve">
+    <value>{0} hasn&apos;t been backed up for {1} days</value>
+  </data>
+  <data name="Toast_StaleProtection_Body" xml:space="preserve">
+    <value>Its last backup was {0}. Open Shadow Backup to see why.</value>
+  </data>
+  <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
+    <value>It has never been backed up. Open Shadow Backup to see why.</value>
+  </data>
+  <data name="Tray_ToolTip" xml:space="preserve">
+    <value>Shadow Backup: {0}</value>
+  </data>
+  <data name="Tray_RunsInProgress" xml:space="preserve">
+    <value>{0} runs in progress</value>
+  </data>
+  <data name="Tray_BackUpNow" xml:space="preserve">
+    <value>Back up now</value>
+  </data>
+  <data name="Tray_PauseForAnHour" xml:space="preserve">
+    <value>Pause all plans for 1 hour</value>
+  </data>
+  <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
+    <value>Pause all plans until tomorrow</value>
+  </data>
+  <data name="Tray_PausedUntil" xml:space="preserve">
+    <value>All plans paused until {0}</value>
+  </data>
+  <data name="Tray_ResumeAll" xml:space="preserve">
+    <value>Resume all plans</value>
+  </data>
+  <data name="Tray_LastBackup_Never" xml:space="preserve">
+    <value>Last backup: never</value>
+  </data>
+  <data name="Tray_LastBackup" xml:space="preserve">
+    <value>Last backup: {0}, {1}, {2}</value>
+  </data>
+  <data name="Tray_Open" xml:space="preserve">
+    <value>Open Shadow Backup</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="SettingsStartupHeader.Text" xml:space="preserve">
+    <value>Startup</value>
+  </data>
+  <data name="StartAtSignInSwitch.Header" xml:space="preserve">
+    <value>Start Shadow Backup in the notification area when I sign in</value>
+  </data>
+  <data name="NotifyRunProblemsCheckBox.Content" xml:space="preserve">
+    <value>When a backup or other run fails, completes with warnings or is interrupted</value>
+  </data>
+  <data name="NotifyRunSucceededCheckBox.Content" xml:space="preserve">
+    <value>When a run succeeds</value>
+  </data>
+  <data name="NotifyDriveBackupsCheckBox.Content" xml:space="preserve">
+    <value>When a backup drive is connected, and when it&apos;s safe to unplug</value>
+  </data>
+  <data name="NotifyStaleProtectionCheckBox.Content" xml:space="preserve">
+    <value>When a plan has had no successful backup for a number of days</value>
+  </data>
+  <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
+    <value>Days without a successful backup</value>
+  </data>
 </root>

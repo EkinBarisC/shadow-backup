@@ -10,23 +10,112 @@ using ShadowBackup.Contracts;
 namespace ShadowBackup.App.ViewModels;
 
 /// <summary>
-/// Settings: the service's version and status, whether the service treats this user as an administrator, and a test
-/// toast that proves a click on a notification reaches the app.
+/// Settings: the service's version and status, whether the service treats this user as an administrator, which toasts
+/// the user wants, starting at sign-in, and a test toast that proves a click on a notification reaches the app.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly INotifications _notifications;
+    private readonly IAppSettingsStore _settings;
+    private readonly IStartAtSignIn _startAtSignIn;
+    private bool _loading;
 
-    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications)
+    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, IStartAtSignIn startAtSignIn)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(startAtSignIn);
         _session = session;
         _strings = strings;
         _notifications = notifications;
+        _settings = settings;
+        _startAtSignIn = startAtSignIn;
         _session.PropertyChanged += OnSessionChanged;
         Refresh();
+        LoadPreferences();
+    }
+
+    /// <summary>Toasts when a run fails, completes with warnings or is interrupted.</summary>
+    [ObservableProperty]
+    public partial bool NotifyRunProblems { get; set; }
+
+    /// <summary>Toasts when a run succeeds (routine; off by default).</summary>
+    [ObservableProperty]
+    public partial bool NotifyRunSucceeded { get; set; }
+
+    /// <summary>Reminders when a plan has gone <see cref="StaleProtectionDays"/> days without a successful backup.</summary>
+    [ObservableProperty]
+    public partial bool NotifyStaleProtection { get; set; }
+
+    /// <summary>After how many days without a successful backup a plan is reminded of (at least 1; a number box's value).</summary>
+    [ObservableProperty]
+    public partial double StaleProtectionDays { get; set; }
+
+    /// <summary>Toasts when a backup starts because its drive was connected, and when the drive is safe to unplug.</summary>
+    [ObservableProperty]
+    public partial bool NotifyDriveBackups { get; set; }
+
+    /// <summary>Whether the app starts in the tray when the user signs in to Windows.</summary>
+    [ObservableProperty]
+    public partial bool StartAtSignIn { get; set; }
+
+    partial void OnNotifyRunProblemsChanged(bool value) => SavePreferences();
+
+    partial void OnNotifyRunSucceededChanged(bool value) => SavePreferences();
+
+    partial void OnNotifyStaleProtectionChanged(bool value) => SavePreferences();
+
+    partial void OnStaleProtectionDaysChanged(double value) => SavePreferences();
+
+    partial void OnNotifyDriveBackupsChanged(bool value) => SavePreferences();
+
+    partial void OnStartAtSignInChanged(bool value)
+    {
+        if (!_loading)
+        {
+            _startAtSignIn.IsEnabled = value;
+        }
+    }
+
+    private void LoadPreferences()
+    {
+        _loading = true;
+        try
+        {
+            var preferences = _settings.Load().Notifications;
+            NotifyRunProblems = preferences.RunProblems;
+            NotifyRunSucceeded = preferences.RunSucceeded;
+            NotifyStaleProtection = preferences.StaleProtection;
+            StaleProtectionDays = preferences.StaleProtectionDays;
+            NotifyDriveBackups = preferences.DriveBackups;
+            StartAtSignIn = _startAtSignIn.IsEnabled;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void SavePreferences()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _settings.Save(_settings.Load() with
+        {
+            Notifications = new NotificationPreferences
+            {
+                RunProblems = NotifyRunProblems,
+                RunSucceeded = NotifyRunSucceeded,
+                StaleProtection = NotifyStaleProtection,
+                StaleProtectionDays = double.IsNaN(StaleProtectionDays) ? new NotificationPreferences().StaleProtectionDays : (int)Math.Clamp(StaleProtectionDays, 1, 365),
+                DriveBackups = NotifyDriveBackups,
+            },
+        });
     }
 
     /// <summary>The service's product version, or "Unknown" while it is not reached.</summary>

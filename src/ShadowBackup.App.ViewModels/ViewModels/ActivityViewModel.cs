@@ -117,6 +117,21 @@ public sealed partial class ActivityViewModel : ObservableObject
         _ = RefreshAsync();
     }
 
+    /// <summary>The run whose details are open; <see langword="null"/> when none is.</summary>
+    [ObservableProperty]
+    public partial RunDetailsViewModel? Details { get; private set; }
+
+    /// <summary>Opens the details of run <paramref name="runId"/> (an ID, or the start of one), from the list or a notification.</summary>
+    public async Task OpenRunAsync(string runId)
+    {
+        var details = new RunDetailsViewModel(_session, _strings, _clipboard, _pickers, runId);
+        Details = details;
+        await details.LoadAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Closes the details and stops watching the run.</summary>
+    public void CloseDetails() => Details = null;
+
     /// <summary>How many runs one page holds.</summary>
     public int PageSize { get; set; } = 50;
 

@@ -203,6 +203,17 @@
     <value>All outcomes</value>
   </data>
 
+  <!-- Run details -->
+  <data name="RunDetails_NoWarnings" xml:space="preserve">
+    <value>No warnings</value>
+  </data>
+  <data name="RunDetails_OneWarning" xml:space="preserve">
+    <value>1 warning</value>
+  </data>
+  <data name="RunDetails_Warnings" xml:space="preserve">
+    <value>{0:N0} warnings</value>
+  </data>
+
   <!-- Runs in words (RunText) -->
   <data name="Run_Kind_Unspecified" xml:space="preserve">
     <value>Unknown</value>

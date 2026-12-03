@@ -77,6 +77,31 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task Details_of_a_run_with_thousands_of_warnings_show_them_a_page_at_a_time_and_search_them_without_blocking_the_UI()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.Failed, error: "The repository became unreachable.");
+        await PlantAsync(service, run);
+        await PlantWarningsAsync(service, run, [.. Enumerable.Range(0, 5000).Select(i => ($@"C:\Data\file{i}.txt", "Skipped: in use"))]);
+        await using var app = await TestApp.StartAsync(service);
+
+        await app.OnUi(() => app.Activity.OpenRunAsync(run.Id.ToString()));
+        var details = await app.OnUi(() => app.Activity.Details!);
+        var opened = await app.OnUi(() => (details.Run.Outcome, details.Error, details.WarningCount, details.Warnings.Count, details.HasMoreWarnings));
+        await app.OnUi(() => details.LoadMoreWarningsAsync());
+        var scrolled = await app.OnUi(() => details.Warnings.Count);
+        await app.OnUi(() => details.WarningSearch = "FILE42");
+        await app.UntilAsync(() => details.Warnings.Count == 111 && !details.IsLoadingWarnings, "the search shows the 111 matching warnings");
+
+        Assert.Equal(("Failed", "The repository became unreachable.", "5,000 warnings", 200, true), opened);
+        Assert.Equal(400, scrolled);
+        Assert.Equal(@"C:\Data\file42.txt", await app.OnUi(() => details.Warnings[0].Path));
+        Assert.Equal("Skipped: in use", await app.OnUi(() => details.Warnings[0].Message));
+        Assert.False(await app.OnUi(() => details.HasMoreWarnings));
+        Assert.True(app.Ui.LongestWorkItem < TimeSpan.FromMilliseconds(250), $"The UI thread was blocked for {app.Ui.LongestWorkItem.TotalMilliseconds:0} ms.");
+    }
+
+    [Fact]
     public async Task Each_filter_narrows_the_history_and_All_widens_it_again()
     {
         using var temp = new TempDirectory();

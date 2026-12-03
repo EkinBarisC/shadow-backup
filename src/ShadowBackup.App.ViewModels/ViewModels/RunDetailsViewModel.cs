@@ -1,0 +1,163 @@
+using System.Collections.ObjectModel;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+
+using Grpc.Core;
+
+using ShadowBackup.App.Services;
+using ShadowBackup.App.Shell;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App.ViewModels;
+
+/// <summary>One warning of a run.</summary>
+/// <param name="Path">The affected path; empty when the warning is about the run as a whole.</param>
+/// <param name="Message">What went wrong, as the service recorded it.</param>
+public sealed record RunWarningRow(string Path, string Message);
+
+/// <summary>
+/// One run's details: its summary, error and warnings (a page at a time, searchable), copy and export of the warnings,
+/// and, for a run in progress, its live progress until it ends.
+/// </summary>
+public sealed partial class RunDetailsViewModel : ObservableObject
+{
+    private readonly ServiceSession _session;
+    private readonly IStrings _strings;
+    private readonly IClipboard _clipboard;
+    private readonly IPickers _pickers;
+    private readonly string _runId;
+
+    // Each load of the first page of warnings starts a new generation; replies of older ones are dropped.
+    private int _generation;
+    private string _nextWarningPageToken = string.Empty;
+    private Task? _loadingMore;
+
+    internal RunDetailsViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers pickers, string runId)
+    {
+        _session = session;
+        _strings = strings;
+        _clipboard = clipboard;
+        _pickers = pickers;
+        _runId = runId;
+    }
+
+    /// <summary>How many warnings one page holds.</summary>
+    public int WarningPageSize { get; set; } = 200;
+
+    /// <summary>The run, in words; <see langword="null"/> until it is loaded.</summary>
+    [ObservableProperty]
+    public partial RunRow Run { get; private set; } = null!;
+
+    /// <summary>Why it Failed or was Interrupted (or why it was Skipped); empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string Error { get; private set; } = string.Empty;
+
+    /// <summary>How many warnings the run recorded, in words.</summary>
+    [ObservableProperty]
+    public partial string WarningCount { get; private set; } = string.Empty;
+
+    /// <summary>The warnings loaded so far that match <see cref="WarningSearch"/>, in the order they were recorded.</summary>
+    public ObservableCollection<RunWarningRow> Warnings { get; } = [];
+
+    /// <summary>Only warnings whose path or message contains this text, ignoring case; empty for all.</summary>
+    [ObservableProperty]
+    public partial string WarningSearch { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasMoreWarnings { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingWarnings { get; private set; }
+
+    /// <summary>Why the run could not be read; empty when it could.</summary>
+    [ObservableProperty]
+    public partial string ErrorMessage { get; private set; } = string.Empty;
+
+    /// <summary>Loads the run and the first page of its warnings.</summary>
+    internal Task LoadAsync() => ReloadWarningsAsync();
+
+    /// <summary>Loads the next page of warnings, as the list scrolls to its end.</summary>
+    public Task LoadMoreWarningsAsync()
+    {
+        if (_loadingMore is { IsCompleted: false } loading)
+        {
+            return loading;
+        }
+
+        if (!HasMoreWarnings || IsLoadingWarnings)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _loadingMore = LoadWarningsAsync(_generation, _nextWarningPageToken);
+    }
+
+    partial void OnWarningSearchChanged(string value) => _ = ReloadWarningsAsync();
+
+    private async Task ReloadWarningsAsync()
+    {
+        var generation = ++_generation;
+        _loadingMore = null;
+        await LoadWarningsAsync(generation, string.Empty).ConfigureAwait(true);
+    }
+
+    private async Task LoadWarningsAsync(int generation, string pageToken)
+    {
+        IsLoadingWarnings = true;
+        try
+        {
+            var reply = await GetAsync(pageToken, WarningSearch, (uint)Math.Max(1, WarningPageSize)).ConfigureAwait(true);
+            if (generation != _generation)
+            {
+                return;
+            }
+
+            if (pageToken.Length == 0)
+            {
+                Warnings.Clear();
+            }
+
+            Show(reply.Run);
+            foreach (var warning in reply.Warnings)
+            {
+                Warnings.Add(new RunWarningRow(warning.Path, warning.Message));
+            }
+
+            _nextWarningPageToken = reply.NextWarningPageToken;
+            HasMoreWarnings = reply.NextWarningPageToken.Length > 0;
+            ErrorMessage = string.Empty;
+        }
+        catch (RpcException ex) when (generation == _generation)
+        {
+            ErrorMessage = ex.Status.Detail;
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                IsLoadingWarnings = false;
+            }
+        }
+    }
+
+    private async Task<GetRunReply> GetAsync(string pageToken, string search, uint limit) =>
+        await new Contracts.Runs.RunsClient(_session.Channel).GetAsync(new GetRunRequest
+        {
+            RunId = _runId,
+            WarningLimit = limit,
+            WarningPageToken = pageToken,
+            WarningFilter = search,
+        }).ResponseAsync.ConfigureAwait(true);
+
+    private void Show(RunInfo run)
+    {
+        Run = new RunRow(run, _strings, DateTimeOffset.UtcNow);
+        Error = run.Error;
+        WarningCount = run.WarningCount switch
+        {
+            0 => _strings.Text("RunDetails_NoWarnings"),
+            1 => _strings.Text("RunDetails_OneWarning"),
+            var count => _strings.Format("RunDetails_Warnings", count),
+        };
+    }
+}

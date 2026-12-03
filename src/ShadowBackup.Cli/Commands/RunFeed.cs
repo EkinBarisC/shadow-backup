@@ -102,7 +102,7 @@ internal static class RunFeed
         CancellationToken cancellationToken)
     {
         var progress = context.Host.Progress is { } writer ? new BackupCommand.ProgressLine(writer) : null;
-        var restoreProgress = new RestoreCommand.ProgressRenderer(context.Host.Error);
+        var restoreProgress = new RestoreCommand.ProgressRenderer(context.Host.Progress);
         var warnings = new List<RunWarning>();
         RunInfo? started = null;
         RunInfo? ended = null;

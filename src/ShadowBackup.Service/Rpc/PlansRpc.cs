@@ -181,24 +181,24 @@ internal sealed partial class PlansRpc(
         var name = definition.Name.Trim();
         if (name.Length == 0)
         {
-            throw Invalid("Give the plan a name.");
+            throw Invalid("Give the plan a name.", PlanFields.Name);
         }
 
         if (definition.Sources.Count == 0)
         {
-            throw Invalid("Give at least one folder or file to back up.");
+            throw Invalid("Give at least one folder or file to back up.", PlanFields.Sources);
         }
 
         if (definition.Sources.FirstOrDefault(source => !Path.IsPathFullyQualified(source)) is { } relative)
         {
-            throw Invalid($"Give each source as a fully qualified path; '{relative}' is not.");
+            throw Invalid($"Give each source as a fully qualified path; '{relative}' is not.", PlanFields.Sources, relative);
         }
 
         var sources = definition.Sources.Select(source => Path.GetFullPath(source.Trim())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var triggers = definition.Triggers.Select((trigger, index) => ToRecord(trigger, index)).ToList();
         if (triggers.Count(t => t.Kind == TriggerKindValue.DriveConnect) > 1)
         {
-            throw Invalid("A plan can have only one drive-connect trigger.");
+            throw Invalid("A plan can have only one drive-connect trigger.", PlanFields.Triggers);
         }
 
         var retention = definition.Retention is { } given ? ToPolicy(given) : RetentionPolicy.Default;
@@ -208,25 +208,32 @@ internal sealed partial class PlansRpc(
         }
         catch (ArgumentException ex)
         {
-            throw Invalid(ex.Message);
+            throw Invalid(ex.Message, PlanFields.Retention);
         }
 
         var repository = await registered.FindAsync(definition.Repository, cancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{definition.Repository}' is registered with the service."));
+            ?? throw FieldViolationTrailer.Refusal(
+                StatusCode.NotFound,
+                $"No repository named '{definition.Repository}' is registered with the service.",
+                new FieldViolation { Field = PlanFields.Repository, Message = $"No repository named '{definition.Repository}' is registered with the service." });
 
         // The trigger watches the destination's volume; a registration from before volumes were recorded gets it now.
         if (triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect) && !RegisteredRepositories.CaptureVolume(repository))
         {
             throw Invalid(repository.DestinationKind == State.DestinationKind.Smb
                 ? $"A drive-connect trigger needs a repository on a local or external disk; '{repository.Name}' is on a network share."
-                : $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.");
+                : $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.",
+                PlanFields.Triggers);
         }
 
         var owner = plan.OwnerSid;
         var id = plan.Id;
         if (await db.Plans.AnyAsync(p => p.OwnerSid == owner && p.Name == name && p.Id != id, cancellationToken).ConfigureAwait(false))
         {
-            throw new RpcException(new Status(StatusCode.AlreadyExists, $"A plan named '{name}' already exists. Choose another name."));
+            throw FieldViolationTrailer.Refusal(
+                StatusCode.AlreadyExists,
+                $"A plan named '{name}' already exists. Choose another name.",
+                new FieldViolation { Field = PlanFields.Name, Message = $"A plan named '{name}' already exists. Choose another name." });
         }
 
         SavedPlans.DemandReadableSources(sources, caller);
@@ -267,7 +274,7 @@ internal sealed partial class PlansRpc(
                 var every = trigger.Interval.Every?.ToTimeSpan() ?? TimeSpan.Zero;
                 if (every < TimeSpan.FromMinutes(1) || every.Ticks % TimeSpan.TicksPerMinute != 0 || every.TotalMinutes > int.MaxValue)
                 {
-                    throw Invalid("An interval trigger runs every whole number of minutes, at least one.");
+                    throw Invalid("An interval trigger runs every whole number of minutes, at least one.", PlanFields.Triggers);
                 }
 
                 record.Kind = TriggerKindValue.Interval;
@@ -281,7 +288,7 @@ internal sealed partial class PlansRpc(
                 var days = trigger.Weekly.Days;
                 if (days.Count == 0 || days.Any(day => day == Weekday.Unspecified || !System.Enum.IsDefined(day)) || days.Distinct().Count() != days.Count)
                 {
-                    throw Invalid("A weekly trigger needs one or more different days of the week.");
+                    throw Invalid("A weekly trigger needs one or more different days of the week.", PlanFields.Triggers);
                 }
 
                 record.Kind = TriggerKindValue.Weekly;
@@ -292,14 +299,14 @@ internal sealed partial class PlansRpc(
                 record.Kind = TriggerKindValue.DriveConnect;
                 break;
             default:
-                throw Invalid("A trigger must be an interval, daily, weekly or drive-connect trigger.");
+                throw Invalid("A trigger must be an interval, daily, weekly or drive-connect trigger.", PlanFields.Triggers);
         }
 
         return record;
     }
 
     private static int MinuteOfDay(uint minute) =>
-        minute < 24 * 60 ? (int)minute : throw Invalid("A trigger's time of day must be between 00:00 and 23:59.");
+        minute < 24 * 60 ? (int)minute : throw Invalid("A trigger's time of day must be between 00:00 and 23:59.", PlanFields.Triggers);
 
     private static RetentionPolicy ToPolicy(ContractRetention retention) => new()
     {
@@ -312,7 +319,7 @@ internal sealed partial class PlansRpc(
     };
 
     private static int? Count(bool has, uint count) =>
-        !has ? null : count <= int.MaxValue ? (int)count : throw Invalid("A retention count is too large.");
+        !has ? null : count <= int.MaxValue ? (int)count : throw Invalid("A retention count is too large.", PlanFields.Retention);
 
     internal static PlanInfo ToInfo(PlanRecord plan, RepositoryRegistration? repository, PlanScheduleRecord? schedule)
     {
@@ -382,7 +389,10 @@ internal sealed partial class PlansRpc(
         return weekly;
     }
 
-    private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
+    /// <summary>InvalidArgument; with <paramref name="field"/>, the error is also that field's (or its <paramref name="value"/>'s).</summary>
+    private static RpcException Invalid(string message, string? field = null, string value = "") => field is null
+        ? new(new Status(StatusCode.InvalidArgument, message))
+        : FieldViolationTrailer.Refusal(StatusCode.InvalidArgument, message, new FieldViolation { Field = field, Value = value, Message = message });
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Plan {PlanId} ({PlanName}) created for {OwnerSid}")]
     private static partial void LogCreated(ILogger logger, Guid planId, string planName, string ownerSid);

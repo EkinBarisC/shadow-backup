@@ -121,6 +121,144 @@
   <data name="PlansTitle.Text" xml:space="preserve">
     <value>Plans</value>
   </data>
+  <data name="Plans_Editor_NewTitle" xml:space="preserve">
+    <value>New plan</value>
+  </data>
+  <data name="Plans_Editor_EditTitle" xml:space="preserve">
+    <value>Edit plan</value>
+  </data>
+  <data name="Plans_ExcludePreset_Caches" xml:space="preserve">
+    <value>Caches</value>
+  </data>
+  <data name="Plans_ExcludePreset_Temporary" xml:space="preserve">
+    <value>Temporary files</value>
+  </data>
+  <data name="Plans_ExcludePreset_BuildOutput" xml:space="preserve">
+    <value>Build output</value>
+  </data>
+  <data name="Plans_ExcludePreset_NodeModules" xml:space="preserve">
+    <value>node_modules folders</value>
+  </data>
+  <data name="Plans_ExcludePreset_RecycleBin" xml:space="preserve">
+    <value>Recycle bin</value>
+  </data>
+  <data name="Plans_ExcludeSyntaxHint" xml:space="preserve">
+    <value>One pattern per line. * matches within a folder or file name, ? one character, ** any number of folders. A pattern without a drive (node_modules, *.log) matches at any depth; an excluded folder is skipped with everything in it.</value>
+  </data>
+  <data name="Plans_TriggerKind_Interval" xml:space="preserve">
+    <value>Every</value>
+  </data>
+  <data name="Plans_TriggerKind_Daily" xml:space="preserve">
+    <value>Daily</value>
+  </data>
+  <data name="Plans_TriggerKind_Weekly" xml:space="preserve">
+    <value>Weekly</value>
+  </data>
+  <data name="Plans_IntervalUnit_Minutes" xml:space="preserve">
+    <value>minutes</value>
+  </data>
+  <data name="Plans_IntervalUnit_Hours" xml:space="preserve">
+    <value>hours</value>
+  </data>
+  <data name="Plans_RepositoryGone" xml:space="preserve">
+    <value>Repository no longer registered</value>
+  </data>
+  <data name="Plans_Status_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="Plans_Status_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Plans_Status_Waiting" xml:space="preserve">
+    <value>Waiting for its conditions</value>
+  </data>
+  <data name="Plans_LastResult" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Plans_LastResult_Never" xml:space="preserve">
+    <value>Never backed up</value>
+  </data>
+  <data name="Plans_NextRun_Paused" xml:space="preserve">
+    <value>Paused: no scheduled runs</value>
+  </data>
+  <data name="Plans_NextRun_DriveConnect" xml:space="preserve">
+    <value>When its drive is connected</value>
+  </data>
+  <data name="Plans_NextRun_None" xml:space="preserve">
+    <value>Not scheduled</value>
+  </data>
+  <data name="Plans_Owner" xml:space="preserve">
+    <value>Owner: {0}</value>
+  </data>
+  <data name="Plans_DeleteConfirmation" xml:space="preserve">
+    <value>Delete the plan "{0}"? Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
+  </data>
+  <data name="Retention_Keeps" xml:space="preserve">
+    <value>Keeps {0}.</value>
+  </data>
+  <data name="Retention_KeepsNothing" xml:space="preserve">
+    <value>Keeps no snapshots.</value>
+  </data>
+  <data name="List_Separator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="List_Last" xml:space="preserve">
+    <value>{0} and {1}</value>
+  </data>
+  <data name="Retention_Last_One" xml:space="preserve">
+    <value>the last snapshot</value>
+  </data>
+  <data name="Retention_Last_Many" xml:space="preserve">
+    <value>the last {0} snapshots</value>
+  </data>
+  <data name="Retention_Last_Forever" xml:space="preserve">
+    <value>every snapshot</value>
+  </data>
+  <data name="Retention_Hourly_One" xml:space="preserve">
+    <value>one for the last hour</value>
+  </data>
+  <data name="Retention_Hourly_Many" xml:space="preserve">
+    <value>one an hour for the last {0} hours</value>
+  </data>
+  <data name="Retention_Hourly_Forever" xml:space="preserve">
+    <value>one an hour forever</value>
+  </data>
+  <data name="Retention_Daily_One" xml:space="preserve">
+    <value>one for the last day</value>
+  </data>
+  <data name="Retention_Daily_Many" xml:space="preserve">
+    <value>one a day for the last {0} days</value>
+  </data>
+  <data name="Retention_Daily_Forever" xml:space="preserve">
+    <value>one a day forever</value>
+  </data>
+  <data name="Retention_Weekly_One" xml:space="preserve">
+    <value>one for the last week</value>
+  </data>
+  <data name="Retention_Weekly_Many" xml:space="preserve">
+    <value>one a week for the last {0} weeks</value>
+  </data>
+  <data name="Retention_Weekly_Forever" xml:space="preserve">
+    <value>one a week forever</value>
+  </data>
+  <data name="Retention_Monthly_One" xml:space="preserve">
+    <value>one for the last month</value>
+  </data>
+  <data name="Retention_Monthly_Many" xml:space="preserve">
+    <value>one a month for the last {0} months</value>
+  </data>
+  <data name="Retention_Monthly_Forever" xml:space="preserve">
+    <value>one a month forever</value>
+  </data>
+  <data name="Retention_Yearly_One" xml:space="preserve">
+    <value>one for the last year</value>
+  </data>
+  <data name="Retention_Yearly_Many" xml:space="preserve">
+    <value>one a year for the last {0} years</value>
+  </data>
+  <data name="Retention_Yearly_Forever" xml:space="preserve">
+    <value>one a year forever</value>
+  </data>
   <data name="RepositoriesTitle.Text" xml:space="preserve">
     <value>Repositories</value>
   </data>

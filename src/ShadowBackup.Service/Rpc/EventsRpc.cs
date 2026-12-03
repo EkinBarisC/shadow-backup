@@ -8,6 +8,7 @@ using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Usage;
 
 namespace ShadowBackup.Service.Rpc;
 
@@ -18,6 +19,7 @@ internal sealed partial class EventsRpc(
     PlanInfos planInfos,
     RunCoordinator coordinator,
     ServiceEvents events,
+    RepositoryUsageMonitor usage,
     IHostApplicationLifetime lifetime,
     ILogger<EventsRpc> logger) : Contracts.Events.EventsBase
 {
@@ -75,6 +77,7 @@ internal sealed partial class EventsRpc(
         snapshot.Plans.AddRange(await planInfos.InfosAsync(visible, cancellationToken).ConfigureAwait(false));
         var repositories = await db.Repositories.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         snapshot.Repositories.AddRange(repositories.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(RepositoriesRpc.ToInfo));
+        snapshot.RepositoryUsage.AddRange(usage.Measured(caller.OwnerFilter));
         return snapshot;
     }
 

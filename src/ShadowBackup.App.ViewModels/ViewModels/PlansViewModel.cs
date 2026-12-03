@@ -14,6 +14,8 @@ namespace ShadowBackup.App.ViewModels;
 /// Plans: everything <c>plan create/list/show/edit/pause/resume/delete/run</c> does. The list shows each plan's status,
 /// last result and next run; a standard user sees their own plans, an administrator every plan with its owner (the
 /// service filters). The create/edit form is <see cref="Editor"/>; a plan's recent runs are <see cref="RecentRuns"/>.
+/// The list follows the service's event feed (<see cref="ServiceSession.Live"/>): plans created, changed, paused or
+/// deleted elsewhere, and each plan's backups starting and ending, show without a refresh.
 /// </summary>
 public sealed partial class PlansViewModel : ObservableObject
 {
@@ -33,6 +35,7 @@ public sealed partial class PlansViewModel : ObservableObject
         _strings = strings;
         _pickers = pickers;
         _session.PropertyChanged += OnSessionChanged;
+        _session.Live.Changed += OnLiveChanged;
     }
 
     /// <summary>The plans the user may see, by name.</summary>
@@ -70,7 +73,7 @@ public sealed partial class PlansViewModel : ObservableObject
     /// <summary>How many runs <see cref="RecentRuns"/> shows.</summary>
     public int RecentRunCount { get; set; } = 20;
 
-    /// <summary>Loads the plans again, with each one's latest backup.</summary>
+    /// <summary>Loads the plans again, with each one's latest backup (or its backup in progress).</summary>
     public async Task RefreshAsync()
     {
         var generation = ++_generation;
@@ -78,11 +81,7 @@ public sealed partial class PlansViewModel : ObservableObject
         try
         {
             var reply = await PlansClient().ListAsync(new ListPlansRequest()).ResponseAsync.ConfigureAwait(true);
-            var items = new List<PlanItem>();
-            foreach (var plan in reply.Plans)
-            {
-                items.Add(Item(plan, await LastBackupAsync(plan.Id).ConfigureAwait(true)));
-            }
+            var items = reply.Plans.Select(plan => Item(plan, LastBackupOf(plan))).ToList();
 
             if (generation == _generation)
             {
@@ -269,12 +268,94 @@ public sealed partial class PlansViewModel : ObservableObject
         {
             var changed = await act(PlansClient()).ConfigureAwait(true);
             ErrorMessage = string.Empty;
-            Replace(Item(changed, plan.LastBackup));
+            Replace(Item(changed, LastBackupOf(changed)));
         }
         catch (RpcException ex)
         {
             ErrorMessage = ex.Status.Detail;
         }
+    }
+
+    /// <summary>Applies a change the event feed told: a plan's new state, or one of its backups starting or ending.</summary>
+    private void OnLiveChanged(object? sender, ServiceEvent change)
+    {
+        switch (change.EventCase)
+        {
+            case ServiceEvent.EventOneofCase.PlanCreated:
+            case ServiceEvent.EventOneofCase.PlanChanged:
+            case ServiceEvent.EventOneofCase.PlanPaused:
+            case ServiceEvent.EventOneofCase.PlanResumed:
+            case ServiceEvent.EventOneofCase.PlanWaitingChanged:
+                var plan = _session.Live.Plans.GetValueOrDefault(PlanIdOf(change));
+                if (plan is not null)
+                {
+                    Upsert(Item(plan, LastBackupOf(plan)));
+                }
+
+                break;
+            case ServiceEvent.EventOneofCase.PlanDeleted:
+                if (Plans.FirstOrDefault(p => p.Id == change.PlanDeleted.PlanId) is { } deleted)
+                {
+                    Plans.Remove(deleted);
+                }
+
+                if (RecentRunsPlan?.Id == change.PlanDeleted.PlanId)
+                {
+                    CloseRecentRuns();
+                }
+
+                break;
+            case ServiceEvent.EventOneofCase.RunStarted when IsPlanBackup(change.RunStarted):
+                if (Plans.FirstOrDefault(p => p.Id == change.RunStarted.PlanId) is { } starting)
+                {
+                    Replace(Item(starting.Info, change.RunStarted));
+                }
+
+                break;
+            case ServiceEvent.EventOneofCase.RunEnded when IsPlanBackup(change.RunEnded) && change.RunEnded.Status != RunStatus.Skipped:
+                // Its plan_changed (with the new last run) follows; show the result already.
+                if (Plans.FirstOrDefault(p => p.Id == change.RunEnded.PlanId) is { } ending)
+                {
+                    Replace(Item(ending.Info, change.RunEnded));
+                }
+
+                break;
+            case ServiceEvent.EventOneofCase.Snapshot when Plans.Count > 0:
+                // Connected again: the feed's snapshot is the service's state now.
+                Plans.ReplaceWith([.. _session.Live.Plans.Values
+                    .OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(p => Item(p, LastBackupOf(p)))]);
+                break;
+        }
+    }
+
+    private static string PlanIdOf(ServiceEvent change) => change.EventCase switch
+    {
+        ServiceEvent.EventOneofCase.PlanCreated => change.PlanCreated.Id,
+        ServiceEvent.EventOneofCase.PlanChanged => change.PlanChanged.Id,
+        ServiceEvent.EventOneofCase.PlanPaused => change.PlanPaused.Id,
+        ServiceEvent.EventOneofCase.PlanResumed => change.PlanResumed.Id,
+        _ => change.PlanWaitingChanged.Id,
+    };
+
+    private static bool IsPlanBackup(RunInfo run) => run.Kind == RunKind.Backup && run.PlanId.Length > 0;
+
+    /// <summary>Shows <paramref name="item"/> in place of the plan's row, or adds it in name order.</summary>
+    private void Upsert(PlanItem item)
+    {
+        if (Plans.Any(p => p.Id == item.Id))
+        {
+            Replace(item);
+            return;
+        }
+
+        var at = 0;
+        while (at < Plans.Count && StringComparer.CurrentCultureIgnoreCase.Compare(Plans[at].Name, item.Name) <= 0)
+        {
+            at++;
+        }
+
+        Plans.Insert(at, item);
     }
 
     private void Replace(PlanItem item)
@@ -290,14 +371,9 @@ public sealed partial class PlansViewModel : ObservableObject
 
     private PlanItem Item(PlanInfo plan, RunInfo? lastBackup) => new(plan, lastBackup, ShowsOwners, _strings);
 
-    /// <summary>The plan's latest backup run, from run history; <see langword="null"/> when it never ran.</summary>
-    private async Task<RunInfo?> LastBackupAsync(string planId)
-    {
-        var request = new ListRunsRequest { Plan = planId, Limit = 1 };
-        request.Kinds.Add(RunKind.Backup);
-        var reply = await RunsClient().ListAsync(request).ResponseAsync.ConfigureAwait(true);
-        return reply.Runs.FirstOrDefault();
-    }
+    /// <summary>The plan's backup in progress, else its latest ended backup; <see langword="null"/> when it never ran.</summary>
+    private RunInfo? LastBackupOf(PlanInfo plan) =>
+        _session.Live.ActiveRuns.Values.FirstOrDefault(run => run.Run.Kind == RunKind.Backup && run.Run.PlanId == plan.Id)?.Run ?? plan.LastRun;
 
     private Contracts.Plans.PlansClient PlansClient() => new(_session.Channel);
 

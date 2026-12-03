@@ -61,6 +61,27 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
         }
     }
 
+    /// <summary>
+    /// Hands each watcher the event <paramref name="build"/> makes for its owner filter (<see langword="null"/> for an
+    /// administrator): for a change everyone sees, but each in their own terms (a repository's usage).
+    /// </summary>
+    public void PublishEach(Func<string?, ServiceEvent> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        lock (_lock)
+        {
+            foreach (var subscription in _subscriptions.ToList())
+            {
+                if (!subscription.Writer.TryWrite(build(subscription.OwnerFilter)))
+                {
+                    LogWatcherDropped(logger, Backlog);
+                    subscription.Writer.TryComplete(new FeedOverflowException());
+                    _subscriptions.Remove(subscription);
+                }
+            }
+        }
+    }
+
     public void RunStarted(RunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -209,6 +230,9 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
         public ChannelReader<ServiceEvent> Events => _channel.Reader;
 
         internal ChannelWriter<ServiceEvent> Writer => _channel.Writer;
+
+        /// <summary>The account whose events it receives; <see langword="null"/> for every account's.</summary>
+        internal string? OwnerFilter => _ownerFilter;
 
         internal bool MaySee(string? ownerSid) =>
             ownerSid is null || _ownerFilter is null || string.Equals(ownerSid, _ownerFilter, StringComparison.OrdinalIgnoreCase);

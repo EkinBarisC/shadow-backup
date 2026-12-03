@@ -21,6 +21,7 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | **Node** | One entry in a tree: a file, directory, symlink or junction, with its metadata and either its content blob IDs or a subtree ID. |
 | **Snapshot** | An immutable, point-in-time record: a root tree plus metadata (time, plan, host, owner, parent). It can always be restored on its own. |
 | **Parent snapshot** | The previous snapshot of the same plan. It is used for change detection and never needed for restore. |
+| **Repository usage** | What a repository takes on its destination (its files' bytes), the **logical size** of the snapshots a caller may see (their files' sizes, each distinct content counted once), and the destination's free and total space. Measured after each backup, forget and prune; a destination with less than 10% free is **nearly full**. |
 | **Lock** | A file in the repository that marks an operation in progress. A shared lock is taken by backup; an exclusive lock is taken by prune. |
 
 ## Operations

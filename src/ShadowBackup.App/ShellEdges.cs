@@ -79,20 +79,6 @@ internal sealed class AppNotifications : INotifications, IDisposable
     }
 }
 
-/// <summary>No toasts: an elevated instance cannot show them (ADR 0011), so it runs window-only.</summary>
-internal sealed class NoNotifications : INotifications
-{
-    public event EventHandler<ToastActivatedEventArgs>? Activated
-    {
-        add { }
-        remove { }
-    }
-
-    public void Show(Toast toast)
-    {
-    }
-}
-
 /// <summary>The Windows clipboard.</summary>
 internal sealed class WindowsClipboard : IClipboard
 {

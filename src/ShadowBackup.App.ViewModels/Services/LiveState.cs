@@ -16,6 +16,7 @@ public sealed class LiveState
     private readonly Dictionary<string, LiveRun> _runs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PlanInfo> _plans = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RepositoryInfo> _repositories = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RepositoryUsage> _usage = new(StringComparer.Ordinal);
 
     /// <summary>Raised after each event was applied, with that event (a snapshot when the state was replaced).</summary>
     public event EventHandler<ServiceEvent>? Changed;
@@ -32,6 +33,9 @@ public sealed class LiveState
     /// <summary>The registered repositories, by repository ID.</summary>
     public IReadOnlyDictionary<string, RepositoryInfo> Repositories => _repositories;
 
+    /// <summary>Each repository's usage as last measured (with this user's logical size), by repository ID; absent before its first measurement.</summary>
+    public IReadOnlyDictionary<string, RepositoryUsage> Usage => _usage;
+
     /// <summary>Applies one event of the feed. Events are applied by ID, so one that repeats the snapshot changes nothing.</summary>
     public void Apply(ServiceEvent serviceEvent)
     {
@@ -42,6 +46,7 @@ public sealed class LiveState
                 _runs.Clear();
                 _plans.Clear();
                 _repositories.Clear();
+                _usage.Clear();
                 foreach (var active in serviceEvent.Snapshot.ActiveRuns)
                 {
                     _runs[active.Run.Id] = new LiveRun(active.Run, active.Progress);
@@ -55,6 +60,11 @@ public sealed class LiveState
                 foreach (var repository in serviceEvent.Snapshot.Repositories)
                 {
                     _repositories[repository.Id] = repository;
+                }
+
+                foreach (var usage in serviceEvent.Snapshot.RepositoryUsage)
+                {
+                    _usage[usage.RepositoryId] = usage;
                 }
 
                 IsCurrent = true;
@@ -107,6 +117,10 @@ public sealed class LiveState
                 break;
             case ServiceEvent.EventOneofCase.RepositoryRemoved:
                 _repositories.Remove(serviceEvent.RepositoryRemoved.Id);
+                _usage.Remove(serviceEvent.RepositoryRemoved.Id);
+                break;
+            case ServiceEvent.EventOneofCase.RepositoryUsageChanged:
+                _usage[serviceEvent.RepositoryUsageChanged.RepositoryId] = serviceEvent.RepositoryUsageChanged;
                 break;
             default:
                 // An event this app does not know yet (a newer service): nothing to apply.

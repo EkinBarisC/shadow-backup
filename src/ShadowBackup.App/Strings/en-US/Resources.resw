@@ -542,6 +542,50 @@
   <data name="Restore_Size_TB" xml:space="preserve">
     <value>{0:0.#} TB</value>
   </data>
+
+  <!-- Restore search (ViewModel text) -->
+  <data name="Restore_Search_AllRepositories" xml:space="preserve">
+    <value>All repositories</value>
+  </data>
+  <data name="Restore_Search_AllPlans" xml:space="preserve">
+    <value>All plans</value>
+  </data>
+  <data name="Restore_Search_AnyType" xml:space="preserve">
+    <value>Files and folders</value>
+  </data>
+  <data name="Restore_Search_Files" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="Restore_Search_Folders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="Restore_Search_Searching" xml:space="preserve">
+    <value>Searching…</value>
+  </data>
+  <data name="Restore_Search_NoResults" xml:space="preserve">
+    <value>No results</value>
+  </data>
+  <data name="Restore_Search_OneResult" xml:space="preserve">
+    <value>1 result</value>
+  </data>
+  <data name="Restore_Search_Results" xml:space="preserve">
+    <value>{0:N0} results</value>
+  </data>
+  <data name="Restore_Search_InOneSnapshot" xml:space="preserve">
+    <value>In 1 snapshot, {0}</value>
+  </data>
+  <data name="Restore_Search_InSnapshots" xml:space="preserve">
+    <value>In {0:N0} snapshots, newest {1}</value>
+  </data>
+  <data name="Restore_Search_Unavailable" xml:space="preserve">
+    <value>Not searched, because they could not be opened: {0}</value>
+  </data>
+  <data name="Restore_Search_Failed" xml:space="preserve">
+    <value>The search failed: {0}</value>
+  </data>
+  <data name="Restore_Search_OpenFailed" xml:space="preserve">
+    <value>{0} is no longer in that snapshot, or the snapshot is gone.</value>
+  </data>
   <data name="ActivityTitle.Text" xml:space="preserve">
     <value>Activity</value>
   </data>

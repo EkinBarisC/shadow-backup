@@ -179,9 +179,19 @@ internal sealed partial class PlanScheduler(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
         var connected = await ConnectedRepositoriesAsync(db, cancellationToken).ConfigureAwait(false);
-        var plans = await db.Plans.AsNoTracking().Include(p => p.Triggers).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var schedules = await db.PlanSchedules.ToDictionaryAsync(s => s.PlanId, cancellationToken).ConfigureAwait(false);
-        var repositories = await db.Repositories.AsNoTracking().ToDictionaryAsync(r => r.Id, cancellationToken).ConfigureAwait(false);
+        List<PlanRecord> plans;
+        Dictionary<Guid, PlanScheduleRecord> schedules;
+        Dictionary<Guid, RepositoryRegistration> repositories;
+
+        // One read: a plan and its schedule as of the same moment. Read apart, a pass could see a plan still paused and
+        // the schedule a resume just wrote, and save "no next run" over it.
+        await using (var read = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            plans = await db.Plans.AsNoTracking().Include(p => p.Triggers).ToListAsync(cancellationToken).ConfigureAwait(false);
+            schedules = await db.PlanSchedules.ToDictionaryAsync(s => s.PlanId, cancellationToken).ConfigureAwait(false);
+            repositories = await db.Repositories.AsNoTracking().ToDictionaryAsync(r => r.Id, cancellationToken).ConfigureAwait(false);
+            await read.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
         var before = plans.ToDictionary(p => p.Id, p => SeenOf(p.Id, schedules.GetValueOrDefault(p.Id)));
         foreach (var plan in plans)
         {

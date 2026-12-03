@@ -395,6 +395,30 @@ public sealed class PlanTests : IDisposable
         public void Dispose() => undo();
     }
 
+    [Fact]
+    public async Task A_plan_resumed_while_a_scheduler_pass_reads_it_paused_keeps_its_next_run()
+    {
+        // Each pause and resume wakes the scheduler, so its passes overlap the next pause or resume. A pass that read the
+        // plan as paused must not then save "no next run" over the resume's schedule.
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Docs", CreateSource("Documents"), "--repo", "laptop", "--daily", "21:30")).ExitCode);
+        var client = service.PlansClient();
+
+        var lost = 0;
+        for (var i = 0; i < 100; i++)
+        {
+            await client.PauseAsync(new PausePlanRequest { Plan = "Docs" }, cancellationToken: Ct);
+            await client.ResumeAsync(new ResumePlanRequest { Plan = "Docs" }, cancellationToken: Ct);
+            if ((await client.GetAsync(new GetPlanRequest { Plan = "Docs" }, cancellationToken: Ct)).Plan.NextRunAt is null)
+            {
+                lost++;
+            }
+        }
+
+        Assert.Equal(0, lost);
+    }
+
     private string CreateSource(string name)
     {
         var source = _temp.Combine(name);

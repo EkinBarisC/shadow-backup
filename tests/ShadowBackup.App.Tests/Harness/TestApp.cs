@@ -63,6 +63,12 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The per-user Run entry that starts the app in the tray at sign-in.</summary>
     public MemoryStartup Startup { get; private init; } = new();
 
+    /// <summary>The tray icon and menu the tray shows (the shell edge).</summary>
+    public RecordingTray TrayIcon { get; private init; } = new();
+
+    /// <summary>The tray: icon state, menu, pause all.</summary>
+    public TrayViewModel Tray { get; private init; } = null!;
+
     /// <summary>The tray's toasts.</summary>
     public ToastNotifier Toasts { get; private init; } = null!;
 
@@ -91,24 +97,24 @@ internal sealed class TestApp : IAsyncDisposable
     };
 
     /// <summary>The app connected to <paramref name="service"/>; <paramref name="configure"/> adjusts the session's options.</summary>
-    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null, TimeProvider? clock = null)
+    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null, TimeProvider? clock = null, MemorySettingsStore? settings = null)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options), clock);
+        return StartAsync(configure is null ? options : configure(options), clock, settings);
     }
 
     /// <summary>
     /// The app with a session started from <paramref name="options"/>; the tray and its toasts run on
-    /// <paramref name="clock"/> (the system clock when <see langword="null"/>).
+    /// <paramref name="clock"/> (the system clock when <see langword="null"/>), with the app's <paramref name="settings"/> (new ones when <see langword="null"/>).
     /// </summary>
-    public static async Task<TestApp> StartAsync(ServiceSessionOptions options, TimeProvider? clock = null)
+    public static async Task<TestApp> StartAsync(ServiceSessionOptions options, TimeProvider? clock = null, MemorySettingsStore? settings = null)
     {
         var ui = new UiThread();
         try
         {
             var notifications = new RecordingNotifications();
             var clipboard = new RecordingClipboard();
-            var settingsStore = new MemorySettingsStore();
+            var settingsStore = settings ?? new MemorySettingsStore();
             var startup = new MemoryStartup();
             var appClock = clock ?? TimeProvider.System;
             return await ui.InvokeAsync(() =>
@@ -120,6 +126,8 @@ internal sealed class TestApp : IAsyncDisposable
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup), activity);
                 var home = new HomeViewModel(session, strings, TimeProvider.System);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
+                var trayIcon = new RecordingTray();
+                var tray = new TrayViewModel(session, strings, trayIcon, home, settingsStore, appClock);
                 session.Start();
                 var app = new TestApp(ui, session, notifications, shell, home)
                 {
@@ -128,6 +136,8 @@ internal sealed class TestApp : IAsyncDisposable
                     SettingsStore = settingsStore,
                     Startup = startup,
                     Toasts = toasts,
+                    TrayIcon = trayIcon,
+                    Tray = tray,
                 };
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
@@ -177,6 +187,7 @@ internal sealed class TestApp : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Ui.InvokeAsync(Toasts.Dispose);
+        await Ui.InvokeAsync(Tray.Dispose);
         await Session.DisposeAsync();
         Ui.Dispose();
         _appLogs.Dispose();

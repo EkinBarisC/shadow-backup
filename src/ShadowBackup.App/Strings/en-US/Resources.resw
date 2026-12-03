@@ -1022,4 +1022,37 @@
   <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
     <value>It has never been backed up. Open Shadow Backup to see why.</value>
   </data>
+  <data name="Tray_ToolTip" xml:space="preserve">
+    <value>Shadow Backup: {0}</value>
+  </data>
+  <data name="Tray_RunsInProgress" xml:space="preserve">
+    <value>{0} runs in progress</value>
+  </data>
+  <data name="Tray_BackUpNow" xml:space="preserve">
+    <value>Back up now</value>
+  </data>
+  <data name="Tray_PauseForAnHour" xml:space="preserve">
+    <value>Pause all plans for 1 hour</value>
+  </data>
+  <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
+    <value>Pause all plans until tomorrow</value>
+  </data>
+  <data name="Tray_PausedUntil" xml:space="preserve">
+    <value>All plans paused until {0}</value>
+  </data>
+  <data name="Tray_ResumeAll" xml:space="preserve">
+    <value>Resume all plans</value>
+  </data>
+  <data name="Tray_LastBackup_Never" xml:space="preserve">
+    <value>Last backup: never</value>
+  </data>
+  <data name="Tray_LastBackup" xml:space="preserve">
+    <value>Last backup: {0}, {1}, {2}</value>
+  </data>
+  <data name="Tray_Open" xml:space="preserve">
+    <value>Open Shadow Backup</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
 </root>

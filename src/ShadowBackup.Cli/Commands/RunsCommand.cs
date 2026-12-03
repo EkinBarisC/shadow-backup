@@ -4,6 +4,8 @@ using System.Text.Json;
 
 using Google.Protobuf.Collections;
 
+using Grpc.Core;
+
 using ShadowBackup.Contracts;
 
 namespace ShadowBackup.Cli.Commands;
@@ -164,11 +166,21 @@ internal static class RunsCommand
         };
         CommandAction.Set(command, host, globals, async (context, cancellationToken) =>
         {
-            using var channel = context.CreateServiceChannel();
-            var client = new Contracts.Runs.RunsClient(channel);
-            using var call = client.Attach(new AttachRunRequest { RunId = context.ParseResult.GetValue(run)! }, cancellationToken: cancellationToken);
-            var followed = await RunFeed.FollowAsync(context, client, call.ResponseStream, cancelRunOnInterrupt: false, cancellationToken).ConfigureAwait(false);
-            return await RunFeed.WriteResultAsync(context, followed).ConfigureAwait(false);
+            var runId = context.ParseResult.GetValue(run)!;
+            try
+            {
+                using var channel = context.CreateServiceChannel();
+                var client = new Contracts.Runs.RunsClient(channel);
+                using var call = client.Attach(new AttachRunRequest { RunId = runId }, cancellationToken: cancellationToken);
+                var followed = await RunFeed.FollowAsync(context, client, call.ResponseStream, cancelRunOnInterrupt: false, cancellationToken).ConfigureAwait(false);
+                return await RunFeed.WriteResultAsync(context, followed).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is RpcException or OperationCanceledException)
+            {
+                // Ctrl+C before the service named the run (still connecting): attaching never cancels a run, so this
+                // only stops watching, as later; "Cancelled." would read as if the run were.
+                throw new CliException(ExitCode.Cancelled, $"Stopped watching run {runId[..Math.Min(8, runId.Length)]}; attaching does not cancel it.");
+            }
         });
         return command;
     }

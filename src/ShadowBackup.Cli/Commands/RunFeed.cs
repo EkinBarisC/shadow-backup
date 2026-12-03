@@ -92,6 +92,7 @@ internal static class RunFeed
     /// Reads <paramref name="events"/> until the run ends. With <paramref name="cancelRunOnInterrupt"/>, Ctrl+C
     /// (<paramref name="cancellationToken"/>) cancels the run in the service and keeps following it until it ends
     /// Cancelled; otherwise Ctrl+C only stops watching (the run goes on).
+    /// Ctrl+C before the run's Started event is left to the caller, which knows the run as the user named it.
     /// </summary>
     public static async Task<FollowedRun> FollowAsync(
         CommandContext context,
@@ -150,11 +151,9 @@ internal static class RunFeed
                 }
             }
         }
-        catch (Exception ex) when (!cancelRunOnInterrupt && cancellationToken.IsCancellationRequested && ex is RpcException or OperationCanceledException)
+        catch (Exception ex) when (!cancelRunOnInterrupt && started is not null && cancellationToken.IsCancellationRequested && ex is RpcException or OperationCanceledException)
         {
-            throw new CliException(
-                ExitCode.Cancelled,
-                started is null ? "Cancelled." : $"Stopped watching run {started.Id[..8]}; it goes on in the service.");
+            throw new CliException(ExitCode.Cancelled, $"Stopped watching run {started.Id[..8]}; it goes on in the service.");
         }
         catch (RpcException ex) when (started is not null && ex.StatusCode is StatusCode.Unavailable or StatusCode.Internal or StatusCode.Cancelled)
         {

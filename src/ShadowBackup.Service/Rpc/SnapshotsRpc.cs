@@ -23,7 +23,7 @@ internal sealed partial class SnapshotsRpc(
     // For the other parts of this class (primary constructor parameters are in scope only in this one).
     private RegisteredRepositories Registered => registered;
 
-    private IndexStore Index => index;
+    private IndexStore IndexCache => index;
 
     private SnapshotIndexer Indexer => indexer;
 

@@ -81,7 +81,7 @@ internal sealed partial class SnapshotsRpc
             IndexReader? cache;
             try
             {
-                cache = Index.Read();
+                cache = IndexCache.Read();
             }
             catch (SqliteException ex)
             {

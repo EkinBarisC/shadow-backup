@@ -79,14 +79,44 @@ public sealed class ConnectionStateTests
     public async Task The_app_refuses_a_pipe_that_is_not_served_by_the_service_account()
     {
         // Anyone may serve the pipe name while the real service is stopped; the installed service runs as LocalSystem.
+        // The impostor accepts every connection, as a server does: each attempt the app makes is refused, so the state
+        // stays NotTheService (a one-shot server would leave its pipe busy, which reads as "does not answer").
         var pipeName = UnservedPipe();
-        await using var fake = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        _ = fake.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+        using var impostorStops = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var impostor = ServeEveryConnectionAsync(pipeName, impostorStops.Token);
         await using var app = await TestApp.StartAsync(TestApp.OptionsFor(pipeName) with { ServiceAccount = ServiceChannel.LocalSystem });
 
         await app.UntilStateAsync(ServiceConnectionState.NotTheService);
 
         await AssertBannerAsync(app, "Shadow Backup could not verify its service", "nothing was sent to it");
+        await impostorStops.CancelAsync();
+        await impostor;
+    }
+
+    /// <summary>Serves <paramref name="pipeName"/> from this (non-service) account, accepting every connection.</summary>
+    private static async Task ServeEveryConnectionAsync(string pipeName, CancellationToken stop)
+    {
+        var connected = new List<NamedPipeServerStream>();
+        try
+        {
+            while (true)
+            {
+                var server = new NamedPipeServerStream(
+                    pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                connected.Add(server);
+                await server.WaitForConnectionAsync(stop);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            foreach (var server in connected)
+            {
+                await server.DisposeAsync();
+            }
+        }
     }
 
     [Fact]

@@ -231,7 +231,8 @@ public sealed partial class IndexCacheTests : IDisposable
         await using var service = await StartAsync();
         var source = _temp.Combine("Big");
         Directory.CreateDirectory(source);
-        var names = Enumerable.Range(0, 100_000).Select(i => $"f{i:D6}.txt").ToList();
+        // Names long enough that the whole folder in one reply would pass gRPC's 4 MiB message limit: ls must page.
+        var names = Enumerable.Range(0, 100_000).Select(i => $"quarterly-report-draft-version-{i:D6}.txt").ToList();
         foreach (var name in names)
         {
             File.WriteAllBytes(Path.Combine(source, name), []);

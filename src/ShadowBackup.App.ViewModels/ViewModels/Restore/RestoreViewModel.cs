@@ -1,0 +1,234 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using Grpc.Core;
+
+using ShadowBackup.App.Services;
+using ShadowBackup.App.Shell;
+using ShadowBackup.Contracts;
+
+namespace ShadowBackup.App.ViewModels;
+
+/// <summary>
+/// The Restore screen: pick a repository (and a plan), pick a point in time on the timeline, browse that snapshot in the
+/// flattened tree and restore what is checked there. The service decides what the caller may see:
+/// a standard user's timeline holds only their own snapshots (ADR 0008).
+/// </summary>
+public sealed partial class RestoreViewModel : ObservableObject
+{
+    private readonly ServiceSession _session;
+    private readonly IStrings _strings;
+    private readonly TimeProvider _time;
+    private readonly PlanChoice _allPlans;
+    private List<PlanInfo> _plans = [];
+    private bool _refreshing;
+    private int _timelineVersion;
+
+    public RestoreViewModel(ServiceSession session, IStrings strings, IPickers pickers, ILauncher launcher, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(strings);
+        _session = session;
+        _strings = strings;
+        _time = time;
+        _allPlans = new PlanChoice(null, strings.Text("Restore_AllPlans"));
+        Plans.Add(_allPlans);
+        _selectedPlan = _allPlans;
+        _session.PropertyChanged += OnSessionChanged;
+        if (_session.State == ServiceConnectionState.Connected)
+        {
+            RefreshCommand.Execute(null);
+        }
+    }
+
+    /// <summary>The registered repositories.</summary>
+    public ObservableCollection<RepositoryChoice> Repositories { get; } = [];
+
+    /// <summary>"Every snapshot", then the plans that back up into the selected repository.</summary>
+    public ObservableCollection<PlanChoice> Plans { get; } = [];
+
+    /// <summary>The selected repository's snapshots (of the selected plan), grouped by local day, newest first.</summary>
+    public ObservableCollection<TimelineDay> Timeline { get; } = [];
+
+    /// <summary>The repository whose snapshots the timeline shows.</summary>
+    [ObservableProperty]
+    public partial RepositoryChoice? SelectedRepository { get; set; }
+
+    /// <summary>The plan the timeline is narrowed to.</summary>
+    public PlanChoice SelectedPlan
+    {
+        get => _selectedPlan;
+        set
+        {
+            if (SetProperty(ref _selectedPlan, value ?? _allPlans) && !_refreshing)
+            {
+                _ = LoadTimelineAsync();
+            }
+        }
+    }
+
+    private PlanChoice _selectedPlan;
+
+    /// <summary>The snapshot being browsed.</summary>
+    [ObservableProperty]
+    public partial TimelineSnapshot? SelectedSnapshot { get; set; }
+
+    /// <summary>Whether the timeline is being read.</summary>
+    [ObservableProperty]
+    public partial bool IsLoadingTimeline { get; private set; }
+
+    /// <summary>Why the repositories or the timeline could not be read; empty when they could.</summary>
+    [ObservableProperty]
+    public partial string Error { get; private set; } = string.Empty;
+
+    /// <summary>Reads the repositories, the plans and the timeline again, keeping what is selected where it still exists.</summary>
+    [RelayCommand]
+    private async Task RefreshAsync()
+    {
+        if (_session.State != ServiceConnectionState.Connected)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        IsLoadingTimeline = true;
+        try
+        {
+            var repositories = await new Contracts.Repositories.RepositoriesClient(_session.Channel).ListAsync(new ListRepositoriesRequest()).ConfigureAwait(true);
+            _plans = [.. (await new Contracts.Plans.PlansClient(_session.Channel).ListAsync(new ListPlansRequest()).ConfigureAwait(true)).Plans];
+            var selectedId = SelectedRepository?.Id;
+            Repositories.Clear();
+            foreach (var repository in repositories.Repositories.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                Repositories.Add(new RepositoryChoice(repository.Id, repository.Name));
+            }
+
+            SelectedRepository = Repositories.FirstOrDefault(r => r.Id == selectedId) ?? Repositories.FirstOrDefault();
+            FillPlans();
+            Error = string.Empty;
+        }
+        catch (RpcException ex)
+        {
+            Error = _strings.Format("Restore_LoadFailed", ex.Status.Detail);
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+
+        await LoadTimelineAsync().ConfigureAwait(true);
+    }
+
+    partial void OnSelectedRepositoryChanged(RepositoryChoice? value)
+    {
+        if (!_refreshing)
+        {
+            _refreshing = true;
+            try
+            {
+                FillPlans();
+            }
+            finally
+            {
+                _refreshing = false;
+            }
+
+            _ = LoadTimelineAsync();
+        }
+    }
+
+    private void FillPlans()
+    {
+        var selectedId = SelectedPlan.Id;
+        while (Plans.Count > 1)
+        {
+            Plans.RemoveAt(Plans.Count - 1);
+        }
+
+        foreach (var plan in _plans.Where(p => p.RepositoryId == SelectedRepository?.Id).OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            Plans.Add(new PlanChoice(plan.Id, plan.Definition.Name));
+        }
+
+        SelectedPlan = Plans.FirstOrDefault(p => p.Id is not null && p.Id == selectedId) ?? _allPlans;
+    }
+
+    private async Task LoadTimelineAsync()
+    {
+        var version = ++_timelineVersion;
+        var repository = SelectedRepository;
+        if (repository is null)
+        {
+            Timeline.Clear();
+            SelectedSnapshot = null;
+            return;
+        }
+
+        IsLoadingTimeline = true;
+        try
+        {
+            var reply = await new Contracts.Snapshots.SnapshotsClient(_session.Channel)
+                .ListAsync(new ListSnapshotsRequest { Repository = repository.Id, Plan = SelectedPlan.Id ?? string.Empty })
+                .ConfigureAwait(true);
+            if (version != _timelineVersion)
+            {
+                return;
+            }
+
+            ShowTimeline(reply.Snapshots);
+            Error = string.Empty;
+        }
+        catch (RpcException ex)
+        {
+            if (version == _timelineVersion)
+            {
+                Timeline.Clear();
+                SelectedSnapshot = null;
+                Error = _strings.Format("Restore_LoadFailed", ex.Status.Detail);
+            }
+        }
+        finally
+        {
+            if (version == _timelineVersion)
+            {
+                IsLoadingTimeline = false;
+            }
+        }
+    }
+
+    private void ShowTimeline(IEnumerable<Snapshot> snapshots)
+    {
+        var zone = _time.LocalTimeZone;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_time.GetUtcNow(), zone).DateTime);
+        var items = snapshots
+            .Select(s =>
+            {
+                var time = TimeZoneInfo.ConvertTime(s.Time.ToDateTimeOffset(), zone);
+                var size = s.Summary?.BytesAdded ?? 0;
+                return new TimelineSnapshot(
+                    s.Id, time, RestoreText.TimeOfDay(time), s.Outcome, RestoreText.Outcome(_strings, s.Outcome), size, _strings.Format("Restore_SnapshotSize", RestoreText.Size(_strings, size)),
+                    s.Plan?.Name ?? string.Empty, [.. s.Paths]);
+            })
+            .OrderByDescending(s => s.Time);
+        var selectedId = SelectedSnapshot?.Id;
+        Timeline.Clear();
+        foreach (var day in items.GroupBy(s => DateOnly.FromDateTime(s.Time.DateTime)))
+        {
+            Timeline.Add(new TimelineDay(day.Key, RestoreText.Day(_strings, day.Key, today), [.. day]));
+        }
+
+        var all = Timeline.SelectMany(d => d.Snapshots).ToList();
+        SelectedSnapshot = all.FirstOrDefault(s => s.Id == selectedId) ?? all.FirstOrDefault();
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ServiceSession.State) && _session.State == ServiceConnectionState.Connected)
+        {
+            RefreshCommand.Execute(null);
+        }
+    }
+}

@@ -127,6 +127,44 @@
   <data name="RestoreTitle.Text" xml:space="preserve">
     <value>Restore</value>
   </data>
+
+  <!-- Restore (ViewModel text) -->
+  <data name="Restore_AllPlans" xml:space="preserve">
+    <value>All snapshots</value>
+  </data>
+  <data name="Restore_LoadFailed" xml:space="preserve">
+    <value>Could not read the snapshots: {0}</value>
+  </data>
+  <data name="Restore_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Restore_Yesterday" xml:space="preserve">
+    <value>Yesterday</value>
+  </data>
+  <data name="Restore_Outcome_Succeeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="Restore_Outcome_CompletedWithWarnings" xml:space="preserve">
+    <value>Completed with warnings</value>
+  </data>
+  <data name="Restore_SnapshotSize" xml:space="preserve">
+    <value>{0} new</value>
+  </data>
+  <data name="Restore_Size_Bytes" xml:space="preserve">
+    <value>{0:N0} bytes</value>
+  </data>
+  <data name="Restore_Size_KB" xml:space="preserve">
+    <value>{0:0.#} KB</value>
+  </data>
+  <data name="Restore_Size_MB" xml:space="preserve">
+    <value>{0:0.#} MB</value>
+  </data>
+  <data name="Restore_Size_GB" xml:space="preserve">
+    <value>{0:0.#} GB</value>
+  </data>
+  <data name="Restore_Size_TB" xml:space="preserve">
+    <value>{0:0.#} TB</value>
+  </data>
   <data name="ActivityTitle.Text" xml:space="preserve">
     <value>Activity</value>
   </data>

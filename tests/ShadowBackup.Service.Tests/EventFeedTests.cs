@@ -239,7 +239,8 @@ public sealed class EventFeedTests : IDisposable
         var snapshot = (await again.NextAsync()).Snapshot;
 
         Assert.NotNull(ended);
-        Assert.Empty(snapshot.ActiveRuns);
+        // Docs's backup may still be followed by its retention run; no backup is in progress any more.
+        Assert.DoesNotContain(snapshot.ActiveRuns, r => r.Run.Kind == RunKind.Backup);
         var interrupted = snapshot.Plans.Single(p => p.Definition.Name == "Held");
         Assert.Equal(started.Id, interrupted.LastRun.Id);
         Assert.Equal(RunStatus.Interrupted, interrupted.LastRun.Status);

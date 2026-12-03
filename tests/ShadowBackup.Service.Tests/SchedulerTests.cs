@@ -278,7 +278,9 @@ public sealed class SchedulerTests : IDisposable
         var plan = await GetPlanAsync(service, "Docs");
         await service.ActAsync(() => service.Events.SwitchToBattery(false));
         var cleared = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.PlanWaitingChanged)).PlanWaitingChanged;
-        var started = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.RunStarted)).RunStarted;
+        // The pass starts the run before it tells the plan's waiting state changed, so the start may come first.
+        var started = feed.Received.FirstOrDefault(e => e.EventCase == ServiceEvent.EventOneofCase.RunStarted)?.RunStarted
+            ?? (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.RunStarted)).RunStarted;
 
         Assert.True(waiting.WaitingForConditions);
         Assert.Equal(PlanWaitingReason.Battery, waiting.WaitingReason);

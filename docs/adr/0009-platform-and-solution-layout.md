@@ -19,7 +19,8 @@ The stack must be current, Microsoft-first and free of deprecated components. Th
 | `Vss.Net` (working name) | Standalone VSS interop library ([0010](0010-vss-interop-library.md)) | `net10.0-windows` |
 | `ShadowBackup.Contracts` | gRPC `.proto` contracts | `net10.0` |
 | `ShadowBackup.Service` | Worker Service: scheduler, triggers, state, gRPC server | `net10.0-windows` |
-| `ShadowBackup.App` | WinUI GUI and tray | `net10.0-windows10.0.x` |
+| `ShadowBackup.App` | WinUI GUI and tray: XAML views, the shell (window, navigation, tray, toasts, pickers) and DI wiring only | `net10.0-windows10.0.x` |
+| `ShadowBackup.App.ViewModels` | Every ViewModel (CommunityToolkit.Mvvm), `ServiceSession`, and the shell-edge interfaces (notifications, tray shell, pickers, clipboard, open with default app, app settings storage; `TimeProvider`). No WinUI reference, so `ShadowBackup.App.Tests` builds the ViewModels for real against the real service without a XAML runtime | `net10.0-windows` |
 | `ShadowBackup.Cli` | CLI (System.CommandLine 2.0.x) | `net10.0-windows` |
 | `ShadowBackup.Installer` | WiX v7 MSI | WixToolset.Sdk |
 | `tests/*`, `bench/*` | Tests per project; BenchmarkDotNet | |

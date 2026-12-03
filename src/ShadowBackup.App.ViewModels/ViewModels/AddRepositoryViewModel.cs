@@ -90,6 +90,10 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsSaving { get; private set; }
 
+    /// <summary>Whether the last save was refused because the destination already holds a repository (to attach instead).</summary>
+    [ObservableProperty]
+    public partial bool DestinationHoldsRepository { get; private set; }
+
     /// <summary>Picks the destination folder.</summary>
     public async Task BrowseAsync()
     {
@@ -103,6 +107,7 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     public async Task<AddRepositoryReply?> SaveAsync()
     {
         PathError = PasswordError = ShareError = ErrorMessage = string.Empty;
+        DestinationHoldsRepository = false;
         if (Path.Trim().Length == 0)
         {
             PathError = _strings.Text("AddRepository_PathMissing");
@@ -150,7 +155,12 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     private void Show(RpcException refusal)
     {
         var message = refusal.Status.Detail;
-        if (refusal.StatusCode == StatusCode.Unauthenticated
+        if (FieldViolationTrailer.Of(refusal).Any(violation => violation.Field == RepositoryFields.Init))
+        {
+            DestinationHoldsRepository = true;
+            PathError = message;
+        }
+        else if (refusal.StatusCode == StatusCode.Unauthenticated
             || refusal.StatusCode == StatusCode.InvalidArgument && message.Contains("password", StringComparison.OrdinalIgnoreCase)
             || refusal.StatusCode == StatusCode.InvalidArgument && message.Contains("recovery", StringComparison.OrdinalIgnoreCase))
         {

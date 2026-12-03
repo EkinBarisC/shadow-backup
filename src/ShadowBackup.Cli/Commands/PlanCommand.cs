@@ -113,9 +113,10 @@ internal static class PlanCommand
                     RepositoryText(plan),
                     plan.Paused ? "paused" : "active",
                     NextRunText(plan, brief: true),
+                    LastSuccessText(plan),
                     string.Join(", ", plan.Definition.Sources),
                 });
-                await TextTable.WriteAsync(output, ["Name", "ID", "Repository", "Status", "Next run", "Sources"], rows).ConfigureAwait(false);
+                await TextTable.WriteAsync(output, ["Name", "ID", "Repository", "Status", "Next run", "Last success", "Sources"], rows).ConfigureAwait(false);
             }
 
             await output.WriteLineAsync(reply.Plans.Count == 1 ? "1 plan" : $"{reply.Plans.Count} plans").ConfigureAwait(false);
@@ -148,6 +149,8 @@ internal static class PlanCommand
             await output.WriteLineAsync($"Owner:       {info.OwnerSid}").ConfigureAwait(false);
             await output.WriteLineAsync($"Status:      {(info.Paused ? "paused" : "active")}").ConfigureAwait(false);
             await output.WriteLineAsync($"Next run:    {NextRunText(info, brief: false)}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Last run:    {LastRunText(info)}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Last success: {LastSuccessText(info)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Repository:  {RepositoryText(info)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Sources:     {string.Join(", ", definition.Sources)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Excludes:    {(definition.Excludes.Count == 0 ? "-" : string.Join(", ", definition.Excludes))}").ConfigureAwait(false);
@@ -321,7 +324,9 @@ internal static class PlanCommand
     /// everyMinutes } | { kind: "daily", time: "HH:mm" } | { kind: "weekly", days: ["monday", ...], time } |
     /// { kind: "driveConnect" } ], conditions: { notOnBattery, notOnMeteredConnection }, retention: { keepLast,
     /// keepHourly, keepDaily, keepWeekly, keepMonthly, keepYearly } (null = unlimited), includeCloudOnlyFiles, paused,
-    /// createdAt, nextRunAt (null = none), waitingForConditions }</c>. Keep it stable: scripts depend on it.
+    /// createdAt, nextRunAt (null = none), waitingForConditions, waitingReason ("battery" | "idle" | "driveNotConnected" |
+    /// null), lastSucceededAt (null = never), lastRun ({ id, status, startedAt, endedAt, error } | null) }</c>. Keep it
+    /// stable: scripts depend on it.
     /// </summary>
     private static void WritePlan(Utf8JsonWriter writer, PlanInfo plan)
     {
@@ -404,8 +409,92 @@ internal static class PlanCommand
         }
 
         writer.WriteBoolean("waitingForConditions", plan.WaitingForConditions);
+        if (WaitingReasonName(plan.WaitingReason) is { } reason)
+        {
+            writer.WriteString("waitingReason", reason);
+        }
+        else
+        {
+            writer.WriteNull("waitingReason");
+        }
+
+        if (plan.LastSucceededAt is { } succeeded)
+        {
+            writer.WriteString("lastSucceededAt", succeeded.ToDateTimeOffset());
+        }
+        else
+        {
+            writer.WriteNull("lastSucceededAt");
+        }
+
+        if (plan.LastRun is { } run)
+        {
+            writer.WriteStartObject("lastRun");
+            writer.WriteString("id", run.Id);
+            writer.WriteString("status", RunStatusName(run.Status));
+            writer.WriteString("startedAt", run.StartedAt.ToDateTimeOffset());
+            if (run.EndedAt is { } ended)
+            {
+                writer.WriteString("endedAt", ended.ToDateTimeOffset());
+            }
+            else
+            {
+                writer.WriteNull("endedAt");
+            }
+
+            writer.WriteString("error", run.Error);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("lastRun");
+        }
+
         writer.WriteEndObject();
     }
+
+    private static string? WaitingReasonName(PlanWaitingReason reason) => reason switch
+    {
+        PlanWaitingReason.Battery => "battery",
+        PlanWaitingReason.Idle => "idle",
+        PlanWaitingReason.DriveNotConnected => "driveNotConnected",
+        _ => null,
+    };
+
+    private static string RunStatusName(RunStatus status) => status switch
+    {
+        RunStatus.Running => "running",
+        RunStatus.Succeeded => "succeeded",
+        RunStatus.CompletedWithWarnings => "completedWithWarnings",
+        RunStatus.Failed => "failed",
+        RunStatus.Cancelled => "cancelled",
+        RunStatus.Interrupted => "interrupted",
+        RunStatus.Skipped => "skipped",
+        _ => "unknown",
+    };
+
+    /// <summary>When the plan's last backup that stored a snapshot ended, in local time; "never" before its first.</summary>
+    private static string LastSuccessText(PlanInfo plan) =>
+        plan.LastSucceededAt is { } succeeded ? LocalTime(succeeded) : "never";
+
+    /// <summary>When the plan's last backup started and how it ended (with its error); "-" before its first.</summary>
+    private static string LastRunText(PlanInfo plan)
+    {
+        if (plan.LastRun is not { } run)
+        {
+            return "-";
+        }
+
+        var status = run.Status switch
+        {
+            RunStatus.CompletedWithWarnings => $"completed with {run.WarningCount} warning(s)",
+            _ => RunStatusName(run.Status),
+        };
+        return run.Error.Length > 0 ? $"{LocalTime(run.StartedAt)}, {status}: {run.Error}" : $"{LocalTime(run.StartedAt)}, {status}";
+    }
+
+    private static string LocalTime(Google.Protobuf.WellKnownTypes.Timestamp time) =>
+        time.ToDateTimeOffset().ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// When the plan's triggers next start a run, in local time; "-" when they never do (paused, or no time trigger).
@@ -420,13 +509,16 @@ internal static class PlanCommand
                 return "waiting";
             }
 
-            var conditions = plan.Definition.Conditions;
-            return conditions?.NotOnBattery == true ? "waiting for its conditions (AC power)" : "waiting for its conditions";
+            return plan.WaitingReason switch
+            {
+                PlanWaitingReason.Battery => "waiting for its conditions (AC power)",
+                PlanWaitingReason.Idle => "waiting for its conditions (the PC to be idle)",
+                PlanWaitingReason.DriveNotConnected => "waiting for its repository's disk to be connected",
+                _ => "waiting for its conditions",
+            };
         }
 
-        return plan.NextRunAt is { } next
-            ? next.ToDateTimeOffset().ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-            : "-";
+        return plan.NextRunAt is { } next ? LocalTime(next) : "-";
     }
 
     private static void WriteStrings(Utf8JsonWriter writer, string name, RepeatedField<string> values)

@@ -41,13 +41,13 @@ public sealed class PlanTests : IDisposable
         Assert.Equal(ExitCode.Success, created.ExitCode);
         Assert.Matches(@"Created plan Docs \([0-9a-f]{8}\)", created.Output);
         Assert.Equal(ExitCode.Success, table.ExitCode);
-        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Sources\r?$", table.Output);
-        Assert.Matches(@"(?m)^Docs +[0-9a-f]{8} +laptop +active +\d{4}-\d\d-\d\d \d\d:\d\d +" + System.Text.RegularExpressions.Regex.Escape(source) + @"\r?$", table.Output);
+        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Last success +Sources\r?$", table.Output);
+        Assert.Matches(@"(?m)^Docs +[0-9a-f]{8} +laptop +active +\d{4}-\d\d-\d\d \d\d:\d\d +never +" + System.Text.RegularExpressions.Regex.Escape(source) + @"\r?$", table.Output);
         Assert.Contains("1 plan", table.Output, StringComparison.Ordinal);
 
         var plan = Assert.Single(JsonDocument.Parse(json.Output).RootElement.EnumerateArray().ToList());
         Assert.Equal(
-            ["id", "name", "ownerSid", "repository", "sources", "excludes", "triggers", "conditions", "retention", "includeCloudOnlyFiles", "paused", "createdAt", "nextRunAt", "waitingForConditions"],
+            ["id", "name", "ownerSid", "repository", "sources", "excludes", "triggers", "conditions", "retention", "includeCloudOnlyFiles", "paused", "createdAt", "nextRunAt", "waitingForConditions", "waitingReason", "lastSucceededAt", "lastRun"],
             plan.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Docs", plan.GetProperty("name").GetString());
         Assert.Equal(CurrentSid, plan.GetProperty("ownerSid").GetString());
@@ -264,6 +264,39 @@ public sealed class PlanTests : IDisposable
         Assert.True(json.GetProperty("includeCloudOnlyFiles").GetBoolean());
         Assert.Equal("Resumed plan Files.", resumed.Output.Trim());
         Assert.False((await GetPlanAsync(service, "Files")).Paused);
+    }
+
+    [Fact]
+    public async Task Plan_list_and_plan_show_give_the_last_run_and_the_last_success()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var repository = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(repository, "laptop", Password);
+        await CreatePlanAsync(service, "Docs", CreateSource("Documents"));
+        var never = await service.Cli().RunAsync("plan", "show", "Docs");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        var succeeded = await GetPlanAsync(service, "Docs");
+        Directory.Move(repository, repository + ".moved");
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+
+        var table = await service.Cli().RunAsync("plan", "list");
+        var show = await service.Cli().RunAsync("plan", "show", "Docs");
+        var json = JsonDocument.Parse((await service.Cli().RunAsync("plan", "show", "Docs", "--json")).Output).RootElement;
+
+        var lastSuccess = succeeded.LastSucceededAt.ToDateTimeOffset();
+        var local = lastSuccess.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("Last run:    -", never.Output, StringComparison.Ordinal);
+        Assert.Contains("Last success: never", never.Output, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Last success +Sources\r?$", table.Output);
+        Assert.Matches($@"(?m)^Docs +[0-9a-f]{{8}} +laptop +active +- +{local} +", table.Output);
+        Assert.Matches(@"(?m)^Last run:    \d{4}-\d\d-\d\d \d\d:\d\d, failed: .+\r?$", show.Output);
+        Assert.Contains($"Last success: {local}", show.Output, StringComparison.Ordinal);
+        Assert.Equal(lastSuccess, json.GetProperty("lastSucceededAt").GetDateTimeOffset());
+        var lastRun = json.GetProperty("lastRun");
+        Assert.Equal("failed", lastRun.GetProperty("status").GetString());
+        Assert.NotEqual(succeeded.LastRun.Id, lastRun.GetProperty("id").GetString());
+        Assert.NotEmpty(lastRun.GetProperty("error").GetString()!);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("waitingReason").ValueKind);
     }
 
     [Fact]

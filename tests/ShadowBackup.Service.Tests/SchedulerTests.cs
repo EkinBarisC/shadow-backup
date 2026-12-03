@@ -265,6 +265,66 @@ public sealed class SchedulerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_plan_waiting_for_AC_power_says_so_and_its_waiting_state_changes_arrive_on_the_feed()
+    {
+        await using var service = await StartAsync(June1);
+        await CreatePlanAsync(service, "Docs", "--every", "30m", "--not-on-battery");
+        using var feed = EventFeed.Watch(service.Host.CreateChannel());
+        await feed.NextAsync();
+
+        await service.ActAsync(() => service.Events.SwitchToBattery(true));
+        await service.AdvanceAsync(TimeSpan.FromMinutes(30));
+        var waiting = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.PlanWaitingChanged)).PlanWaitingChanged;
+        var plan = await GetPlanAsync(service, "Docs");
+        await service.ActAsync(() => service.Events.SwitchToBattery(false));
+        var cleared = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.PlanWaitingChanged)).PlanWaitingChanged;
+        var started = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.RunStarted)).RunStarted;
+
+        Assert.True(waiting.WaitingForConditions);
+        Assert.Equal(PlanWaitingReason.Battery, waiting.WaitingReason);
+        Assert.Equal(PlanWaitingReason.Battery, plan.WaitingReason);
+        Assert.Contains(feed.Received, e => e.RunEnded is { Status: RunStatus.Skipped, PlanName: "Docs" });
+        Assert.False(cleared.WaitingForConditions);
+        Assert.Equal(PlanWaitingReason.None, cleared.WaitingReason);
+        Assert.Equal("Docs", started.PlanName);
+    }
+
+    [Fact]
+    public async Task A_scheduled_run_waits_while_the_repositorys_disk_is_not_connected_and_runs_when_it_is()
+    {
+        await using var service = await StartAsync(June1);
+        await CreatePlanAsync(service, "Docs", "--every", "30m");
+        var destination = await SetRepositoryVolumeAsync(service, Guid.NewGuid());
+
+        await service.AdvanceAsync(TimeSpan.FromMinutes(30));
+        var skipped = Assert.Single(await service.WaitForEndedRunsAsync(1));
+        var waiting = await GetPlanAsync(service, "Docs");
+        var show = await service.Host.Cli().RunAsync("plan", "show", "Docs");
+        await SetRepositoryVolumeAsync(service, destination);
+        await service.ActAsync(() => service.Events.ConnectVolume(destination));
+        var runs = await service.WaitForEndedRunsAsync(2);
+
+        Assert.Equal(RunStatus.Skipped, skipped.Status);
+        Assert.Contains("is not connected", skipped.Error, StringComparison.Ordinal);
+        Assert.True(waiting.WaitingForConditions);
+        Assert.Equal(PlanWaitingReason.DriveNotConnected, waiting.WaitingReason);
+        Assert.Contains("Next run:    waiting for its repository's disk to be connected", show.Output, StringComparison.Ordinal);
+        Assert.Equal(RunStatus.Succeeded, runs[1].Status);
+        Assert.False((await GetPlanAsync(service, "Docs")).WaitingForConditions);
+    }
+
+    /// <summary>Records <paramref name="volume"/> as the volume of the repository's disk; returns the one recorded before.</summary>
+    private static async Task<Guid> SetRepositoryVolumeAsync(ScheduledService service, Guid volume)
+    {
+        await using var db = StateDatabase.Open(service.Host.DataDirectory);
+        var registration = db.Repositories.Single();
+        var before = registration.VolumeId!.Value;
+        registration.VolumeId = volume;
+        await db.SaveChangesAsync(Ct);
+        return before;
+    }
+
+    [Fact]
     public async Task The_metered_connection_condition_does_not_hold_back_a_local_destination()
     {
         await using var service = await StartAsync(June1);
@@ -332,7 +392,7 @@ public sealed class SchedulerTests : IDisposable
         // The CLI shows times in the local time zone of the PC it runs on.
         var next = Utc(2026, 6, 1, 19, 30);
         var local = next.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Sources\r?$", table.Output);
+        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Last success +Sources\r?$", table.Output);
         Assert.Matches($@"(?m)^Docs +[0-9a-f]{{8}} +laptop +active +{local} +", table.Output);
         Assert.Matches(@"(?m)^Manual +[0-9a-f]{8} +laptop +active +- +", table.Output);
         Assert.Contains($"Next run:    {local}", show.Output, StringComparison.Ordinal);

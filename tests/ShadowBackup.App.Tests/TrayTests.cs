@@ -122,6 +122,22 @@ public sealed class TrayTests : IDisposable
         Assert.Equal(["Music"], await PausedAsync(service));
         Assert.Null(settings.Load().PausedAll);
     }
+    [Fact]
+    public async Task Start_at_sign_in_in_Settings_adds_and_removes_the_sign_in_entry()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service);
+        var initially = await app.OnUi(() => app.Settings.StartAtSignIn);
+
+        await app.OnUi(() => app.Settings.StartAtSignIn = true);
+        var enabled = app.Startup.IsEnabled;
+        await app.OnUi(() => app.Settings.StartAtSignIn = false);
+
+        Assert.False(initially);
+        Assert.True(enabled);
+        Assert.False(app.Startup.IsEnabled);
+    }
+
     /// <summary>The names of the paused plans, as the service says, by name.</summary>
     private static async Task<List<string>> PausedAsync(ServiceTestHost service) =>
         [.. (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Where(p => p.Paused).Select(p => p.Definition.Name).Order(StringComparer.Ordinal)];

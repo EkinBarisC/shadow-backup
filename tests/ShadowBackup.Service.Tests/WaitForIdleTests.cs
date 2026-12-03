@@ -99,7 +99,8 @@ public sealed class WaitForIdleTests : IDisposable
         Assert.Contains("no tray app reported", warning.Message, StringComparison.Ordinal);
 
         // The warning says nothing about the files backed up: the plan's retention policy is applied as after a success.
-        Assert.Contains(await service.AllRunsAsync(), r => r is { Kind: RunKind.Forget, Trigger: "retention" });
+        // The forget starts only after the backup ended, so wait for it rather than read history at once.
+        Assert.Contains(await service.WaitForEndedRunsAsync(1, RunKind.Forget), r => r.Trigger == "retention");
     }
 
     [Fact]

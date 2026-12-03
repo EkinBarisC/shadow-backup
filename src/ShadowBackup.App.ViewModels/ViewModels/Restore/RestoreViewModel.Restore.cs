@@ -84,11 +84,23 @@ public sealed partial class RestoreViewModel
 
     /// <summary>Restores what is checked in the tree from the selected snapshot.</summary>
     [RelayCommand(CanExecute = nameof(CanRestore))]
-    private async Task RestoreAsync()
+    private async Task RestoreAsync() =>
+        await RestorePathsAsync(
+            SelectedRepository!.Id,
+            SelectedSnapshot!.Id,
+            SelectedSnapshot.Paths,
+            Tree.CheckedPaths,
+            RestoreToOriginalLocation ? null : TargetFolder,
+            SelectedConflict.Policy).ConfigureAwait(true);
+
+    /// <summary>
+    /// Restores <paramref name="paths"/> of snapshot <paramref name="snapshot"/> (whose sources are
+    /// <paramref name="sources"/>) into <paramref name="target"/>, or where each was backed up from when it is
+    /// <see langword="null"/>; shows progress, then the summary or the error. Whether every run succeeded.
+    /// </summary>
+    private async Task<bool> RestorePathsAsync(
+        string repository, string snapshot, IReadOnlyList<string> sources, IReadOnlyList<string> paths, string? target, RestoreConflictPolicy conflicts)
     {
-        var snapshot = SelectedSnapshot!;
-        var repository = SelectedRepository!;
-        var paths = Tree.CheckedPaths;
         Error = string.Empty;
         Summary = string.Empty;
         RestoredFolder = null;
@@ -96,16 +108,16 @@ public sealed partial class RestoreViewModel
         ProgressText = string.Empty;
 
         List<(string Target, List<string> Paths)> restores;
-        if (RestoreToOriginalLocation)
+        if (target is null)
         {
             restores = [];
             foreach (var path in paths)
             {
                 var top = path.Split('\\')[0];
-                if (OriginalParent(snapshot, top) is not { } parent)
+                if (OriginalParent(sources, top) is not { } parent)
                 {
                     Error = _strings.Format("Restore_NoOriginalLocation", top);
-                    return;
+                    return false;
                 }
 
                 var group = restores.FindIndex(r => string.Equals(r.Target, parent, StringComparison.OrdinalIgnoreCase));
@@ -121,38 +133,39 @@ public sealed partial class RestoreViewModel
         }
         else
         {
-            restores = [(TargetFolder, [.. paths])];
+            restores = [(target, [.. paths])];
         }
 
         IsRestoring = true;
         var summaries = new List<string>();
         try
         {
-            foreach (var (target, group) in restores)
+            foreach (var (into, group) in restores)
             {
-                var ended = await RunRestoreAsync(repository.Id, snapshot.Id, target, group).ConfigureAwait(true);
+                var ended = await RunRestoreAsync(repository, snapshot, into, group, conflicts).ConfigureAwait(true);
                 if (ended is null)
                 {
-                    return;
+                    return false;
                 }
 
-                RestoredFolder ??= RestoreToOriginalLocation ? Path.GetDirectoryName(Path.Combine(target, group[0])) : target;
+                RestoredFolder ??= target is null ? Path.GetDirectoryName(Path.Combine(into, group[0])) : into;
                 if (ended.Status is RunStatus.Failed or RunStatus.Interrupted)
                 {
                     Error = _strings.Format("Restore_RunFailed", ended.Error);
-                    return;
+                    return false;
                 }
 
                 if (ended.Status == RunStatus.Cancelled)
                 {
                     summaries.Add(_strings.Text("Restore_Cancelled"));
-                    return;
+                    return false;
                 }
 
-                summaries.Add(Describe(ended, target));
+                summaries.Add(Describe(ended, into));
             }
 
             Progress = 1;
+            return true;
         }
         finally
         {
@@ -197,7 +210,7 @@ public sealed partial class RestoreViewModel
     private bool HasRestoredFolder() => RestoredFolder is not null;
 
     /// <summary>One restore run, its progress shown as it goes; the run as it ended, or null when the call failed.</summary>
-    private async Task<RunInfo?> RunRestoreAsync(string repository, string snapshot, string target, List<string> paths)
+    private async Task<RunInfo?> RunRestoreAsync(string repository, string snapshot, string target, List<string> paths, RestoreConflictPolicy conflicts)
     {
         var request = new StartRestoreRequest
         {
@@ -205,7 +218,7 @@ public sealed partial class RestoreViewModel
             Snapshot = snapshot,
             Target = target,
             Paths = { paths },
-            Conflicts = SelectedConflict.Policy,
+            Conflicts = conflicts,
             RestoreSecurityDescriptors = CanRestoreSecurityDescriptors && RestoreSecurityDescriptors,
         };
         try
@@ -270,9 +283,9 @@ public sealed partial class RestoreViewModel
     /// The folder the source behind top-level entry <paramref name="name"/> was in: restoring into it puts the entry back
     /// where it was. <see langword="null"/> for a drive root, which has no folder above it.
     /// </summary>
-    private static string? OriginalParent(TimelineSnapshot snapshot, string name)
+    private static string? OriginalParent(IReadOnlyList<string> sources, string name)
     {
-        foreach (var source in snapshot.Paths)
+        foreach (var source in sources)
         {
             if (string.Equals(Path.GetFileName(source), name, StringComparison.OrdinalIgnoreCase))
             {

@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
@@ -28,6 +29,7 @@ internal sealed partial class RepositoriesRpc(
     RegisteredRepositories registered,
     RunCoordinator coordinator,
     PlanScheduler scheduler,
+    ServiceEvents events,
     SnapshotIndexer indexer,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
@@ -116,6 +118,7 @@ internal sealed partial class RepositoriesRpc(
 
         var callerSid = Caller.Of(context).Sid.Value;
         LogRemoved(logger, registration.Id, registration.Name, callerSid);
+        events.RepositoryRemoved(registration);
         indexer.Request(registration.Id);
         return new RemoveRepositoryReply { Repository = ToInfo(registration) };
     }
@@ -133,6 +136,7 @@ internal sealed partial class RepositoriesRpc(
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
 
         LogKeyForgotten(logger, registration.Id, registration.Name, caller.Sid.Value);
+        events.RepositoryChanged(registration);
         return new ForgetKeyReply { Repository = ToInfo(registration) };
     }
 
@@ -216,6 +220,7 @@ internal sealed partial class RepositoriesRpc(
 
         var callerSid = Caller.Of(context).Sid.Value;
         LogMaintenanceChanged(logger, registration.Id, registration.Name, callerSid);
+        events.RepositoryChanged(registration);
         return ToInfo(registration, schedule);
     }
 
@@ -268,6 +273,7 @@ internal sealed partial class RepositoriesRpc(
             existing.ProtectedShareCredential = protectedShare ?? existing.ProtectedShareCredential;
             RegisteredRepositories.CaptureVolume(existing);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            events.RepositoryChanged(existing);
             return new AddRepositoryReply { Repository = ToInfo(existing), AlreadyRegistered = true };
         }
 
@@ -292,6 +298,7 @@ internal sealed partial class RepositoriesRpc(
         RegisteredRepositories.CaptureVolume(registration);
         db.Repositories.Add(registration);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        events.RepositoryAdded(registration);
         return new AddRepositoryReply { Repository = ToInfo(registration) };
     }
 
@@ -376,7 +383,7 @@ internal sealed partial class RepositoriesRpc(
     private static RpcException NameTaken(string name) => new(new Status(
         StatusCode.AlreadyExists, $"A repository named '{name}' is already registered. Choose another name with --name."));
 
-    private static RepositoryInfo ToInfo(RepositoryRegistration registration) => new()
+    internal static RepositoryInfo ToInfo(RepositoryRegistration registration) => new()
     {
         Id = registration.Id.ToString("D"),
         Name = registration.Name,

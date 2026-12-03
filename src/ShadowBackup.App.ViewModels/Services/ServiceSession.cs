@@ -29,9 +29,6 @@ public sealed record ServiceSessionOptions
     /// <summary>How long one attempt waits for the pipe.</summary>
     public TimeSpan ConnectTimeout { get; init; } = ServiceChannel.DefaultConnectTimeout;
 
-    /// <summary>How often a connected session checks that the service is still there.</summary>
-    public TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(5);
-
     /// <summary>The wait before the first retry after losing the service; it doubles up to <see cref="MaxRetryDelay"/>.</summary>
     public TimeSpan InitialRetryDelay { get; init; } = TimeSpan.FromSeconds(1);
 
@@ -49,8 +46,9 @@ public sealed record ServiceStatus(string Version, bool CallerIsAdministrator, i
 
 /// <summary>
 /// The app's one connection to the service. It owns the gRPC channel (<see cref="ServiceChannel"/>, with its pipe-owner
-/// check), makes the handshake, notices when the service goes away and reconnects with backoff, in the background.
-/// <see cref="State"/> and <see cref="Status"/> change on the synchronization context <see cref="Start"/> was called on
+/// check), makes the handshake, follows the service's event feed (<c>Events.Watch</c>) into <see cref="Live"/>, notices
+/// when the service goes away (the feed ends) and reconnects with backoff, in the background. <see cref="State"/>,
+/// <see cref="Status"/> and <see cref="Live"/> change on the synchronization context <see cref="Start"/> was called on
 /// (the UI thread in the app), so ViewModels bind to them directly. ViewModels make their calls on <see cref="Channel"/>.
 /// </summary>
 public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
@@ -81,6 +79,9 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
 
     /// <summary>The channel to the service. It opens the pipe again by itself after the service comes back.</summary>
     public GrpcChannel Channel { get; }
+
+    /// <summary>The runs, plans and repositories the service's event feed reports; changed on the UI thread.</summary>
+    public LiveState Live { get; } = new();
 
     /// <summary>Where the app stands with the service.</summary>
     public ServiceConnectionState State
@@ -158,13 +159,68 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
             if (state == ServiceConnectionState.Connected)
             {
                 retryDelay = _options.InitialRetryDelay;
-                await Task.Delay(_options.HeartbeatInterval, _time, cancellationToken).ConfigureAwait(false);
+                if (!await FollowFeedAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return;
+                }
+
+                // The feed ended: the service went away (or stops). The next handshake tells which.
+                await Task.Delay(_options.InitialRetryDelay, _time, cancellationToken).ConfigureAwait(false);
             }
             else
             {
                 await Task.Delay(retryDelay, _time, cancellationToken).ConfigureAwait(false);
                 retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, _options.MaxRetryDelay.Ticks));
             }
+        }
+    }
+
+    /// <summary>
+    /// Follows the event feed until it ends, applying each event to <see cref="Live"/> on the UI thread. Returns
+    /// <see langword="false"/> when the session is disposed, <see langword="true"/> when the feed ended or failed.
+    /// </summary>
+    private async Task<bool> FollowFeedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var call = new Events.EventsClient(Channel).Watch(new WatchEventsRequest(), cancellationToken: cancellationToken);
+            while (await call.ResponseStream.MoveNext(cancellationToken).ConfigureAwait(false))
+            {
+                var serviceEvent = call.ResponseStream.Current;
+                OnUi(() => Apply(serviceEvent));
+            }
+        }
+        catch (RpcException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (RpcException ex)
+        {
+            LogFeedEnded(_logger, ex);
+        }
+
+        OnUi(Live.Lost);
+        return !cancellationToken.IsCancellationRequested;
+    }
+
+    private void Apply(ServiceEvent serviceEvent)
+    {
+        Live.Apply(serviceEvent);
+        if (Status is { } status && status.ActiveRuns != Live.ActiveRuns.Count)
+        {
+            Status = status with { ActiveRuns = Live.ActiveRuns.Count };
+        }
+    }
+
+    private void OnUi(Action action)
+    {
+        if (_context is null)
+        {
+            action();
+        }
+        else
+        {
+            _context.Post(_ => action(), null);
         }
     }
 
@@ -188,6 +244,9 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Service connection: {State} (service {Version}, protocol {Protocol})")]
     private static partial void LogState(ILogger logger, ServiceConnectionState state, string version, uint protocol);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The service's event feed ended")]
+    private static partial void LogFeedEnded(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Service connection: {State}")]
     private static partial void LogUnreachable(ILogger logger, ServiceConnectionState state, Exception exception);

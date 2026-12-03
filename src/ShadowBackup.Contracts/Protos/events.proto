@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+import "plans.proto";
+import "repositories.proto";
+import "runs.proto";
+
+// The service-wide event feed: what Home, Activity, the tray and toasts follow. A standard user receives events only
+// for their own runs and plans; repository events go to every member (registrations are shared, ADR 0008); an
+// administrator receives every event.
+service Events {
+  // The caller's feed. The first message is always ServiceEvent.snapshot, the current state, so a client that
+  // (re)connects is consistent without polling; the events after it are changes. An event may repeat what the snapshot
+  // already shows (it happened while the snapshot was taken): apply events by ID. A client that falls far behind is
+  // dropped (the stream ends with ResourceExhausted) and reconnects for a fresh snapshot. Any member may call it.
+  rpc Watch(WatchEventsRequest) returns (stream ServiceEvent);
+}
+
+message WatchEventsRequest {}
+
+// One message of the feed.
+message ServiceEvent {
+  oneof event {
+    // The current state; always first, and only first.
+    EventSnapshot snapshot = 1;
+
+    // A run started (status Running).
+    RunInfo run_started = 2;
+    // A run's latest progress, at most about twice a second per run.
+    RunProgressEvent run_progress = 3;
+    // The number of warnings a run recorded changed.
+    RunWarningsEvent run_warnings = 4;
+    // A run ended, as recorded in history (also a scheduled run a condition held back: status Skipped).
+    RunInfo run_ended = 5;
+
+    PlanInfo plan_created = 10;
+    // A plan's definition or what the service knows about it changed: its next run time, its last run or last
+    // success (after each of its backups ends), its waiting state.
+    PlanInfo plan_changed = 11;
+    PlanDeletedEvent plan_deleted = 12;
+    PlanInfo plan_paused = 13;
+    PlanInfo plan_resumed = 14;
+    // A plan started or stopped waiting for its conditions, or waits for another one now; plan.waiting_reason says
+    // which (none when it no longer waits).
+    PlanInfo plan_waiting_changed = 15;
+
+    RepositoryInfo repository_added = 20;
+    // Its key was forgotten or stored again, or its maintenance schedule changed.
+    RepositoryInfo repository_changed = 21;
+    RepositoryInfo repository_removed = 22;
+  }
+}
+
+// The state a feed starts from.
+message EventSnapshot {
+  // Runs in progress that the caller may see, as they are now.
+  repeated ActiveRunState active_runs = 1;
+  // The plans the caller may see, with their waiting states, next run, last run and last success.
+  repeated PlanInfo plans = 2;
+  // Every registered repository.
+  repeated RepositoryInfo repositories = 3;
+}
+
+// A run in progress and its latest progress.
+message ActiveRunState {
+  RunInfo run = 1;
+  // Unset before the run reported any.
+  RunProgressEvent progress = 2;
+}
+
+message RunProgressEvent {
+  string run_id = 1;
+  oneof progress {
+    BackupProgress backup = 2;
+    RestoreProgress restore = 3;
+  }
+}
+
+message RunWarningsEvent {
+  string run_id = 1;
+  uint32 warning_count = 2;
+}
+
+message PlanDeletedEvent {
+  string plan_id = 1;
+  string owner_sid = 2;
+  string name = 3;
+}

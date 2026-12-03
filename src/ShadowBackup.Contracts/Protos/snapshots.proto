@@ -6,6 +6,7 @@ option csharp_namespace = "ShadowBackup.Contracts";
 
 import "google/protobuf/timestamp.proto";
 import "runs.proto";
+import "file_history.proto";
 
 // The Snapshots of a registered repository, as the caller may see them (ADR 0008): a standard user sees only snapshots
 // whose owner is their own account; administrators see every snapshot. Snapshots without an owner (taken before M2 or
@@ -24,6 +25,10 @@ service Snapshots {
   // and appears once in the stream. Served from the index cache; snapshots not indexed yet are read from the repository
   // (slower, never wrong), with index_building set.
   rpc Search(SearchSnapshotsRequest) returns (stream SearchSnapshotsReply);
+
+  // Every distinct version (by content) of one file across the snapshots the caller may see (file_history.proto). Any
+  // member may call it; snapshots the caller may not see are left out. Served from the index cache like Browse.
+  rpc FileHistory(FileHistoryRequest) returns (FileHistoryReply);
 }
 
 message ListSnapshotsRequest {

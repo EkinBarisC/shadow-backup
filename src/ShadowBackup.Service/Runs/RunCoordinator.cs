@@ -5,6 +5,7 @@ using System.Security.Principal;
 using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.FileSystem;
+using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.State;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
@@ -28,10 +29,15 @@ internal sealed partial class RunCoordinator(
     IFileSystemMetadata fileSystem,
     TimeProvider time,
     RunMetrics metrics,
+    ServiceEvents events,
     ILogger<RunCoordinator> logger,
     VssRequester? shadowCopies = null) : IHostedService
 {
+    /// <summary>How often the event feed carries a run's progress at most (about twice a second).</summary>
+    internal static readonly TimeSpan FeedProgressInterval = TimeSpan.FromMilliseconds(500);
+
     private readonly ConcurrentDictionary<Guid, RunHandle> _active = new();
+    private readonly ConcurrentDictionary<Guid, FeedProgress> _feedProgress = new();
     private volatile bool _stopping;
 
     /// <summary>The runs in progress right now.</summary>
@@ -160,7 +166,34 @@ internal sealed partial class RunCoordinator(
         metrics.Started(record.Kind);
         var kind = RunMetrics.NameOf(record.Kind);
         LogRunStarted(logger, record.Id, kind, record.RepositoryName, record.OwnerSid, record.Trigger);
+        events.RunStarted(record);
+        var feed = new FeedProgress();
+        _feedProgress[record.Id] = feed;
+        _ = Task.Run(() => FeedProgressAsync(handle, feed), CancellationToken.None);
         return handle;
+    }
+
+    /// <summary>Hands the run's latest progress to the event feed, at most every <see cref="FeedProgressInterval"/>, until it ends.</summary>
+    private async Task FeedProgressAsync(RunHandle handle, FeedProgress feed)
+    {
+        using var subscription = handle.Watch();
+        while (await subscription.Progress.WaitToReadAsync().ConfigureAwait(false))
+        {
+            if (subscription.Progress.TryRead(out var progress))
+            {
+                lock (feed.Lock)
+                {
+                    if (feed.Ended)
+                    {
+                        return;
+                    }
+
+                    events.RunProgress(handle.Started, progress);
+                }
+
+                await Task.Delay(FeedProgressInterval).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
@@ -221,6 +254,7 @@ internal sealed partial class RunCoordinator(
         metrics.Skipped(record.Kind);
         var kind = RunMetrics.NameOf(record.Kind);
         LogRunSkipped(logger, record.Id, kind, record.RepositoryName, reason);
+        await events.RunEndedAsync(record).ConfigureAwait(false);
         return record;
     }
 
@@ -531,7 +565,25 @@ internal sealed partial class RunCoordinator(
             LogRunFailed(logger, record.Id, record.RepositoryName, record.Error);
         }
 
+        // No progress after the end on the feed.
+        if (_feedProgress.TryRemove(record.Id, out var feed))
+        {
+            lock (feed.Lock)
+            {
+                feed.Ended = true;
+            }
+        }
+
+        await events.RunEndedAsync(record).ConfigureAwait(false);
         handle.Finish(new FinishedRun(record, warningRecords) { Report = report });
+    }
+
+    /// <summary>Whether a run's progress may still go to the event feed (not once it ended there).</summary>
+    private sealed class FeedProgress
+    {
+        public Lock Lock { get; } = new();
+
+        public bool Ended { get; set; }
     }
 
     /// <summary>Saves how the run ended. A failure to save is logged; startup recovery then marks the run Interrupted.</summary>

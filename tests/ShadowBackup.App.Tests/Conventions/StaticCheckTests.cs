@@ -3,8 +3,8 @@ using ShadowBackup.App.Tests.Harness;
 namespace ShadowBackup.App.Tests.Conventions;
 
 /// <summary>
-/// The static checks on the app: accessibility names in XAML, and no user-visible literals in XAML or ViewModels
-/// (English <c>.resw</c> only for now). Each check is also shown to catch a sample offence, so a passing run means
+/// The static checks on the app: accessibility names in XAML, no user-visible literals in XAML or ViewModels, and every
+/// resource in both English and Turkish. Each check is also shown to catch a sample offence, so a passing run means
 /// something.
 /// </summary>
 public sealed class StaticCheckTests
@@ -58,6 +58,44 @@ public sealed class StaticCheckTests
 
         Assert.NotEmpty(keys);
         Assert.All(keys, key => Assert.True(English.ContainsKey(key), $"No resource '{key}' in {AppSources.EnglishResources}."));
+    }
+
+    [Fact]
+    public void Every_resource_exists_in_both_English_and_Turkish_with_the_same_placeholders()
+    {
+        var turkish = AppSources.ReadResources(AppSources.TurkishResources);
+
+        var offences = ResourceChecks.Differences(English, turkish);
+
+        Assert.True(offences.Count == 0, $"English ({AppSources.EnglishResources}) and Turkish ({AppSources.TurkishResources}) resources differ:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_resource_check_catches_a_missing_or_empty_translation_and_a_placeholder_lost_in_one()
+    {
+        var english = new Dictionary<string, string>
+        {
+            ["Same"] = "Back up now",
+            ["OnlyEnglish"] = "Restore",
+            ["Empty"] = "Plans",
+            ["Count"] = "{0:N0} files, {1} read",
+        };
+        var turkish = new Dictionary<string, string>
+        {
+            ["Same"] = "Şimdi yedekle",
+            ["OnlyTurkish"] = "Geri yükle",
+            ["Empty"] = " ",
+            ["Count"] = "{0:N0} dosya",
+        };
+
+        Assert.Equal(
+            [
+                "OnlyEnglish: only in English",
+                "OnlyTurkish: only in Turkish",
+                "Empty: empty in Turkish",
+                "Count: placeholders {0}, {1} in English but {0} in Turkish",
+            ],
+            ResourceChecks.Differences(english, turkish));
     }
 
     [Fact]

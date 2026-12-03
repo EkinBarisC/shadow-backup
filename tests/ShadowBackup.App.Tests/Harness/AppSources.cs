@@ -15,6 +15,9 @@ internal static class AppSources
     /// <summary>The English resources: the language every other one is checked against.</summary>
     public static string EnglishResources { get; } = Path.Combine(AppDirectory, "Strings", "en-US", "Resources.resw");
 
+    /// <summary>The Turkish resources: every English resource, translated.</summary>
+    public static string TurkishResources { get; } = Path.Combine(AppDirectory, "Strings", "tr-TR", "Resources.resw");
+
     /// <summary>Every XAML file of the app.</summary>
     public static IEnumerable<string> XamlFiles => SourceFiles(AppDirectory, "*.xaml");
 

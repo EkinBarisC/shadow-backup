@@ -1,0 +1,1631 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every user-visible string of the app (ADR 0011). ViewModels read entries by name through IStrings; XAML elements take
+  theirs through x:Uid ("SettingsTitle.Text"). ShadowBackup.App.Tests fails on a user-visible literal in XAML or in a
+  ViewModel, and on an x:Uid or a key a ViewModel uses that has no entry here.
+-->
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- The app -->
+  <data name="AppTitle" xml:space="preserve">
+    <value>Shadow Backup</value>
+  </data>
+
+  <!-- Navigation -->
+  <data name="Navigation_Home" xml:space="preserve">
+    <value>Giriş</value>
+  </data>
+  <data name="Navigation_Plans" xml:space="preserve">
+    <value>Planlar</value>
+  </data>
+  <data name="Navigation_Repositories" xml:space="preserve">
+    <value>Depolar</value>
+  </data>
+  <data name="Navigation_Restore" xml:space="preserve">
+    <value>Geri yükle</value>
+  </data>
+  <data name="Navigation_Activity" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+  <data name="Navigation_Settings" xml:space="preserve">
+    <value>Ayarlar</value>
+  </data>
+  <data name="Navigation.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ana gezinti</value>
+  </data>
+
+  <!-- Connection states (ServiceConnectionState): a title, and what to do -->
+  <data name="Connection_Connecting_Title" xml:space="preserve">
+    <value>Shadow Backup hizmetine bağlanılıyor…</value>
+  </data>
+  <data name="Connection_Connected_Title" xml:space="preserve">
+    <value>Bağlandı</value>
+  </data>
+  <data name="Connection_NotInstalled_Title" xml:space="preserve">
+    <value>Shadow Backup hizmeti yüklü değil</value>
+  </data>
+  <data name="Connection_NotInstalled_Guidance" xml:space="preserve">
+    <value>Shadow Backup'ın yedekleme yapabilmesi için hizmetine ihtiyacı var. Hizmeti eklemek için Shadow Backup'ı yeniden yükleyin.</value>
+  </data>
+  <data name="Connection_NotRunning_Title" xml:space="preserve">
+    <value>Shadow Backup hizmeti çalışmıyor</value>
+  </data>
+  <data name="Connection_NotRunning_Guidance" xml:space="preserve">
+    <value>Hizmetler'de (services.msc) "Shadow Backup" hizmetini başlatın veya bilgisayarınızı yeniden başlatın. Uygulama kendiliğinden yeniden bağlanır.</value>
+  </data>
+  <data name="Connection_NotAnswering_Title" xml:space="preserve">
+    <value>Shadow Backup hizmeti yanıt vermiyor</value>
+  </data>
+  <data name="Connection_NotAnswering_Guidance" xml:space="preserve">
+    <value>Hizmetler'de (services.msc) "Shadow Backup" hizmetini yeniden başlatın veya bilgisayarınızı yeniden başlatın. Uygulama kendiliğinden yeniden bağlanır.</value>
+  </data>
+  <data name="Connection_NotAMember_Title" xml:space="preserve">
+    <value>Hesabınız henüz Shadow Backup'ı kullanamıyor</value>
+  </data>
+  <data name="Connection_NotAMember_Guidance" xml:space="preserve">
+    <value>Hesabınız "Shadow Backup Users" grubunda değil. Bu bilgisayarın yöneticilerinden birinden hesabınızı gruba eklemesini isteyin, ardından oturumu kapatıp yeniden açın.</value>
+  </data>
+  <data name="Connection_NotTheService_Title" xml:space="preserve">
+    <value>Shadow Backup hizmetini doğrulayamadı</value>
+  </data>
+  <data name="Connection_NotTheService_Guidance" xml:space="preserve">
+    <value>Shadow Backup hizmetinin yerine başka bir program yanıt verdi, bu yüzden ona hiçbir şey gönderilmedi. Bilgisayarınızı yeniden başlatın; bu durum sürerse Shadow Backup'ı yeniden yükleyin.</value>
+  </data>
+  <data name="Connection_ProtocolMismatch_Title" xml:space="preserve">
+    <value>Uygulamanın ve hizmetin sürümleri farklı</value>
+  </data>
+  <data name="Connection_ProtocolMismatch_Guidance" xml:space="preserve">
+    <value>Bir güncelleme yarım kalmış olabilir. Uygulama ile hizmetinin uyuşması için Shadow Backup'ı yeniden yükleyin.</value>
+  </data>
+
+  <!-- Placeholder screens -->
+  <data name="PlaceholderText.Text" xml:space="preserve">
+    <value>Bu ekran sonraki bir güncellemeyle gelecek.</value>
+  </data>
+  <data name="HomeTitle.Text" xml:space="preserve">
+    <value>Giriş</value>
+  </data>
+  <data name="PlansTitle.Text" xml:space="preserve">
+    <value>Planlar</value>
+  </data>
+  <data name="Plans_Editor_NewTitle" xml:space="preserve">
+    <value>Yeni plan</value>
+  </data>
+  <data name="Plans_Editor_EditTitle" xml:space="preserve">
+    <value>Planı düzenle</value>
+  </data>
+  <data name="Plans_ExcludePreset_Caches" xml:space="preserve">
+    <value>Önbellekler</value>
+  </data>
+  <data name="Plans_ExcludePreset_Temporary" xml:space="preserve">
+    <value>Geçici dosyalar</value>
+  </data>
+  <data name="Plans_ExcludePreset_BuildOutput" xml:space="preserve">
+    <value>Derleme çıktıları</value>
+  </data>
+  <data name="Plans_ExcludePreset_NodeModules" xml:space="preserve">
+    <value>node_modules klasörleri</value>
+  </data>
+  <data name="Plans_ExcludePreset_RecycleBin" xml:space="preserve">
+    <value>Geri Dönüşüm Kutusu</value>
+  </data>
+  <data name="Plans_ExcludeSyntaxHint" xml:space="preserve">
+    <value>Her satıra bir desen yazın. * bir klasör ya da dosya adının içinde eşleşir, ? tek bir karakterle, ** ise istenen sayıda klasörle. Sürücü içermeyen bir desen (node_modules, *.log) her derinlikte eşleşir; hariç tutulan bir klasör, içindeki her şeyle birlikte atlanır.</value>
+  </data>
+  <data name="Plans_TriggerKind_Interval" xml:space="preserve">
+    <value>Her</value>
+  </data>
+  <data name="Plans_TriggerKind_Daily" xml:space="preserve">
+    <value>Her gün</value>
+  </data>
+  <data name="Plans_TriggerKind_Weekly" xml:space="preserve">
+    <value>Her hafta</value>
+  </data>
+  <data name="Plans_IntervalUnit_Minutes" xml:space="preserve">
+    <value>dakikada bir</value>
+  </data>
+  <data name="Plans_IntervalUnit_Hours" xml:space="preserve">
+    <value>saatte bir</value>
+  </data>
+  <data name="Plans_RepositoryGone" xml:space="preserve">
+    <value>Depo artık kayıtlı değil</value>
+  </data>
+  <data name="Plans_Status_Active" xml:space="preserve">
+    <value>Etkin</value>
+  </data>
+  <data name="Plans_Status_Paused" xml:space="preserve">
+    <value>Duraklatıldı</value>
+  </data>
+  <data name="Plans_Status_Waiting" xml:space="preserve">
+    <value>Koşullarının sağlanmasını bekliyor</value>
+  </data>
+  <data name="Plans_LastResult" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Plans_LastResult_Never" xml:space="preserve">
+    <value>Hiç yedeklenmedi</value>
+  </data>
+  <data name="Plans_NextRun_Paused" xml:space="preserve">
+    <value>Duraklatıldı: zamanlanmış çalıştırma yok</value>
+  </data>
+  <data name="Plans_NextRun_DriveConnect" xml:space="preserve">
+    <value>Sürücüsü bağlandığında</value>
+  </data>
+  <data name="Plans_NextRun_None" xml:space="preserve">
+    <value>Zamanlanmadı</value>
+  </data>
+  <data name="Plans_Owner" xml:space="preserve">
+    <value>Sahibi: {0}</value>
+  </data>
+  <data name="Plans_DeleteConfirmation" xml:space="preserve">
+    <value>"{0}" planı silinsin mi? Anlık görüntüleri "{1}" deposunda kalır ve onlardan geri yükleme yapmaya devam edebilirsiniz. Çalıştırma geçmişi de saklanır.</value>
+  </data>
+  <data name="Retention_Keeps" xml:space="preserve">
+    <value>Saklananlar: {0}.</value>
+  </data>
+  <data name="Retention_KeepsNothing" xml:space="preserve">
+    <value>Hiçbir anlık görüntü saklanmaz.</value>
+  </data>
+  <data name="List_Separator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="List_Last" xml:space="preserve">
+    <value>{0} ve {1}</value>
+  </data>
+  <data name="Retention_Last_One" xml:space="preserve">
+    <value>son anlık görüntü</value>
+  </data>
+  <data name="Retention_Last_Many" xml:space="preserve">
+    <value>son {0} anlık görüntü</value>
+  </data>
+  <data name="Retention_Last_Forever" xml:space="preserve">
+    <value>tüm anlık görüntüler</value>
+  </data>
+  <data name="Retention_Hourly_One" xml:space="preserve">
+    <value>son bir saat için bir tane</value>
+  </data>
+  <data name="Retention_Hourly_Many" xml:space="preserve">
+    <value>son {0} saat boyunca saatte bir tane</value>
+  </data>
+  <data name="Retention_Hourly_Forever" xml:space="preserve">
+    <value>süresiz olarak saatte bir tane</value>
+  </data>
+  <data name="Retention_Daily_One" xml:space="preserve">
+    <value>son bir gün için bir tane</value>
+  </data>
+  <data name="Retention_Daily_Many" xml:space="preserve">
+    <value>son {0} gün boyunca günde bir tane</value>
+  </data>
+  <data name="Retention_Daily_Forever" xml:space="preserve">
+    <value>süresiz olarak günde bir tane</value>
+  </data>
+  <data name="Retention_Weekly_One" xml:space="preserve">
+    <value>son bir hafta için bir tane</value>
+  </data>
+  <data name="Retention_Weekly_Many" xml:space="preserve">
+    <value>son {0} hafta boyunca haftada bir tane</value>
+  </data>
+  <data name="Retention_Weekly_Forever" xml:space="preserve">
+    <value>süresiz olarak haftada bir tane</value>
+  </data>
+  <data name="Retention_Monthly_One" xml:space="preserve">
+    <value>son bir ay için bir tane</value>
+  </data>
+  <data name="Retention_Monthly_Many" xml:space="preserve">
+    <value>son {0} ay boyunca ayda bir tane</value>
+  </data>
+  <data name="Retention_Monthly_Forever" xml:space="preserve">
+    <value>süresiz olarak ayda bir tane</value>
+  </data>
+  <data name="Retention_Yearly_One" xml:space="preserve">
+    <value>son bir yıl için bir tane</value>
+  </data>
+  <data name="Retention_Yearly_Many" xml:space="preserve">
+    <value>son {0} yıl boyunca yılda bir tane</value>
+  </data>
+  <data name="Retention_Yearly_Forever" xml:space="preserve">
+    <value>süresiz olarak yılda bir tane</value>
+  </data>
+  <data name="PlansNewButton.Content" xml:space="preserve">
+    <value>Yeni plan</value>
+  </data>
+  <data name="PlansRefreshButton.Content" xml:space="preserve">
+    <value>Yenile</value>
+  </data>
+  <data name="PlansList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Planlar</value>
+  </data>
+  <data name="PlansLastResultLabel.Text" xml:space="preserve">
+    <value>Son yedekleme:</value>
+  </data>
+  <data name="PlansNextRunLabel.Text" xml:space="preserve">
+    <value>Sonraki çalıştırma:</value>
+  </data>
+  <data name="PlansRunNowButton.Content" xml:space="preserve">
+    <value>Şimdi yedekle</value>
+  </data>
+  <data name="PlansEditButton.Content" xml:space="preserve">
+    <value>Düzenle</value>
+  </data>
+  <data name="PlansPauseButton.Content" xml:space="preserve">
+    <value>Duraklat</value>
+  </data>
+  <data name="PlansResumeButton.Content" xml:space="preserve">
+    <value>Sürdür</value>
+  </data>
+  <data name="PlansRecentRunsButton.Content" xml:space="preserve">
+    <value>Son çalıştırmalar</value>
+  </data>
+  <data name="PlansDeleteButton.Content" xml:space="preserve">
+    <value>Sil</value>
+  </data>
+  <data name="PlansRecentRunsTitle.Text" xml:space="preserve">
+    <value>Son çalıştırmalar:</value>
+  </data>
+  <data name="PlansCloseRecentRunsButton.Content" xml:space="preserve">
+    <value>Kapat</value>
+  </data>
+  <data name="PlansRecentRunsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Planın son çalıştırmaları</value>
+  </data>
+  <data name="Plans_DeleteTitle" xml:space="preserve">
+    <value>Bu plan silinsin mi?</value>
+  </data>
+  <data name="Plans_DeleteConfirm" xml:space="preserve">
+    <value>Planı sil</value>
+  </data>
+  <data name="Plans_DeleteCancel" xml:space="preserve">
+    <value>Planı koru</value>
+  </data>
+  <data name="PlanEditorName.Header" xml:space="preserve">
+    <value>Ad</value>
+  </data>
+  <data name="PlanEditorSourcesLabel.Text" xml:space="preserve">
+    <value>Yedeklenecek klasörler ve dosyalar</value>
+  </data>
+  <data name="PlanEditorRemoveSourceButton.Content" xml:space="preserve">
+    <value>Kaldır</value>
+  </data>
+  <data name="PlanEditorAddSourceButton.Content" xml:space="preserve">
+    <value>Klasör ekle…</value>
+  </data>
+  <data name="PlanEditorExcludesLabel.Text" xml:space="preserve">
+    <value>Hariç tutulanlar</value>
+  </data>
+  <data name="PlanEditorCustomExcludes.Header" xml:space="preserve">
+    <value>Hariç tutulacak diğer desenler</value>
+  </data>
+  <data name="PlanEditorRepository.Header" xml:space="preserve">
+    <value>Yedeklenecek depo</value>
+  </data>
+  <data name="PlanEditorTriggersLabel.Text" xml:space="preserve">
+    <value>Ne zaman yedeklensin</value>
+  </data>
+  <data name="PlanEditorTriggerKind.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tetikleyici</value>
+  </data>
+  <data name="PlanEditorTriggerEvery.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Aralık</value>
+  </data>
+  <data name="PlanEditorTriggerUnit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Birim</value>
+  </data>
+  <data name="PlanEditorTriggerTime.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Saat</value>
+  </data>
+  <data name="PlanEditorRemoveTriggerButton.Content" xml:space="preserve">
+    <value>Kaldır</value>
+  </data>
+  <data name="PlanEditorAddTriggerButton.Content" xml:space="preserve">
+    <value>Zaman ekle</value>
+  </data>
+  <data name="PlanEditorDriveConnect.Content" xml:space="preserve">
+    <value>Yedekleme sürücüsü bağlandığında</value>
+  </data>
+  <data name="PlanEditorConditionsLabel.Text" xml:space="preserve">
+    <value>Koşullar</value>
+  </data>
+  <data name="PlanEditorNotOnBattery.Content" xml:space="preserve">
+    <value>Pil gücüyle çalışırken değil</value>
+  </data>
+  <data name="PlanEditorNotOnMetered.Content" xml:space="preserve">
+    <value>Tarifeli bağlantıdayken değil (bulut hedefleri)</value>
+  </data>
+  <data name="PlanEditorRetentionLabel.Text" xml:space="preserve">
+    <value>Saklanacak anlık görüntüler</value>
+  </data>
+  <data name="PlanEditorRetentionHint.Text" xml:space="preserve">
+    <value>Her kural için kaç tane saklanacağını girin. Sınırsız saklamak için kutuyu boş bırakın; 0 kuralı kapatır.</value>
+  </data>
+  <data name="PlanEditorKeepLast.Header" xml:space="preserve">
+    <value>Son</value>
+  </data>
+  <data name="PlanEditorKeepHourly.Header" xml:space="preserve">
+    <value>Saatlik</value>
+  </data>
+  <data name="PlanEditorKeepDaily.Header" xml:space="preserve">
+    <value>Günlük</value>
+  </data>
+  <data name="PlanEditorKeepWeekly.Header" xml:space="preserve">
+    <value>Haftalık</value>
+  </data>
+  <data name="PlanEditorKeepMonthly.Header" xml:space="preserve">
+    <value>Aylık</value>
+  </data>
+  <data name="PlanEditorKeepYearly.Header" xml:space="preserve">
+    <value>Yıllık</value>
+  </data>
+  <data name="PlanEditorCloudOnly.Content" xml:space="preserve">
+    <value>Yalnızca bulutta duran dosyaları da yedekle</value>
+  </data>
+  <data name="PlanEditorCloudOnlyHint.Text" xml:space="preserve">
+    <value>OneDrive ve benzeri hizmetlerin yalnızca çevrimiçi tuttuğu dosyalar varsayılan olarak atlanır. Bunları yedeklemek, önce bu bilgisayara indirilmelerine yol açar.</value>
+  </data>
+  <data name="PlanEditorSaveButton.Content" xml:space="preserve">
+    <value>Kaydet</value>
+  </data>
+  <data name="PlanEditorCancelButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="RepositoriesTitle.Text" xml:space="preserve">
+    <value>Depolar</value>
+  </data>
+  <data name="RestoreTitle.Text" xml:space="preserve">
+    <value>Geri yükle</value>
+  </data>
+
+  <!-- Restore (view) -->
+  <data name="RestoreRepositoryBox.Header" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="RestorePlanBox.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="RestoreRefreshButton.Content" xml:space="preserve">
+    <value>Yenile</value>
+  </data>
+  <data name="RestoreTimelineList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Günlere göre anlık görüntüler</value>
+  </data>
+  <data name="RestoreIndexBuilding.Text" xml:space="preserve">
+    <value>Bu anlık görüntü hâlâ dizinleniyor, bu yüzden klasörler daha yavaş açılır.</value>
+  </data>
+  <data name="RestoreTreeItems.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Anlık görüntüdeki dosyalar ve klasörler</value>
+  </data>
+  <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Genişlet veya daralt</value>
+  </data>
+  <data name="RestoreChangedMarker.Text" xml:space="preserve">
+    <value>Değişti</value>
+  </data>
+  <data name="RestoreOriginalSwitch.Header" xml:space="preserve">
+    <value>Özgün konumuna geri yükle</value>
+  </data>
+  <data name="RestoreTargetBox.Header" xml:space="preserve">
+    <value>Ya da bu klasöre geri yükle</value>
+  </data>
+  <data name="RestoreBrowseButton.Content" xml:space="preserve">
+    <value>Klasör seç</value>
+  </data>
+  <data name="RestoreConflictBox.Header" xml:space="preserve">
+    <value>Dosya zaten varsa</value>
+  </data>
+  <data name="RestorePermissionsSwitch.Header" xml:space="preserve">
+    <value>İzinleri geri yükle (sahip ve erişim kuralları)</value>
+  </data>
+  <data name="RestoreButton.Content" xml:space="preserve">
+    <value>Seçilenleri geri yükle</value>
+  </data>
+  <data name="RestoreCancelButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="RestoreOpenFolderButton.Content" xml:space="preserve">
+    <value>Klasörü aç</value>
+  </data>
+
+  <!-- Restore (ViewModel text) -->
+  <data name="Restore_AllPlans" xml:space="preserve">
+    <value>Tüm anlık görüntüler</value>
+  </data>
+  <data name="Restore_LoadFailed" xml:space="preserve">
+    <value>Anlık görüntüler okunamadı: {0}</value>
+  </data>
+  <data name="Restore_BrowseFailed" xml:space="preserve">
+    <value>Anlık görüntü okunamadı: {0}</value>
+  </data>
+  <data name="Restore_LoadMore" xml:space="preserve">
+    <value>Daha fazla yükle</value>
+  </data>
+  <data name="Restore_Conflict_KeepBoth" xml:space="preserve">
+    <value>İkisini de sakla</value>
+  </data>
+  <data name="Restore_Conflict_Skip" xml:space="preserve">
+    <value>Atla</value>
+  </data>
+  <data name="Restore_Conflict_Overwrite" xml:space="preserve">
+    <value>Üzerine yaz</value>
+  </data>
+  <data name="Restore_NoOriginalLocation" xml:space="preserve">
+    <value>{0} sürücünün tamamı olarak yedeklendi, bu yüzden geri dönebileceği özgün bir klasör yok. Seçtiğiniz bir klasöre geri yükleyin.</value>
+  </data>
+  <data name="Restore_RunFailed" xml:space="preserve">
+    <value>Geri yükleme başarısız oldu: {0}</value>
+  </data>
+  <data name="Restore_NoEnd" xml:space="preserve">
+    <value>Hizmet, geri yükleme bitmeden yanıt vermeyi bıraktı.</value>
+  </data>
+  <data name="Restore_Cancelled" xml:space="preserve">
+    <value>Geri yükleme iptal edildi.</value>
+  </data>
+  <data name="Restore_Progress" xml:space="preserve">
+    <value>{0:N0} / {1:N0} dosya: {2}</value>
+  </data>
+  <data name="Restore_Done_File" xml:space="preserve">
+    <value>1 dosya ({0}) geri yüklendi. Konum: {1}.</value>
+  </data>
+  <data name="Restore_Done_Files" xml:space="preserve">
+    <value>{0:N0} dosya ({1}) geri yüklendi. Konum: {2}.</value>
+  </data>
+  <data name="Restore_Skipped_File" xml:space="preserve">
+    <value>Zaten var olan 1 dosya atlandı.</value>
+  </data>
+  <data name="Restore_Skipped_Files" xml:space="preserve">
+    <value>Zaten var olan {0:N0} dosya atlandı.</value>
+  </data>
+  <data name="Restore_Damaged" xml:space="preserve">
+    <value>Depodaki verileri hasarlı olduğu için {0:N0} öğe geri yüklenemedi.</value>
+  </data>
+  <data name="Restore_Warnings" xml:space="preserve">
+    <value>{0:N0} uyarı için Etkinlik ekranına bakın.</value>
+  </data>
+  <data name="Restore_Today" xml:space="preserve">
+    <value>Bugün</value>
+  </data>
+  <data name="Restore_Yesterday" xml:space="preserve">
+    <value>Dün</value>
+  </data>
+  <data name="Restore_Outcome_Succeeded" xml:space="preserve">
+    <value>Başarılı</value>
+  </data>
+  <data name="Restore_Outcome_CompletedWithWarnings" xml:space="preserve">
+    <value>Uyarılarla tamamlandı</value>
+  </data>
+  <!-- File history (view) -->
+  <data name="RestoreHistoryButton.Content" xml:space="preserve">
+    <value>Dosya geçmişi</value>
+  </data>
+  <data name="FileHistoryTitle.Text" xml:space="preserve">
+    <value>Dosya geçmişi</value>
+  </data>
+  <data name="FileHistoryIndexBuilding.Text" xml:space="preserve">
+    <value>Bazı anlık görüntüler hâlâ dizinleniyor, bu yüzden geçmiş daha yavaş okundu.</value>
+  </data>
+  <data name="FileHistoryVersionList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sürümler</value>
+  </data>
+  <data name="FileHistoryRestoreButton.Content" xml:space="preserve">
+    <value>Bu sürümü geri yükle</value>
+  </data>
+  <data name="FileHistoryOpenButton.Content" xml:space="preserve">
+    <value>Aç</value>
+  </data>
+  <!-- File history (ViewModel text) -->
+  <data name="History_InOneSnapshot" xml:space="preserve">
+    <value>1 anlık görüntüde</value>
+  </data>
+  <data name="History_InSnapshots" xml:space="preserve">
+    <value>{0} anlık görüntüde</value>
+  </data>
+  <data name="History_LoadFailed" xml:space="preserve">
+    <value>Dosyanın geçmişi okunamadı: {0}</value>
+  </data>
+  <data name="Restore_SnapshotSize" xml:space="preserve">
+    <value>{0} yeni</value>
+  </data>
+  <data name="Restore_Size_Bytes" xml:space="preserve">
+    <value>{0:N0} bayt</value>
+  </data>
+  <data name="Restore_Size_KB" xml:space="preserve">
+    <value>{0:0.#} KB</value>
+  </data>
+  <data name="Restore_Size_MB" xml:space="preserve">
+    <value>{0:0.#} MB</value>
+  </data>
+  <data name="Restore_Size_GB" xml:space="preserve">
+    <value>{0:0.#} GB</value>
+  </data>
+  <data name="Restore_Size_TB" xml:space="preserve">
+    <value>{0:0.#} TB</value>
+  </data>
+
+  <!-- Restore search (view) -->
+  <data name="RestoreSearchOpenButton.Content" xml:space="preserve">
+    <value>Anlık görüntülerde ara</value>
+  </data>
+  <data name="RestoreSearchQueryBox.Header" xml:space="preserve">
+    <value>Dosya ya da klasör adı (* ve ? herhangi bir karakterle eşleşir)</value>
+  </data>
+  <data name="RestoreSearchQueryBox.PlaceholderText" xml:space="preserve">
+    <value>bütçe*.xlsx</value>
+  </data>
+  <data name="RestoreSearchButton.Content" xml:space="preserve">
+    <value>Ara</value>
+  </data>
+  <data name="RestoreSearchCancelButton.Content" xml:space="preserve">
+    <value>Durdur</value>
+  </data>
+  <data name="RestoreSearchRepositoryBox.Header" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="RestoreSearchPlanBox.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="RestoreSearchTypeBox.Header" xml:space="preserve">
+    <value>Tür</value>
+  </data>
+  <data name="RestoreSearchFolderBox.Header" xml:space="preserve">
+    <value>Klasör</value>
+  </data>
+  <data name="RestoreSearchFromPicker.Header" xml:space="preserve">
+    <value>Başlangıç</value>
+  </data>
+  <data name="RestoreSearchToPicker.Header" xml:space="preserve">
+    <value>Bitiş</value>
+  </data>
+  <data name="RestoreSearchIndexBuilding.Text" xml:space="preserve">
+    <value>Bazı anlık görüntüler hâlâ dizinleniyor, bu yüzden arama daha yavaş.</value>
+  </data>
+  <data name="RestoreSearchResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Arama sonuçları</value>
+  </data>
+  <data name="RestoreSearchVersionsButton.Content" xml:space="preserve">
+    <value>Anlık görüntüler</value>
+  </data>
+  <data name="RestoreSearchVersionsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bunu içeren anlık görüntüler</value>
+  </data>
+
+  <!-- Restore search (ViewModel text) -->
+  <data name="Restore_Search_AllRepositories" xml:space="preserve">
+    <value>Tüm depolar</value>
+  </data>
+  <data name="Restore_Search_AllPlans" xml:space="preserve">
+    <value>Tüm planlar</value>
+  </data>
+  <data name="Restore_Search_AnyType" xml:space="preserve">
+    <value>Dosyalar ve klasörler</value>
+  </data>
+  <data name="Restore_Search_Files" xml:space="preserve">
+    <value>Dosyalar</value>
+  </data>
+  <data name="Restore_Search_Folders" xml:space="preserve">
+    <value>Klasörler</value>
+  </data>
+  <data name="Restore_Search_Searching" xml:space="preserve">
+    <value>Aranıyor…</value>
+  </data>
+  <data name="Restore_Search_NoResults" xml:space="preserve">
+    <value>Sonuç yok</value>
+  </data>
+  <data name="Restore_Search_OneResult" xml:space="preserve">
+    <value>1 sonuç</value>
+  </data>
+  <data name="Restore_Search_Results" xml:space="preserve">
+    <value>{0:N0} sonuç</value>
+  </data>
+  <data name="Restore_Search_InOneSnapshot" xml:space="preserve">
+    <value>1 anlık görüntüde, {0}</value>
+  </data>
+  <data name="Restore_Search_InSnapshots" xml:space="preserve">
+    <value>{0:N0} anlık görüntüde, en yenisi {1}</value>
+  </data>
+  <data name="Restore_Search_Unavailable" xml:space="preserve">
+    <value>Açılamadıkları için aranmadı: {0}</value>
+  </data>
+  <data name="Restore_Search_Failed" xml:space="preserve">
+    <value>Arama başarısız oldu: {0}</value>
+  </data>
+  <data name="Restore_Search_OpenFailed" xml:space="preserve">
+    <value>{0} artık o anlık görüntüde yok ya da anlık görüntü kaldırılmış.</value>
+  </data>
+  <data name="ActivityTitle.Text" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+
+  <!-- Home -->
+  <data name="HomeStatusHeader.Text" xml:space="preserve">
+    <value>Koruma</value>
+  </data>
+  <data name="HomeRunsHeader.Text" xml:space="preserve">
+    <value>Devam edenler</value>
+  </data>
+  <data name="HomePlansHeader.Text" xml:space="preserve">
+    <value>Planlar</value>
+  </data>
+  <data name="HomeAttentionHeader.Text" xml:space="preserve">
+    <value>İlgilenmeniz gerekenler</value>
+  </data>
+  <data name="HomeNoPlans.Text" xml:space="preserve">
+    <value>Henüz bir yedekleme planı oluşturulmadı.</value>
+  </data>
+  <data name="BackUpNowButton.Content" xml:space="preserve">
+    <value>Şimdi yedekle</value>
+  </data>
+  <data name="CancelRunButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="Home_Status_Protected" xml:space="preserve">
+    <value>Korunuyorsunuz</value>
+  </data>
+  <data name="Home_Status_NeedsAttention" xml:space="preserve">
+    <value>İlgilenmeniz gerekiyor</value>
+  </data>
+  <data name="Home_Status_NotProtected" xml:space="preserve">
+    <value>Korunmuyorsunuz</value>
+  </data>
+  <data name="Home_StatusDetail_Protected" xml:space="preserve">
+    <value>Her planın yakın tarihli bir yedeği var.</value>
+  </data>
+  <data name="Home_StatusDetail_NeedsAttention" xml:space="preserve">
+    <value>Planlarınızın yedekleri var, ancak aşağıda ilgilenmeniz gereken bir şey var.</value>
+  </data>
+  <data name="Home_StatusDetail_NoPlans" xml:space="preserve">
+    <value>Henüz bir yedekleme planı oluşturulmadı.</value>
+  </data>
+  <data name="Home_StatusDetail_NeverBackedUp" xml:space="preserve">
+    <value>Bir plan henüz ilk yedeğini almadı.</value>
+  </data>
+  <data name="Home_LastSuccess" xml:space="preserve">
+    <value>Son yedekleme: {0}</value>
+  </data>
+  <data name="Home_LastSuccess_Never" xml:space="preserve">
+    <value>Son yedekleme: hiç</value>
+  </data>
+  <data name="Home_NextRun" xml:space="preserve">
+    <value>Sonraki yedekleme: {0}</value>
+  </data>
+  <data name="Home_NextRun_None" xml:space="preserve">
+    <value>Zamanlanmış yedekleme yok</value>
+  </data>
+  <data name="Home_NextRun_Paused" xml:space="preserve">
+    <value>Duraklatıldı</value>
+  </data>
+  <data name="Home_Waiting_Battery" xml:space="preserve">
+    <value>Şebeke gücü bekleniyor</value>
+  </data>
+  <data name="Home_Waiting_Idle" xml:space="preserve">
+    <value>Bilgisayarın boşta kalması bekleniyor</value>
+  </data>
+  <data name="Home_Waiting_DriveNotConnected" xml:space="preserve">
+    <value>Yedekleme diskinin bağlanması bekleniyor</value>
+  </data>
+  <data name="Home_Waiting_Conditions" xml:space="preserve">
+    <value>Koşulların sağlanması bekleniyor</value>
+  </data>
+  <data name="Home_BackUpNow_Name" xml:space="preserve">
+    <value>Şimdi yedekle: {0}</value>
+  </data>
+  <data name="Home_CancelRun_Name" xml:space="preserve">
+    <value>İptal et: {0}</value>
+  </data>
+  <data name="Home_Owner" xml:space="preserve">
+    <value>Sahibi: {0}</value>
+  </data>
+  <data name="Home_Run_PlanBackup" xml:space="preserve">
+    <value>Yedekleniyor: {0}</value>
+  </data>
+  <data name="Home_Run_Backup" xml:space="preserve">
+    <value>Depoya yedekleniyor: {0}</value>
+  </data>
+  <data name="Home_Run_Restore" xml:space="preserve">
+    <value>Geri yükleniyor, kaynak: {0}</value>
+  </data>
+  <data name="Home_Run_Verify" xml:space="preserve">
+    <value>Doğrulanıyor: {0}</value>
+  </data>
+  <data name="Home_Run_Forget" xml:space="preserve">
+    <value>Eski anlık görüntüler kaldırılıyor: {0}</value>
+  </data>
+  <data name="Home_Run_Prune" xml:space="preserve">
+    <value>Yer açılıyor: {0}</value>
+  </data>
+  <data name="Home_Run_Keys" xml:space="preserve">
+    <value>Anahtarlar değiştiriliyor: {0}</value>
+  </data>
+  <data name="Home_Run_OneFile" xml:space="preserve">
+    <value>1 dosya</value>
+  </data>
+  <data name="Home_Run_Files" xml:space="preserve">
+    <value>{0:N0} dosya</value>
+  </data>
+  <data name="Home_Run_Bytes" xml:space="preserve">
+    <value>{0} okundu</value>
+  </data>
+  <data name="Home_Run_Speed" xml:space="preserve">
+    <value>{0}/sn</value>
+  </data>
+  <data name="Home_Attention_Failed" xml:space="preserve">
+    <value>{0} planının son yedeklemesi başarısız oldu: {1}</value>
+  </data>
+  <data name="Home_Attention_KeyForgotten" xml:space="preserve">
+    <value>Hizmet artık {0} deposunun anahtarını tutmuyor, bu yüzden deponun planları çalışamaz. Depoyu parolasıyla yeniden ekleyin.</value>
+  </data>
+
+  <!-- Settings -->
+  <data name="SettingsTitle.Text" xml:space="preserve">
+    <value>Ayarlar</value>
+  </data>
+  <data name="SettingsServiceHeader.Text" xml:space="preserve">
+    <value>Hizmet</value>
+  </data>
+  <data name="SettingsVersionLabel.Text" xml:space="preserve">
+    <value>Sürüm</value>
+  </data>
+  <data name="SettingsStatusLabel.Text" xml:space="preserve">
+    <value>Durum</value>
+  </data>
+  <data name="SettingsActivityLabel.Text" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+  <data name="SettingsRoleLabel.Text" xml:space="preserve">
+    <value>Rolünüz</value>
+  </data>
+  <data name="Settings_Unknown" xml:space="preserve">
+    <value>Bilinmiyor</value>
+  </data>
+  <data name="Settings_NothingRunning" xml:space="preserve">
+    <value>Çalışan bir şey yok</value>
+  </data>
+  <data name="Settings_OneRunInProgress" xml:space="preserve">
+    <value>1 çalıştırma sürüyor</value>
+  </data>
+  <data name="Settings_RunsInProgress" xml:space="preserve">
+    <value>{0} çalıştırma sürüyor</value>
+  </data>
+  <data name="Settings_Role_Administrator" xml:space="preserve">
+    <value>Hizmetin yöneticisisiniz</value>
+  </data>
+  <data name="Settings_Role_StandardUser" xml:space="preserve">
+    <value>Hizmetin standart kullanıcısısınız</value>
+  </data>
+  <data name="SettingsNotificationsHeader.Text" xml:space="preserve">
+    <value>Bildirimler</value>
+  </data>
+  <data name="SendTestNotificationButton.Content" xml:space="preserve">
+    <value>Test bildirimi gönder</value>
+  </data>
+
+  <!-- The test notification -->
+  <data name="TestNotification_Title" xml:space="preserve">
+    <value>Shadow Backup bildirimleri çalışıyor</value>
+  </data>
+  <data name="TestNotification_Body" xml:space="preserve">
+    <value>Shadow Backup'ı açmak için bu bildirime tıklayın.</value>
+  </data>
+  <data name="TestNotification_Sent" xml:space="preserve">
+    <value>Test bildirimi gönderildi. Uygulamayı açtığını görmek için bildirime tıklayın.</value>
+  </data>
+  <data name="TestNotification_Received" xml:space="preserve">
+    <value>Test bildirimi uygulamaya ulaştı.</value>
+  </data>
+
+  <!-- Activity -->
+  <data name="ActivityPlanFilter.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="ActivityRepositoryFilter.Header" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="ActivityKindFilter.Header" xml:space="preserve">
+    <value>Tür</value>
+  </data>
+  <data name="ActivityOutcomeFilter.Header" xml:space="preserve">
+    <value>Sonuç</value>
+  </data>
+  <data name="ActivityFromDate.Header" xml:space="preserve">
+    <value>Başlangıç</value>
+  </data>
+  <data name="ActivityToDate.Header" xml:space="preserve">
+    <value>Bitiş</value>
+  </data>
+  <data name="ActivityClearFiltersButton.Content" xml:space="preserve">
+    <value>Filtreleri temizle</value>
+  </data>
+  <data name="ActivityRefreshButton.Content" xml:space="preserve">
+    <value>Yenile</value>
+  </data>
+  <data name="ActivityRunList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Çalıştırma geçmişi</value>
+  </data>
+  <data name="RunDetailsCloseButton.Content" xml:space="preserve">
+    <value>Kapat</value>
+  </data>
+  <data name="RunDetailsCopyButton.Content" xml:space="preserve">
+    <value>Uyarıları kopyala</value>
+  </data>
+  <data name="RunDetailsExportButton.Content" xml:space="preserve">
+    <value>Uyarıları dışa aktar…</value>
+  </data>
+  <data name="RunDetailsSearch.Header" xml:space="preserve">
+    <value>Uyarılarda ara</value>
+  </data>
+  <data name="RunDetailsWarningList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Uyarılar</value>
+  </data>
+  <data name="Activity_AllPlans" xml:space="preserve">
+    <value>Tüm planlar</value>
+  </data>
+  <data name="Activity_AllRepositories" xml:space="preserve">
+    <value>Tüm depolar</value>
+  </data>
+  <data name="Activity_AllKinds" xml:space="preserve">
+    <value>Tüm türler</value>
+  </data>
+  <data name="Activity_AllOutcomes" xml:space="preserve">
+    <value>Tüm sonuçlar</value>
+  </data>
+
+  <!-- Run details -->
+  <data name="RunDetails_NoWarnings" xml:space="preserve">
+    <value>Uyarı yok</value>
+  </data>
+  <data name="RunDetails_OneWarning" xml:space="preserve">
+    <value>1 uyarı</value>
+  </data>
+  <data name="RunDetails_Warnings" xml:space="preserve">
+    <value>{0:N0} uyarı</value>
+  </data>
+
+  <data name="RunDetails_BackupProgress" xml:space="preserve">
+    <value>{0:N0} dosya, {1} okundu</value>
+  </data>
+  <data name="RunDetails_RestoreProgress" xml:space="preserve">
+    <value>{0:N0} / {1:N0} dosya, {2} / {3}</value>
+  </data>
+  <data name="RunDetails_CsvPath" xml:space="preserve">
+    <value>Yol</value>
+    <comment>Column header of an exported warnings CSV file.</comment>
+  </data>
+  <data name="RunDetails_CsvMessage" xml:space="preserve">
+    <value>İleti</value>
+    <comment>Column header of an exported warnings CSV file.</comment>
+  </data>
+  <data name="RunDetails_ExportedOne" xml:space="preserve">
+    <value>1 uyarı kaydedildi: {0}</value>
+  </data>
+  <data name="RunDetails_Exported" xml:space="preserve">
+    <value>{0:N0} uyarı kaydedildi: {1}</value>
+  </data>
+  <data name="RunDetails_ExportFailed" xml:space="preserve">
+    <value>Uyarılar kaydedilemedi: {0}</value>
+  </data>
+
+  <!-- Runs in words (RunText) -->
+  <data name="Run_Kind_Unspecified" xml:space="preserve">
+    <value>Bilinmiyor</value>
+  </data>
+  <data name="Run_Kind_Backup" xml:space="preserve">
+    <value>Yedekleme</value>
+  </data>
+  <data name="Run_Kind_Restore" xml:space="preserve">
+    <value>Geri yükleme</value>
+  </data>
+  <data name="Run_Kind_Verify" xml:space="preserve">
+    <value>Doğrulama</value>
+  </data>
+  <data name="Run_Kind_Forget" xml:space="preserve">
+    <value>Ayıklama</value>
+  </data>
+  <data name="Run_Kind_Prune" xml:space="preserve">
+    <value>Budama</value>
+  </data>
+  <data name="Run_Kind_ChangePassword" xml:space="preserve">
+    <value>Parola değişikliği</value>
+  </data>
+  <data name="Run_Kind_NewRecoveryKey" xml:space="preserve">
+    <value>Yeni kurtarma anahtarı</value>
+  </data>
+  <data name="Run_Status_Unspecified" xml:space="preserve">
+    <value>Bilinmiyor</value>
+  </data>
+  <data name="Run_Status_Running" xml:space="preserve">
+    <value>Çalışıyor</value>
+  </data>
+  <data name="Run_Status_Succeeded" xml:space="preserve">
+    <value>Başarılı</value>
+  </data>
+  <data name="Run_Status_CompletedWithWarnings" xml:space="preserve">
+    <value>Uyarılarla tamamlandı</value>
+  </data>
+  <data name="Run_Status_Failed" xml:space="preserve">
+    <value>Başarısız</value>
+  </data>
+  <data name="Run_Status_Cancelled" xml:space="preserve">
+    <value>İptal edildi</value>
+  </data>
+  <data name="Run_Status_Interrupted" xml:space="preserve">
+    <value>Yarıda kesildi</value>
+  </data>
+  <data name="Run_Status_Skipped" xml:space="preserve">
+    <value>Atlandı</value>
+  </data>
+  <data name="Run_Trigger_Manual" xml:space="preserve">
+    <value>Elle</value>
+  </data>
+  <data name="Run_Trigger_Schedule" xml:space="preserve">
+    <value>Zamanlanmış</value>
+  </data>
+  <data name="Run_Trigger_CatchUp" xml:space="preserve">
+    <value>Telafi</value>
+  </data>
+  <data name="Run_Trigger_DriveConnect" xml:space="preserve">
+    <value>Sürücü bağlandı</value>
+  </data>
+  <data name="Run_Trigger_Retention" xml:space="preserve">
+    <value>Saklama ilkesi</value>
+  </data>
+  <data name="Run_NoPlan" xml:space="preserve">
+    <value>Plan yok</value>
+  </data>
+  <data name="Run_Explanation_Skipped" xml:space="preserve">
+    <value>Bir koşul bu zamanlanmış çalıştırmayı erteledi: {0} Koşul ortadan kalkınca plan çalışır.</value>
+    <comment>{0} is the service's reason, a sentence.</comment>
+  </data>
+  <data name="Run_Explanation_Interrupted" xml:space="preserve">
+    <value>Hizmet bu çalıştırmanın ortasında durdu (kapatma, çökme ya da elektrik kesintisi). Sonraki yedekleme, bu çalıştırmanın depoladığı verileri yeniden kullanır.</value>
+  </data>
+  <data name="Run_Explanation_Retention" xml:space="preserve">
+    <value>Yedeklemenin ardından planın saklama ilkesi uygulandı.</value>
+  </data>
+  <data name="Run_Explanation_Maintenance" xml:space="preserve">
+    <value>Hizmetin kendi zamanlamasıyla yaptığı depo bakımı.</value>
+  </data>
+  <data name="Run_Explanation_CatchUp" xml:space="preserve">
+    <value>Zamanı bilgisayar kapalıyken ya da uyku modundayken geldiği için geç çalıştı.</value>
+  </data>
+  <data name="Run_Explanation_DriveConnect" xml:space="preserve">
+    <value>Hedef sürücü bağlandığında başladı.</value>
+  </data>
+  <data name="Run_Summary_Backup" xml:space="preserve">
+    <value>{0:N0} dosya, {1} okundu, {2} eklendi</value>
+  </data>
+  <data name="Run_Summary_Restore" xml:space="preserve">
+    <value>{0:N0} dosya geri yüklendi, {1} yazıldı</value>
+  </data>
+  <data name="Run_Summary_Verify" xml:space="preserve">
+    <value>{0:N0} paket denetlendi, {1:N0} sorun bulundu</value>
+  </data>
+  <data name="Run_Summary_Prune" xml:space="preserve">
+    <value>{0} yer açıldı</value>
+  </data>
+  <data name="Run_Summary_Forget" xml:space="preserve">
+    <value>{0:N0} anlık görüntü kaldırıldı, {1:N0} tanesi saklandı</value>
+  </data>
+  <data name="Duration_Seconds" xml:space="preserve">
+    <value>{0} sn</value>
+  </data>
+  <data name="Duration_Minutes" xml:space="preserve">
+    <value>{0} dk {1} sn</value>
+  </data>
+  <data name="Duration_Hours" xml:space="preserve">
+    <value>{0} sa {1} dk</value>
+  </data>
+  <data name="Size_Bytes" xml:space="preserve">
+    <value>{0:N0} bayt</value>
+  </data>
+  <data name="Size_KB" xml:space="preserve">
+    <value>{0:N1} KB</value>
+  </data>
+  <data name="Size_MB" xml:space="preserve">
+    <value>{0:N1} MB</value>
+  </data>
+  <data name="Size_GB" xml:space="preserve">
+    <value>{0:N1} GB</value>
+  </data>
+  <data name="Size_TB" xml:space="preserve">
+    <value>{0:N1} TB</value>
+  </data>
+
+  <!-- Repository usage (Home and Repositories) -->
+  <data name="Usage_NotMeasured" xml:space="preserve">
+    <value>Kullanım henüz ölçülmedi</value>
+  </data>
+  <data name="Usage_Summary" xml:space="preserve">
+    <value>Yedekler {0} yer kaplıyor; boş alan: {1} / {2}</value>
+  </data>
+  <data name="Usage_Stored" xml:space="preserve">
+    <value>Yedekler {0} yer kaplıyor</value>
+  </data>
+  <data name="Usage_Logical" xml:space="preserve">
+    <value>İçindeki dosyalarınız: {0}</value>
+  </data>
+  <data name="Home_Attention_NearlyFull" xml:space="preserve">
+    <value>{0} deposunun hedefi neredeyse dolu: boş alan {1} / {2}.</value>
+  </data>
+
+  <!-- Repositories (#49) -->
+  <data name="HomeRepositoriesHeader.Text" xml:space="preserve">
+    <value>Depolar</value>
+  </data>
+  <data name="RepositoriesAddButton.Content" xml:space="preserve">
+    <value>Depo ekle</value>
+  </data>
+  <data name="RepositoriesRefreshButton.Content" xml:space="preserve">
+    <value>Yenile</value>
+  </data>
+  <data name="RepositoriesRestartAsAdministratorButton.Content" xml:space="preserve">
+    <value>Yönetici olarak yeniden başlat</value>
+  </data>
+  <data name="RepositoriesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Depolar</value>
+  </data>
+  <data name="RepositoriesMaintenanceLabel.Text" xml:space="preserve">
+    <value>Bakım:</value>
+  </data>
+  <data name="RepositoriesVerifyButton.Content" xml:space="preserve">
+    <value>Doğrula</value>
+  </data>
+  <data name="RepositoriesVerifyDataButton.Content" xml:space="preserve">
+    <value>Veri örneğiyle doğrula</value>
+  </data>
+  <data name="RepositoriesUnlockButton.Content" xml:space="preserve">
+    <value>Kilidi aç</value>
+  </data>
+  <data name="RepositoriesForgetKeyButton.Content" xml:space="preserve">
+    <value>Anahtarı unut</value>
+  </data>
+  <data name="RepositoriesNewRecoveryKeyButton.Content" xml:space="preserve">
+    <value>Yeni kurtarma anahtarı</value>
+  </data>
+  <data name="RepositoriesChangePasswordButton.Content" xml:space="preserve">
+    <value>Parolayı değiştir</value>
+  </data>
+  <data name="RepositoriesMaintenanceButton.Content" xml:space="preserve">
+    <value>Bakımı düzenle</value>
+  </data>
+  <data name="RepositoriesRemoveButton.Content" xml:space="preserve">
+    <value>Kaldır</value>
+  </data>
+  <data name="AddRepositoryTitle.Text" xml:space="preserve">
+    <value>Depo ekle</value>
+  </data>
+  <data name="AddRepositoryMode.Header" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="AddRepositoryCreateNew.Content" xml:space="preserve">
+    <value>Yeni bir depo oluştur</value>
+  </data>
+  <data name="AddRepositoryAttach.Content" xml:space="preserve">
+    <value>Var olan bir depoyu bağla</value>
+  </data>
+  <data name="AddRepositoryPath.Header" xml:space="preserve">
+    <value>Hedef klasör: bir diskteki klasör ya da \
+as\backups\pc gibi bir paylaşım</value>
+  </data>
+  <data name="AddRepositoryBrowseButton.Content" xml:space="preserve">
+    <value>Gözat…</value>
+  </data>
+  <data name="AddRepositoryName.Header" xml:space="preserve">
+    <value>Ad (isteğe bağlı)</value>
+  </data>
+  <data name="AddRepositoryUseRecoveryKey.Content" xml:space="preserve">
+    <value>Parola yerine kurtarma anahtarını kullan</value>
+  </data>
+  <data name="AddRepositoryPassword.Header" xml:space="preserve">
+    <value>Parola</value>
+  </data>
+  <data name="AddRepositoryConfirmPassword.Header" xml:space="preserve">
+    <value>Parola (yeniden)</value>
+  </data>
+  <data name="AddRepositoryRecoveryKey.Header" xml:space="preserve">
+    <value>Kurtarma anahtarı</value>
+  </data>
+  <data name="AddRepositoryShareHint.Text" xml:space="preserve">
+    <value>Paylaşım için bir kullanıcı adı ve parola vermezseniz hizmet, paylaşıma bu bilgisayarın hesabıyla bağlanır.</value>
+  </data>
+  <data name="AddRepositoryShareUser.Header" xml:space="preserve">
+    <value>Paylaşım kullanıcı adı (isteğe bağlı)</value>
+  </data>
+  <data name="AddRepositorySharePassword.Header" xml:space="preserve">
+    <value>Paylaşım parolası</value>
+  </data>
+  <data name="AddRepositorySaveButton.Content" xml:space="preserve">
+    <value>Ekle</value>
+  </data>
+  <data name="AddRepositoryCancelButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="RecoveryKeyTitle.Text" xml:space="preserve">
+    <value>Kurtarma anahtarı</value>
+  </data>
+  <data name="RecoveryKeyCopyButton.Content" xml:space="preserve">
+    <value>Kopyala</value>
+  </data>
+  <data name="RecoveryKeySaveButton.Content" xml:space="preserve">
+    <value>Dosyaya kaydet…</value>
+  </data>
+  <data name="RecoveryKeyPrintButton.Content" xml:space="preserve">
+    <value>Yazdır</value>
+  </data>
+  <data name="RecoveryKeyDoneButton.Content" xml:space="preserve">
+    <value>Sakladım</value>
+  </data>
+  <data name="UnlockTitle.Text" xml:space="preserve">
+    <value>Deponun kilidini aç</value>
+  </data>
+  <data name="UnlockPassword.Header" xml:space="preserve">
+    <value>Parola</value>
+  </data>
+  <data name="UnlockButton.Content" xml:space="preserve">
+    <value>Kilidi aç</value>
+  </data>
+  <data name="UnlockCancelButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="ChangePasswordTitle.Text" xml:space="preserve">
+    <value>Parolayı değiştir</value>
+  </data>
+  <data name="ChangePasswordNew.Header" xml:space="preserve">
+    <value>Yeni parola</value>
+  </data>
+  <data name="ChangePasswordConfirm.Header" xml:space="preserve">
+    <value>Yeni parola (yeniden)</value>
+  </data>
+  <data name="ChangePasswordButton.Content" xml:space="preserve">
+    <value>Parolayı değiştir</value>
+  </data>
+  <data name="ChangePasswordCancelButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="MaintenanceTitle.Text" xml:space="preserve">
+    <value>Bakım zamanlaması</value>
+  </data>
+  <data name="MaintenanceHint.Text" xml:space="preserve">
+    <value>Aralıklar gün cinsindendir; 0 hiçbir zaman anlamına gelir.</value>
+  </data>
+  <data name="MaintenancePruneDays.Header" xml:space="preserve">
+    <value>Budama sıklığı (gün)</value>
+  </data>
+  <data name="MaintenanceVerifyDays.Header" xml:space="preserve">
+    <value>Doğrulama sıklığı (gün)</value>
+  </data>
+  <data name="MaintenanceDataVerifyDays.Header" xml:space="preserve">
+    <value>Veri doğrulama sıklığı (gün)</value>
+  </data>
+  <data name="MaintenanceDataVerifyPercent.Header" xml:space="preserve">
+    <value>Veri doğrulamanın okuduğu veri oranı (%)</value>
+  </data>
+  <data name="MaintenanceNotOnBattery.Content" xml:space="preserve">
+    <value>Pil gücüyle çalışırken değil</value>
+  </data>
+  <data name="MaintenanceSaveButton.Content" xml:space="preserve">
+    <value>Kaydet</value>
+  </data>
+  <data name="MaintenanceCancelButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="Repositories_ForgetKeyTitle" xml:space="preserve">
+    <value>Anahtar unutulsun mu?</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
+    <value>Anahtarı unut</value>
+  </data>
+  <data name="Repositories_RemoveTitle" xml:space="preserve">
+    <value>Depo kaldırılsın mı?</value>
+  </data>
+  <data name="Repositories_RemoveConfirm" xml:space="preserve">
+    <value>Kaldır</value>
+  </data>
+  <data name="Repositories_Cancel" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="AddRepository_PathMissing" xml:space="preserve">
+    <value>Hedef klasörü seçin.</value>
+  </data>
+  <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
+    <value>Parolalar eşleşmiyor.</value>
+  </data>
+  <data name="RecoveryKey_Explanation_New" xml:space="preserve">
+    <value>Bu, yeni "{0}" deposunun kurtarma anahtarıdır. Yalnızca şimdi gösterilir: kopyalayın, bir dosyaya kaydedin ya da yazdırın ve güvenli bir yerde saklayın. Parolayı unutursanız yedeklerinizi bu anahtarla açabilirsiniz.</value>
+  </data>
+  <data name="RecoveryKey_Explanation_Replaced" xml:space="preserve">
+    <value>Bu, "{0}" deposunun yeni kurtarma anahtarıdır. Yalnızca şimdi gösterilir: kopyalayın, bir dosyaya kaydedin ya da yazdırın ve güvenli bir yerde saklayın. Eski kurtarma anahtarı artık çalışmaz.</value>
+  </data>
+  <data name="RecoveryKey_Copied" xml:space="preserve">
+    <value>Panoya kopyalandı.</value>
+  </data>
+  <data name="RecoveryKey_FileName" xml:space="preserve">
+    <value>Shadow Backup kurtarma anahtarı - {0}.txt</value>
+  </data>
+  <data name="RecoveryKey_Saved" xml:space="preserve">
+    <value>Kaydedildi: {0}.</value>
+  </data>
+  <data name="RecoveryKey_SaveFailed" xml:space="preserve">
+    <value>Kaydedilemedi: {0}: {1}</value>
+  </data>
+  <data name="RecoveryKey_Printed" xml:space="preserve">
+    <value>Yazıcıya gönderildi.</value>
+  </data>
+  <data name="RecoveryKey_Document" xml:space="preserve">
+    <value>Shadow Backup kurtarma anahtarı
+
+Depo: {0}
+Kurtarma anahtarı: {1}
+
+Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu anahtarla açabilirsiniz.
+</value>
+  </data>
+  <data name="Repositories_Kind_Local" xml:space="preserve">
+    <value>Yerel disk</value>
+  </data>
+  <data name="Repositories_Kind_External" xml:space="preserve">
+    <value>Harici disk</value>
+  </data>
+  <data name="Repositories_Kind_Smb" xml:space="preserve">
+    <value>Ağ paylaşımı</value>
+  </data>
+  <data name="Repositories_Key_Stored" xml:space="preserve">
+    <value>Anahtar saklanıyor</value>
+  </data>
+  <data name="Repositories_Key_Forgotten" xml:space="preserve">
+    <value>Anahtar unutuldu: kilidini açana kadar zamanlanmış yedeklemeler durur</value>
+  </data>
+  <data name="Repositories_Owner" xml:space="preserve">
+    <value>Sahibi: {0}</value>
+  </data>
+  <data name="Maintenance_Prune" xml:space="preserve">
+    <value>{0} günde bir budama</value>
+  </data>
+  <data name="Maintenance_Verify" xml:space="preserve">
+    <value>{0} günde bir doğrulama</value>
+  </data>
+  <data name="Maintenance_DataVerify" xml:space="preserve">
+    <value>{1} günde bir verinin %{0} kadarını okuma</value>
+  </data>
+  <data name="Maintenance_None" xml:space="preserve">
+    <value>Otomatik bakım yok</value>
+  </data>
+  <data name="Maintenance_NotOnBattery" xml:space="preserve">
+    <value>pil gücüyle çalışırken değil</value>
+  </data>
+  <data name="Maintenance_Separator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="Repositories_AdministratorNote" xml:space="preserve">
+    <value>Bir deponun parolasını değiştirmek, depoyu kaldırmak ve bakım zamanlamalarını düzenlemek için yönetici olmak gerekir. Bunları yapmak için uygulamayı yönetici olarak yeniden başlatın.</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
+    <value>"{0}" deposunun anahtarı unutulsun mu? Hizmet depoyu artık kendiliğinden açamaz: planlarının zamanlanmış yedeklemeleri ve bakımı, depoyu parolasıyla yeniden açana kadar durur. İçindeki yedekler olduğu gibi kalır.</value>
+  </data>
+  <data name="Repositories_RemoveConfirmation" xml:space="preserve">
+    <value>"{0}" deposu bu bilgisayardan kaldırılsın mı? Planları çalışmayı bırakır, ancak hedefteki yedeklere dokunulmaz: depoyu parolasıyla yeniden ekleyebilirsiniz.</value>
+  </data>
+  <data name="Verify_Running" xml:space="preserve">
+    <value>Doğrulanıyor…</value>
+  </data>
+  <data name="Verify_CouldNotRun" xml:space="preserve">
+    <value>Doğrulama yapılamadı: {0}</value>
+  </data>
+  <data name="Verify_ProblemLine" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Verify_NoProblems" xml:space="preserve">
+    <value>Sorun bulunmadı. {0} paket denetlendi.</value>
+  </data>
+  <data name="Verify_NoProblems_Data" xml:space="preserve">
+    <value>Sorun bulunmadı. {0} paket denetlendi, {1} tanesinin verisi okundu.</value>
+  </data>
+  <data name="Verify_OneProblem" xml:space="preserve">
+    <value>1 sorun bulundu.</value>
+  </data>
+  <data name="Verify_Problems" xml:space="preserve">
+    <value>{0} sorun bulundu.</value>
+  </data>
+
+  <!-- Settings: the diagnostics bundle -->
+  <data name="SettingsDiagnosticsHeader.Text" xml:space="preserve">
+    <value>Tanılama</value>
+  </data>
+  <data name="SettingsDiagnosticsDescription.Text" xml:space="preserve">
+    <value>Tanılama paketi, bir destek isteğine ekleyebileceğiniz, günlüklerden ve ortam bilgilerinden oluşan bir zip dosyasıdır. Kaydetmeden önce içindeki her dosyayı görürsünüz.</value>
+  </data>
+  <data name="CreateDiagnosticsBundleButton.Content" xml:space="preserve">
+    <value>Tanılama paketi oluştur</value>
+  </data>
+  <data name="SaveDiagnosticsBundleButton.Content" xml:space="preserve">
+    <value>Paketi kaydet</value>
+  </data>
+  <data name="DiagnosticsFilesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tanılama paketindeki dosyalar</value>
+  </data>
+  <data name="Diagnostics_NeedsService" xml:space="preserve">
+    <value>Tanılama paketi için hizmet gerekiyor: {0}</value>
+  </data>
+  <data name="Diagnostics_Creating" xml:space="preserve">
+    <value>Tanılama paketi oluşturuluyor</value>
+  </data>
+  <data name="Diagnostics_Ready" xml:space="preserve">
+    <value>Paket aşağıdaki dosyaları içeriyor. Dosya içerikleri, parolalar ya da anahtarlar içermez.</value>
+  </data>
+  <data name="Diagnostics_CreateFailed" xml:space="preserve">
+    <value>Tanılama paketi oluşturulamadı: {0}</value>
+  </data>
+  <data name="Diagnostics_Saved" xml:space="preserve">
+    <value>Tanılama paketi kaydedildi: {0}</value>
+  </data>
+  <data name="SaveFilePicker_FileType" xml:space="preserve">
+    <value>{0} dosyası</value>
+  </data>
+  <data name="Diagnostics_SaveFailed" xml:space="preserve">
+    <value>Tanılama paketi kaydedilemedi: {0}: {1}</value>
+  </data>
+  <data name="Setup_Step_Destination" xml:space="preserve">
+    <value>Yedekleriniz nereye kaydedilsin?</value>
+  </data>
+  <data name="Setup_Step_Password" xml:space="preserve">
+    <value>Bir parola seçin</value>
+  </data>
+  <data name="Setup_Step_RecoveryKey" xml:space="preserve">
+    <value>Kurtarma anahtarınızı saklayın</value>
+  </data>
+  <data name="Setup_Step_Sources" xml:space="preserve">
+    <value>Neler yedeklensin?</value>
+  </data>
+  <data name="Setup_Step_Schedule" xml:space="preserve">
+    <value>Yedeklemeler ne zaman yapılsın?</value>
+  </data>
+  <data name="Setup_Step_FirstBackup" xml:space="preserve">
+    <value>İlk yedeklemeniz</value>
+  </data>
+  <data name="Setup_Destination_Title" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Setup_Destination_NoLabel" xml:space="preserve">
+    <value>Disk {0}</value>
+  </data>
+  <data name="Setup_Destination_Free" xml:space="preserve">
+    <value>Boş alan: {0} / {1}</value>
+  </data>
+  <data name="Setup_Destination_Removable" xml:space="preserve">
+    <value>Çıkarılabilir disk</value>
+  </data>
+  <data name="Setup_Destination_Fixed" xml:space="preserve">
+    <value>Bu bilgisayardaki disk</value>
+  </data>
+  <data name="Setup_Destination_SystemWarning" xml:space="preserve">
+    <value>Windows bu diskten çalışıyor ve dosyalarınız da büyük olasılıkla bu diskte. Aynı diskteki bir yedek, disk bozulursa sizi korumaz: mümkünse başka bir disk seçin.</value>
+  </data>
+  <data name="Setup_DestinationMissing" xml:space="preserve">
+    <value>Bir sürücü seçin ya da bir ağ paylaşımının yolunu yazın.</value>
+  </data>
+  <data name="Setup_PasswordMissing" xml:space="preserve">
+    <value>Bir parola seçin. Dosyalarınızı başka bir bilgisayara geri yüklemek için bu parolaya ihtiyacınız olacak.</value>
+  </data>
+  <data name="Setup_PasswordStrength_Weak" xml:space="preserve">
+    <value>Zayıf</value>
+  </data>
+  <data name="Setup_PasswordStrength_Fair" xml:space="preserve">
+    <value>Orta</value>
+  </data>
+  <data name="Setup_PasswordStrength_Strong" xml:space="preserve">
+    <value>Güçlü</value>
+  </data>
+  <data name="Setup_ExistingRepository" xml:space="preserve">
+    <value>Bu hedefte zaten Shadow Backup yedekleri var. Bunlara yedeklemeye devam etmek için parolalarını ya da kurtarma anahtarını girin.</value>
+  </data>
+  <data name="Setup_ConfirmPrompt" xml:space="preserve">
+    <value>Sakladığınızı göstermek için kurtarma anahtarının {0}. grubunu yazın (soldan sayarak).</value>
+  </data>
+  <data name="Setup_ConfirmMissing" xml:space="preserve">
+    <value>Sakladığınızı göstermek için kurtarma anahtarının {0}. grubunu yazın.</value>
+  </data>
+  <data name="Setup_ConfirmWrong" xml:space="preserve">
+    <value>Bu, kurtarma anahtarının {0}. grubu değil. Sakladığınız anahtarı kontrol edip yeniden deneyin.</value>
+  </data>
+  <data name="Setup_Source_OneDrive" xml:space="preserve">
+    <value>OneDrive ile eşitleniyor: yalnızca çevrimiçi duran dosyalar atlanır.</value>
+  </data>
+  <data name="Setup_SourcesMissing" xml:space="preserve">
+    <value>Yedeklenecek en az bir klasör seçin.</value>
+  </data>
+  <data name="Setup_Schedule_Hourly" xml:space="preserve">
+    <value>Saatte bir</value>
+  </data>
+  <data name="Setup_Schedule_Daily" xml:space="preserve">
+    <value>Her gün öğlen</value>
+  </data>
+  <data name="Setup_ScheduleNote_AlwaysThere" xml:space="preserve">
+    <value>Bu hedefe her zaman ulaşılabiliyor, bu yüzden saatte bir yedekleme yapmak yedeklerinizin hiçbir zaman bir saatten eski olmamasını sağlar.</value>
+  </data>
+  <data name="Setup_ScheduleNote_Removable" xml:space="preserve">
+    <value>Bu disk takılıp çıkarılıyor: yedeklemeler diski bağladığınızda ve disk bağlı kaldıkça her gün yapılır.</value>
+  </data>
+  <data name="Setup_PlanName" xml:space="preserve">
+    <value>Dosyalarım</value>
+  </data>
+  <data name="SetupTitle.Text" xml:space="preserve">
+    <value>Shadow Backup'ı kurun</value>
+  </data>
+  <data name="SetupDestinationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sürücüler</value>
+  </data>
+  <data name="SetupRefreshDrivesButton.Content" xml:space="preserve">
+    <value>Sürücüleri yenile</value>
+  </data>
+  <data name="SetupUseShare.Content" xml:space="preserve">
+    <value>Bunun yerine bir ağ paylaşımına yedekle</value>
+  </data>
+  <data name="SetupSharePath.Header" xml:space="preserve">
+    <value>Paylaşım klasörü</value>
+  </data>
+  <data name="SetupSharePath.PlaceholderText" xml:space="preserve">
+    <value>\
+as\backups\pc</value>
+  </data>
+  <data name="SetupPasswordHint.Text" xml:space="preserve">
+    <value>Yedekleriniz bu parolayla şifrelenir. Dosyalarınızı başka bir bilgisayara geri yüklemek için bu parolaya ya da kurtarma anahtarına ihtiyacınız olacak.</value>
+  </data>
+  <data name="SetupPasswordStrengthLabel.Text" xml:space="preserve">
+    <value>Güç:</value>
+  </data>
+  <data name="SetupConfirmation.Header" xml:space="preserve">
+    <value>Kurtarma anahtarının grubu</value>
+  </data>
+  <data name="SetupSourcesHint.Text" xml:space="preserve">
+    <value>Dosyalarınız bu klasörlerde. İhtiyacınız olmayanların işaretini kaldırın ya da başka bir klasör ekleyin.</value>
+  </data>
+  <data name="SetupExcludesLabel.Text" xml:space="preserve">
+    <value>Yedeklemelerin dışında bırakılanlar</value>
+  </data>
+  <data name="SetupSchedule.Header" xml:space="preserve">
+    <value>Yedekleme sıklığı</value>
+  </data>
+  <data name="SetupDriveConnect.Content" xml:space="preserve">
+    <value>Sürücü bağlandığında da yedekle</value>
+  </data>
+  <data name="SetupFirstBackupHint.Text" xml:space="preserve">
+    <value>İlk yedeklemeniz yapılıyor. Bu pencereyi kapatabilirsiniz: yedekleme devam eder ve nasıl gittiğini Giriş ekranında görebilirsiniz.</value>
+  </data>
+  <data name="SetupCloseButton.Content" xml:space="preserve">
+    <value>Kapat</value>
+  </data>
+  <data name="SetupBackButton.Content" xml:space="preserve">
+    <value>Geri</value>
+  </data>
+  <data name="SetupNextButton.Content" xml:space="preserve">
+    <value>İleri</value>
+  </data>
+  <data name="Toast_RunSubject" xml:space="preserve">
+    <value>{1}: {0}</value>
+  </data>
+  <data name="Toast_RunFailed_Title" xml:space="preserve">
+    <value>{0} başarısız oldu</value>
+  </data>
+  <data name="Toast_RunInterrupted_Title" xml:space="preserve">
+    <value>{0} yarıda kesildi</value>
+  </data>
+  <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
+    <value>{0} uyarılarla tamamlandı</value>
+  </data>
+  <data name="Toast_RunSucceeded_Title" xml:space="preserve">
+    <value>{0} başarıyla tamamlandı</value>
+  </data>
+  <data name="Toast_OneWarning_Body" xml:space="preserve">
+    <value>1 dosya ya da klasör yedeklenemedi. Hangisi olduğunu görmek için ayrıntıları açın.</value>
+  </data>
+  <data name="Toast_Warnings_Body" xml:space="preserve">
+    <value>{0} dosya ya da klasör yedeklenemedi. Hangileri olduğunu görmek için ayrıntıları açın.</value>
+  </data>
+  <data name="Toast_OpenDetails" xml:space="preserve">
+    <value>Ayrıntıları aç</value>
+  </data>
+  <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
+    <value>Yedekleniyor: {0}</value>
+  </data>
+  <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
+    <value>Sürücü bağlandığı için {0} yedekleniyor. Güvenle çıkarılabilir olana kadar sürücüyü takılı tutun.</value>
+  </data>
+  <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
+    <value>{0} artık güvenle çıkarılabilir</value>
+  </data>
+  <data name="Toast_SafeToUnplug_Body" xml:space="preserve">
+    <value>Yedekleme bitti ve sürücüyü kullanan başka bir şey yok.</value>
+  </data>
+  <data name="Toast_StaleProtection_Title" xml:space="preserve">
+    <value>{0}: {1} gündür yedeklenmedi</value>
+  </data>
+  <data name="Toast_StaleProtection_Body" xml:space="preserve">
+    <value>Son yedekleme: {0}. Nedenini görmek için Shadow Backup'ı açın.</value>
+  </data>
+  <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
+    <value>Hiç yedeklenmedi. Nedenini görmek için Shadow Backup'ı açın.</value>
+  </data>
+  <data name="Tray_ToolTip" xml:space="preserve">
+    <value>Shadow Backup: {0}</value>
+  </data>
+  <data name="Tray_RunsInProgress" xml:space="preserve">
+    <value>{0} çalıştırma sürüyor</value>
+  </data>
+  <data name="Tray_BackUpNow" xml:space="preserve">
+    <value>Şimdi yedekle</value>
+  </data>
+  <data name="Tray_PauseForAnHour" xml:space="preserve">
+    <value>Tüm planları 1 saat duraklat</value>
+  </data>
+  <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
+    <value>Tüm planları yarına kadar duraklat</value>
+  </data>
+  <data name="Tray_PausedUntil" xml:space="preserve">
+    <value>Tüm planlar duraklatıldı, sürdürülme zamanı: {0}</value>
+  </data>
+  <data name="Tray_ResumeAll" xml:space="preserve">
+    <value>Tüm planları sürdür</value>
+  </data>
+  <data name="Tray_LastBackup_Never" xml:space="preserve">
+    <value>Son yedekleme: hiç</value>
+  </data>
+  <data name="Tray_LastBackup" xml:space="preserve">
+    <value>Son yedekleme: {0}, {1}, {2}</value>
+  </data>
+  <data name="Tray_Open" xml:space="preserve">
+    <value>Shadow Backup'ı aç</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Çıkış</value>
+  </data>
+  <data name="SettingsStartupHeader.Text" xml:space="preserve">
+    <value>Başlangıç</value>
+  </data>
+  <data name="StartAtSignInSwitch.Header" xml:space="preserve">
+    <value>Oturum açtığımda Shadow Backup'ı bildirim alanında başlat</value>
+  </data>
+  <data name="NotifyRunProblemsCheckBox.Content" xml:space="preserve">
+    <value>Bir yedekleme ya da başka bir çalıştırma başarısız olduğunda, uyarılarla tamamlandığında ya da yarıda kesildiğinde</value>
+  </data>
+  <data name="NotifyRunSucceededCheckBox.Content" xml:space="preserve">
+    <value>Bir çalıştırma başarılı olduğunda</value>
+  </data>
+  <data name="NotifyDriveBackupsCheckBox.Content" xml:space="preserve">
+    <value>Bir yedekleme sürücüsü bağlandığında ve güvenle çıkarılabildiğinde</value>
+  </data>
+  <data name="NotifyStaleProtectionCheckBox.Content" xml:space="preserve">
+    <value>Bir plan birkaç gündür başarılı bir yedekleme yapmadığında</value>
+  </data>
+  <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
+    <value>Başarılı yedekleme olmadan geçen gün sayısı</value>
+  </data>
+</root>

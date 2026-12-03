@@ -17,4 +17,12 @@ public sealed partial class SettingsPage : Page
     public SettingsViewModel ViewModel { get; }
 
     public DiagnosticsViewModel Diagnostics { get; }
+
+    private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LanguageBox.SelectedItem is Choice<string?> choice && choice != ViewModel.SelectedLanguage)
+        {
+            ViewModel.SelectedLanguage = choice;
+        }
+    }
 }

@@ -1626,4 +1626,22 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
     <value>Days without a successful backup</value>
   </data>
+  <data name="SettingsLanguageHeader.Text" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="SettingsLanguageBox.Header" xml:space="preserve">
+    <value>Display language</value>
+  </data>
+  <data name="Settings_Language_System" xml:space="preserve">
+    <value>Windows default</value>
+  </data>
+  <data name="Settings_Language_English" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Settings_Language_Turkish" xml:space="preserve">
+    <value>Türkçe</value>
+  </data>
+  <data name="Settings_Language_RestartNote" xml:space="preserve">
+    <value>Restart Shadow Backup to use the new language.</value>
+  </data>
 </root>

@@ -1628,4 +1628,22 @@ as\backups\pc</value>
   <data name="StaleProtectionDaysBox.Header" xml:space="preserve">
     <value>Başarılı yedekleme olmadan geçen gün sayısı</value>
   </data>
+  <data name="SettingsLanguageHeader.Text" xml:space="preserve">
+    <value>Dil</value>
+  </data>
+  <data name="SettingsLanguageBox.Header" xml:space="preserve">
+    <value>Görüntüleme dili</value>
+  </data>
+  <data name="Settings_Language_System" xml:space="preserve">
+    <value>Windows varsayılanı</value>
+  </data>
+  <data name="Settings_Language_English" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Settings_Language_Turkish" xml:space="preserve">
+    <value>Türkçe</value>
+  </data>
+  <data name="Settings_Language_RestartNote" xml:space="preserve">
+    <value>Yeni dili kullanmak için Shadow Backup'ı yeniden başlatın.</value>
+  </data>
 </root>

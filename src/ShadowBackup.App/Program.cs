@@ -29,8 +29,23 @@ internal static partial class Program
             return 0;
         }
 
+        ApplyLanguage();
         XamlGeneratedProgram.XamlGeneratedMain();
         return 0;
+    }
+
+    /// <summary>
+    /// Applies the language chosen in Settings before XAML loads any resource: the resource loader's language and the
+    /// threads' UI culture. Without a choice, Windows' display language applies.
+    /// </summary>
+    private static void ApplyLanguage()
+    {
+        var language = AppLanguage.Supported(new JsonAppSettingsStore(AppDataFolder.SettingsFile).Load().Language);
+        if (language is not null)
+        {
+            Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = language;
+            AppLanguage.ApplyUiCulture(language);
+        }
     }
 
     /// <summary>Whether this process runs elevated (an administrator's full token).</summary>

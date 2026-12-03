@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Principal;
 
 using Google.Protobuf.WellKnownTypes;
@@ -293,14 +294,30 @@ internal sealed partial class RunsRpc(
         var caller = Caller.Of(context);
         var limit = request.Limit == 0 ? DefaultListLimit : (int)Math.Min(request.Limit, int.MaxValue);
 
-        var runs = await Filtered(Visible(caller), request)
+        var runs = Filtered(Visible(caller), request);
+        if (request.PageToken.Length > 0)
+        {
+            // Newest first, ties broken by ID: the next page starts strictly after the last run of the previous one,
+            // so runs that start meanwhile (always newer) never shift it.
+            var (after, afterId) = ParsePageToken(request.PageToken);
+            runs = runs.Where(r => r.StartedAt < after || (r.StartedAt == after && r.Id.CompareTo(afterId) < 0));
+        }
+
+        var page = await runs
             .OrderByDescending(r => r.StartedAt)
-            .Take(limit)
+            .ThenByDescending(r => r.Id)
+            .Take(limit + 1)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
 
         var reply = new ListRunsReply();
-        reply.Runs.AddRange(runs.Select(ToInfo));
+        reply.Runs.AddRange(page.Take(limit).Select(ToInfo));
+        if (page.Count > limit)
+        {
+            var last = page[limit - 1];
+            reply.NextPageToken = string.Create(CultureInfo.InvariantCulture, $"{last.StartedAt.UtcTicks}_{last.Id:N}");
+        }
+
         return reply;
     }
 
@@ -367,6 +384,18 @@ internal sealed partial class RunsRpc(
     private IQueryable<RunRecord> Visible(Caller caller)
     {
         return db.Runs.AsNoTracking().VisibleTo(caller);
+    }
+
+    /// <summary>The start time and ID of the last run of the previous page, as <see cref="List"/> wrote them.</summary>
+    private static (DateTimeOffset StartedAt, Guid Id) ParsePageToken(string token)
+    {
+        var parts = token.Split('_');
+        return parts.Length == 2
+            && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            && ticks <= DateTimeOffset.MaxValue.UtcTicks
+            && Guid.TryParseExact(parts[1], "N", out var id)
+            ? (new DateTimeOffset(ticks, TimeSpan.Zero), id)
+            : throw Invalid("The page token is not one this service gave; list again from the first page.");
     }
 
     /// <summary>The runs a list request's filters keep.</summary>

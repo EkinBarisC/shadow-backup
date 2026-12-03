@@ -103,6 +103,80 @@ public sealed class RunHistoryTests
         Assert.Equal([Monday.AddDays(3), Monday.AddDays(2)], fromWednesday.Runs.Select(StartedAt));
     }
 
+    [Fact]
+    public async Task Paging_walks_the_whole_history_once_even_while_new_runs_start_and_when_runs_share_a_start_time()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var history = Enumerable.Range(0, 7).Select(i => Run(Monday.AddHours(i / 2))).ToArray();
+        await PlantAsync(service, history);
+
+        var first = await ListAsync(service, new ListRunsRequest { Limit = 3 });
+        await PlantAsync(service, Run(Monday.AddDays(1)), Run(Monday.AddDays(2)));
+        var second = await ListAsync(service, new ListRunsRequest { Limit = 3, PageToken = first.NextPageToken });
+        var third = await ListAsync(service, new ListRunsRequest { Limit = 3, PageToken = second.NextPageToken });
+
+        var walked = first.Runs.Concat(second.Runs).Concat(third.Runs).ToList();
+        Assert.Equal(history.Select(r => r.Id.ToString("D")).Order(), walked.Select(r => r.Id).Order());
+        Assert.Equal(walked.Select(StartedAt).OrderDescending(), walked.Select(StartedAt));
+        Assert.Equal([3, 3, 1], new[] { first, second, third }.Select(page => page.Runs.Count));
+        Assert.NotEmpty(second.NextPageToken);
+        Assert.Empty(third.NextPageToken);
+    }
+
+    [Fact]
+    public async Task Paging_keeps_the_filters()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await PlantAsync(service, Enumerable.Range(0, 6).Select(i => Run(Monday.AddHours(i), nas: i % 2 == 0)).ToArray());
+
+        var first = await ListAsync(service, new ListRunsRequest { Repository = "nas", Limit = 2 });
+        var second = await ListAsync(service, new ListRunsRequest { Repository = "nas", Limit = 2, PageToken = first.NextPageToken });
+
+        Assert.Equal([Monday.AddHours(4), Monday.AddHours(2), Monday], first.Runs.Concat(second.Runs).Select(StartedAt));
+        Assert.Empty(second.NextPageToken);
+    }
+
+    [Fact]
+    public async Task A_page_token_that_is_not_one_the_service_gave_is_refused()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+
+        var error = await Assert.ThrowsAsync<Grpc.Core.RpcException>(() => ListAsync(service, new ListRunsRequest { PageToken = "nonsense" }));
+
+        Assert.Equal(Grpc.Core.StatusCode.InvalidArgument, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task Filtered_pages_hold_only_the_callers_own_runs_for_a_standard_user_and_everyones_for_an_administrator()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await PlantAsync(service,
+            Run(Monday, nas: true),
+            Run(Monday.AddHours(1), nas: true, owner: OtherSid),
+            Run(Monday.AddHours(2), nas: true, owner: OtherSid),
+            Run(Monday.AddHours(3), nas: true));
+
+        var first = await ListAsync(service, new ListRunsRequest { Repository = "nas", Limit = 1 });
+        var rest = await ListAsync(service, new ListRunsRequest { Repository = "nas", PageToken = first.NextPageToken });
+        var owners = first.Runs.Concat(rest.Runs).Select(r => r.OwnerSid).ToList();
+
+        Assert.Equal(Elevation.IsElevated ? [Me, OtherSid, OtherSid, Me] : [Me, Me], owners);
+    }
+
+    [Fact]
+    public async Task A_standard_user_cannot_read_another_accounts_run_or_its_warnings()
+    {
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
+        await using var service = await ServiceTestHost.StartAsync();
+        var theirs = Run(Monday, owner: OtherSid);
+        await PlantAsync(service, theirs);
+
+        var error = await Assert.ThrowsAsync<Grpc.Core.RpcException>(() => service.RunsClient().GetAsync(
+            new GetRunRequest { RunId = theirs.Id.ToString(), WarningLimit = 10 }, cancellationToken: Ct).ResponseAsync);
+
+        Assert.Equal(Grpc.Core.StatusCode.PermissionDenied, error.StatusCode);
+    }
+
     private static DateTimeOffset StartedAt(RunInfo run) => run.StartedAt.ToDateTimeOffset();
 
     private static async Task<ListRunsReply> ListAsync(ServiceTestHost service, ListRunsRequest request) =>

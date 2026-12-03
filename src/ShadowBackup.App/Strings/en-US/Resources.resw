@@ -201,6 +201,12 @@
   <data name="Home_Waiting_Conditions" xml:space="preserve">
     <value>Waiting for its conditions</value>
   </data>
+  <data name="Home_BackUpNow_Name" xml:space="preserve">
+    <value>Back up {0} now</value>
+  </data>
+  <data name="Home_CancelRun_Name" xml:space="preserve">
+    <value>Cancel: {0}</value>
+  </data>
   <data name="Home_Owner" xml:space="preserve">
     <value>Owner: {0}</value>
   </data>

@@ -257,7 +257,10 @@ public sealed class EventFeedTests : IDisposable
     private async Task<(EventFeed Feed, EventSnapshot Snapshot)> WatchWhileAnotherAccountsPlanRunsAsync(ScheduledService service)
     {
         await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
-        await CreatePlanAsync(service.Host, "Mine", "--every", "30m");
+        var mine = _temp.Combine("Mine");
+        Directory.CreateDirectory(mine);
+        File.WriteAllText(Path.Combine(mine, "a.txt"), "Mine");
+        await service.CliActAsync("plan", "create", "Mine", mine, "--repo", "laptop", "--every", "30m");
         var repository = (await service.Host.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories[0];
         await using (var db = StateDatabase.Open(service.Host.DataDirectory))
         {

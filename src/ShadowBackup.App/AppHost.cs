@@ -55,6 +55,7 @@ internal static class AppHost
         services.AddSingleton<IClipboard, WindowsClipboard>();
         services.AddSingleton<ILauncher, ShellLauncher>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<HomeViewModel>();
         services.AddSingleton<ShellViewModel>();
         return builder.Build();
     }

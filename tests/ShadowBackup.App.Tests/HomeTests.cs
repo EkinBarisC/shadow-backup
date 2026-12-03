@@ -133,7 +133,12 @@ public sealed class HomeTests : IDisposable
     {
         await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
         await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
-        await CreatePlanAsync(service.Host, "Docs", "--every", "30m", "--not-on-battery");
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+
+        // Through the scheduler's pass, so its timer for the plan is set before time moves.
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--every", "30m", "--not-on-battery");
         await using var app = await TestApp.StartAsync(service.Host);
         var docs = await PlanAsync(app, "Docs");
         var scheduled = await app.OnUi(() => (docs.NextRun, docs.IsWaiting));

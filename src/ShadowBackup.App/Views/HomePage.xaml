@@ -1,11 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A placeholder until its M3 ticket builds the screen. -->
 <Page
     x:Class="ShadowBackup.App.Views.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Padding="24" Spacing="12">
-        <TextBlock x:Uid="HomeTitle" Style="{StaticResource TitleTextBlockStyle}" />
-        <TextBlock x:Uid="PlaceholderText" />
-    </StackPanel>
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ShadowBackup.App.Views"
+    xmlns:vm="using:ShadowBackup.App.ViewModels">
+    <ScrollViewer>
+        <StackPanel Padding="24" Spacing="16" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock x:Uid="HomeTitle" Style="{StaticResource TitleTextBlockStyle}" />
+
+            <!-- One overall status: its icon and colour repeat what its title says, never replace it. -->
+            <InfoBar
+                IsClosable="False"
+                IsOpen="True"
+                AutomationProperties.LiveSetting="Polite"
+                Severity="{x:Bind local:HomePage.SeverityOf(ViewModel.Status), Mode=OneWay}"
+                Title="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                Message="{x:Bind ViewModel.StatusDetail, Mode=OneWay}" />
+
+            <InfoBar
+                IsClosable="False"
+                Severity="Error"
+                IsOpen="{x:Bind local:HomePage.HasText(ViewModel.ErrorMessage), Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasAttention, Mode=OneWay}">
+                <TextBlock x:Uid="HomeAttentionHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Attention}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AttentionItem">
+                            <TextBlock Margin="0,4" TextWrapping="Wrap" Text="{x:Bind Text}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasRuns, Mode=OneWay}">
+                <TextBlock x:Uid="HomeRunsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Runs}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HomeRunItem">
+                            <Grid Margin="0,4" ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.LiveSetting="Polite">
+                                        <TextBlock Text="{x:Bind FilesText, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind BytesText, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind CurrentPath, Mode=OneWay}" />
+                                    <ProgressBar IsIndeterminate="True" />
+                                </StackPanel>
+                                <Button
+                                    x:Uid="CancelRunButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    AutomationProperties.Name="{x:Bind CancelName, Mode=OneWay}"
+                                    Command="{x:Bind CancelCommand}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <TextBlock x:Uid="HomePlansHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Plans}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HomePlanItem">
+                        <Grid Margin="0,4" ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind LastSuccess, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind NextRun, Mode=OneWay}" />
+                                <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind Waiting, Mode=OneWay}" Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
+                            </StackPanel>
+                            <Button
+                                x:Uid="BackUpNowButton"
+                                Grid.Column="1"
+                                VerticalAlignment="Top"
+                                AutomationProperties.Name="{x:Bind BackUpNowName, Mode=OneWay}"
+                                Command="{x:Bind BackUpNowCommand}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
 </Page>

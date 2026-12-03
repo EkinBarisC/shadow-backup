@@ -53,12 +53,17 @@ public sealed partial class HomePlanItem : ObservableObject
     [ObservableProperty]
     public partial RunStatus? LastRunStatus { get; private set; }
 
+    /// <summary>The accessible name of its "Back up now" button, which says which plan.</summary>
+    [ObservableProperty]
+    public partial string BackUpNowName { get; private set; } = string.Empty;
+
     /// <summary>Starts a backup of the plan now.</summary>
     public IAsyncRelayCommand BackUpNowCommand { get; }
 
     internal void Update(PlanInfo plan, bool running, string? owner, IStrings strings, TimeZoneInfo zone)
     {
         Name = plan.Definition.Name;
+        BackUpNowName = strings.Format("Home_BackUpNow_Name", Name);
         Owner = owner ?? string.Empty;
         ShowsOwner = owner is not null;
         LastSuccess = plan.LastSucceededAt is { } succeeded
@@ -128,6 +133,10 @@ public sealed partial class HomeRunItem : ObservableObject
     [ObservableProperty]
     public partial string CurrentPath { get; private set; } = string.Empty;
 
+    /// <summary>The accessible name of its cancel button, which says which run.</summary>
+    [ObservableProperty]
+    public partial string CancelName { get; private set; } = string.Empty;
+
     /// <summary>Asks the service to cancel the run.</summary>
     public IAsyncRelayCommand CancelCommand { get; }
 
@@ -137,6 +146,7 @@ public sealed partial class HomeRunItem : ObservableObject
         Owner = owner ?? string.Empty;
         ShowsOwner = owner is not null;
         Title = TitleOf(run, strings);
+        CancelName = strings.Format("Home_CancelRun_Name", Title);
         var (files, bytes, path) = live.Progress switch
         {
             { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: var backup } => (backup.Files, backup.BytesRead, backup.CurrentPath),

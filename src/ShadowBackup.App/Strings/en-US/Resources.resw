@@ -127,6 +127,142 @@
   <data name="RestoreTitle.Text" xml:space="preserve">
     <value>Restore</value>
   </data>
+
+  <!-- Restore (view) -->
+  <data name="RestoreRepositoryBox.Header" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="RestorePlanBox.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="RestoreRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="RestoreTimelineList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Snapshots by day</value>
+  </data>
+  <data name="RestoreIndexBuilding.Text" xml:space="preserve">
+    <value>This snapshot is still being indexed, so folders open more slowly.</value>
+  </data>
+  <data name="RestoreTreeItems.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Files and folders in the snapshot</value>
+  </data>
+  <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Expand or collapse</value>
+  </data>
+  <data name="RestoreChangedMarker.Text" xml:space="preserve">
+    <value>Changed</value>
+  </data>
+  <data name="RestoreOriginalSwitch.Header" xml:space="preserve">
+    <value>Restore to the original location</value>
+  </data>
+  <data name="RestoreTargetBox.Header" xml:space="preserve">
+    <value>Or restore into this folder</value>
+  </data>
+  <data name="RestoreBrowseButton.Content" xml:space="preserve">
+    <value>Choose folder</value>
+  </data>
+  <data name="RestoreConflictBox.Header" xml:space="preserve">
+    <value>When a file already exists</value>
+  </data>
+  <data name="RestorePermissionsSwitch.Header" xml:space="preserve">
+    <value>Restore permissions (owner and access rules)</value>
+  </data>
+  <data name="RestoreButton.Content" xml:space="preserve">
+    <value>Restore selected</value>
+  </data>
+  <data name="RestoreCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RestoreOpenFolderButton.Content" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+
+  <!-- Restore (ViewModel text) -->
+  <data name="Restore_AllPlans" xml:space="preserve">
+    <value>All snapshots</value>
+  </data>
+  <data name="Restore_LoadFailed" xml:space="preserve">
+    <value>Could not read the snapshots: {0}</value>
+  </data>
+  <data name="Restore_BrowseFailed" xml:space="preserve">
+    <value>Could not read the snapshot: {0}</value>
+  </data>
+  <data name="Restore_LoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="Restore_Conflict_KeepBoth" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="Restore_Conflict_Skip" xml:space="preserve">
+    <value>Skip</value>
+  </data>
+  <data name="Restore_Conflict_Overwrite" xml:space="preserve">
+    <value>Overwrite</value>
+  </data>
+  <data name="Restore_NoOriginalLocation" xml:space="preserve">
+    <value>{0} was backed up as a whole drive, so it has no original folder to go back into. Restore it to a folder you choose.</value>
+  </data>
+  <data name="Restore_RunFailed" xml:space="preserve">
+    <value>The restore failed: {0}</value>
+  </data>
+  <data name="Restore_NoEnd" xml:space="preserve">
+    <value>The service stopped answering before the restore ended.</value>
+  </data>
+  <data name="Restore_Cancelled" xml:space="preserve">
+    <value>The restore was cancelled.</value>
+  </data>
+  <data name="Restore_Progress" xml:space="preserve">
+    <value>{0:N0} of {1:N0} files: {2}</value>
+  </data>
+  <data name="Restore_Done_File" xml:space="preserve">
+    <value>Restored 1 file ({0}) to {1}.</value>
+  </data>
+  <data name="Restore_Done_Files" xml:space="preserve">
+    <value>Restored {0:N0} files ({1}) to {2}.</value>
+  </data>
+  <data name="Restore_Skipped_File" xml:space="preserve">
+    <value>1 file already there was skipped.</value>
+  </data>
+  <data name="Restore_Skipped_Files" xml:space="preserve">
+    <value>{0:N0} files already there were skipped.</value>
+  </data>
+  <data name="Restore_Damaged" xml:space="preserve">
+    <value>{0:N0} could not be restored because their data in the repository is damaged.</value>
+  </data>
+  <data name="Restore_Warnings" xml:space="preserve">
+    <value>See Activity for {0:N0} warnings.</value>
+  </data>
+  <data name="Restore_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Restore_Yesterday" xml:space="preserve">
+    <value>Yesterday</value>
+  </data>
+  <data name="Restore_Outcome_Succeeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="Restore_Outcome_CompletedWithWarnings" xml:space="preserve">
+    <value>Completed with warnings</value>
+  </data>
+  <data name="Restore_SnapshotSize" xml:space="preserve">
+    <value>{0} new</value>
+  </data>
+  <data name="Restore_Size_Bytes" xml:space="preserve">
+    <value>{0:N0} bytes</value>
+  </data>
+  <data name="Restore_Size_KB" xml:space="preserve">
+    <value>{0:0.#} KB</value>
+  </data>
+  <data name="Restore_Size_MB" xml:space="preserve">
+    <value>{0:0.#} MB</value>
+  </data>
+  <data name="Restore_Size_GB" xml:space="preserve">
+    <value>{0:0.#} GB</value>
+  </data>
+  <data name="Restore_Size_TB" xml:space="preserve">
+    <value>{0:0.#} TB</value>
+  </data>
   <data name="ActivityTitle.Text" xml:space="preserve">
     <value>Activity</value>
   </data>

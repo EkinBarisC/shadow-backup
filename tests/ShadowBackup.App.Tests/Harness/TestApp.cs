@@ -49,6 +49,15 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The "save as" picker the user answers through.</summary>
     public ScriptedSaveFilePicker SaveFilePicker { get; } = new();
 
+    /// <summary>The Restore screen (timeline, browser, restore), on a clock in a fixed time zone (<see cref="ZonedClock.Istanbul"/>).</summary>
+    public RestoreViewModel Restore { get; private set; } = null!;
+
+    /// <summary>The file and folder pickers the user answers through.</summary>
+    public ScriptedPickers Pickers { get; } = new();
+
+    /// <summary>What the app opened with the default app (a restored folder, a file).</summary>
+    public RecordingLauncher Launcher { get; } = new();
+
     /// <summary>The app's own log folder (a temp folder; <c>%LocalAppData%\ShadowBackup\logs</c> in the app).</summary>
     public string AppLogsDirectory => _appLogs.Path;
 
@@ -93,6 +102,7 @@ internal sealed class TestApp : IAsyncDisposable
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
                 app.Activity = new ActivityViewModel(session, strings, clipboard, app.SaveFilePicker);
+                app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, ZonedClock.Istanbul);
                 return app;
             });
         }

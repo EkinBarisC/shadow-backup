@@ -84,6 +84,8 @@ internal static class AppHost
         services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());
         services.AddSingleton<TrayViewModel>();
         services.AddSingleton<ToastNotifier>();
+        services.AddSingleton<ISessionInput, SessionInput>();
+        services.AddSingleton<IdleReporter>();
         return builder.Build();
     }
 

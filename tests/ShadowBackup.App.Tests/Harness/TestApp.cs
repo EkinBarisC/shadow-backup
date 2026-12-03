@@ -72,6 +72,9 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The tray's toasts.</summary>
     public ToastNotifier Toasts { get; private init; } = null!;
 
+    /// <summary>The tray's idle reports; <see langword="null"/> unless the test gave the session's input.</summary>
+    public IdleReporter? IdleReporter { get; private init; }
+
     /// <summary>The Restore screen (timeline, browser, restore), on a clock in a fixed time zone (<see cref="ZonedClock.Istanbul"/>).</summary>
     public RestoreViewModel Restore { get; private set; } = null!;
 
@@ -106,17 +109,23 @@ internal sealed class TestApp : IAsyncDisposable
     };
 
     /// <summary>The app connected to <paramref name="service"/>; <paramref name="configure"/> adjusts the session's options.</summary>
-    public static Task<TestApp> StartAsync(ServiceTestHost service, Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null, TimeProvider? clock = null, MemorySettingsStore? settings = null)
+    public static Task<TestApp> StartAsync(
+        ServiceTestHost service,
+        Func<ServiceSessionOptions, ServiceSessionOptions>? configure = null,
+        TimeProvider? clock = null,
+        MemorySettingsStore? settings = null,
+        FakeSessionInput? input = null)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options), clock, settings);
+        return StartAsync(configure is null ? options : configure(options), clock, settings, input);
     }
 
     /// <summary>
     /// The app with a session started from <paramref name="options"/>; the tray and its toasts run on
     /// <paramref name="clock"/> (the system clock when <see langword="null"/>), with the app's <paramref name="settings"/> (new ones when <see langword="null"/>).
+    /// With the session's <paramref name="input"/> the tray also sends idle reports, on <paramref name="clock"/>; without, it sends none.
     /// </summary>
-    public static async Task<TestApp> StartAsync(ServiceSessionOptions options, TimeProvider? clock = null, MemorySettingsStore? settings = null)
+    public static async Task<TestApp> StartAsync(ServiceSessionOptions options, TimeProvider? clock = null, MemorySettingsStore? settings = null, FakeSessionInput? input = null)
     {
         var ui = new UiThread();
         try
@@ -137,6 +146,7 @@ internal sealed class TestApp : IAsyncDisposable
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 var trayIcon = new RecordingTray();
                 var tray = new TrayViewModel(session, strings, trayIcon, home, settingsStore, appClock);
+                var idleReporter = input is null ? null : new IdleReporter(session, input, appClock);
                 session.Start();
                 var app = new TestApp(ui, session, notifications, shell, home)
                 {
@@ -147,6 +157,7 @@ internal sealed class TestApp : IAsyncDisposable
                     Toasts = toasts,
                     TrayIcon = trayIcon,
                     Tray = tray,
+                    IdleReporter = idleReporter,
                 };
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
@@ -198,6 +209,11 @@ internal sealed class TestApp : IAsyncDisposable
     {
         await Ui.InvokeAsync(Toasts.Dispose);
         await Ui.InvokeAsync(Tray.Dispose);
+        if (IdleReporter is { } idleReporter)
+        {
+            await Ui.InvokeAsync(idleReporter.Dispose);
+        }
+
         await Session.DisposeAsync();
         Ui.Dispose();
         _appLogs.Dispose();

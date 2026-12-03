@@ -364,6 +364,15 @@
   <data name="PlanEditorNotOnMetered.Content" xml:space="preserve">
     <value>Not on a metered connection (cloud destinations)</value>
   </data>
+  <data name="PlanEditorWaitForIdle.Content" xml:space="preserve">
+    <value>Wait until I'm not using the PC (needs the tray app)</value>
+  </data>
+  <data name="PlanEditorIdleMinutes.Header" xml:space="preserve">
+    <value>Idle for (minutes)</value>
+  </data>
+  <data name="PlanEditorIdleMaxWaitMinutes.Header" xml:space="preserve">
+    <value>Start anyway after (minutes)</value>
+  </data>
   <data name="PlanEditorRetentionLabel.Text" xml:space="preserve">
     <value>Keep snapshots</value>
   </data>

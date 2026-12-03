@@ -16,6 +16,7 @@ namespace ShadowBackup.App.Tests;
 public sealed class RestoreTests : IDisposable
 {
     private const string Password = "correct horse battery staple";
+    private const string OtherSid = "S-1-5-21-1111111111-2222222222-3333333333-1001";
 
     private readonly TempDirectory _temp = new();
 
@@ -67,6 +68,70 @@ public sealed class RestoreTests : IDisposable
                 "2026-11-01: " + planned[1][..8] + " 23:00, " + planned[0][..8] + " 12:00",
             ],
             await app.OnUi(() => Timeline(app.Restore)));
+    }
+
+    [Fact]
+    public async Task A_standard_user_sees_only_their_own_snapshots_and_an_administrator_sees_every_one()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        var mine = await BackUpAsync(service, source);
+        var theirs = await PlantSnapshotAsync(source, OtherSid);
+        var unowned = await PlantSnapshotAsync(source, ownerSid: null);
+
+        await using var app = await StartAppAsync(service);
+
+        var shown = await app.OnUi(() => app.Restore.Timeline.SelectMany(d => d.Snapshots).Select(s => s.Id).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(
+            Elevation.IsElevated ? new[] { mine, theirs, unowned }.Order(StringComparer.Ordinal) : [mine],
+            shown);
+    }
+
+    [Fact]
+    public async Task Expanding_a_large_folder_inserts_its_children_a_page_at_a_time_below_it()
+    {
+        await using var service = await StartServiceAsync();
+        var big = _temp.Combine("Big");
+        Directory.CreateDirectory(Path.Combine(big, "sub"));
+        for (var i = 0; i < 1234; i++)
+        {
+            File.WriteAllText(Path.Combine(big, $"f{i:0000}.txt"), new string('x', i % 7));
+        }
+
+        await BackUpAsync(service, big);
+        var expected = Directory.EnumerateFileSystemEntries(big).Select(e => Path.GetFileName(e)!).Order(StringComparer.Ordinal).ToList();
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.OnUi(() => tree.PageSize = 500);
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the snapshot's top level is shown");
+
+        var root = await app.OnUi(() => tree.Rows[0]);
+        Assert.Equal(("Big", true, 0), (root.Name, root.IsFolder, root.Depth));
+        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(root));
+
+        // The first page sits below the folder, one level deeper, followed by a row that loads the next page.
+        var rows = await app.OnUi(() => tree.Rows.ToList());
+        Assert.Equal(1 + 500 + 1, rows.Count);
+        Assert.True(root.IsExpanded);
+        Assert.Equal(expected.Take(500), rows.Skip(1).Take(500).Select(r => r.Name));
+        Assert.All(rows.Skip(1), r => Assert.Equal(1, r.Depth));
+        Assert.True(rows[^1].IsMore);
+        var f0006 = rows.Single(r => r.Name == "f0006.txt");
+        Assert.Equal((6L, "6 bytes", @"Big\f0006.txt", false), (f0006.Size, f0006.SizeText, f0006.Path, f0006.IsFolder));
+        Assert.Equal(File.GetLastWriteTimeUtc(Path.Combine(big, "f0006.txt")), f0006.Modified!.Value.UtcDateTime);
+        Assert.True(f0006.IsChanged);
+
+        while (await app.OnUi(() => tree.Rows[^1].IsMore))
+        {
+            await await app.OnUi(() => tree.LoadMoreCommand.ExecuteAsync(tree.Rows[^1]));
+        }
+
+        Assert.Equal(expected, await app.OnUi(() => tree.Rows.Skip(1).Select(r => r.Name).ToList()));
+
+        // Collapsing takes the children out again.
+        await await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(root));
+        Assert.Equal([root], await app.OnUi(() => tree.Rows.ToList()));
+        Assert.False(root.IsExpanded);
     }
 
     private static List<string> Timeline(RestoreViewModel restore) =>
@@ -128,6 +193,15 @@ public sealed class RestoreTests : IDisposable
 
         await repository.Backend.DeleteAsync(RepositoryLayout.SnapshotName(id), Ct);
         return ids;
+    }
+
+    /// <summary>A snapshot of <paramref name="source"/> owned by <paramref name="ownerSid"/> (or unowned), written directly into the repository.</summary>
+    private async Task<string> PlantSnapshotAsync(string source, string? ownerSid)
+    {
+        using var repository = await Repository.OpenAsync(new LocalFileSystemBackend(RepositoryPath), Credential.FromPassword(Password), Ct);
+        repository.FileSystem = Windows.WindowsFileSystemMetadata.Instance;
+        var result = await repository.BackupAsync(new BackupRequest([source]) { OwnerSid = ownerSid, ForceReread = true }, Ct);
+        return result.SnapshotId ?? throw new InvalidOperationException($"The planted backup ended {result.Outcome}: {result.Error}");
     }
 
     private string CreateSource(string name)

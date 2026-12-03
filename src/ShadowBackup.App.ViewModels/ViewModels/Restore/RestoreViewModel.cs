@@ -37,12 +37,16 @@ public sealed partial class RestoreViewModel : ObservableObject
         _allPlans = new PlanChoice(null, strings.Text("Restore_AllPlans"));
         Plans.Add(_allPlans);
         _selectedPlan = _allPlans;
+        Tree = new SnapshotTree(session, strings, time);
         _session.PropertyChanged += OnSessionChanged;
         if (_session.State == ServiceConnectionState.Connected)
         {
             RefreshCommand.Execute(null);
         }
     }
+
+    /// <summary>The selected snapshot, as a flattened tree; what is checked there is what a restore restores.</summary>
+    public SnapshotTree Tree { get; }
 
     /// <summary>The registered repositories.</summary>
     public ObservableCollection<RepositoryChoice> Repositories { get; } = [];
@@ -137,6 +141,14 @@ public sealed partial class RestoreViewModel : ObservableObject
             }
 
             _ = LoadTimelineAsync();
+        }
+    }
+
+    partial void OnSelectedSnapshotChanged(TimelineSnapshot? value)
+    {
+        if (SelectedRepository is { } repository)
+        {
+            _ = Tree.ShowAsync(repository.Id, value?.Id);
         }
     }
 

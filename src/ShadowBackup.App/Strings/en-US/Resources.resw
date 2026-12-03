@@ -135,6 +135,12 @@
   <data name="Restore_LoadFailed" xml:space="preserve">
     <value>Could not read the snapshots: {0}</value>
   </data>
+  <data name="Restore_BrowseFailed" xml:space="preserve">
+    <value>Could not read the snapshot: {0}</value>
+  </data>
+  <data name="Restore_LoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
   <data name="Restore_Today" xml:space="preserve">
     <value>Today</value>
   </data>

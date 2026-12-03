@@ -20,6 +20,12 @@ service Snapshots {
   // once the snapshot is indexed; until then read from the repository, with index_building set.
   rpc Browse(BrowseSnapshotRequest) returns (BrowseSnapshotReply);
 
+  // The files and folders whose name matches a pattern, across the snapshots the caller may see. Any member may call
+  // it. Results stream in batches; each hit is one path of one repository, complete with every snapshot that holds it,
+  // and appears once in the stream. Served from the index cache; snapshots not indexed yet are read from the repository
+  // (slower, never wrong), with index_building set.
+  rpc Search(SearchSnapshotsRequest) returns (stream SearchSnapshotsReply);
+
   // Every distinct version (by content) of one file across the snapshots the caller may see (file_history.proto). Any
   // member may call it; snapshots the caller may not see are left out. Served from the index cache like Browse.
   rpc FileHistory(FileHistoryRequest) returns (FileHistoryReply);
@@ -122,4 +128,54 @@ message SnapshotEntry {
   // of the same host and sources), or that the previous snapshot lacks; also set when there is no previous snapshot.
   // Always false for folders and links.
   bool changed = 6;
+}
+
+message SearchSnapshotsRequest {
+  // The name to look for: a substring of the name, or with '*' (any run of characters) or '?' (one character) a
+  // pattern the whole name must match. Case-insensitive, and the Turkish dotted and dotless i (I, i, İ, ı) are one
+  // letter, so a search finds a name in either spelling.
+  string pattern = 1;
+  // The registered repository's name or ID; empty for every registered repository.
+  string repository = 2;
+  // Only snapshots of this plan (name or ID); empty for any.
+  string plan = 3;
+  // Only entries inside this folder (a path inside the snapshot, as in Browse; case-insensitive); empty for anywhere.
+  string folder = 4;
+  // Only snapshots taken at or after this time.
+  google.protobuf.Timestamp from = 5;
+  // Only snapshots taken before this time.
+  google.protobuf.Timestamp to = 6;
+  // Only entries of this type; unspecified for any.
+  SnapshotEntryType type = 7;
+}
+
+message SearchSnapshotsReply {
+  repeated SearchHit hits = 1;
+  // Some snapshot searched is not in the index cache yet, so it was read from the repository (slower, never wrong).
+  bool index_building = 2;
+  // Registered repositories that could not be opened, by name: a search of every repository skips them.
+  repeated string unavailable_repositories = 3;
+}
+
+// One path of one repository whose name matches, with every snapshot that holds it there.
+message SearchHit {
+  // The repository's ID.
+  string repository_id = 1;
+  // The path inside the snapshots, as in Browse.
+  string path = 2;
+  // The type in the newest snapshot that holds it.
+  SnapshotEntryType type = 3;
+  // Oldest first.
+  repeated SearchOccurrence occurrences = 4;
+}
+
+// A snapshot that holds a search hit, with the entry as it is there.
+message SearchOccurrence {
+  // The snapshot's full ID.
+  string snapshot_id = 1;
+  google.protobuf.Timestamp time = 2;
+  SnapshotEntryType type = 3;
+  // A file's size; unset for folders and links.
+  optional int64 size = 4;
+  google.protobuf.Timestamp mtime = 5;
 }

@@ -571,6 +571,97 @@
   <data name="Restore_Size_TB" xml:space="preserve">
     <value>{0:0.#} TB</value>
   </data>
+
+  <!-- Restore search (view) -->
+  <data name="RestoreSearchOpenButton.Content" xml:space="preserve">
+    <value>Search snapshots</value>
+  </data>
+  <data name="RestoreSearchQueryBox.Header" xml:space="preserve">
+    <value>File or folder name (* and ? match any characters)</value>
+  </data>
+  <data name="RestoreSearchQueryBox.PlaceholderText" xml:space="preserve">
+    <value>budget*.xlsx</value>
+  </data>
+  <data name="RestoreSearchButton.Content" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="RestoreSearchCancelButton.Content" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="RestoreSearchRepositoryBox.Header" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="RestoreSearchPlanBox.Header" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="RestoreSearchTypeBox.Header" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="RestoreSearchFolderBox.Header" xml:space="preserve">
+    <value>In folder</value>
+  </data>
+  <data name="RestoreSearchFromPicker.Header" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="RestoreSearchToPicker.Header" xml:space="preserve">
+    <value>To</value>
+  </data>
+  <data name="RestoreSearchIndexBuilding.Text" xml:space="preserve">
+    <value>Some snapshots are still being indexed, so the search is slower.</value>
+  </data>
+  <data name="RestoreSearchResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search results</value>
+  </data>
+  <data name="RestoreSearchVersionsButton.Content" xml:space="preserve">
+    <value>Snapshots</value>
+  </data>
+  <data name="RestoreSearchVersionsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Snapshots that hold it</value>
+  </data>
+
+  <!-- Restore search (ViewModel text) -->
+  <data name="Restore_Search_AllRepositories" xml:space="preserve">
+    <value>All repositories</value>
+  </data>
+  <data name="Restore_Search_AllPlans" xml:space="preserve">
+    <value>All plans</value>
+  </data>
+  <data name="Restore_Search_AnyType" xml:space="preserve">
+    <value>Files and folders</value>
+  </data>
+  <data name="Restore_Search_Files" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="Restore_Search_Folders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="Restore_Search_Searching" xml:space="preserve">
+    <value>Searching…</value>
+  </data>
+  <data name="Restore_Search_NoResults" xml:space="preserve">
+    <value>No results</value>
+  </data>
+  <data name="Restore_Search_OneResult" xml:space="preserve">
+    <value>1 result</value>
+  </data>
+  <data name="Restore_Search_Results" xml:space="preserve">
+    <value>{0:N0} results</value>
+  </data>
+  <data name="Restore_Search_InOneSnapshot" xml:space="preserve">
+    <value>In 1 snapshot, {0}</value>
+  </data>
+  <data name="Restore_Search_InSnapshots" xml:space="preserve">
+    <value>In {0:N0} snapshots, newest {1}</value>
+  </data>
+  <data name="Restore_Search_Unavailable" xml:space="preserve">
+    <value>Not searched, because they could not be opened: {0}</value>
+  </data>
+  <data name="Restore_Search_Failed" xml:space="preserve">
+    <value>The search failed: {0}</value>
+  </data>
+  <data name="Restore_Search_OpenFailed" xml:space="preserve">
+    <value>{0} is no longer in that snapshot, or the snapshot is gone.</value>
+  </data>
   <data name="ActivityTitle.Text" xml:space="preserve">
     <value>Activity</value>
   </data>

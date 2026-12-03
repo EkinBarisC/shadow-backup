@@ -1,4 +1,5 @@
 using ShadowBackup.App.Tests.Harness;
+using ShadowBackup.App.ViewModels;
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.State;
 
@@ -186,12 +187,13 @@ public sealed class ActivityTests
     public void Every_kind_status_and_trigger_has_words()
     {
         var strings = new ReswStrings();
+        string[] triggers = ["manual", "schedule", "catch-up", "drive-connect", "retention", "something-new"];
 
         Assert.All(System.Enum.GetValues<RunKind>(), kind => Assert.NotEmpty(RunText.Kind(strings, kind)));
         Assert.All(System.Enum.GetValues<RunStatus>(), status => Assert.NotEmpty(RunText.Outcome(strings, status)));
         Assert.Equal(
             ["Manual", "Scheduled", "Catch-up", "Drive connected", "Retention", "something-new"],
-            new[] { "manual", "schedule", "catch-up", "drive-connect", "retention", "something-new" }.Select(t => RunText.Trigger(strings, t)));
+            triggers.Select(t => RunText.Trigger(strings, t)));
     }
 
     [Fact]

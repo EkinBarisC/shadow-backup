@@ -25,7 +25,13 @@ internal static class Refusals
     public static RpcException WithCode(this RpcException refusal, string code, params string[] args)
     {
         ArgumentNullException.ThrowIfNull(refusal);
-        ErrorDetailTrailer.With(refusal.Trailers, code, args);
-        return refusal;
+        // The trailers of an exception built without any are the shared, read-only Metadata.Empty: copy them.
+        var trailers = new Metadata();
+        foreach (var entry in refusal.Trailers)
+        {
+            trailers.Add(entry);
+        }
+
+        return new RpcException(refusal.Status, ErrorDetailTrailer.With(trailers, code, args));
     }
 }

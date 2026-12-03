@@ -364,6 +364,15 @@
   <data name="PlanEditorNotOnMetered.Content" xml:space="preserve">
     <value>Not on a metered connection (cloud destinations)</value>
   </data>
+  <data name="PlanEditorWaitForIdle.Content" xml:space="preserve">
+    <value>Wait until I'm not using the PC (needs the tray app)</value>
+  </data>
+  <data name="PlanEditorIdleMinutes.Header" xml:space="preserve">
+    <value>Idle for (minutes)</value>
+  </data>
+  <data name="PlanEditorIdleMaxWaitMinutes.Header" xml:space="preserve">
+    <value>Start anyway after (minutes)</value>
+  </data>
   <data name="PlanEditorRetentionLabel.Text" xml:space="preserve">
     <value>Keep snapshots</value>
   </data>
@@ -1823,5 +1832,8 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Service_NewPasswordEmpty" xml:space="preserve">
     <value>The new password must not be empty.</value>
+  </data>
+  <data name="Service_NoIdleReporter" xml:space="preserve">
+    <value>The plan waits until you are idle, but no tray app reported for your account (for example, you were signed out), so the run started without waiting.</value>
   </data>
 </root>

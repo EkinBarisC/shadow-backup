@@ -42,6 +42,9 @@ public static class ServiceMessageCodes
     public const string ReadLiveNotLocal = "ReadLiveNotLocal";
     public const string ReadLive = "ReadLive";
 
+    /// <summary>A plan's run that waits for idle started without waiting: no tray app reported for its owner.</summary>
+    public const string NoIdleReporter = "NoIdleReporter";
+
     // A run's error: why it was Skipped, Interrupted or Failed.
 
     /// <summary>A plan's run waits for AC power.</summary>

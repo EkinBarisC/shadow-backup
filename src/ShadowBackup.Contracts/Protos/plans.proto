@@ -107,6 +107,15 @@ message PlanConditions {
   bool not_on_battery = 1;
   // Skip scheduled runs on a metered connection; applies to cloud destinations only.
   bool not_on_metered_connection = 2;
+  // Scheduled and catch-up runs wait until every session of the owner where the tray app reports (Presence.ReportIdle)
+  // has had no keyboard or mouse input for idle_minutes. With no session reporting, the run starts at once with a
+  // warning. Manual runs never wait (ADR 0020).
+  bool wait_for_idle = 3;
+  // How long the owner must be idle; 0 when saving means the default, 10. Saved plans always have it set.
+  uint32 idle_minutes = 4;
+  // How long a run waits for idle at most, from when it came due, before it starts anyway; 0 when saving means the
+  // default, 240 (4 hours). Saved plans always have it set.
+  uint32 idle_max_wait_minutes = 5;
 }
 
 // RetentionPolicy is defined in runs.proto (forget runs use it too).

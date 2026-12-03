@@ -159,6 +159,9 @@ internal sealed class RunRecord : IOwned
     /// <summary>What started it: <c>manual</c> for a client's request.</summary>
     public required string Trigger { get; set; }
 
+    /// <summary>More about what started it, for history (a run that waited for idle as long as its plan allows); <see langword="null"/> for nothing more.</summary>
+    public string? TriggerDetails { get; set; }
+
     /// <summary>The SID of the account it belongs to: the caller who started it, or the plan owner.</summary>
     public required string OwnerSid { get; set; }
 
@@ -317,6 +320,18 @@ internal sealed class PlanRecord : IOwned
     /// <summary>Condition: scheduled runs into a cloud destination wait on a metered connection (no effect until M5).</summary>
     public bool NotOnMeteredConnection { get; set; }
 
+    /// <summary>
+    /// Condition (ADR 0020): scheduled and catch-up runs wait until every session of the owner where the tray app reports
+    /// has been idle for <see cref="IdleMinutes"/>, for at most <see cref="IdleMaxWaitMinutes"/>.
+    /// </summary>
+    public bool WaitForIdle { get; set; }
+
+    /// <summary>How long the owner must have been idle for a run waiting for idle to start.</summary>
+    public int IdleMinutes { get; set; } = DefaultIdleMinutes;
+
+    /// <summary>How long a run waits for idle at most, from when it came due, before it starts anyway.</summary>
+    public int IdleMaxWaitMinutes { get; set; } = DefaultIdleMaxWaitMinutes;
+
     // The retention policy (Core RetentionPolicy): null is unlimited, 0 turns a rule off.
     public int? KeepLast { get; set; }
 
@@ -337,6 +352,12 @@ internal sealed class PlanRecord : IOwned
     public bool Paused { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The idle time a plan waits for unless it says otherwise (ADR 0020).</summary>
+    public const int DefaultIdleMinutes = 10;
+
+    /// <summary>The longest a run waits for idle unless its plan says otherwise: 4 hours (ADR 0020).</summary>
+    public const int DefaultIdleMaxWaitMinutes = 240;
 
     /// <summary>The retention policy as the engine takes it.</summary>
     public RetentionPolicy Retention => new()

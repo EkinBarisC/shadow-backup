@@ -68,7 +68,7 @@ public sealed class PlansTests : IDisposable
                 new PlanTrigger { Weekly = new WeeklyTrigger { MinuteOfDay = (8 * 60) + 15, Days = { Weekday.Monday, Weekday.Friday } } },
             ],
             plan.Definition.Triggers);
-        Assert.Equal(new PlanConditions { NotOnBattery = true }, plan.Definition.Conditions);
+        Assert.Equal(new PlanConditions { NotOnBattery = true, IdleMinutes = 10, IdleMaxWaitMinutes = 240 }, plan.Definition.Conditions);
         Assert.Equal(new Contracts.RetentionPolicy { KeepLast = 0, KeepHourly = 24, KeepDaily = 14, KeepWeekly = 12 }, plan.Definition.Retention);
         Assert.True(plan.Definition.IncludeCloudOnlyFiles);
 
@@ -108,6 +108,37 @@ public sealed class PlansTests : IDisposable
         var edited = await GetPlanAsync(service, plan.Id);
         Assert.Equal(("Documents", documents, 2, 3u), (edited.Definition.Name, string.Join("|", edited.Definition.Sources), edited.Definition.Triggers.Count, edited.Definition.Retention.KeepYearly));
         Assert.Equal(["Documents"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
+    }
+
+    [Fact]
+    public async Task Wait_until_idle_is_offered_with_the_default_idle_time_and_longest_wait_and_round_trips()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var documents = CreateSource("Documents");
+        await using var app = await TestApp.StartAsync(service);
+        app.Pickers.NextFolders.Enqueue(documents);
+
+        await app.OnUi(() => app.Plans.NewPlanAsync());
+        var editor = await app.OnUi(() => app.Plans.Editor!);
+        var offered = await app.OnUi(() => (editor.WaitForIdle, editor.IdleMinutes, editor.IdleMaxWaitMinutes));
+        await app.OnUi(async () =>
+        {
+            editor.Name = "Docs";
+            await editor.AddSourceAsync();
+            editor.WaitForIdle = true;
+            editor.IdleMinutes = 20;
+        });
+        Assert.True(await app.OnUi(() => app.Plans.SaveEditorAsync()), await app.OnUi(() => editor.ErrorMessage));
+        var plan = await GetPlanAsync(service, "Docs");
+        var row = await app.OnUi(() => Assert.Single(app.Plans.Plans));
+        await app.OnUi(() => app.Plans.EditAsync(row));
+        var edit = await app.OnUi(() => app.Plans.Editor!);
+        var loaded = await app.OnUi(() => (edit.WaitForIdle, edit.IdleMinutes, edit.IdleMaxWaitMinutes));
+
+        Assert.Equal((false, 10d, 240d), offered);
+        Assert.Equal(new PlanConditions { WaitForIdle = true, IdleMinutes = 20, IdleMaxWaitMinutes = 240 }, plan.Definition.Conditions);
+        Assert.Equal((true, 20d, 240d), loaded);
     }
 
     [Fact]

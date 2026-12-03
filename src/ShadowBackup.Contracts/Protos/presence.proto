@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+// Who is at the PC: what the wait-for-idle condition of plans is built on (ADR 0020). The service runs in session 0
+// and cannot see a user's keyboard and mouse, so the tray app in each user session reports them.
+service Presence {
+  // The tray app's Idle reports for its session: send one when the stream opens, every 30 seconds and whenever the
+  // idle time goes down (the user came back). While the stream is open, a reporter is present for the caller's account
+  // in that session; when it closes, the session no longer counts. The reports count for the calling account only.
+  // Any member may call it.
+  rpc ReportIdle(stream IdleReport) returns (ReportIdleReply);
+}
+
+message IdleReport {
+  // The Windows session the reporter runs in.
+  uint32 session_id = 1;
+  // How long the session has had no keyboard or mouse input, in whole seconds.
+  uint32 idle_seconds = 2;
+}
+
+message ReportIdleReply {}

@@ -32,6 +32,7 @@ internal sealed partial class PlanScheduler(
     MaintenanceScheduler maintenance,
     RunCoordinator coordinator,
     ISystemEvents system,
+    IIdleSource idle,
     PlanWaitingReasons waitingReasons,
     ServiceEvents events,
     TimeProvider time,
@@ -92,6 +93,7 @@ internal sealed partial class PlanScheduler(
     public Task StartAsync(CancellationToken cancellationToken)
     {
         system.Raised += OnSystemEvent;
+        idle.Changed += OnIdleChanged;
         _loop = Task.Run(() => LoopAsync(_stopping.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
@@ -99,6 +101,7 @@ internal sealed partial class PlanScheduler(
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         system.Raised -= OnSystemEvent;
+        idle.Changed -= OnIdleChanged;
         await _stopping.CancelAsync().ConfigureAwait(false);
         if (_loop is not null)
         {
@@ -111,6 +114,9 @@ internal sealed partial class PlanScheduler(
         _stopping.Dispose();
         _wake.Dispose();
     }
+
+    /// <summary>A tray app connected, reported or went away: runs waiting for idle are looked at again.</summary>
+    private void OnIdleChanged(object? sender, EventArgs e) => Wake();
 
     private void OnSystemEvent(object? sender, SystemEventArgs e)
     {
@@ -205,15 +211,16 @@ internal sealed partial class PlanScheduler(
             schedule.LastDueAt = TriggerSchedule.CountFrom(plan.Triggers, schedule.LastDueAt, now, zone);
             var next = TriggerSchedule.NextDue(plan.Triggers, schedule.LastDueAt, now, zone);
             var trigger = catchUp ? RunTrigger.CatchUp : RunTrigger.Schedule;
+            DateTimeOffset? lookAgainAt = null;
             if (next <= now)
             {
                 schedule.LastDueAt = now;
                 next = TriggerSchedule.NextDue(plan.Triggers, now, now, zone);
-                await RunOrHoldAsync(db, plan, repository, schedule, trigger, cancellationToken).ConfigureAwait(false);
+                lookAgainAt = await RunOrHoldAsync(db, plan, repository, schedule, trigger, cancellationToken).ConfigureAwait(false);
             }
             else if (connected.Contains(plan.RepositoryId) && plan.Triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect))
             {
-                await RunOrHoldAsync(db, plan, repository, schedule, RunTrigger.DriveConnect, cancellationToken).ConfigureAwait(false);
+                lookAgainAt = await RunOrHoldAsync(db, plan, repository, schedule, RunTrigger.DriveConnect, cancellationToken).ConfigureAwait(false);
             }
             else if (schedule.WaitingSince is not null)
             {
@@ -224,7 +231,7 @@ internal sealed partial class PlanScheduler(
                 }
                 else
                 {
-                    await RunOrHoldAsync(db, plan, repository, schedule, RunTrigger.Schedule, cancellationToken).ConfigureAwait(false);
+                    lookAgainAt = await RunOrHoldAsync(db, plan, repository, schedule, RunTrigger.Schedule, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -232,6 +239,11 @@ internal sealed partial class PlanScheduler(
             if (next < wakeAt)
             {
                 wakeAt = next.Value;
+            }
+
+            if (lookAgainAt < wakeAt)
+            {
+                wakeAt = lookAgainAt.Value;
             }
         }
 
@@ -296,9 +308,11 @@ internal sealed partial class PlanScheduler(
 
     /// <summary>
     /// A run of the plan is due: start it (or make it the running plan's follow-up), unless a condition holds it back,
-    /// in which case it is recorded once as Skipped and waits for the condition to clear.
+    /// in which case it is recorded once as Skipped and waits for the condition to clear, or it waits for its owner to
+    /// be idle (<see cref="WaitForIdle"/>). Returns when to look at a run waiting for idle again; <see langword="null"/>
+    /// when none waits for idle.
     /// </summary>
-    private async Task RunOrHoldAsync(
+    private async Task<DateTimeOffset?> RunOrHoldAsync(
         StateDbContext db, PlanRecord plan, RepositoryRegistration? repository, PlanScheduleRecord schedule, string trigger, CancellationToken cancellationToken)
     {
         var request = new PlanRun(plan.Id, trigger, RunPriority.Background, ScheduledLockWait);
@@ -321,7 +335,29 @@ internal sealed partial class PlanScheduler(
                 }
             }
 
-            return;
+            return null;
+        }
+
+        switch (WaitForIdle(plan, schedule, trigger))
+        {
+            case IdleWait.Waiting waiting:
+                if (waitingReasons.Of(plan.Id) != PlanWaitingReason.Idle)
+                {
+                    schedule.LastOutcome = "waiting for idle";
+                }
+
+                schedule.WaitingSince = waiting.Since;
+                waitingReasons.Set(plan.Id, PlanWaitingReason.Idle);
+                return waiting.LookAgainAt;
+            case IdleWait.NoReporter:
+                request = request with { Warnings = [new RunWarning(null, Contracts.ServiceMessageCodes.NoIdleReporter, NoIdleReporterWarning)] };
+                break;
+            case IdleWait.WaitedLongest waited:
+                request = request with
+                {
+                    TriggerDetails = $"Started without waiting longer for the owner to be idle: it waited {MinutesText(waited.For)}, the longest the plan allows.",
+                };
+                break;
         }
 
         schedule.WaitingSince = null;
@@ -335,7 +371,7 @@ internal sealed partial class PlanScheduler(
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted,
                 TaskScheduler.Default);
-            return;
+            return null;
         }
 
         // The run is recorded (and its start time taken) before the pass goes on.
@@ -349,12 +385,76 @@ internal sealed partial class PlanScheduler(
             schedule.LastOutcome = $"not started: {ex.Message}";
             LogNotRunnable(logger, plan.Id, plan.Name, ex.Message);
         }
+
+        return null;
+    }
+
+    /// <summary>The warning a run of a plan waiting for idle records when it starts because no tray app reports for its owner.</summary>
+    internal const string NoIdleReporterWarning =
+        "The plan waits until you are idle, but no tray app reported for your account (for example, you were signed out), so the run started without waiting.";
+
+    /// <summary>
+    /// Whether a due run of <paramref name="plan"/> waits for its owner to be idle (ADR 0020): it waits until every
+    /// session where a tray app reports for the owner has been idle for the plan's idle time, at most the plan's longest
+    /// wait from when it came due. With no session reporting it does not wait. Drive-connect runs never wait: the owner
+    /// just connected the disk to back up to it.
+    /// </summary>
+    private IdleWait? WaitForIdle(PlanRecord plan, PlanScheduleRecord schedule, string trigger)
+    {
+        if (!plan.WaitForIdle || trigger == RunTrigger.DriveConnect)
+        {
+            return null;
+        }
+
+        var sessions = idle.IdleTimes(plan.OwnerSid);
+        if (sessions.Count == 0)
+        {
+            return new IdleWait.NoReporter();
+        }
+
+        var needed = TimeSpan.FromMinutes(plan.IdleMinutes);
+        var idleFor = sessions.Min();
+        if (idleFor >= needed)
+        {
+            return null;
+        }
+
+        var now = time.GetUtcNow();
+        var since = schedule.WaitingSince ?? now;
+        var longest = since + TimeSpan.FromMinutes(plan.IdleMaxWaitMinutes);
+        if (now >= longest)
+        {
+            return new IdleWait.WaitedLongest(now - since);
+        }
+
+        // Without a report meanwhile, the least idle session reaches the idle time then.
+        var idleAt = now + (needed - idleFor);
+        return new IdleWait.Waiting(since, idleAt < longest ? idleAt : longest);
+    }
+
+    private static string MinutesText(TimeSpan duration)
+    {
+        var minutes = (long)Math.Round(duration.TotalMinutes);
+        return minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+    }
+
+    /// <summary>What waiting for idle makes of a due run (none: it starts).</summary>
+    private abstract record IdleWait
+    {
+        /// <summary>It waits, since <paramref name="Since"/>; the scheduler looks at it again at <paramref name="LookAgainAt"/> at the latest.</summary>
+        public sealed record Waiting(DateTimeOffset Since, DateTimeOffset LookAgainAt) : IdleWait;
+
+        /// <summary>No session of the owner reports: it starts at once, with a warning.</summary>
+        public sealed record NoReporter : IdleWait;
+
+        /// <summary>It waited as long as the plan allows: it starts anyway.</summary>
+        public sealed record WaitedLongest(TimeSpan For) : IdleWait;
     }
 
     /// <summary>Why a condition holds back a scheduled run of <paramref name="plan"/> now; <see langword="null"/> when none does.</summary>
     /// <remarks>
     /// "Not on a metered connection" applies to cloud destinations only. There are none before M5 (Azure Blob), so it
-    /// never holds a run back yet. "Wait for idle" is deferred to M3 (ADR 0020). A local or external destination whose
+    /// never holds a run back yet. "Wait for idle" is no hold: such a run waits without being recorded as Skipped (<see cref="WaitForIdle"/>). A local or external destination whose
     /// disk (recognized by its volume) is not connected holds back every scheduled run until the disk arrives.
     /// </remarks>
     private Holding? HeldBack(PlanRecord plan, RepositoryRegistration? repository)

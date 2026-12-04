@@ -247,6 +247,9 @@ public sealed partial class BackupRunTests : IDisposable
         var attacher = service.Cli().WithProgress();
         var attach = attacher.RunAsync("runs", "attach", started.Started.Id[..8]);
         var status = await service.Cli().RunAsync("service", "status");
+
+        // Released only once the attach follows the run: attaching after it ended replays only how it ended.
+        await UntilAttachedAsync(attacher, started.Started.Id);
         gate.Release();
         var attached = await attach;
         var events = await ReadToEndAsync(call.ResponseStream);
@@ -317,9 +320,11 @@ public sealed partial class BackupRunTests : IDisposable
     /// <summary>Waits until <paramref name="attacher"/>'s <c>runs attach</c> follows run <paramref name="id"/> (the service named it).</summary>
     private static async Task UntilAttachedAsync(CliRunner attacher, string id)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
         while (!attacher.ProgressText.Contains($"Run {id[..8]} in the service", StringComparison.Ordinal))
         {
-            await Task.Delay(20, Ct);
+            await Task.Delay(20, timeout.Token);
         }
     }
 

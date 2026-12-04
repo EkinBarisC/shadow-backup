@@ -82,12 +82,7 @@ public partial class App : Application
         icon.Activated += (_, _) => ShowWindow();
         var tray = services.GetRequiredService<TrayViewModel>();
         tray.OpenRequested += (_, _) => ShowWindow();
-        tray.ExitRequested += async (_, _) =>
-        {
-            _exiting = true;
-            await ShutDownAsync();
-            Exit();
-        };
+        tray.ExitRequested += async (_, _) => await ExitAsync();
         _ = services.GetRequiredService<ToastNotifier>();
 
         // The service's wait-for-idle condition counts this session from here on (ADR 0020).
@@ -132,6 +127,17 @@ public partial class App : Application
             ShowWindow();
         }
     });
+
+    /// <summary>
+    /// Ends the app the tidy way: the host is disposed first (the tray icon leaves the notification area, the session
+    /// and toasts close), then the app exits. The tray's "Exit" and "Restart as administrator" end it this way.
+    /// </summary>
+    internal async Task ExitAsync()
+    {
+        _exiting = true;
+        await ShutDownAsync();
+        Exit();
+    }
 
     private async Task ShutDownAsync()
     {

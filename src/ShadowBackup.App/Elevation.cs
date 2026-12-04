@@ -10,7 +10,7 @@ namespace ShadowBackup.App;
 
 /// <summary>
 /// Whether this instance runs elevated, and "Restart as administrator": a new instance started with the <c>runas</c>
-/// verb (Windows asks for consent), after which this one closes. The elevated instance is window-only (see
+/// verb (Windows asks for consent), after which this one closes, its tray icon removed. The elevated instance is window-only (see
 /// <see cref="AppHost"/>): no toasts, and no tray or idle reports.
 /// </summary>
 internal sealed class WindowsElevation : IElevation
@@ -31,7 +31,7 @@ internal sealed class WindowsElevation : IElevation
             return false;
         }
 
-        Application.Current.Exit();
+        _ = ((App)Application.Current).ExitAsync();
         return true;
     }
 

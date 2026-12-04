@@ -88,7 +88,21 @@ internal sealed partial class IndexStore
     }
 
     /// <summary>A writer in one transaction; dispose it without <see cref="IndexWriter.Commit"/> to leave the cache unchanged.</summary>
-    public IndexWriter BeginWrite() => new(Connect());
+    public IndexWriter BeginWrite()
+    {
+        // A writer that cannot prepare its statements (a damaged cache) must not leave the file open: it could not be
+        // deleted to rebuild it until the connection is finalized.
+        var connection = Connect();
+        try
+        {
+            return new IndexWriter(connection);
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
 
     /// <summary>A reader for one query or call.</summary>
     public IndexReader Read() => new(Connect());
@@ -96,11 +110,19 @@ internal sealed partial class IndexStore
     private SqliteConnection Connect()
     {
         var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = OFF;";
-        command.ExecuteNonQuery();
-        return connection;
+        try
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = OFF;";
+            command.ExecuteNonQuery();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

@@ -62,7 +62,9 @@ public sealed class IdentificationTokenTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(denied));
         Assert.Null(gate(new SourceEntry(file, file, IsFolder: false)));
         var refusal = gate(new SourceEntry(@"C:\recorded\Private", denied, IsFolder: true));
-        Assert.Equal($"Skipped: {token.Name} may not read this folder, and a backup holds only what the account it runs for can read.", refusal);
+        Assert.Equal($"Skipped: {token.Name} may not read this folder, and a backup holds only what the account it runs for can read.", refusal?.Message);
+        Assert.Equal(WarningCodes.FolderNotReadable, refusal?.Code);
+        Assert.Equal([token.Name], refusal!.Args);
     }
 
     [Fact]

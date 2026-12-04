@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Windows-side pieces every client of the service (the CLI and the app) shares beyond the wire contracts: today the
+    service control manager query that explains a pipe nothing answers on. Contracts stays the gRPC types only (ADR 0009).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Client</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShadowBackup.Contracts\ShadowBackup.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

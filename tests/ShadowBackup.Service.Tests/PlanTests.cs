@@ -41,13 +41,13 @@ public sealed class PlanTests : IDisposable
         Assert.Equal(ExitCode.Success, created.ExitCode);
         Assert.Matches(@"Created plan Docs \([0-9a-f]{8}\)", created.Output);
         Assert.Equal(ExitCode.Success, table.ExitCode);
-        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Sources\r?$", table.Output);
-        Assert.Matches(@"(?m)^Docs +[0-9a-f]{8} +laptop +active +\d{4}-\d\d-\d\d \d\d:\d\d +" + System.Text.RegularExpressions.Regex.Escape(source) + @"\r?$", table.Output);
+        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Last success +Sources\r?$", table.Output);
+        Assert.Matches(@"(?m)^Docs +[0-9a-f]{8} +laptop +active +\d{4}-\d\d-\d\d \d\d:\d\d +never +" + System.Text.RegularExpressions.Regex.Escape(source) + @"\r?$", table.Output);
         Assert.Contains("1 plan", table.Output, StringComparison.Ordinal);
 
         var plan = Assert.Single(JsonDocument.Parse(json.Output).RootElement.EnumerateArray().ToList());
         Assert.Equal(
-            ["id", "name", "ownerSid", "repository", "sources", "excludes", "triggers", "conditions", "retention", "includeCloudOnlyFiles", "paused", "createdAt", "nextRunAt", "waitingForConditions"],
+            ["id", "name", "ownerSid", "repository", "sources", "excludes", "triggers", "conditions", "retention", "includeCloudOnlyFiles", "paused", "createdAt", "nextRunAt", "waitingForConditions", "waitingReason", "lastSucceededAt", "lastRun"],
             plan.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Docs", plan.GetProperty("name").GetString());
         Assert.Equal(CurrentSid, plan.GetProperty("ownerSid").GetString());
@@ -57,7 +57,7 @@ public sealed class PlanTests : IDisposable
         Assert.Equal(
             """[{"kind":"interval","everyMinutes":120},{"kind":"daily","time":"21:30"},{"kind":"weekly","days":["monday","friday"],"time":"08:15"},{"kind":"driveConnect"}]""",
             Compact(plan.GetProperty("triggers")));
-        Assert.Equal("""{"notOnBattery":true,"notOnMeteredConnection":false}""", Compact(plan.GetProperty("conditions")));
+        Assert.Equal("""{"notOnBattery":true,"notOnMeteredConnection":false,"waitForIdle":false,"idleMinutes":10,"idleMaxWaitMinutes":240}""", Compact(plan.GetProperty("conditions")));
         Assert.Equal(
             """{"keepLast":0,"keepHourly":24,"keepDaily":30,"keepWeekly":12,"keepMonthly":60,"keepYearly":null}""",
             Compact(plan.GetProperty("retention")));
@@ -267,6 +267,40 @@ public sealed class PlanTests : IDisposable
     }
 
     [Fact]
+    public async Task Plan_list_and_plan_show_give_the_last_run_and_the_last_success()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var repository = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(repository, "laptop", Password);
+        var source = CreateSource("Documents");
+        await CreatePlanAsync(service, "Docs", source);
+        var never = await service.Cli().RunAsync("plan", "show", "Docs");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        var succeeded = await GetPlanAsync(service, "Docs");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+
+        var table = await service.Cli().RunAsync("plan", "list");
+        var show = await service.Cli().RunAsync("plan", "show", "Docs");
+        var json = JsonDocument.Parse((await service.Cli().RunAsync("plan", "show", "Docs", "--json")).Output).RootElement;
+
+        var lastSuccess = succeeded.LastSucceededAt.ToDateTimeOffset();
+        var local = lastSuccess.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("Last run:    -", never.Output, StringComparison.Ordinal);
+        Assert.Contains("Last success: never", never.Output, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^Name +ID +Repository +Status +Next run +Last success +Sources\r?$", table.Output);
+        Assert.Matches($@"(?m)^Docs +[0-9a-f]{{8}} +laptop +active +- +{local} +", table.Output);
+        Assert.Matches(@"(?m)^Last run:    \d{4}-\d\d-\d\d \d\d:\d\d, failed: .+\r?$", show.Output);
+        Assert.Contains($"Last success: {local}", show.Output, StringComparison.Ordinal);
+        Assert.Equal(lastSuccess, json.GetProperty("lastSucceededAt").GetDateTimeOffset());
+        var lastRun = json.GetProperty("lastRun");
+        Assert.Equal("failed", lastRun.GetProperty("status").GetString());
+        Assert.NotEqual(succeeded.LastRun.Id, lastRun.GetProperty("id").GetString());
+        Assert.NotEmpty(lastRun.GetProperty("error").GetString()!);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("waitingReason").ValueKind);
+    }
+
+    [Fact]
     public async Task A_standard_user_sees_and_manages_only_their_own_plans()
     {
         Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
@@ -287,6 +321,37 @@ public sealed class PlanTests : IDisposable
         Assert.Contains("Permission denied", run.Error, StringComparison.Ordinal);
         await using var db = StateDatabase.Open(service.DataDirectory);
         Assert.Equal(2, db.Plans.Count());
+
+        // The refusal carries its code, so the app says it in its user's language.
+        var refused = await Assert.ThrowsAsync<RpcException>(async () =>
+            await service.PlansClient().DeleteAsync(new DeletePlanRequest { Plan = theirs.ToString() }, cancellationToken: Ct));
+        var detail = ErrorDetailTrailer.Of(refused);
+        Assert.Equal(StatusCode.PermissionDenied, refused.StatusCode);
+        Assert.Equal(ServiceMessageCodes.PlanOwnedByAnotherAccount, detail?.Code);
+        Assert.Equal(["Theirs"], detail!.Args);
+    }
+
+    [Fact]
+    public async Task Saving_a_plan_refuses_an_idle_time_over_a_day_and_a_wait_for_idle_over_a_week()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = CreateSource("Documents");
+
+        async Task<FieldViolation> RefusedAsync(PlanConditions conditions)
+        {
+            var refused = await Assert.ThrowsAsync<RpcException>(async () => await service.PlansClient().CreateAsync(
+                new CreatePlanRequest { Definition = new PlanDefinition { Name = "Docs", Repository = "laptop", Sources = { source }, Conditions = conditions } },
+                cancellationToken: Ct));
+            Assert.Equal(StatusCode.InvalidArgument, refused.StatusCode);
+            return Assert.Single(FieldViolationTrailer.Of(refused));
+        }
+
+        var idle = await RefusedAsync(new PlanConditions { WaitForIdle = true, IdleMinutes = 25 * 60 });
+        var wait = await RefusedAsync(new PlanConditions { WaitForIdle = true, IdleMaxWaitMinutes = 8 * 24 * 60 });
+
+        Assert.Equal((ServiceMessageCodes.IdleTimeTooLong, "24"), (idle.Code, Assert.Single(idle.Args)));
+        Assert.Equal((ServiceMessageCodes.IdleWaitTooLong, "7"), (wait.Code, Assert.Single(wait.Args)));
     }
 
     [Fact]
@@ -359,6 +424,30 @@ public sealed class PlanTests : IDisposable
     private sealed class AclChange(Action undo) : IDisposable
     {
         public void Dispose() => undo();
+    }
+
+    [Fact]
+    public async Task A_plan_resumed_while_a_scheduler_pass_reads_it_paused_keeps_its_next_run()
+    {
+        // Each pause and resume wakes the scheduler, so its passes overlap the next pause or resume. A pass that read the
+        // plan as paused must not then save "no next run" over the resume's schedule.
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Docs", CreateSource("Documents"), "--repo", "laptop", "--daily", "21:30")).ExitCode);
+        var client = service.PlansClient();
+
+        var lost = 0;
+        for (var i = 0; i < 100; i++)
+        {
+            await client.PauseAsync(new PausePlanRequest { Plan = "Docs" }, cancellationToken: Ct);
+            await client.ResumeAsync(new ResumePlanRequest { Plan = "Docs" }, cancellationToken: Ct);
+            if ((await client.GetAsync(new GetPlanRequest { Plan = "Docs" }, cancellationToken: Ct)).Plan.NextRunAt is null)
+            {
+                lost++;
+            }
+        }
+
+        Assert.Equal(0, lost);
     }
 
     private string CreateSource(string name)

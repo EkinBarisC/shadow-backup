@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 
@@ -59,6 +60,23 @@ public sealed class RepositoryRegistrationTests
         Assert.Equal("nas-copy", reply.Repository.Name);
         Assert.Empty(reply.RecoveryKey);
         Assert.True(reply.Repository.KeyStored);
+    }
+
+    [Fact]
+    public async Task Creating_a_repository_where_one_already_is_is_refused_naming_the_init_field_so_a_client_can_offer_to_attach_it()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        using var destination = new TempDirectory();
+        var path = destination.Combine("repo");
+        await InitOfflineAsync(path);
+
+        var refusal = await Assert.ThrowsAsync<RpcException>(() => service.RepositoriesClient().AddAsync(
+            new AddRepositoryRequest { Path = path, Password = "another", Init = true }, cancellationToken: Ct).ResponseAsync);
+
+        Assert.Equal(StatusCode.FailedPrecondition, refusal.StatusCode);
+        Assert.Equal("The destination already holds a repository.", refusal.Status.Detail);
+        var violation = Assert.Single(FieldViolationTrailer.Of(refusal));
+        Assert.Equal((RepositoryFields.Init, "The destination already holds a repository."), (violation.Field, violation.Message));
     }
 
     [Fact]
@@ -241,6 +259,50 @@ public sealed class RepositoryRegistrationTests
         Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
         Assert.Contains("share", error.Status.Detail, StringComparison.OrdinalIgnoreCase);
         Assert.Empty((await service.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories);
+    }
+
+    [Fact]
+    public async Task Unlocking_a_repository_on_a_share_connects_with_its_stored_share_credential()
+    {
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
+        using var account = LocalTestAccount.Create();
+        using var destination = new TempDirectory();
+        var folder = destination.Combine("share");
+        Directory.CreateDirectory(folder);
+        var security = new DirectoryInfo(folder).GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(
+            account.Sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(folder).SetAccessControl(security);
+        var share = $"sb-svc-{Guid.NewGuid():N}"[..20];
+        Assert.SkipUnless(LoopbackShare.TryCreateShare(share, folder), "'net share' could not create a loopback share.");
+        try
+        {
+            await using var service = await ServiceTestHost.StartAsync();
+            var path = $@"\\127.0.0.1\{share}\repo";
+            await service.RepositoriesClient().AddAsync(
+                new AddRepositoryRequest
+                {
+                    Path = path,
+                    Name = "nas",
+                    Password = Password,
+                    Init = true,
+                    ShareCredential = new ShareCredential { UserName = $@"{Environment.MachineName}\{account.Name}", Password = account.Password },
+                },
+                cancellationToken: Ct);
+
+            // The stored account can no longer sign in: an unlock that gives no share credential must still use it, and
+            // so be refused, rather than connect as the service's own account.
+            account.Disable();
+            var refused = await Assert.ThrowsAsync<RpcException>(async () => await service.RepositoriesClient().AddAsync(
+                new AddRepositoryRequest { Path = path, Name = "nas", Password = Password }, cancellationToken: Ct));
+
+            Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
+            Assert.Contains("share", refused.Status.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            LoopbackShare.DeleteShare(share);
+        }
     }
 
     private static async Task<Guid> InitOfflineAsync(string path)

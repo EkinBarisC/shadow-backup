@@ -68,7 +68,7 @@ internal static partial class RestoreCommand
             RestoreResult result;
             try
             {
-                result = await repository.RestoreAsync(request, new ProgressRenderer(context.Host.Error), cancellationToken).ConfigureAwait(false);
+                result = await repository.RestoreAsync(request, new ProgressRenderer(context.Host.Progress), cancellationToken).ConfigureAwait(false);
             }
             catch (RepositoryException ex) when (ex.Error == RepositoryError.TargetNotEmpty && request.Conflicts is null)
             {
@@ -159,20 +159,24 @@ internal static partial class RestoreCommand
     [LoggerMessage(Level = LogLevel.Information, Message = "Restored snapshot {SnapshotId} to {TargetPath}: {Outcome} ({BytesWritten} bytes)")]
     private static partial void LogRestored(ILogger logger, string snapshotId, string targetPath, RunOutcome outcome, long bytesWritten);
 
-    /// <summary>Writes a progress line to stderr at most once per <see cref="ProgressInterval"/>.</summary>
-    internal sealed class ProgressRenderer(TextWriter error) : IProgress<RestoreProgress>
+    /// <summary>
+    /// Writes a progress line to <paramref name="progress"/> (the terminal, <see cref="CliHost.Progress"/>) at most once
+    /// per <see cref="ProgressInterval"/>; nothing when nobody watches (redirected, scripts), so the output does not
+    /// depend on how long the restore took.
+    /// </summary>
+    internal sealed class ProgressRenderer(TextWriter? progress) : IProgress<RestoreProgress>
     {
         private readonly Stopwatch _sinceLast = Stopwatch.StartNew();
 
         public void Report(RestoreProgress value)
         {
-            if (_sinceLast.Elapsed < ProgressInterval)
+            if (progress is null || _sinceLast.Elapsed < ProgressInterval)
             {
                 return;
             }
 
             _sinceLast.Restart();
-            error.WriteLine(
+            progress.WriteLine(
                 $"Restoring: {value.FilesDone}/{value.FilesTotal} files, "
                 + $"{BackupCommand.Bytes(value.BytesDone)} of {BackupCommand.Bytes(value.BytesTotal)}");
         }

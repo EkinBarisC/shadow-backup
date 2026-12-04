@@ -62,6 +62,7 @@ internal static class PlanCommand
                     NotOnMeteredConnection = context.ParseResult.GetValue(options.NotOnMeteredConnection) ?? false,
                 },
             };
+            options.ApplyIdle(context.ParseResult, definition.Conditions);
             definition.Sources.AddRange((context.ParseResult.GetValue(sources) ?? []).Select(Path.GetFullPath));
             definition.Excludes.AddRange(context.ParseResult.GetValue(options.Excludes) ?? []);
             definition.Triggers.AddRange(options.Triggers(context.ParseResult) ?? []);
@@ -113,9 +114,10 @@ internal static class PlanCommand
                     RepositoryText(plan),
                     plan.Paused ? "paused" : "active",
                     NextRunText(plan, brief: true),
+                    LastSuccessText(plan),
                     string.Join(", ", plan.Definition.Sources),
                 });
-                await TextTable.WriteAsync(output, ["Name", "ID", "Repository", "Status", "Next run", "Sources"], rows).ConfigureAwait(false);
+                await TextTable.WriteAsync(output, ["Name", "ID", "Repository", "Status", "Next run", "Last success", "Sources"], rows).ConfigureAwait(false);
             }
 
             await output.WriteLineAsync(reply.Plans.Count == 1 ? "1 plan" : $"{reply.Plans.Count} plans").ConfigureAwait(false);
@@ -148,6 +150,8 @@ internal static class PlanCommand
             await output.WriteLineAsync($"Owner:       {info.OwnerSid}").ConfigureAwait(false);
             await output.WriteLineAsync($"Status:      {(info.Paused ? "paused" : "active")}").ConfigureAwait(false);
             await output.WriteLineAsync($"Next run:    {NextRunText(info, brief: false)}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Last run:    {LastRunText(info)}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Last success: {LastSuccessText(info)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Repository:  {RepositoryText(info)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Sources:     {string.Join(", ", definition.Sources)}").ConfigureAwait(false);
             await output.WriteLineAsync($"Excludes:    {(definition.Excludes.Count == 0 ? "-" : string.Join(", ", definition.Excludes))}").ConfigureAwait(false);
@@ -221,6 +225,7 @@ internal static class PlanCommand
             definition.Conditions ??= new PlanConditions();
             definition.Conditions.NotOnBattery = parse.GetValue(options.NotOnBattery) ?? definition.Conditions.NotOnBattery;
             definition.Conditions.NotOnMeteredConnection = parse.GetValue(options.NotOnMeteredConnection) ?? definition.Conditions.NotOnMeteredConnection;
+            options.ApplyIdle(parse, definition.Conditions);
             definition.IncludeCloudOnlyFiles = parse.GetValue(options.IncludeCloudOnlyFiles) ?? definition.IncludeCloudOnlyFiles;
 
             var baseRetention = parse.GetValue(defaultRetention) ? DefaultRetention() : definition.Retention ?? DefaultRetention();
@@ -319,9 +324,12 @@ internal static class PlanCommand
     /// The <c>--json</c> shape of one plan:
     /// <c>{ id, name, ownerSid, repository: { id, name | null }, sources, excludes, triggers: [ { kind: "interval",
     /// everyMinutes } | { kind: "daily", time: "HH:mm" } | { kind: "weekly", days: ["monday", ...], time } |
-    /// { kind: "driveConnect" } ], conditions: { notOnBattery, notOnMeteredConnection }, retention: { keepLast,
+    /// { kind: "driveConnect" } ], conditions: { notOnBattery, notOnMeteredConnection, waitForIdle,
+    /// idleMinutes, idleMaxWaitMinutes }, retention: { keepLast,
     /// keepHourly, keepDaily, keepWeekly, keepMonthly, keepYearly } (null = unlimited), includeCloudOnlyFiles, paused,
-    /// createdAt, nextRunAt (null = none), waitingForConditions }</c>. Keep it stable: scripts depend on it.
+    /// createdAt, nextRunAt (null = none), waitingForConditions, waitingReason ("battery" | "idle" | "driveNotConnected" |
+    /// null), lastSucceededAt (null = never), lastRun ({ id, status, startedAt, endedAt, error } | null) }</c>. Keep it
+    /// stable: scripts depend on it.
     /// </summary>
     private static void WritePlan(Utf8JsonWriter writer, PlanInfo plan)
     {
@@ -381,6 +389,9 @@ internal static class PlanCommand
         writer.WriteStartObject("conditions");
         writer.WriteBoolean("notOnBattery", definition.Conditions?.NotOnBattery ?? false);
         writer.WriteBoolean("notOnMeteredConnection", definition.Conditions?.NotOnMeteredConnection ?? false);
+        writer.WriteBoolean("waitForIdle", definition.Conditions?.WaitForIdle ?? false);
+        writer.WriteNumber("idleMinutes", definition.Conditions?.IdleMinutes ?? 0);
+        writer.WriteNumber("idleMaxWaitMinutes", definition.Conditions?.IdleMaxWaitMinutes ?? 0);
         writer.WriteEndObject();
         var retention = definition.Retention ?? new ContractRetention();
         writer.WriteStartObject("retention");
@@ -404,8 +415,92 @@ internal static class PlanCommand
         }
 
         writer.WriteBoolean("waitingForConditions", plan.WaitingForConditions);
+        if (WaitingReasonName(plan.WaitingReason) is { } reason)
+        {
+            writer.WriteString("waitingReason", reason);
+        }
+        else
+        {
+            writer.WriteNull("waitingReason");
+        }
+
+        if (plan.LastSucceededAt is { } succeeded)
+        {
+            writer.WriteString("lastSucceededAt", succeeded.ToDateTimeOffset());
+        }
+        else
+        {
+            writer.WriteNull("lastSucceededAt");
+        }
+
+        if (plan.LastRun is { } run)
+        {
+            writer.WriteStartObject("lastRun");
+            writer.WriteString("id", run.Id);
+            writer.WriteString("status", RunStatusName(run.Status));
+            writer.WriteString("startedAt", run.StartedAt.ToDateTimeOffset());
+            if (run.EndedAt is { } ended)
+            {
+                writer.WriteString("endedAt", ended.ToDateTimeOffset());
+            }
+            else
+            {
+                writer.WriteNull("endedAt");
+            }
+
+            writer.WriteString("error", run.Error);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("lastRun");
+        }
+
         writer.WriteEndObject();
     }
+
+    private static string? WaitingReasonName(PlanWaitingReason reason) => reason switch
+    {
+        PlanWaitingReason.Battery => "battery",
+        PlanWaitingReason.Idle => "idle",
+        PlanWaitingReason.DriveNotConnected => "driveNotConnected",
+        _ => null,
+    };
+
+    private static string RunStatusName(RunStatus status) => status switch
+    {
+        RunStatus.Running => "running",
+        RunStatus.Succeeded => "succeeded",
+        RunStatus.CompletedWithWarnings => "completedWithWarnings",
+        RunStatus.Failed => "failed",
+        RunStatus.Cancelled => "cancelled",
+        RunStatus.Interrupted => "interrupted",
+        RunStatus.Skipped => "skipped",
+        _ => "unknown",
+    };
+
+    /// <summary>When the plan's last backup that stored a snapshot ended, in local time; "never" before its first.</summary>
+    private static string LastSuccessText(PlanInfo plan) =>
+        plan.LastSucceededAt is { } succeeded ? LocalTime(succeeded) : "never";
+
+    /// <summary>When the plan's last backup started and how it ended (with its error); "-" before its first.</summary>
+    private static string LastRunText(PlanInfo plan)
+    {
+        if (plan.LastRun is not { } run)
+        {
+            return "-";
+        }
+
+        var status = run.Status switch
+        {
+            RunStatus.CompletedWithWarnings => $"completed with {run.WarningCount} warning(s)",
+            _ => RunStatusName(run.Status),
+        };
+        return run.Error.Length > 0 ? $"{LocalTime(run.StartedAt)}, {status}: {run.Error}" : $"{LocalTime(run.StartedAt)}, {status}";
+    }
+
+    private static string LocalTime(Google.Protobuf.WellKnownTypes.Timestamp time) =>
+        time.ToDateTimeOffset().ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// When the plan's triggers next start a run, in local time; "-" when they never do (paused, or no time trigger).
@@ -420,13 +515,16 @@ internal static class PlanCommand
                 return "waiting";
             }
 
-            var conditions = plan.Definition.Conditions;
-            return conditions?.NotOnBattery == true ? "waiting for its conditions (AC power)" : "waiting for its conditions";
+            return plan.WaitingReason switch
+            {
+                PlanWaitingReason.Battery => "waiting for its conditions (AC power)",
+                PlanWaitingReason.Idle => "waiting for its conditions (the PC to be idle)",
+                PlanWaitingReason.DriveNotConnected => "waiting for its repository's disk to be connected",
+                _ => "waiting for its conditions",
+            };
         }
 
-        return plan.NextRunAt is { } next
-            ? next.ToDateTimeOffset().ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-            : "-";
+        return plan.NextRunAt is { } next ? LocalTime(next) : "-";
     }
 
     private static void WriteStrings(Utf8JsonWriter writer, string name, RepeatedField<string> values)
@@ -475,6 +573,11 @@ internal static class PlanCommand
         if (conditions?.NotOnMeteredConnection == true)
         {
             parts.Add("not on a metered connection");
+        }
+
+        if (conditions?.WaitForIdle == true)
+        {
+            parts.Add($"when idle for {IntervalText(TimeSpan.FromMinutes(conditions.IdleMinutes))} (waits at most {IntervalText(TimeSpan.FromMinutes(conditions.IdleMaxWaitMinutes))})");
         }
 
         return parts.Count == 0 ? "none" : string.Join(", ", parts);
@@ -545,6 +648,21 @@ internal static class PlanCommand
             Description = "Scheduled runs into a cloud destination wait on a metered connection.",
         };
 
+        public Option<bool?> WaitForIdle { get; } = new("--wait-for-idle")
+        {
+            Description = "Scheduled runs wait until you have not used the keyboard or mouse for a while (--idle-for) in any of your sessions; needs the tray app.",
+        };
+
+        public Option<string?> IdleFor { get; } = new("--idle-for")
+        {
+            Description = "How long you must be idle for --wait-for-idle: '10m' (the default), '1h'.",
+        };
+
+        public Option<string?> IdleMaxWait { get; } = new("--idle-max-wait")
+        {
+            Description = "How long a run waits for idle at most before it starts anyway: '4h' (the default), '90m'.",
+        };
+
         public Option<bool?> IncludeCloudOnlyFiles { get; } = new("--include-cloud-only-files")
         {
             Description = "Also back up cloud files that are not stored on this PC (OneDrive, Dropbox...), which downloads them.",
@@ -571,6 +689,7 @@ internal static class PlanCommand
                 Excludes.Description = "Add an exclude pattern, e.g. '**/node_modules'. Repeat for several.";
                 NotOnBattery.Description += " 'false' turns it off.";
                 NotOnMeteredConnection.Description += " 'false' turns it off.";
+                WaitForIdle.Description += " 'false' turns it off.";
                 IncludeCloudOnlyFiles.Description += " 'false' turns it off.";
             }
 
@@ -581,10 +700,28 @@ internal static class PlanCommand
             command.Options.Add(OnDriveConnect);
             command.Options.Add(NotOnBattery);
             command.Options.Add(NotOnMeteredConnection);
+            command.Options.Add(WaitForIdle);
+            command.Options.Add(IdleFor);
+            command.Options.Add(IdleMaxWait);
             command.Options.Add(IncludeCloudOnlyFiles);
             foreach (var keep in KeepOptions)
             {
                 command.Options.Add(keep);
+            }
+        }
+
+        /// <summary>Sets the wait-for-idle condition from the options given, keeping what <paramref name="conditions"/> has for the others.</summary>
+        public void ApplyIdle(ParseResult parse, PlanConditions conditions)
+        {
+            conditions.WaitForIdle = parse.GetValue(WaitForIdle) ?? conditions.WaitForIdle;
+            if (parse.GetValue(IdleFor) is { } idleFor)
+            {
+                conditions.IdleMinutes = (uint)ParseInterval(idleFor, "--idle-for").TotalMinutes;
+            }
+
+            if (parse.GetValue(IdleMaxWait) is { } maxWait)
+            {
+                conditions.IdleMaxWaitMinutes = (uint)ParseInterval(maxWait, "--idle-max-wait").TotalMinutes;
             }
         }
 
@@ -644,7 +781,7 @@ internal static class PlanCommand
             HelpName = "count|all",
         };
 
-        private static TimeSpan ParseInterval(string text)
+        private static TimeSpan ParseInterval(string text, string option = "--every")
         {
             var trimmed = text.Trim();
             if (trimmed.Length >= 2 && uint.TryParse(trimmed.AsSpan(0, trimmed.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0)
@@ -658,7 +795,7 @@ internal static class PlanCommand
                 }
             }
 
-            throw CliException.Usage($"--every takes minutes or hours, such as '30m' or '2h', not '{text}'.");
+            throw CliException.Usage($"{option} takes minutes or hours, such as '30m' or '2h', not '{text}'.");
         }
 
         private static uint ParseTime(string text, string option) =>

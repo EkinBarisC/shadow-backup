@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The app's ViewModels, built for real over the real service (ServiceTestHost) and the real ServiceSession, with fakes
+    only at the shell edge; plus the static checks on the app's XAML and resources. No WinUI: the ViewModels project has
+    no XAML runtime, and the static checks read the app's files as text.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.App.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ShadowBackup.App.ViewModels\ShadowBackup.App.ViewModels.csproj" />
+    <ProjectReference Include="..\..\src\ShadowBackup.Service\ShadowBackup.Service.csproj" />
+    <ProjectReference Include="..\..\src\ShadowBackup.Cli\ShadowBackup.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The service harness of ShadowBackup.Service.Tests: the real service in-process on a unique pipe. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\ServiceTestHost.cs" Link="Service\ServiceTestHost.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\ScheduledService.cs" Link="Service\ScheduledService.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\FakeClock.cs" Link="Service\FakeClock.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\FakeSystemEvents.cs" Link="Service\FakeSystemEvents.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\FakeIdleReporter.cs" Link="Service\FakeIdleReporter.cs" />
+    <Compile Include="..\ShadowBackup.Cli.Tests\CliRunner.cs" Link="Service\CliRunner.cs" />
+    <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Service\TestRepository.cs" />
+    <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Service\TestData.cs" />
+    <!-- Planting run history, and holding a backup mid-run so the app can attach to it. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\StateDatabase.cs" Link="Service\StateDatabase.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\GatedFileSystem.cs" Link="Service\GatedFileSystem.cs" />
+    <!-- Faking a nearly full destination for repository usage. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\FixedDestinationSpace.cs" Link="Service\FixedDestinationSpace.cs" />
+    <!-- Holding the snapshot index back, so the app sees it building. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\ClosedIndexingGate.cs" Link="Service\ClosedIndexingGate.cs" />
+    <Using Include="ShadowBackup.Cli" />
+    <Using Include="ShadowBackup.Cli.Tests" />
+    <Using Include="ShadowBackup.Service" />
+    <Using Include="ShadowBackup.Service.Tests" />
+    <Using Include="ShadowBackup.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Where the static checks find the app's XAML and .resw files, and the ViewModels' sources. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>AppSourceDirectory</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\ShadowBackup.App'))</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>ViewModelsSourceDirectory</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\ShadowBackup.App.ViewModels'))</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <!-- Where the single-instance test finds the built app (the solution build puts it there). -->
+      <_Parameter1>AppOutputDirectory</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\ShadowBackup.App\bin\$(Configuration)'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

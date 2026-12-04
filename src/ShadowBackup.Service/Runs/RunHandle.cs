@@ -37,6 +37,18 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
     /// <summary>Whether the service stopped the run because it is shutting down (it ends Interrupted, not Cancelled).</summary>
     public bool Interrupted { get; private set; }
 
+    /// <summary>The latest progress it reported (a <see cref="BackupProgress"/> or a <see cref="RestoreProgress"/>); <see langword="null"/> before any.</summary>
+    public object? LatestProgress
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _latest;
+            }
+        }
+    }
+
     /// <summary>Completes with the run as recorded in history, with its warnings, when it ends.</summary>
     public Task<FinishedRun> Ended => _ended.Task;
 

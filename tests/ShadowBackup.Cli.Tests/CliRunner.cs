@@ -1,3 +1,5 @@
+using ShadowBackup.Contracts;
+
 namespace ShadowBackup.Cli.Tests;
 
 /// <summary>
@@ -89,7 +91,25 @@ internal sealed class CliRunner
         return this;
     }
 
-    public string ProgressText => _progress?.ToString() ?? string.Empty;
+    /// <summary>The progress written so far; safe to read while the command runs.</summary>
+    public string ProgressText
+    {
+        get
+        {
+            if (_progress is null)
+            {
+                return string.Empty;
+            }
+
+            // TextWriter.Synchronized serializes writes on the wrapper's monitor; read under it too.
+            lock (_progressWriter ?? new object())
+            {
+                return _progress.ToString();
+            }
+        }
+    }
+
+    private TextWriter? _progressWriter;
 
     private CancellationToken _interrupt;
 
@@ -104,7 +124,8 @@ internal sealed class CliRunner
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        using var progress = _progress is null ? null : new StringWriter(_progress);
+        using var progress = _progress is null ? null : TextWriter.Synchronized(new StringWriter(_progress));
+        _progressWriter = progress;
         var host = new CliHost(
             output,
             error,

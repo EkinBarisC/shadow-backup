@@ -369,7 +369,7 @@ public sealed class Repository : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StorageException)
         {
-            return withWarning(result, new RunWarning(null, $"The repository lock could not be released and stays until it is stale: {ex.Message}"));
+            return withWarning(result, new RunWarning(null, WarningCodes.LockNotReleased, $"The repository lock could not be released and stays until it is stale: {ex.Message}", ex.Message));
         }
     }
 
@@ -524,6 +524,26 @@ public sealed class Repository : IDisposable
         var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
         var lister = new TreeLister(new BlobReader(Backend, Keys, compressor, index), new SnapshotStore(Backend, Keys));
         return await lister.ListAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Opens a reader of this repository's trees by their Blob IDs (a snapshot's root is <see cref="SnapshotInfo.Tree"/>),
+    /// for caches that store trees once however many snapshots share them. It loads the index once; dispose it when done.
+    /// </summary>
+    /// <exception cref="RepositoryException"><see cref="RepositoryError.Corrupt"/> if the index cannot be read.</exception>
+    public async Task<TreeReader> OpenTreeReaderAsync(CancellationToken cancellationToken = default)
+    {
+        var compressor = CreateCompressor();
+        try
+        {
+            var index = await RepositoryIndex.LoadAsync(Backend, Keys, compressor, cancellationToken).ConfigureAwait(false);
+            return new TreeReader(new BlobReader(Backend, Keys, compressor, index), compressor);
+        }
+        catch
+        {
+            compressor.Dispose();
+            throw;
+        }
     }
 
     /// <summary>The time zone that defines hours, days, weeks, months and years for retention; tests replace it.</summary>

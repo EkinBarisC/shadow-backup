@@ -2,6 +2,7 @@ using System.Security.Principal;
 
 using Grpc.Core;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Service.State;
 
 namespace ShadowBackup.Service.Authorization;
@@ -40,6 +41,16 @@ internal sealed class Caller : IDisposable
     /// <summary>The owner SID whatever the caller lists is limited to: their own, or <see langword="null"/> (everyone's) for an administrator.</summary>
     public string? OwnerFilter => IsAdministrator ? null : Sid.Value;
 
+    /// <summary>
+    /// Whether the caller may see what <paramref name="ownerSid"/> owns: their own, or anything for an administrator.
+    /// Something without an owner (<see langword="null"/>) is an administrator's only.
+    /// </summary>
+    public bool MaySee(string? ownerSid) => Passes(OwnerFilter, ownerSid);
+
+    /// <summary>Whether an owner passes an <see cref="OwnerFilter"/>: any owner passes <see langword="null"/> (an administrator's).</summary>
+    public static bool Passes(string? ownerFilter, string? ownerSid) =>
+        ownerFilter is null || string.Equals(ownerSid, ownerFilter, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The caller of the current call.</summary>
     /// <exception cref="InvalidOperationException">The interceptor did not run for this call.</exception>
     public static Caller Of(ServerCallContext context)
@@ -54,23 +65,39 @@ internal sealed class Caller : IDisposable
 
     /// <summary>Refuses the call unless the caller owns the resource (<paramref name="ownerSid"/>) or is an administrator.</summary>
     /// <param name="ownerSid">The resource's owner SID.</param>
-    /// <param name="resource">The resource, for the message ("repository 'nas'").</param>
-    /// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/>, logged by the interceptor.</exception>
-    public void DemandOwnerOrAdministrator(string ownerSid, string resource)
+    /// <param name="kind">What the resource is.</param>
+    /// <param name="name">Its name (a plan, a repository) or short ID (a run, a snapshot), for the message.</param>
+    /// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/> with its code, logged by the interceptor.</exception>
+    public void DemandOwnerOrAdministrator(string ownerSid, OwnedResource kind, string name)
     {
-        if (IsAdministrator || string.Equals(Sid.Value, ownerSid, StringComparison.OrdinalIgnoreCase))
+        if (MaySee(ownerSid))
         {
             return;
         }
 
-        throw new RpcException(new Status(
-            StatusCode.PermissionDenied,
-            $"Permission denied: {resource} belongs to another account. Only its owner or an administrator may do that."));
+        var (resource, code) = kind switch
+        {
+            OwnedResource.Plan => ($"plan '{name}'", ServiceMessageCodes.PlanOwnedByAnotherAccount),
+            OwnedResource.Repository => ($"repository '{name}'", ServiceMessageCodes.RepositoryOwnedByAnotherAccount),
+            OwnedResource.Run => ($"run {name}", ServiceMessageCodes.RunOwnedByAnotherAccount),
+            _ => ($"snapshot {name}", ServiceMessageCodes.SnapshotOwnedByAnotherAccount),
+        };
+        throw ErrorDetailTrailer.Refusal(
+            StatusCode.PermissionDenied, code, $"Permission denied: {resource} belongs to another account. Only its owner or an administrator may do that.", name);
     }
 
     public void Dispose() => Identity.Dispose();
 
     public override string ToString() => Sid.Value;
+}
+
+/// <summary>What <see cref="Caller.DemandOwnerOrAdministrator"/> guards.</summary>
+internal enum OwnedResource
+{
+    Plan,
+    Repository,
+    Run,
+    Snapshot,
 }
 
 internal static class OwnedQueries

@@ -25,6 +25,9 @@ message GetInfoReply {
   uint32 protocol_version = 2;
   // Runs in progress right now: the caller's own, or every run for an administrator.
   repeated ActiveRun running = 3;
+  // Whether the service treats the caller as an administrator (an elevated member of Administrators): it may then
+  // manage every account's plans and runs. Clients disable administrator-only actions otherwise.
+  bool caller_is_administrator = 4;
 }
 
 // A run in progress.

@@ -107,6 +107,15 @@ message PlanConditions {
   bool not_on_battery = 1;
   // Skip scheduled runs on a metered connection; applies to cloud destinations only.
   bool not_on_metered_connection = 2;
+  // Scheduled and catch-up runs wait until every session of the owner where the tray app reports (Presence.ReportIdle)
+  // has had no keyboard or mouse input for idle_minutes. With no session reporting, the run starts at once with a
+  // warning. Manual runs never wait (ADR 0020).
+  bool wait_for_idle = 3;
+  // How long the owner must be idle; 0 when saving means the default, 10. Saved plans always have it set.
+  uint32 idle_minutes = 4;
+  // How long a run waits for idle at most, from when it came due, before it starts anyway; 0 when saving means the
+  // default, 240 (4 hours). Saved plans always have it set.
+  uint32 idle_max_wait_minutes = 5;
 }
 
 // RetentionPolicy is defined in runs.proto (forget runs use it too).
@@ -126,6 +135,26 @@ message PlanInfo {
   google.protobuf.Timestamp next_run_at = 8;
   // A scheduled run is waiting for the plan's conditions to clear (for example, for AC power).
   bool waiting_for_conditions = 9;
+  // When the plan's latest backup that stored a snapshot (Succeeded or Completed with warnings) ended; unset before
+  // its first.
+  google.protobuf.Timestamp last_succeeded_at = 10;
+  // The plan's latest backup that ended, whatever its outcome (runs a condition held back, Skipped, do not count);
+  // unset before its first.
+  RunInfo last_run = 11;
+  // What a waiting scheduled run waits for; NONE when waiting_for_conditions is false.
+  PlanWaitingReason waiting_reason = 12;
+}
+
+// What a plan's scheduled run waits for.
+enum PlanWaitingReason {
+  // It does not wait.
+  PLAN_WAITING_REASON_NONE = 0;
+  // AC power: the plan runs only when the PC is not on battery.
+  PLAN_WAITING_REASON_BATTERY = 1;
+  // The user to be idle (M3-12).
+  PLAN_WAITING_REASON_IDLE = 2;
+  // The disk of the plan's repository to be connected.
+  PLAN_WAITING_REASON_DRIVE_NOT_CONNECTED = 3;
 }
 
 message CreatePlanRequest {

@@ -1,4 +1,4 @@
-using Google.Protobuf.WellKnownTypes;
+using System.Globalization;
 
 using Grpc.Core;
 
@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
 
 using ContractRetention = ShadowBackup.Contracts.RetentionPolicy;
-using Duration = Google.Protobuf.WellKnownTypes.Duration;
 
 namespace ShadowBackup.Service.Rpc;
 
@@ -23,6 +23,8 @@ internal sealed partial class PlansRpc(
     RegisteredRepositories registered,
     PlanRunner runner,
     PlanScheduler scheduler,
+    PlanInfos infos,
+    ServiceEvents events,
     TimeProvider time,
     ILogger<PlansRpc> logger) : Contracts.Plans.PlansBase
 {
@@ -39,14 +41,15 @@ internal sealed partial class PlansRpc(
             Name = string.Empty,
             CreatedAt = time.GetUtcNow(),
         };
-        var repository = await ApplyAsync(plan, request.Definition ?? new PlanDefinition(), caller, context.CancellationToken).ConfigureAwait(false);
+        await ApplyAsync(plan, request.Definition ?? new PlanDefinition(), caller, context.CancellationToken).ConfigureAwait(false);
 
         db.Plans.Add(plan);
-        var schedule = await scheduler.ResetAsync(db, plan, context.CancellationToken).ConfigureAwait(false);
+        await scheduler.ResetAsync(db, plan, context.CancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
         scheduler.Wake();
         LogCreated(logger, plan.Id, plan.Name, plan.OwnerSid);
-        return new CreatePlanReply { Plan = ToInfo(plan, repository, schedule) };
+        await events.PlanChangedAsync(plan.Id, PlanChange.Created).ConfigureAwait(false);
+        return new CreatePlanReply { Plan = await infos.InfoAsync(plan, context.CancellationToken).ConfigureAwait(false) };
     }
 
     [AuthorizeCaller(CallerRequirement.AnyMember)]
@@ -55,14 +58,8 @@ internal sealed partial class PlansRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var visible = await plans.Visible(caller).ToListAsync(context.CancellationToken).ConfigureAwait(false);
-        var repositories = await db.Repositories.AsNoTracking().ToDictionaryAsync(r => r.Id, context.CancellationToken).ConfigureAwait(false);
-        var schedules = await db.PlanSchedules.AsNoTracking().ToDictionaryAsync(s => s.PlanId, context.CancellationToken).ConfigureAwait(false);
-
         var reply = new ListPlansReply();
-        reply.Plans.AddRange(visible
-            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(p => p.OwnerSid, StringComparer.Ordinal)
-            .Select(p => ToInfo(p, repositories.GetValueOrDefault(p.RepositoryId), schedules.GetValueOrDefault(p.Id))));
+        reply.Plans.AddRange(await infos.InfosAsync(visible, context.CancellationToken).ConfigureAwait(false));
         return reply;
     }
 
@@ -83,7 +80,7 @@ internal sealed partial class PlansRpc(
         var caller = Caller.Of(context);
         var plan = await plans.FindAsync(request.Plan, caller, context.CancellationToken).ConfigureAwait(false);
         var triggersBefore = TriggerText(plan.Triggers);
-        var repository = await ApplyAsync(plan, request.Definition ?? new PlanDefinition(), caller, context.CancellationToken).ConfigureAwait(false);
+        await ApplyAsync(plan, request.Definition ?? new PlanDefinition(), caller, context.CancellationToken).ConfigureAwait(false);
 
         // New triggers count from now; other edits keep the schedule as it is.
         if (TriggerText(plan.Triggers) != triggersBefore)
@@ -94,6 +91,7 @@ internal sealed partial class PlansRpc(
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
         scheduler.Wake();
         LogUpdated(logger, plan.Id, plan.Name, caller.Sid.Value);
+        await events.PlanChangedAsync(plan.Id, PlanChange.Changed).ConfigureAwait(false);
         return new UpdatePlanReply { Plan = await InfoAsync(plan, context.CancellationToken).ConfigureAwait(false) };
     }
 
@@ -126,6 +124,7 @@ internal sealed partial class PlansRpc(
         db.Plans.Remove(plan);
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
         LogDeleted(logger, plan.Id, plan.Name, caller.Sid.Value);
+        events.PlanDeleted(info);
         return new DeletePlanReply { Plan = info };
     }
 
@@ -169,6 +168,7 @@ internal sealed partial class PlansRpc(
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
         scheduler.Wake();
         LogPaused(logger, plan.Id, plan.Name, paused, caller.Sid.Value);
+        await events.PlanChangedAsync(plan.Id, paused ? PlanChange.Paused : PlanChange.Resumed).ConfigureAwait(false);
         return await InfoAsync(plan, context.CancellationToken).ConfigureAwait(false);
     }
 
@@ -181,24 +181,24 @@ internal sealed partial class PlansRpc(
         var name = definition.Name.Trim();
         if (name.Length == 0)
         {
-            throw Invalid("Give the plan a name.");
+            throw Invalid("Give the plan a name.", PlanFields.Name, code: ServiceMessageCodes.PlanNeedsName);
         }
 
         if (definition.Sources.Count == 0)
         {
-            throw Invalid("Give at least one folder or file to back up.");
+            throw Invalid("Give at least one folder or file to back up.", PlanFields.Sources, code: ServiceMessageCodes.PlanNeedsSources);
         }
 
         if (definition.Sources.FirstOrDefault(source => !Path.IsPathFullyQualified(source)) is { } relative)
         {
-            throw Invalid($"Give each source as a fully qualified path; '{relative}' is not.");
+            throw Invalid($"Give each source as a fully qualified path; '{relative}' is not.", PlanFields.Sources, relative, ServiceMessageCodes.SourceNotFullyQualified, relative);
         }
 
         var sources = definition.Sources.Select(source => Path.GetFullPath(source.Trim())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var triggers = definition.Triggers.Select((trigger, index) => ToRecord(trigger, index)).ToList();
         if (triggers.Count(t => t.Kind == TriggerKindValue.DriveConnect) > 1)
         {
-            throw Invalid("A plan can have only one drive-connect trigger.");
+            throw Invalid("A plan can have only one drive-connect trigger.", PlanFields.Triggers, code: ServiceMessageCodes.OneDriveConnectTrigger);
         }
 
         var retention = definition.Retention is { } given ? ToPolicy(given) : RetentionPolicy.Default;
@@ -208,25 +208,57 @@ internal sealed partial class PlansRpc(
         }
         catch (ArgumentException ex)
         {
-            throw Invalid(ex.Message);
+            throw Invalid(ex.Message, PlanFields.Retention);
+        }
+
+        var conditions = definition.Conditions ?? new PlanConditions();
+        var idleMinutes = conditions.IdleMinutes == 0 ? PlanRecord.DefaultIdleMinutes : (int)Math.Min(conditions.IdleMinutes, int.MaxValue);
+        var idleMaxWaitMinutes = conditions.IdleMaxWaitMinutes == 0 ? PlanRecord.DefaultIdleMaxWaitMinutes : (int)Math.Min(conditions.IdleMaxWaitMinutes, int.MaxValue);
+        if (idleMinutes > MaxIdleMinutes)
+        {
+            var hours = (MaxIdleMinutes / 60).ToString(CultureInfo.InvariantCulture);
+            throw Invalid($"Wait for at most {hours} hours of idle time.", PlanFields.Conditions, code: ServiceMessageCodes.IdleTimeTooLong, args: hours);
+        }
+
+        if (idleMaxWaitMinutes > MaxIdleWaitMinutes)
+        {
+            var days = (MaxIdleWaitMinutes / 60 / 24).ToString(CultureInfo.InvariantCulture);
+            throw Invalid($"A run can wait for idle for at most {days} days.", PlanFields.Conditions, code: ServiceMessageCodes.IdleWaitTooLong, args: days);
         }
 
         var repository = await registered.FindAsync(definition.Repository, cancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{definition.Repository}' is registered with the service."));
+            ?? throw FieldViolationTrailer.Refusal(
+                StatusCode.NotFound,
+                Refusals.RepositoryNotRegisteredMessage(definition.Repository),
+                Refusals.Violation(
+                    PlanFields.Repository, Refusals.RepositoryNotRegisteredMessage(definition.Repository), ServiceMessageCodes.RepositoryNotRegistered, args: definition.Repository))
+                .WithCode(ServiceMessageCodes.RepositoryNotRegistered, definition.Repository);
 
         // The trigger watches the destination's volume; a registration from before volumes were recorded gets it now.
         if (triggers.Any(t => t.Kind == TriggerKindValue.DriveConnect) && !RegisteredRepositories.CaptureVolume(repository))
         {
-            throw Invalid(repository.DestinationKind == State.DestinationKind.Smb
-                ? $"A drive-connect trigger needs a repository on a local or external disk; '{repository.Name}' is on a network share."
-                : $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.");
+            throw repository.DestinationKind == State.DestinationKind.Smb
+                ? Invalid(
+                    $"A drive-connect trigger needs a repository on a local or external disk; '{repository.Name}' is on a network share.",
+                    PlanFields.Triggers,
+                    code: ServiceMessageCodes.DriveConnectNeedsLocalDisk,
+                    args: repository.Name)
+                : Invalid(
+                    $"A drive-connect trigger needs the disk of repository '{repository.Name}' connected when the plan is saved, to recognize it later.",
+                    PlanFields.Triggers,
+                    code: ServiceMessageCodes.DriveConnectNeedsDisk,
+                    args: repository.Name);
         }
 
         var owner = plan.OwnerSid;
         var id = plan.Id;
         if (await db.Plans.AnyAsync(p => p.OwnerSid == owner && p.Name == name && p.Id != id, cancellationToken).ConfigureAwait(false))
         {
-            throw new RpcException(new Status(StatusCode.AlreadyExists, $"A plan named '{name}' already exists. Choose another name."));
+            throw FieldViolationTrailer.Refusal(
+                StatusCode.AlreadyExists,
+                $"A plan named '{name}' already exists. Choose another name.",
+                Refusals.Violation(PlanFields.Name, $"A plan named '{name}' already exists. Choose another name.", ServiceMessageCodes.PlanNameTaken, args: name))
+                .WithCode(ServiceMessageCodes.PlanNameTaken, name);
         }
 
         SavedPlans.DemandReadableSources(sources, caller);
@@ -239,6 +271,9 @@ internal sealed partial class PlansRpc(
         plan.Triggers.AddRange(triggers);
         plan.NotOnBattery = definition.Conditions?.NotOnBattery ?? false;
         plan.NotOnMeteredConnection = definition.Conditions?.NotOnMeteredConnection ?? false;
+        plan.WaitForIdle = conditions.WaitForIdle;
+        plan.IdleMinutes = idleMinutes;
+        plan.IdleMaxWaitMinutes = idleMaxWaitMinutes;
         plan.KeepLast = retention.KeepLast;
         plan.KeepHourly = retention.KeepHourly;
         plan.KeepDaily = retention.KeepDaily;
@@ -249,10 +284,13 @@ internal sealed partial class PlansRpc(
         return repository;
     }
 
-    private async Task<PlanInfo> InfoAsync(PlanRecord plan, CancellationToken cancellationToken) => ToInfo(
-        plan,
-        await db.Repositories.AsNoTracking().SingleOrDefaultAsync(r => r.Id == plan.RepositoryId, cancellationToken).ConfigureAwait(false),
-        await db.PlanSchedules.FindAsync([plan.Id], cancellationToken).ConfigureAwait(false));
+    private Task<PlanInfo> InfoAsync(PlanRecord plan, CancellationToken cancellationToken) => infos.InfoAsync(plan, cancellationToken);
+
+    /// <summary>The longest idle time a plan may wait for: a day.</summary>
+    private const int MaxIdleMinutes = 24 * 60;
+
+    /// <summary>The longest a run may wait for idle: a week.</summary>
+    private const int MaxIdleWaitMinutes = 7 * 24 * 60;
 
     /// <summary>The triggers as comparable text, to tell whether an edit changed them.</summary>
     private static string TriggerText(IEnumerable<PlanTriggerRecord> triggers) =>
@@ -267,7 +305,7 @@ internal sealed partial class PlansRpc(
                 var every = trigger.Interval.Every?.ToTimeSpan() ?? TimeSpan.Zero;
                 if (every < TimeSpan.FromMinutes(1) || every.Ticks % TimeSpan.TicksPerMinute != 0 || every.TotalMinutes > int.MaxValue)
                 {
-                    throw Invalid("An interval trigger runs every whole number of minutes, at least one.");
+                    throw Invalid("An interval trigger runs every whole number of minutes, at least one.", PlanFields.Triggers);
                 }
 
                 record.Kind = TriggerKindValue.Interval;
@@ -281,7 +319,7 @@ internal sealed partial class PlansRpc(
                 var days = trigger.Weekly.Days;
                 if (days.Count == 0 || days.Any(day => day == Weekday.Unspecified || !System.Enum.IsDefined(day)) || days.Distinct().Count() != days.Count)
                 {
-                    throw Invalid("A weekly trigger needs one or more different days of the week.");
+                    throw Invalid("A weekly trigger needs one or more different days of the week.", PlanFields.Triggers);
                 }
 
                 record.Kind = TriggerKindValue.Weekly;
@@ -292,14 +330,14 @@ internal sealed partial class PlansRpc(
                 record.Kind = TriggerKindValue.DriveConnect;
                 break;
             default:
-                throw Invalid("A trigger must be an interval, daily, weekly or drive-connect trigger.");
+                throw Invalid("A trigger must be an interval, daily, weekly or drive-connect trigger.", PlanFields.Triggers);
         }
 
         return record;
     }
 
     private static int MinuteOfDay(uint minute) =>
-        minute < 24 * 60 ? (int)minute : throw Invalid("A trigger's time of day must be between 00:00 and 23:59.");
+        minute < 24 * 60 ? (int)minute : throw Invalid("A trigger's time of day must be between 00:00 and 23:59.", PlanFields.Triggers);
 
     private static RetentionPolicy ToPolicy(ContractRetention retention) => new()
     {
@@ -312,77 +350,17 @@ internal sealed partial class PlansRpc(
     };
 
     private static int? Count(bool has, uint count) =>
-        !has ? null : count <= int.MaxValue ? (int)count : throw Invalid("A retention count is too large.");
+        !has ? null : count <= int.MaxValue ? (int)count : throw Invalid("A retention count is too large.", PlanFields.Retention);
 
-    internal static PlanInfo ToInfo(PlanRecord plan, RepositoryRegistration? repository, PlanScheduleRecord? schedule)
+    /// <summary>InvalidArgument; with <paramref name="field"/>, the error is also that field's (or its <paramref name="value"/>'s).</summary>
+    private static RpcException Invalid(string message, string? field = null, string value = "", string? code = null, params string[] args)
     {
-        var definition = new PlanDefinition
-        {
-            Name = plan.Name,
-            Repository = repository?.Name ?? plan.RepositoryId.ToString("D"),
-            Conditions = new PlanConditions { NotOnBattery = plan.NotOnBattery, NotOnMeteredConnection = plan.NotOnMeteredConnection },
-            Retention = new ContractRetention(),
-            IncludeCloudOnlyFiles = plan.IncludeCloudOnlyFiles,
-        };
-        definition.Sources.AddRange(plan.Sources);
-        definition.Excludes.AddRange(plan.Excludes);
-        definition.Triggers.AddRange(plan.Triggers.OrderBy(t => t.Sequence).Select(ToTrigger));
-        SetCount(plan.KeepLast, value => definition.Retention.KeepLast = value);
-        SetCount(plan.KeepHourly, value => definition.Retention.KeepHourly = value);
-        SetCount(plan.KeepDaily, value => definition.Retention.KeepDaily = value);
-        SetCount(plan.KeepWeekly, value => definition.Retention.KeepWeekly = value);
-        SetCount(plan.KeepMonthly, value => definition.Retention.KeepMonthly = value);
-        SetCount(plan.KeepYearly, value => definition.Retention.KeepYearly = value);
-
-        return new PlanInfo
-        {
-            Id = plan.Id.ToString("D"),
-            OwnerSid = plan.OwnerSid,
-            Definition = definition,
-            RepositoryId = plan.RepositoryId.ToString("D"),
-            RepositoryName = repository?.Name ?? string.Empty,
-            Paused = plan.Paused,
-            CreatedAt = Timestamp.FromDateTimeOffset(plan.CreatedAt),
-            NextRunAt = !plan.Paused && schedule?.NextDueAt is { } next ? Timestamp.FromDateTimeOffset(next) : null,
-            WaitingForConditions = !plan.Paused && schedule?.WaitingSince is not null,
-        };
+        var refusal = field is null
+            ? new RpcException(new Status(StatusCode.InvalidArgument, message))
+            : FieldViolationTrailer.Refusal(
+                StatusCode.InvalidArgument, message, code is null ? new FieldViolation { Field = field, Value = value, Message = message } : Refusals.Violation(field, message, code, value, args));
+        return code is null ? refusal : refusal.WithCode(code, args);
     }
-
-    private static void SetCount(int? count, Action<uint> set)
-    {
-        if (count is { } value)
-        {
-            set((uint)value);
-        }
-    }
-
-    private static PlanTrigger ToTrigger(PlanTriggerRecord trigger) => trigger.Kind switch
-    {
-        TriggerKindValue.Interval => new PlanTrigger
-        {
-            Interval = new IntervalTrigger { Every = Duration.FromTimeSpan(TimeSpan.FromMinutes(trigger.IntervalMinutes ?? 0)) },
-        },
-        TriggerKindValue.Daily => new PlanTrigger { Daily = new DailyTrigger { MinuteOfDay = (uint)(trigger.MinuteOfDay ?? 0) } },
-        TriggerKindValue.Weekly => new PlanTrigger { Weekly = WeeklyOf(trigger) },
-        _ => new PlanTrigger { DriveConnect = new DriveConnectTrigger() },
-    };
-
-    private static WeeklyTrigger WeeklyOf(PlanTriggerRecord trigger)
-    {
-        var weekly = new WeeklyTrigger { MinuteOfDay = (uint)(trigger.MinuteOfDay ?? 0) };
-        var days = trigger.Days ?? WeekdaysValue.None;
-        for (var day = 1; day <= 7; day++)
-        {
-            if (days.HasFlag((WeekdaysValue)(1 << (day - 1))))
-            {
-                weekly.Days.Add((Weekday)day);
-            }
-        }
-
-        return weekly;
-    }
-
-    private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Plan {PlanId} ({PlanName}) created for {OwnerSid}")]
     private static partial void LogCreated(ILogger logger, Guid planId, string planName, string ownerSid);

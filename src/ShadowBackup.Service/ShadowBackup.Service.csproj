@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ShadowBackup.Service.Tests" />
+    <InternalsVisibleTo Include="ShadowBackup.Benchmarks" />
+    <InternalsVisibleTo Include="ShadowBackup.App.Tests" />
   </ItemGroup>
 
 </Project>

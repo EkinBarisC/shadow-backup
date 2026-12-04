@@ -10,9 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Feed;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Usage;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;
 
@@ -27,6 +30,9 @@ internal sealed partial class RepositoriesRpc(
     RegisteredRepositories registered,
     RunCoordinator coordinator,
     PlanScheduler scheduler,
+    ServiceEvents events,
+    SnapshotIndexer indexer,
+    RepositoryUsageMonitor usage,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -59,7 +65,9 @@ internal sealed partial class RepositoriesRpc(
             throw NameTaken(name);
         }
 
-        var shareCredential = request.ShareCredential is { } s ? new NetworkCredential(s.UserName, s.Password) : null;
+        var shareCredential = request.ShareCredential is { } s
+            ? new NetworkCredential(s.UserName, s.Password)
+            : await StoredShareCredentialAsync(kind, path, cancellationToken).ConfigureAwait(false);
         try
         {
             var backend = RegisteredRepositories.ConnectBackend(path, shareCredential);
@@ -78,6 +86,7 @@ internal sealed partial class RepositoriesRpc(
                 }
 
                 LogRegistered(logger, repository.Id, reply.Repository.Name, path, caller.Sid.Value, request.Init);
+                indexer.Request(repository.Id);
                 return reply;
             }
             finally
@@ -113,6 +122,8 @@ internal sealed partial class RepositoriesRpc(
 
         var callerSid = Caller.Of(context).Sid.Value;
         LogRemoved(logger, registration.Id, registration.Name, callerSid);
+        events.RepositoryRemoved(registration);
+        indexer.Request(registration.Id);
         return new RemoveRepositoryReply { Repository = ToInfo(registration) };
     }
 
@@ -123,12 +134,13 @@ internal sealed partial class RepositoriesRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
-        caller.DemandOwnerOrAdministrator(registration.OwnerSid, $"repository '{registration.Name}'");
+        caller.DemandOwnerOrAdministrator(registration.OwnerSid, OwnedResource.Repository, registration.Name);
 
         registration.ProtectedMasterKey = null;
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
 
         LogKeyForgotten(logger, registration.Id, registration.Name, caller.Sid.Value);
+        events.RepositoryChanged(registration);
         return new ForgetKeyReply { Repository = ToInfo(registration) };
     }
 
@@ -139,7 +151,7 @@ internal sealed partial class RepositoriesRpc(
         ArgumentNullException.ThrowIfNull(context);
         if (request.NewPassword.Length == 0)
         {
-            throw Invalid("The new password must not be empty.");
+            throw Invalid("The new password must not be empty.").WithCode(ServiceMessageCodes.NewPasswordEmpty);
         }
 
         var caller = Caller.Of(context);
@@ -159,7 +171,7 @@ internal sealed partial class RepositoriesRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
-        caller.DemandOwnerOrAdministrator(registration.OwnerSid, $"repository '{registration.Name}'");
+        caller.DemandOwnerOrAdministrator(registration.OwnerSid, OwnedResource.Repository, registration.Name);
 
         RecoveryKey? recoveryKey = null;
         await RunToEndAsync(
@@ -212,7 +224,17 @@ internal sealed partial class RepositoriesRpc(
 
         var callerSid = Caller.Of(context).Sid.Value;
         LogMaintenanceChanged(logger, registration.Id, registration.Name, callerSid);
+        events.RepositoryChanged(registration);
         return ToInfo(registration, schedule);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task<RepositoryUsage> GetUsage(GetRepositoryUsageRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
+        return usage.UsageOf(registration.Id, Caller.Of(context).OwnerFilter);
     }
 
     /// <summary>
@@ -236,6 +258,26 @@ internal sealed partial class RepositoriesRpc(
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, finished.Run.Error ?? $"The run ended {finished.Run.Status}."));
         }
+    }
+
+    /// <summary>
+    /// The share credential stored with a registration of <paramref name="path"/>, for an add that gives none: attaching
+    /// or unlocking a repository on a share connects the way its registration does (the caller still needs its password).
+    /// </summary>
+    private async Task<NetworkCredential?> StoredShareCredentialAsync(DestinationKind kind, string path, CancellationToken cancellationToken)
+    {
+        if (kind != DestinationKind.Smb)
+        {
+            return null;
+        }
+
+        var withCredential = await db.Repositories.AsNoTracking()
+            .Where(r => r.ProtectedShareCredential != null)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var wanted = path.TrimEnd('\\');
+        return withCredential.FirstOrDefault(r => string.Equals(r.Path.TrimEnd('\\'), wanted, StringComparison.OrdinalIgnoreCase)) is { } registration
+            ? registered.ShareCredentialOf(registration)
+            : null;
     }
 
     /// <summary>
@@ -264,6 +306,7 @@ internal sealed partial class RepositoriesRpc(
             existing.ProtectedShareCredential = protectedShare ?? existing.ProtectedShareCredential;
             RegisteredRepositories.CaptureVolume(existing);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            events.RepositoryChanged(existing);
             return new AddRepositoryReply { Repository = ToInfo(existing), AlreadyRegistered = true };
         }
 
@@ -288,6 +331,7 @@ internal sealed partial class RepositoriesRpc(
         RegisteredRepositories.CaptureVolume(registration);
         db.Repositories.Add(registration);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        events.RepositoryAdded(registration);
         return new AddRepositoryReply { Repository = ToInfo(registration) };
     }
 
@@ -296,7 +340,7 @@ internal sealed partial class RepositoriesRpc(
 
     private async Task<RepositoryRegistration> FindAsync(string nameOrId, CancellationToken cancellationToken) =>
         await registered.FindAsync(nameOrId, cancellationToken).ConfigureAwait(false)
-        ?? throw new RpcException(new Status(StatusCode.NotFound, $"No repository named '{nameOrId}' is registered with the service."));
+        ?? throw Refusals.RepositoryNotRegistered(nameOrId);
 
     private static Task<Repository> AsCallerAsync(DestinationKind kind, Caller caller, Func<Task<Repository>> open) =>
         kind == DestinationKind.Smb
@@ -311,7 +355,7 @@ internal sealed partial class RepositoriesRpc(
             case AddRepositoryRequest.UnlockOneofCase.Password when request.Password.Length > 0:
                 return Credential.FromPassword(request.Password);
             case AddRepositoryRequest.UnlockOneofCase.RecoveryKey when request.Init:
-                throw Invalid("A new repository needs a password.");
+                throw Invalid("A new repository needs a password.").WithCode(ServiceMessageCodes.NewRepositoryNeedsPassword);
             case AddRepositoryRequest.UnlockOneofCase.RecoveryKey:
                 try
                 {
@@ -323,7 +367,9 @@ internal sealed partial class RepositoriesRpc(
                 }
 
             default:
-                throw Invalid(request.Init ? "A new repository needs a password." : "Give the repository's password or recovery key.");
+                throw request.Init
+                    ? Invalid("A new repository needs a password.").WithCode(ServiceMessageCodes.NewRepositoryNeedsPassword)
+                    : Invalid("Give the repository's password or recovery key.").WithCode(ServiceMessageCodes.NeedsPasswordOrRecoveryKey);
         }
     }
 
@@ -355,15 +401,22 @@ internal sealed partial class RepositoriesRpc(
     private static RpcException? ToRpcException(Exception exception, string path) => exception switch
     {
         RpcException => null,
-        RepositoryException { Error: RepositoryError.WrongCredential } ex => new RpcException(new Status(StatusCode.Unauthenticated, ex.Message)),
+        RepositoryException { Error: RepositoryError.WrongCredential } ex => new RpcException(new Status(StatusCode.Unauthenticated, ex.Message))
+            .WithCode(ex.Message.Contains("recovery", StringComparison.Ordinal) ? ServiceMessageCodes.WrongRecoveryKey : ServiceMessageCodes.WrongPassword),
+        RepositoryException { Error: RepositoryError.AlreadyARepository } ex => FieldViolationTrailer.Refusal(
+            StatusCode.FailedPrecondition, ex.Message, Refusals.Violation(RepositoryFields.Init, ex.Message, ServiceMessageCodes.AlreadyARepository))
+            .WithCode(ServiceMessageCodes.AlreadyARepository),
         RepositoryException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
         StorageConnectionException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
         StoredKeyMissingException ex => new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message)),
-        CryptographicException => new RpcException(new Status(
+        CryptographicException => ErrorDetailTrailer.Refusal(
             StatusCode.FailedPrecondition,
-            "The stored key cannot be unprotected on this machine (the state was copied from another machine or the key store was replaced). Add the repository again with its password.")),
-        UnauthorizedAccessException => new RpcException(new Status(StatusCode.PermissionDenied, $"Permission denied: your account cannot access {path}.")),
-        DirectoryNotFoundException => new RpcException(new Status(StatusCode.FailedPrecondition, $"The destination {path} does not exist.")),
+            ServiceMessageCodes.StoredKeyUnusableHere,
+            "The stored key cannot be unprotected on this machine (the state was copied from another machine or the key store was replaced). Add the repository again with its password."),
+        UnauthorizedAccessException => ErrorDetailTrailer.Refusal(
+            StatusCode.PermissionDenied, ServiceMessageCodes.DestinationAccessDenied, $"Permission denied: your account cannot access {path}.", path),
+        DirectoryNotFoundException => ErrorDetailTrailer.Refusal(
+            StatusCode.FailedPrecondition, ServiceMessageCodes.DestinationMissing, $"The destination {path} does not exist.", path),
         _ => null,
     };
 
@@ -372,7 +425,7 @@ internal sealed partial class RepositoriesRpc(
     private static RpcException NameTaken(string name) => new(new Status(
         StatusCode.AlreadyExists, $"A repository named '{name}' is already registered. Choose another name with --name."));
 
-    private static RepositoryInfo ToInfo(RepositoryRegistration registration) => new()
+    internal static RepositoryInfo ToInfo(RepositoryRegistration registration) => new()
     {
         Id = registration.Id.ToString("D"),
         Name = registration.Name,

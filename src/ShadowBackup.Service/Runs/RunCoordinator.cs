@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Index;
+
+using RunTrigger = ShadowBackup.Contracts.RunTrigger;
 using ShadowBackup.Service.State;
 using ShadowBackup.Storage;
 using ShadowBackup.Windows;

@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Service.State;
 
+using RunTrigger = ShadowBackup.Contracts.RunTrigger;
+
 namespace ShadowBackup.Service.Runs;
 
 /// <summary>

@@ -9,11 +9,11 @@ public static class RunText
     /// <summary>The triggers the service records (<c>RunInfo.trigger</c>); others are shown as the service wrote them.</summary>
     private static readonly Dictionary<string, string> TriggerKeys = new(StringComparer.Ordinal)
     {
-        ["manual"] = "Run_Trigger_Manual",
-        ["schedule"] = "Run_Trigger_Schedule",
-        ["catch-up"] = "Run_Trigger_CatchUp",
-        ["drive-connect"] = "Run_Trigger_DriveConnect",
-        ["retention"] = "Run_Trigger_Retention",
+        [RunTrigger.Manual] = "Run_Trigger_Manual",
+        [RunTrigger.Schedule] = "Run_Trigger_Schedule",
+        [RunTrigger.CatchUp] = "Run_Trigger_CatchUp",
+        [RunTrigger.DriveConnect] = "Run_Trigger_DriveConnect",
+        [RunTrigger.Retention] = "Run_Trigger_Retention",
     };
 
     public static string Kind(IStrings strings, RunKind kind)
@@ -53,10 +53,10 @@ public static class RunText
         {
             { Status: RunStatus.Skipped } => strings.Format("Run_Explanation_Skipped", ServiceText.ErrorOf(strings, run)),
             { Status: RunStatus.Interrupted } => strings.Text("Run_Explanation_Interrupted"),
-            { Trigger: "retention" } => strings.Text("Run_Explanation_Retention"),
-            { Kind: RunKind.Verify or RunKind.Prune, Trigger: "schedule" or "catch-up" } => strings.Text("Run_Explanation_Maintenance"),
-            { Trigger: "catch-up" } => strings.Text("Run_Explanation_CatchUp"),
-            { Trigger: "drive-connect" } => strings.Text("Run_Explanation_DriveConnect"),
+            { Trigger: RunTrigger.Retention } => strings.Text("Run_Explanation_Retention"),
+            { Kind: RunKind.Verify or RunKind.Prune, Trigger: RunTrigger.Schedule or RunTrigger.CatchUp } => strings.Text("Run_Explanation_Maintenance"),
+            { Trigger: RunTrigger.CatchUp } => strings.Text("Run_Explanation_CatchUp"),
+            { Trigger: RunTrigger.DriveConnect } => strings.Text("Run_Explanation_DriveConnect"),
             _ => string.Empty,
         };
     }

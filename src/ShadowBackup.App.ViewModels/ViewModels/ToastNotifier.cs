@@ -96,7 +96,7 @@ public sealed class ToastNotifier : IDisposable
 
     private void OnRunStarted(RunInfo run)
     {
-        if (!IsMine(run.OwnerSid) || run is not { Kind: RunKind.Backup, Trigger: RunTriggers.DriveConnect })
+        if (!IsMine(run.OwnerSid) || run is not { Kind: RunKind.Backup, Trigger: RunTrigger.DriveConnect })
         {
             return;
         }
@@ -138,7 +138,7 @@ public sealed class ToastNotifier : IDisposable
             RunStatus.CompletedWithWarnings when preferences.RunProblems => (
                 _strings.Format("Toast_RunCompletedWithWarnings_Title", subject),
                 run.WarningCount == 1 ? _strings.Text("Toast_OneWarning_Body") : _strings.Format("Toast_Warnings_Body", run.WarningCount)),
-            RunStatus.Succeeded when preferences.RunSucceeded && run.Trigger != RunTriggers.Retention => (
+            RunStatus.Succeeded when preferences.RunSucceeded && run.Trigger != RunTrigger.Retention => (
                 _strings.Format("Toast_RunSucceeded_Title", subject), RunText.Summary(_strings, run)),
             _ => default((string Title, string Body)?),
         };
@@ -177,7 +177,7 @@ public sealed class ToastNotifier : IDisposable
                 forgetsToCome.Add(run.PlanId);
             }
         }
-        else if (run is { Kind: RunKind.Forget, Trigger: RunTriggers.Retention })
+        else if (run is { Kind: RunKind.Forget, Trigger: RunTrigger.Retention })
         {
             forgetsToCome.Remove(run.PlanId);
         }
@@ -247,12 +247,4 @@ public sealed class ToastNotifier : IDisposable
             _settings.Save(_settings.Load() with { StaleRemindersShown = shown });
         }
     }
-}
-
-/// <summary>The run triggers (<see cref="RunInfo.Trigger"/>) the app acts on.</summary>
-internal static class RunTriggers
-{
-    public const string DriveConnect = "drive-connect";
-
-    public const string Retention = "retention";
 }

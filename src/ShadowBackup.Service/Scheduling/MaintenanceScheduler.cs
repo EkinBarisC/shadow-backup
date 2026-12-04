@@ -6,6 +6,8 @@ using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 using ShadowBackup.Windows;
 
+using RunTrigger = ShadowBackup.Contracts.RunTrigger;
+
 namespace ShadowBackup.Service.Scheduling;
 
 /// <summary>

@@ -43,6 +43,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         _startLanguage = AppLanguage.Supported(settings.Load().Language);
         SelectedLanguage = LanguageChoices.Single(choice => choice.Value == _startLanguage);
+        AddSignInEntryOnFirstRun();
         Refresh();
         LoadPreferences();
     }
@@ -107,6 +108,17 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!_loading)
         {
             _startAtSignIn.IsEnabled = value;
+        }
+    }
+
+    /// <summary>The app starts at sign-in from its first run on (the MSI takes this over in M4); only once, so "off" stays off.</summary>
+    private void AddSignInEntryOnFirstRun()
+    {
+        var settings = _settings.Load();
+        if (!settings.SignInEntryAdded)
+        {
+            _startAtSignIn.IsEnabled = true;
+            _settings.Save(settings with { SignInEntryAdded = true });
         }
     }
 

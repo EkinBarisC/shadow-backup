@@ -17,6 +17,12 @@ public sealed record AppSettings
     /// </summary>
     public PauseAll? PausedAll { get; init; }
 
+    /// <summary>
+    /// Whether the app already added its sign-in entry on its first run. It does so once: a user who turns "start at
+    /// sign-in" off keeps it off.
+    /// </summary>
+    public bool SignInEntryAdded { get; init; }
+
     /// <summary>The local day each plan's stale-protection reminder was last shown, by plan ID (at most one a day).</summary>
     public IReadOnlyDictionary<string, DateOnly> StaleRemindersShown { get; init; } = NoReminders;
 

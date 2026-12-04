@@ -123,19 +123,30 @@ public sealed class TrayTests : IDisposable
         Assert.Null(settings.Load().PausedAll);
     }
     [Fact]
-    public async Task Start_at_sign_in_in_Settings_adds_and_removes_the_sign_in_entry()
+    public async Task The_first_run_adds_the_sign_in_entry_and_Settings_removes_and_adds_it()
     {
         await using var service = await ServiceTestHost.StartAsync();
-        await using var app = await TestApp.StartAsync(service);
-        var initially = await app.OnUi(() => app.Settings.StartAtSignIn);
+        var settings = new MemorySettingsStore();
+        bool initially, disabled, enabled;
+        await using (var app = await TestApp.StartAsync(service, settings: settings))
+        {
+            initially = app.Startup.IsEnabled && await app.OnUi(() => app.Settings.StartAtSignIn);
 
-        await app.OnUi(() => app.Settings.StartAtSignIn = true);
-        var enabled = app.Startup.IsEnabled;
-        await app.OnUi(() => app.Settings.StartAtSignIn = false);
+            await app.OnUi(() => app.Settings.StartAtSignIn = false);
+            disabled = !app.Startup.IsEnabled;
+            await app.OnUi(() => app.Settings.StartAtSignIn = true);
+            enabled = app.Startup.IsEnabled;
+            await app.OnUi(() => app.Settings.StartAtSignIn = false);
+        }
 
-        Assert.False(initially);
+        // Only the first run adds it: a user who turned it off keeps it off.
+        await using var again = await TestApp.StartAsync(service, settings: settings);
+
+        Assert.True(initially);
+        Assert.True(disabled);
         Assert.True(enabled);
-        Assert.False(app.Startup.IsEnabled);
+        Assert.False(again.Startup.IsEnabled);
+        Assert.False(await again.OnUi(() => again.Settings.StartAtSignIn));
     }
 
     /// <summary>The names of the paused plans, as the service says, by name.</summary>

@@ -160,10 +160,10 @@ internal sealed partial class SnapshotIndexer(
             }
         }
 
-        // The logical size comes from the cache just brought up to date; the stored bytes changed with the run.
+        // The logical size comes from the cache just brought up to date; the stored bytes changed with the run. The index
+        // is complete only once that measurement is in, so usage never says so with a logical size from before.
         try
         {
-            Reconciled(id);
             await usage.MeasureAsync(id, stoppingToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -175,6 +175,10 @@ internal sealed partial class SnapshotIndexer(
 #pragma warning restore CA1031
         {
             LogUsageFailed(logger, id, ex);
+        }
+        finally
+        {
+            Reconciled(id);
         }
     }
 

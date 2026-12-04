@@ -39,7 +39,8 @@ internal sealed partial class IndexStore
     /// </summary>
     public bool RebuildIfDamaged(ILogger logger)
     {
-        if (Damage() is not { } damage)
+        // While the service runs the cache has its tables: one without any (a delete that got only part way) is damaged.
+        if (Damage(migrated: true) is not { } damage)
         {
             return false;
         }
@@ -66,7 +67,7 @@ internal sealed partial class IndexStore
     public static IndexStore Open(string path, ILogger logger)
     {
         var store = new IndexStore(path);
-        if (File.Exists(path) && store.Damage() is { } damage)
+        if (File.Exists(path) && store.Damage(migrated: false) is { } damage)
         {
             LogRebuilding(logger, path, damage);
             store.Delete();
@@ -102,8 +103,11 @@ internal sealed partial class IndexStore
         return connection;
     }
 
-    /// <summary>Why the existing file cannot be used, or <see langword="null"/> if it can.</summary>
-    private string? Damage()
+    /// <summary>
+    /// Why the existing file cannot be used, or <see langword="null"/> if it can; with <paramref name="migrated"/>, a file
+    /// with no tables yet cannot either.
+    /// </summary>
+    private string? Damage(bool migrated)
     {
         try
         {
@@ -135,7 +139,12 @@ internal sealed partial class IndexStore
                 return $"a newer version made it (migration {unknown})";
             }
 
-            return applied.Count > 0 && Tables.Except(tables).FirstOrDefault() is { } missing ? $"its table {missing} is missing" : null;
+            if (applied.Count == 0)
+            {
+                return migrated ? "it has no tables" : null;
+            }
+
+            return Tables.Except(tables).FirstOrDefault() is { } missing ? $"its table {missing} is missing" : null;
         }
         catch (SqliteException ex)
         {
@@ -161,7 +170,8 @@ internal sealed partial class IndexStore
 
     private void Delete()
     {
-        foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
+        // The database last: if a reader still holds a journal file, the cache is left whole for the next try.
+        foreach (var suffix in new[] { "-wal", "-shm", "-journal", "" })
         {
             File.Delete(Path + suffix);
         }

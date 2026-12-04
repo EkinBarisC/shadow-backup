@@ -1065,10 +1065,10 @@
     <value>Kullanım henüz ölçülmedi</value>
   </data>
   <data name="Usage_Summary" xml:space="preserve">
-    <value>Yedekler {0} yer kaplıyor; boş alan: {1} / {2}</value>
+    <value>Depo {0} yer kaplıyor; boş alan: {1} / {2}</value>
   </data>
   <data name="Usage_Stored" xml:space="preserve">
-    <value>Yedekler {0} yer kaplıyor</value>
+    <value>Depo {0} yer kaplıyor</value>
   </data>
   <data name="Usage_Logical" xml:space="preserve">
     <value>İçindeki dosyalarınız: {0}</value>

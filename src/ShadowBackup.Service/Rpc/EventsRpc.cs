@@ -12,7 +12,7 @@ using ShadowBackup.Service.Usage;
 
 namespace ShadowBackup.Service.Rpc;
 
-/// <summary><c>Events</c>: the service-wide event feed, starting from a snapshot of the current state.</summary>
+/// <summary><c>Events</c>: the service-wide event feed, starting from the current state.</summary>
 internal sealed partial class EventsRpc(
     StateDbContext db,
     SavedPlans plans,
@@ -34,11 +34,11 @@ internal sealed partial class EventsRpc(
         using var watching = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, lifetime.ApplicationStopping);
         var cancellationToken = watching.Token;
 
-        // Subscribed before the state is read: a change made meanwhile arrives after the snapshot, never lost.
+        // Subscribed before the state is read: a change made meanwhile arrives after the initial state, never lost.
         using var subscription = events.Subscribe(caller.OwnerFilter);
         try
         {
-            await responseStream.WriteAsync(new ServiceEvent { Snapshot = await SnapshotAsync(caller, cancellationToken).ConfigureAwait(false) }, cancellationToken)
+            await responseStream.WriteAsync(new ServiceEvent { InitialState = await InitialStateAsync(caller, cancellationToken).ConfigureAwait(false) }, cancellationToken)
                 .ConfigureAwait(false);
             LogWatching(logger, caller.Sid.Value);
             await foreach (var serviceEvent in subscription.Events.ReadAllAsync(cancellationToken).ConfigureAwait(false))
@@ -57,9 +57,9 @@ internal sealed partial class EventsRpc(
     }
 
     /// <summary>What the caller may see now: their runs in progress with their latest progress, their plans, every repository.</summary>
-    private async Task<EventSnapshot> SnapshotAsync(Caller caller, CancellationToken cancellationToken)
+    private async Task<EventState> InitialStateAsync(Caller caller, CancellationToken cancellationToken)
     {
-        var snapshot = new EventSnapshot();
+        var initial = new EventState();
         foreach (var run in coordinator.Active
             .Where(run => caller.OwnerFilter is not { } sid || string.Equals(run.OwnerSid, sid, StringComparison.OrdinalIgnoreCase))
             .OrderBy(run => run.Started.StartedAt))
@@ -70,15 +70,15 @@ internal sealed partial class EventsRpc(
                 state.Progress = ServiceEvents.ProgressOf(run.Id, progress);
             }
 
-            snapshot.ActiveRuns.Add(state);
+            initial.ActiveRuns.Add(state);
         }
 
         var visible = await plans.Visible(caller).ToListAsync(cancellationToken).ConfigureAwait(false);
-        snapshot.Plans.AddRange(await planInfos.InfosAsync(visible, cancellationToken).ConfigureAwait(false));
+        initial.Plans.AddRange(await planInfos.InfosAsync(visible, cancellationToken).ConfigureAwait(false));
         var repositories = await db.Repositories.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
-        snapshot.Repositories.AddRange(repositories.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(RepositoriesRpc.ToInfo));
-        snapshot.RepositoryUsage.AddRange(usage.Measured(caller.OwnerFilter));
-        return snapshot;
+        initial.Repositories.AddRange(repositories.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(RepositoriesRpc.ToInfo));
+        initial.RepositoryUsage.AddRange(usage.Measured(caller.OwnerFilter));
+        return initial;
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "{CallerSid} watches the event feed")]

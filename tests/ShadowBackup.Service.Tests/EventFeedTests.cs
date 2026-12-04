@@ -42,17 +42,17 @@ public sealed class EventFeedTests : IDisposable
         using var feed = EventFeed.Watch(service.CreateChannel());
         var first = await feed.NextAsync();
 
-        Assert.Equal(ServiceEvent.EventOneofCase.Snapshot, first.EventCase);
-        var active = Assert.Single(first.Snapshot.ActiveRuns);
+        Assert.Equal(ServiceEvent.EventOneofCase.InitialState, first.EventCase);
+        var active = Assert.Single(first.InitialState.ActiveRuns);
         Assert.Equal("Held", active.Run.PlanName);
         Assert.Equal(RunStatus.Running, active.Run.Status);
-        Assert.Equal(["Docs", "Held"], first.Snapshot.Plans.Select(p => p.Definition.Name).Order());
-        var docs = first.Snapshot.Plans.Single(p => p.Definition.Name == "Docs");
+        Assert.Equal(["Docs", "Held"], first.InitialState.Plans.Select(p => p.Definition.Name).Order());
+        var docs = first.InitialState.Plans.Single(p => p.Definition.Name == "Docs");
         Assert.NotNull(docs.NextRunAt);
         Assert.Null(docs.LastRun);
         Assert.Null(docs.LastSucceededAt);
         Assert.Equal(PlanWaitingReason.None, docs.WaitingReason);
-        Assert.Equal("laptop", Assert.Single(first.Snapshot.Repositories).Name);
+        Assert.Equal("laptop", Assert.Single(first.InitialState.Repositories).Name);
         gate.Release();
     }
 
@@ -155,7 +155,7 @@ public sealed class EventFeedTests : IDisposable
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         using var feed = EventFeed.Watch(service.CreateChannel());
-        var before = (await feed.NextAsync()).Snapshot;
+        var before = (await feed.NextAsync()).InitialState;
 
         await CliAsync(service, "repo", "remove", "laptop");
         var removed = (await feed.UntilAsync(e => e.EventCase == ServiceEvent.EventOneofCase.RepositoryRemoved)).RepositoryRemoved;
@@ -236,7 +236,7 @@ public sealed class EventFeedTests : IDisposable
         await service.StartAgainAsync();
         await CliAsync(service, "plan", "run", "Docs");
         using var again = EventFeed.Watch(service.CreateChannel());
-        var snapshot = (await again.NextAsync()).Snapshot;
+        var snapshot = (await again.NextAsync()).InitialState;
 
         Assert.NotNull(ended);
         // Docs's backup may still be followed by its retention run; no backup is in progress any more.
@@ -255,7 +255,7 @@ public sealed class EventFeedTests : IDisposable
     /// interval triggers while the caller watches; the feed is read up to a repository registered afterwards, which every
     /// member receives.
     /// </summary>
-    private async Task<(EventFeed Feed, EventSnapshot Snapshot)> WatchWhileAnotherAccountsPlanRunsAsync(ScheduledService service)
+    private async Task<(EventFeed Feed, EventState State)> WatchWhileAnotherAccountsPlanRunsAsync(ScheduledService service)
     {
         await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         var mine = _temp.Combine("Mine");
@@ -283,7 +283,7 @@ public sealed class EventFeedTests : IDisposable
         // The scheduler counts the planted plan from its next pass.
         await service.ActAsync(service.Host.Services.GetRequiredService<Scheduling.PlanScheduler>().Wake);
         var feed = EventFeed.Watch(service.Host.CreateChannel());
-        var snapshot = (await feed.NextAsync()).Snapshot;
+        var snapshot = (await feed.NextAsync()).InitialState;
         await service.AdvanceAsync(TimeSpan.FromMinutes(30));
 
         // Moving on waits until both runs (and the forget after "Mine") ended.

@@ -1095,10 +1095,10 @@
     <value>Usage not measured yet</value>
   </data>
   <data name="Usage_Summary" xml:space="preserve">
-    <value>Backups take {0}; {1} free of {2}</value>
+    <value>The repository takes {0}; {1} free of {2}</value>
   </data>
   <data name="Usage_Stored" xml:space="preserve">
-    <value>Backups take {0}</value>
+    <value>The repository takes {0}</value>
   </data>
   <data name="Usage_Logical" xml:space="preserve">
     <value>Your files in it: {0}</value>

@@ -92,7 +92,7 @@ public sealed class RepositoriesTests : IDisposable
             "the list shows the repository's usage");
         var item = await app.OnUi(() => app.Repositories.Repositories[0]);
 
-        Assert.Matches(@"^Backups take [\d.,]+ (bytes|KB); [\d.,]+ (GB|TB) free of [\d.,]+ (GB|TB)$", await app.OnUi(() => item.UsageText));
+        Assert.Matches(@"^The repository takes [\d.,]+ (bytes|KB); [\d.,]+ (GB|TB) free of [\d.,]+ (GB|TB)$", await app.OnUi(() => item.UsageText));
         Assert.Equal(
             "Prune every 7 days, verify every 7 days, read 5% of the data every 30 days, not on battery",
             await app.OnUi(() => item.MaintenanceText));

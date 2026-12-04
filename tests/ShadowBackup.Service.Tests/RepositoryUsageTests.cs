@@ -114,7 +114,7 @@ public sealed partial class RepositoryUsageTests : IDisposable
         await service.RegisterRepositoryAsync(RepositoryPath, "laptop", Password);
         await UsageWhenAsync(service, u => u.MeasuredAt is not null);
         using var feed = EventFeed.Watch(service.CreateChannel());
-        var snapshot = (await feed.NextAsync()).Snapshot;
+        var snapshot = (await feed.NextAsync()).InitialState;
 
         await BackUpAsync(service, CreateDocuments());
         var changed = await feed.UntilAsync(e => e.RepositoryUsageChanged is { LogicalBytes: DocumentsLogical });

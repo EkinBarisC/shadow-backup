@@ -82,7 +82,7 @@ public sealed class ToastNotifier : IDisposable
             case ServiceEvent.EventOneofCase.RunEnded:
                 OnRunEnded(e.RunEnded);
                 break;
-            case ServiceEvent.EventOneofCase.Snapshot:
+            case ServiceEvent.EventOneofCase.InitialState:
             case ServiceEvent.EventOneofCase.PlanCreated:
             case ServiceEvent.EventOneofCase.PlanChanged:
                 CheckStaleProtection();

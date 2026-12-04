@@ -239,7 +239,7 @@ public sealed class HomeTests : IDisposable
         await using var app = await TestApp.StartAsync(service);
         await CliAsync(service, "plan", "run", "Docs");
         await app.UntilAsync(
-            () => app.Home.Status == ProtectionStatus.Protected && app.Home.Repositories.Count == 1 && app.Home.Repositories[0].UsageText.StartsWith("Backups take ", StringComparison.Ordinal),
+            () => app.Home.Status == ProtectionStatus.Protected && app.Home.Repositories.Count == 1 && app.Home.Repositories[0].UsageText.StartsWith("The repository takes ", StringComparison.Ordinal),
             "Home shows the repository's usage after the backup");
         var roomy = await app.OnUi(() => (app.Home.Repositories[0].Name, app.Home.Repositories[0].UsageText, app.Home.Repositories[0].IsNearlyFull));
 
@@ -248,7 +248,7 @@ public sealed class HomeTests : IDisposable
         await app.UntilAsync(() => app.Home.Status == ProtectionStatus.NeedsAttention, "the nearly full destination needs attention");
 
         Assert.Equal("laptop", roomy.Name);
-        Assert.Matches(@"^Backups take [\d.,]+ (bytes|KB); 40\.0 GB free of 100\.0 GB$", roomy.UsageText);
+        Assert.Matches(@"^The repository takes [\d.,]+ (bytes|KB); 40\.0 GB free of 100\.0 GB$", roomy.UsageText);
         Assert.False(roomy.IsNearlyFull);
         Assert.True(await app.OnUi(() => app.Home.Repositories[0].IsNearlyFull));
         var attention = Assert.Single(await app.OnUi(() => app.Home.Attention.ToList()));

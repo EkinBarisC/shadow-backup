@@ -214,7 +214,7 @@ public sealed class TrayViewModel : IDisposable
 
     private void OnLiveChanged(object? sender, ServiceEvent e)
     {
-        if (e.EventCase == ServiceEvent.EventOneofCase.Snapshot)
+        if (e.EventCase == ServiceEvent.EventOneofCase.InitialState)
         {
             // Connected (again): a pause that ended while the app was not running or not connected ends now.
             ResumeIfDue();

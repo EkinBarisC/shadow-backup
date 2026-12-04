@@ -68,8 +68,8 @@ public sealed class IdleReporter : IDisposable
 
     private void OnLiveChanged(object? sender, ServiceEvent e)
     {
-        // The feed starts with a snapshot after each handshake: connected (again), so report (again).
-        if (e.EventCase == ServiceEvent.EventOneofCase.Snapshot)
+        // The feed starts with the initial state after each handshake: connected (again), so report (again).
+        if (e.EventCase == ServiceEvent.EventOneofCase.InitialState)
         {
             Open();
         }

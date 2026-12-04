@@ -484,7 +484,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         {
             ServiceEvent.EventOneofCase.RepositoryAdded => [change.RepositoryAdded.Id],
             ServiceEvent.EventOneofCase.RepositoryChanged => [change.RepositoryChanged.Id],
-            ServiceEvent.EventOneofCase.Snapshot => change.Snapshot.Repositories.Select(r => r.Id).Where(id => !_maintenance.ContainsKey(id)).ToList(),
+            ServiceEvent.EventOneofCase.InitialState => change.InitialState.Repositories.Select(r => r.Id).Where(id => !_maintenance.ContainsKey(id)).ToList(),
             _ => new List<string>(),
         };
         foreach (var id in schedulesToRead)
@@ -499,7 +499,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
             }
         }
 
-        if (change.EventCase is ServiceEvent.EventOneofCase.Snapshot
+        if (change.EventCase is ServiceEvent.EventOneofCase.InitialState
             or ServiceEvent.EventOneofCase.RepositoryAdded
             or ServiceEvent.EventOneofCase.RepositoryChanged
             or ServiceEvent.EventOneofCase.RepositoryRemoved

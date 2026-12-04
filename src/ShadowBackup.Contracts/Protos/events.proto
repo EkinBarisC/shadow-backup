@@ -12,10 +12,10 @@ import "runs.proto";
 // for their own runs and plans; repository events go to every member (registrations are shared, ADR 0008); an
 // administrator receives every event.
 service Events {
-  // The caller's feed. The first message is always ServiceEvent.snapshot, the current state, so a client that
-  // (re)connects is consistent without polling; the events after it are changes. An event may repeat what the snapshot
-  // already shows (it happened while the snapshot was taken): apply events by ID. A client that falls far behind is
-  // dropped (the stream ends with ResourceExhausted) and reconnects for a fresh snapshot. Any member may call it.
+  // The caller's feed. The first message is always ServiceEvent.initial_state, the current state, so a client that
+  // (re)connects is consistent without polling; the events after it are changes. An event may repeat what the initial state
+  // already shows (it happened while the state was read): apply events by ID. A client that falls far behind is
+  // dropped (the stream ends with ResourceExhausted) and reconnects for a fresh initial state. Any member may call it.
   rpc Watch(WatchEventsRequest) returns (stream ServiceEvent);
 }
 
@@ -25,7 +25,7 @@ message WatchEventsRequest {}
 message ServiceEvent {
   oneof event {
     // The current state; always first, and only first.
-    EventSnapshot snapshot = 1;
+    EventState initial_state = 1;
 
     // A run started (status Running).
     RunInfo run_started = 2;
@@ -57,7 +57,7 @@ message ServiceEvent {
 }
 
 // The state a feed starts from.
-message EventSnapshot {
+message EventState {
   // Runs in progress that the caller may see, as they are now.
   repeated ActiveRunState active_runs = 1;
   // The plans the caller may see, with their waiting states, next run, last run and last success.

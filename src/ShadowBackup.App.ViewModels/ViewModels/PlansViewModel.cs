@@ -324,8 +324,8 @@ public sealed partial class PlansViewModel : ObservableObject
                 }
 
                 break;
-            case ServiceEvent.EventOneofCase.Snapshot when Plans.Count > 0:
-                // Connected again: the feed's snapshot is the service's state now.
+            case ServiceEvent.EventOneofCase.InitialState when Plans.Count > 0:
+                // Connected again: the feed's initial state is the service's state now.
                 Plans.ReplaceWith([.. _session.Live.Plans.Values
                     .OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase)
                     .Select(p => Item(p, LastBackupOf(p)))]);

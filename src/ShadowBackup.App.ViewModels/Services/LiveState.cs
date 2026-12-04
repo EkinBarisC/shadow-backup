@@ -9,7 +9,7 @@ public sealed record LiveRun(RunInfo Run, RunProgressEvent? Progress);
 /// What the service's event feed (<c>Events.Watch</c>) says right now: the runs in progress with their latest progress,
 /// the plans and the repositories this user may see. <see cref="ServiceSession"/> owns it and applies each event on the
 /// UI thread; ViewModels read it and refresh on <see cref="Changed"/>. Each new connection starts again from the feed's
-/// snapshot, so it is consistent after the service restarts without polling.
+/// initial state, so it is consistent after the service restarts without polling.
 /// </summary>
 public sealed class LiveState
 {
@@ -18,10 +18,10 @@ public sealed class LiveState
     private readonly Dictionary<string, RepositoryInfo> _repositories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RepositoryUsage> _usage = new(StringComparer.Ordinal);
 
-    /// <summary>Raised after each event was applied, with that event (a snapshot when the state was replaced).</summary>
+    /// <summary>Raised after each event was applied, with that event (the initial state when the state was replaced).</summary>
     public event EventHandler<ServiceEvent>? Changed;
 
-    /// <summary>Whether the state comes from the feed of the current connection; <see langword="false"/> before the first snapshot and while the service is lost.</summary>
+    /// <summary>Whether the state comes from the feed of the current connection; <see langword="false"/> before the first initial state and while the service is lost.</summary>
     public bool IsCurrent { get; private set; }
 
     /// <summary>The runs in progress, by run ID.</summary>
@@ -36,33 +36,33 @@ public sealed class LiveState
     /// <summary>Each repository's usage as last measured (with this user's logical size), by repository ID; absent before its first measurement.</summary>
     public IReadOnlyDictionary<string, RepositoryUsage> Usage => _usage;
 
-    /// <summary>Applies one event of the feed. Events are applied by ID, so one that repeats the snapshot changes nothing.</summary>
+    /// <summary>Applies one event of the feed. Events are applied by ID, so one that repeats the initial state changes nothing.</summary>
     public void Apply(ServiceEvent serviceEvent)
     {
         ArgumentNullException.ThrowIfNull(serviceEvent);
         switch (serviceEvent.EventCase)
         {
-            case ServiceEvent.EventOneofCase.Snapshot:
+            case ServiceEvent.EventOneofCase.InitialState:
                 _runs.Clear();
                 _plans.Clear();
                 _repositories.Clear();
                 _usage.Clear();
-                foreach (var active in serviceEvent.Snapshot.ActiveRuns)
+                foreach (var active in serviceEvent.InitialState.ActiveRuns)
                 {
                     _runs[active.Run.Id] = new LiveRun(active.Run, active.Progress);
                 }
 
-                foreach (var plan in serviceEvent.Snapshot.Plans)
+                foreach (var plan in serviceEvent.InitialState.Plans)
                 {
                     _plans[plan.Id] = plan;
                 }
 
-                foreach (var repository in serviceEvent.Snapshot.Repositories)
+                foreach (var repository in serviceEvent.InitialState.Repositories)
                 {
                     _repositories[repository.Id] = repository;
                 }
 
-                foreach (var usage in serviceEvent.Snapshot.RepositoryUsage)
+                foreach (var usage in serviceEvent.InitialState.RepositoryUsage)
                 {
                     _usage[usage.RepositoryId] = usage;
                 }
@@ -130,6 +130,6 @@ public sealed class LiveState
         Changed?.Invoke(this, serviceEvent);
     }
 
-    /// <summary>The feed of the current connection ended (the service went away); the state stays as last known until the next snapshot.</summary>
+    /// <summary>The feed of the current connection ended (the service went away); the state stays as last known until the next initial state.</summary>
     internal void Lost() => IsCurrent = false;
 }

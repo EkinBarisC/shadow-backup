@@ -752,7 +752,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     {
         switch (e.EventCase)
         {
-            case ServiceEvent.EventOneofCase.Snapshot when !_decided:
+            case ServiceEvent.EventOneofCase.InitialState when !_decided:
                 // Decided once, on the first connection: open for a user without plans; never for one with a plan.
                 _decided = true;
                 var hasPlan = _session.Live.Plans.Values.Any(plan => string.Equals(plan.OwnerSid, _userSid, StringComparison.OrdinalIgnoreCase));

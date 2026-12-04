@@ -13,7 +13,7 @@ public static class UsageText
     public static bool IsNearlyFull(RepositoryUsage? usage) =>
         usage is { TotalBytes: > 0 } && usage.FreeBytes < usage.TotalBytes * NearlyFullFreeShare;
 
-    /// <summary>"Backups take 1.2 GB; 40.0 GB free of 100.0 GB", or that it was not measured yet.</summary>
+    /// <summary>"The repository takes 1.2 GB; 40.0 GB free of 100.0 GB", or that it was not measured yet.</summary>
     public static string Summary(IStrings strings, RepositoryUsage? usage)
     {
         ArgumentNullException.ThrowIfNull(strings);

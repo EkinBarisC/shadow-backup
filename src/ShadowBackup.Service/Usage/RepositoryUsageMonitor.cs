@@ -34,12 +34,29 @@ internal sealed class WindowsDestinationSpace : IDestinationSpace
 /// free and total space, and the deduplicated logical size of its snapshots, in all and per owning account (from the
 /// index cache, so it needs no key). <see cref="SnapshotIndexer"/> measures a repository after each reconcile: when the
 /// service starts, when the repository is added, and after each backup, forget and prune of it. The last measurement is
-/// kept in memory and served with its time; each new one is published on the feed.
+/// kept in memory and served with its time; each new one is published on the feed. While the repository's index is
+/// building (<see cref="SetIndexBuilding"/>) its usage says so: the logical size then counts only the snapshots indexed.
 /// </summary>
 internal sealed partial class RepositoryUsageMonitor(
     IServiceScopeFactory scopes, IndexStore index, IDestinationSpace space, ServiceEvents events, TimeProvider time, ILogger<RepositoryUsageMonitor> logger)
 {
     private readonly ConcurrentDictionary<Guid, Measurement> _measured = new();
+    private readonly ConcurrentDictionary<Guid, byte> _indexBuilding = new();
+
+    /// <summary>
+    /// Records whether repository <paramref name="repositoryId"/>'s index is building, and tells the feed its usage
+    /// changed when it is measured; <see langword="false"/> when that was known already.
+    /// </summary>
+    public bool SetIndexBuilding(Guid repositoryId, bool building)
+    {
+        var changed = building ? _indexBuilding.TryAdd(repositoryId, 0) : _indexBuilding.TryRemove(repositoryId, out _);
+        if (changed && _measured.ContainsKey(repositoryId))
+        {
+            Publish(repositoryId);
+        }
+
+        return changed;
+    }
 
     /// <summary>Measures repository <paramref name="repositoryId"/> again and tells the feed; forgets it when it is no longer registered.</summary>
     public async Task MeasureAsync(Guid repositoryId, CancellationToken cancellationToken)
@@ -73,18 +90,33 @@ internal sealed partial class RepositoryUsageMonitor(
         var (all, byOwner) = LogicalSizes(repositoryId, previous);
         var measurement = new Measurement(stored, destination, all, byOwner, time.GetUtcNow(), error);
         _measured[repositoryId] = measurement;
-        events.PublishEach(ownerFilter => new ServiceEvent { RepositoryUsageChanged = measurement.For(repositoryId, ownerFilter) });
+        Publish(repositoryId);
     }
 
     /// <summary>The usage of <paramref name="repositoryId"/> as <paramref name="ownerFilter"/> sees it (every snapshot for <see langword="null"/>).</summary>
     public RepositoryUsage UsageOf(Guid repositoryId, string? ownerFilter) =>
         _measured.TryGetValue(repositoryId, out var measurement)
-            ? measurement.For(repositoryId, ownerFilter)
-            : new RepositoryUsage { RepositoryId = repositoryId.ToString("D") };
+            ? For(repositoryId, measurement, ownerFilter)
+            : new RepositoryUsage { RepositoryId = repositoryId.ToString("D"), IndexBuilding = _indexBuilding.ContainsKey(repositoryId) };
 
     /// <summary>Every measured repository's usage as <paramref name="ownerFilter"/> sees it.</summary>
     public IEnumerable<RepositoryUsage> Measured(string? ownerFilter) =>
-        _measured.OrderBy(pair => pair.Key).Select(pair => pair.Value.For(pair.Key, ownerFilter)).ToList();
+        _measured.OrderBy(pair => pair.Key).Select(pair => For(pair.Key, pair.Value, ownerFilter)).ToList();
+
+    private void Publish(Guid repositoryId)
+    {
+        if (_measured.TryGetValue(repositoryId, out var measurement))
+        {
+            events.PublishEach(ownerFilter => new ServiceEvent { RepositoryUsageChanged = For(repositoryId, measurement, ownerFilter) });
+        }
+    }
+
+    private RepositoryUsage For(Guid repositoryId, Measurement measurement, string? ownerFilter)
+    {
+        var usage = measurement.For(repositoryId, ownerFilter);
+        usage.IndexBuilding = _indexBuilding.ContainsKey(repositoryId);
+        return usage;
+    }
 
     /// <summary>The bytes of every file under the repository's folder.</summary>
     private static long StoredBytes(string path) =>

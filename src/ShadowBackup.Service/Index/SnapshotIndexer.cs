@@ -3,6 +3,7 @@ using System.Threading.Channels;
 
 using Microsoft.EntityFrameworkCore;
 
+using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 using ShadowBackup.Service.Usage;
@@ -17,19 +18,50 @@ namespace ShadowBackup.Service.Index;
 /// cached snapshot reaches. It runs for every repository when the service starts, and for one repository when it is
 /// added, attached or removed, when a backup, forget or prune of it ends, and when a browse finds a snapshot not indexed.
 /// A repository whose key was forgotten keeps its cached rows until it is removed.
+/// From a request until its reconcile ends the repository's index is building: the feed says so
+/// (<c>snapshot_index_changed</c>), and so does its usage, whose logical size counts only what is indexed.
 /// </summary>
 internal sealed partial class SnapshotIndexer(
-    IServiceScopeFactory scopes, IndexStore store, IndexingGate gate, RepositoryUsageMonitor usage, ILogger<SnapshotIndexer> logger) : BackgroundService
+    IServiceScopeFactory scopes, IndexStore store, IndexingGate gate, RepositoryUsageMonitor usage, ServiceEvents events, ILogger<SnapshotIndexer> logger)
+    : BackgroundService
 {
     private readonly Channel<Guid> _requests = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, byte> _pending = new();
+    private readonly Lock _building = new();
 
     /// <summary>Asks for repository <paramref name="repositoryId"/> to be reconciled; requests made before it starts are merged.</summary>
     public void Request(Guid repositoryId)
     {
-        if (_pending.TryAdd(repositoryId, 0))
+        lock (_building)
         {
-            _requests.Writer.TryWrite(repositoryId);
+            if (!_pending.TryAdd(repositoryId, 0))
+            {
+                return;
+            }
+
+            BuildingChanged(repositoryId, building: true);
+        }
+
+        _requests.Writer.TryWrite(repositoryId);
+    }
+
+    /// <summary>The reconcile of <paramref name="repositoryId"/> ended: its index is complete, unless it was asked for again meanwhile.</summary>
+    private void Reconciled(Guid repositoryId)
+    {
+        lock (_building)
+        {
+            if (!_pending.ContainsKey(repositoryId))
+            {
+                BuildingChanged(repositoryId, building: false);
+            }
+        }
+    }
+
+    private void BuildingChanged(Guid repositoryId, bool building)
+    {
+        if (usage.SetIndexBuilding(repositoryId, building))
+        {
+            events.SnapshotIndexChanged(repositoryId, building);
         }
     }
 
@@ -67,6 +99,7 @@ internal sealed partial class SnapshotIndexer(
                 // The logical size comes from the cache just brought up to date; the stored bytes changed with the run.
                 try
                 {
+                    Reconciled(id);
                     await usage.MeasureAsync(id, stoppingToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

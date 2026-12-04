@@ -165,6 +165,10 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
 
     public void RepositoryRemoved(RepositoryRegistration repository) => Publish(new ServiceEvent { RepositoryRemoved = RepositoriesRpc.ToInfo(repository) }, ownerSid: null);
 
+    /// <summary>A repository's index cache started being brought up to date (<paramref name="building"/>) or is complete again.</summary>
+    public void SnapshotIndexChanged(Guid repositoryId, bool building) =>
+        Publish(new ServiceEvent { SnapshotIndexChanged = new SnapshotIndexChangedEvent { RepositoryId = repositoryId.ToString("D"), Building = building } }, ownerSid: null);
+
     /// <summary>A run's progress (a Core <see cref="CoreBackupProgress"/> or <see cref="CoreRestoreProgress"/>) as the feed carries it.</summary>
     internal static RunProgressEvent ProgressOf(Guid runId, object progress)
     {

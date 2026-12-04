@@ -27,10 +27,18 @@ public static class UsageText
             : strings.Format("Usage_Stored", SizeText.Of(strings, usage.StoredBytes));
     }
 
-    /// <summary>"Your files in it: 3.4 GB" (the logical size of the snapshots the user may see, each content once).</summary>
+    /// <summary>
+    /// "Your files in it: 3.4 GB" (the logical size of the snapshots the user may see, each content once); "at least"
+    /// while the service is still indexing the repository's snapshots, since only the indexed ones are counted.
+    /// </summary>
     public static string Logical(IStrings strings, RepositoryUsage? usage)
     {
         ArgumentNullException.ThrowIfNull(strings);
-        return usage?.MeasuredAt is null ? string.Empty : strings.Format("Usage_Logical", SizeText.Of(strings, usage.LogicalBytes));
+        if (usage?.MeasuredAt is null)
+        {
+            return string.Empty;
+        }
+
+        return strings.Format(usage.IndexBuilding ? "Usage_LogicalIndexing" : "Usage_Logical", SizeText.Of(strings, usage.LogicalBytes));
     }
 }

@@ -35,6 +35,8 @@
     <Compile Include="..\ShadowBackup.Service.Tests\GatedFileSystem.cs" Link="Service\GatedFileSystem.cs" />
     <!-- Faking a nearly full destination for repository usage. -->
     <Compile Include="..\ShadowBackup.Service.Tests\FixedDestinationSpace.cs" Link="Service\FixedDestinationSpace.cs" />
+    <!-- Holding the snapshot index back, so the app sees it building. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\ClosedIndexingGate.cs" Link="Service\ClosedIndexingGate.cs" />
     <Using Include="ShadowBackup.Cli" />
     <Using Include="ShadowBackup.Cli.Tests" />
     <Using Include="ShadowBackup.Service" />

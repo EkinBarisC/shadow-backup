@@ -51,9 +51,19 @@ message ServiceEvent {
     // Its key was forgotten or stored again, or its maintenance schedule changed.
     RepositoryInfo repository_changed = 21;
     RepositoryInfo repository_removed = 22;
-    // A repository's usage was measured again (after a backup, forget or prune), with the caller's logical size.
+    // A repository's usage was measured again (after a backup, forget or prune), with the caller's logical size, or
+    // its index started or stopped building (usage.index_building).
     RepositoryUsage repository_usage_changed = 23;
+    // The snapshot index cache of a repository started being brought up to date (building), or is up to date again:
+    // Browse, Search and FileHistory answered with index_building can ask again for the faster, complete answer.
+    SnapshotIndexChangedEvent snapshot_index_changed = 24;
   }
+}
+
+message SnapshotIndexChangedEvent {
+  string repository_id = 1;
+  // Whether the cache may lack some of the repository's snapshots (it is being brought up to date).
+  bool building = 2;
 }
 
 // The state a feed starts from.

@@ -1085,6 +1085,9 @@
   <data name="Usage_Logical" xml:space="preserve">
     <value>Your files in it: {0}</value>
   </data>
+  <data name="Usage_LogicalIndexing" xml:space="preserve">
+    <value>Your files in it: at least {0} (still indexing)</value>
+  </data>
   <data name="Home_Attention_NearlyFull" xml:space="preserve">
     <value>The destination of repository {0} is nearly full: {1} free of {2}.</value>
   </data>

@@ -51,6 +51,7 @@ public sealed partial class RestoreViewModel : ObservableObject
         Tree.PropertyChanged += OnTreeChanged;
         InitializeHistory();
         _session.PropertyChanged += OnSessionChanged;
+        _session.Live.Changed += OnLiveChanged;
         UpdateRole();
         if (_session.State == ServiceConnectionState.Connected)
         {
@@ -266,6 +267,33 @@ public sealed partial class RestoreViewModel : ObservableObject
 
         var all = Timeline.SelectMany(d => d.Snapshots).ToList();
         SelectedSnapshot = all.FirstOrDefault(s => s.Id == selectedId) ?? all.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// A repository's index is complete: what was read more slowly while it was building (the tree, the history, the
+    /// search) is read again, now from the index and with the building note gone.
+    /// </summary>
+    private void OnLiveChanged(object? sender, ServiceEvent e)
+    {
+        if (e.SnapshotIndexChanged is not { Building: false } index)
+        {
+            return;
+        }
+
+        if (Tree.IndexBuilding && Tree.Repository == index.RepositoryId)
+        {
+            _ = Tree.ShowAsync(index.RepositoryId, Tree.SnapshotId);
+        }
+
+        if (History.IndexBuilding && History.Repository == index.RepositoryId)
+        {
+            _ = History.ShowAsync(index.RepositoryId, History.Path);
+        }
+
+        if (_search is { IndexBuilding: true, IsSearching: false })
+        {
+            _search.SearchCommand.Execute(null);
+        }
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)

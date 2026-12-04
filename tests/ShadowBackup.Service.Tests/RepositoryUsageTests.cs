@@ -2,7 +2,11 @@ using System.Text.RegularExpressions;
 
 using Grpc.Core;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using ShadowBackup.Contracts;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Storage;
 
 namespace ShadowBackup.Service.Tests;
@@ -144,6 +148,34 @@ public sealed partial class RepositoryUsageTests : IDisposable
         Assert.Equal((5_000_000L, 100_000_000L), (usage.FreeBytes, usage.TotalBytes));
         Assert.Equal(RepositoryPath, space.LastPath);
         Assert.Equal(StatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task While_snapshots_are_not_indexed_usage_says_so_and_the_feed_tells_when_the_index_is_complete()
+    {
+        var gate = new ClosedIndexingGate();
+        await using var service = await ServiceTestHost.StartAsync(services =>
+        {
+            ServiceTestHost.ReadLive(services);
+            services.RemoveAll<IndexingGate>();
+            services.AddSingleton<IndexingGate>(gate);
+        });
+        await service.RegisterRepositoryAsync(RepositoryPath, "laptop", Password);
+        await UsageWhenAsync(service, u => !u.IndexBuilding);
+        using var feed = EventFeed.Watch(service.CreateChannel());
+        var repositoryId = (await feed.NextAsync()).InitialState.Repositories[0].Id;
+
+        await BackUpAsync(service, CreateDocuments());
+        var building = await feed.UntilAsync(e => e.SnapshotIndexChanged is { Building: true });
+        var whileBuilding = await UsageWhenAsync(service, u => u.IndexBuilding);
+        gate.Open();
+        var complete = await feed.UntilAsync(e => e.SnapshotIndexChanged is { Building: false });
+        var afterwards = await UsageWhenAsync(service, u => !u.IndexBuilding);
+
+        Assert.Equal(repositoryId, building.SnapshotIndexChanged.RepositoryId);
+        Assert.Equal(0, whileBuilding.LogicalBytes);
+        Assert.Equal(repositoryId, complete.SnapshotIndexChanged.RepositoryId);
+        Assert.Equal(DocumentsLogical, afterwards.LogicalBytes);
     }
 
     /// <summary>Asks for the usage until it satisfies <paramref name="condition"/> (it is measured in the background).</summary>

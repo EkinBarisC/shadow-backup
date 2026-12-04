@@ -1055,6 +1055,9 @@
   <data name="Usage_Logical" xml:space="preserve">
     <value>İçindeki dosyalarınız: {0}</value>
   </data>
+  <data name="Usage_LogicalIndexing" xml:space="preserve">
+    <value>İçindeki dosyalarınız: en az {0} (dizin hâlâ oluşturuluyor)</value>
+  </data>
   <data name="Home_Attention_NearlyFull" xml:space="preserve">
     <value>{0} deposunun hedefi neredeyse dolu: boş alan {1} / {2}.</value>
   </data>

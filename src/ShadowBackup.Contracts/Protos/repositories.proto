@@ -195,4 +195,7 @@ message RepositoryUsage {
   google.protobuf.Timestamp measured_at = 6;
   // Why the last measurement could not reach the destination (the values are the last known); empty when it could.
   string error = 7;
+  // The snapshot index cache is being brought up to date: logical_bytes counts only the snapshots indexed so far, so it
+  // may be low until the repository_usage_changed event that clears this.
+  bool index_building = 8;
 }

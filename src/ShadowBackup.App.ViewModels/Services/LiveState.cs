@@ -122,6 +122,9 @@ public sealed class LiveState
             case ServiceEvent.EventOneofCase.RepositoryUsageChanged:
                 _usage[serviceEvent.RepositoryUsageChanged.RepositoryId] = serviceEvent.RepositoryUsageChanged;
                 break;
+            case ServiceEvent.EventOneofCase.SnapshotIndexChanged:
+                // Nothing kept: the screens that read from the index ask again (RestoreViewModel).
+                break;
             default:
                 // An event this app does not know yet (a newer service): nothing to apply.
                 return;

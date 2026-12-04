@@ -84,7 +84,15 @@ public sealed class ActivityTests
         var run = Run(Monday, status: RunStatusValue.Failed, error: "The repository became unreachable.");
         await PlantAsync(service, run);
         await PlantWarningsAsync(service, run, [.. Enumerable.Range(0, 5000).Select(i => ($@"C:\Data\file{i}.txt", "Skipped: in use"))]);
+        var small = Run(Monday.AddDays(-1), status: RunStatusValue.CompletedWithWarnings);
+        await PlantAsync(service, small);
+        await PlantWarningsAsync(service, small, (@"C:\Data\one.txt", "Skipped: in use"));
         await using var app = await TestApp.StartAsync(service);
+
+        // The budget is for the thousands of warnings, not for the first details ever opened: that one pays for loading
+        // and compiling the code behind them (tens of ms alone, hundreds while the whole suite runs at once).
+        await app.OnUi(() => app.Activity.OpenRunAsync(small.Id.ToString()));
+        app.Ui.ResetLongestWorkItem();
 
         await app.OnUi(() => app.Activity.OpenRunAsync(run.Id.ToString()));
         var details = await app.OnUi(() => app.Activity.Details!);

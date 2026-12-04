@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Grpc.Core;
 
@@ -264,6 +265,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     public partial string OutcomeDetail { get; private set; } = string.Empty;
 
     /// <summary>Reads the connected drives again (a drive was plugged in), keeping the chosen one.</summary>
+    [RelayCommand]
     public async Task RefreshDestinationsAsync()
     {
         IReadOnlyList<Volume> volumes;
@@ -287,6 +289,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     }
 
     /// <summary>Asks for any folder and adds it as a source.</summary>
+    [RelayCommand]
     public async Task AddSourceAsync()
     {
         if (await _pickers.PickFolderAsync().ConfigureAwait(true) is { } folder)
@@ -311,6 +314,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     }
 
     /// <summary>Goes to the next step, saving what this one decided; stays (with the reason shown) when that fails.</summary>
+    [RelayCommand]
     public async Task NextAsync()
     {
         if (IsBusy)

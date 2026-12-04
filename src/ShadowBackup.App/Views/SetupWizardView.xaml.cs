@@ -35,13 +35,7 @@ public sealed partial class SetupWizardView : UserControl
         }
     }
 
-    private void OnRefreshDrives(object sender, RoutedEventArgs e) => _ = ViewModel.RefreshDestinationsAsync();
-
-    private void OnAddSource(object sender, RoutedEventArgs e) => _ = ViewModel.AddSourceAsync();
-
     private void OnClose(object sender, RoutedEventArgs e) => ViewModel.Close();
 
     private void OnBack(object sender, RoutedEventArgs e) => ViewModel.Back();
-
-    private void OnNext(object sender, RoutedEventArgs e) => _ = ViewModel.NextAsync();
 }

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 
 using Grpc.Core;
@@ -170,6 +171,7 @@ public sealed partial class ActivityViewModel : ObservableObject
     public partial bool IsLoading { get; private set; }
 
     /// <summary>Loads the filter choices and the history again from its newest run.</summary>
+    [RelayCommand]
     public async Task RefreshAsync()
     {
         var generation = ++_generation;

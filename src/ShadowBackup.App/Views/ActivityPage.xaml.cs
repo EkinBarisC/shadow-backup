@@ -28,10 +28,8 @@ public sealed partial class ActivityPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _ = ViewModel.RefreshAsync();
+        ViewModel.RefreshCommand.Execute(null);
     }
-
-    private void OnRefresh(object sender, RoutedEventArgs e) => _ = ViewModel.RefreshAsync();
 
     private void OnClearFilters(object sender, RoutedEventArgs e) => ViewModel.ClearFilters();
 
@@ -92,8 +90,4 @@ public sealed partial class ActivityPage : Page
             _ = details.LoadMoreWarningsAsync();
         }
     }
-
-    private void OnCopyWarnings(object sender, RoutedEventArgs e) => _ = ViewModel.Details?.CopyWarningsAsync();
-
-    private void OnExportWarnings(object sender, RoutedEventArgs e) => _ = ViewModel.Details?.ExportWarningsAsync();
 }

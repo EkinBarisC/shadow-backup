@@ -57,7 +57,7 @@
             <CalendarDatePicker x:Uid="ActivityFromDate" Date="{x:Bind ViewModel.FromDate, Mode=TwoWay}" />
             <CalendarDatePicker x:Uid="ActivityToDate" Date="{x:Bind ViewModel.ToDate, Mode=TwoWay}" />
             <Button x:Uid="ActivityClearFiltersButton" VerticalAlignment="Bottom" Click="OnClearFilters" />
-            <Button x:Uid="ActivityRefreshButton" VerticalAlignment="Bottom" Click="OnRefresh" />
+            <Button x:Uid="ActivityRefreshButton" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.RefreshCommand}" />
         </StackPanel>
 
         <TextBlock
@@ -135,8 +135,8 @@
 
             <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
                 <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.Details.WarningCount, Mode=OneWay, FallbackValue=''}" />
-                <Button x:Uid="RunDetailsCopyButton" Click="OnCopyWarnings" />
-                <Button x:Uid="RunDetailsExportButton" Click="OnExportWarnings" />
+                <Button x:Uid="RunDetailsCopyButton" Command="{x:Bind ViewModel.Details.CopyWarningsCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                <Button x:Uid="RunDetailsExportButton" Command="{x:Bind ViewModel.Details.ExportWarningsCommand, Mode=OneWay, FallbackValue={x:Null}}" />
             </StackPanel>
 
             <StackPanel Grid.Row="3" Spacing="4">

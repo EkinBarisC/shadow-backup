@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Grpc.Core;
 
@@ -83,6 +84,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     /// Copies every warning that matches <see cref="WarningSearch"/> (not only those loaded) to the clipboard, one per
     /// line, path and message separated by a tab, so they paste into a spreadsheet as two columns.
     /// </summary>
+    [RelayCommand]
     public async Task CopyWarningsAsync()
     {
         var warnings = await AllMatchingWarningsAsync().ConfigureAwait(true);
@@ -101,6 +103,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Saves every warning that matches <see cref="WarningSearch"/> as a CSV file (path, message) where the user picks.</summary>
+    [RelayCommand]
     public async Task ExportWarningsAsync()
     {
         ExportResult = string.Empty;

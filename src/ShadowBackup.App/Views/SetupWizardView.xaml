@@ -62,7 +62,7 @@
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-                        <Button x:Uid="SetupRefreshDrivesButton" Click="OnRefreshDrives" />
+                        <Button x:Uid="SetupRefreshDrivesButton" Command="{x:Bind ViewModel.RefreshDestinationsCommand}" />
                         <CheckBox x:Uid="SetupUseShare" IsChecked="{x:Bind ViewModel.UseShare, Mode=TwoWay}" />
                         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.UseShare, Mode=OneWay}">
                             <TextBox x:Uid="SetupSharePath" Text="{x:Bind ViewModel.SharePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -149,7 +149,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Button x:Uid="PlanEditorAddSourceButton" Click="OnAddSource" />
+                        <Button x:Uid="PlanEditorAddSourceButton" Command="{x:Bind ViewModel.AddSourceCommand}" />
                         <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Text="{x:Bind ViewModel.SourcesError, Mode=OneWay}" />
                         <TextBlock x:Uid="SetupExcludesLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <ItemsControl ItemsSource="{x:Bind ViewModel.ExcludePresetChoices}">
@@ -216,7 +216,7 @@
                 <Button
                     x:Uid="SetupNextButton"
                     Style="{StaticResource AccentButtonStyle}"
-                    Click="OnNext"
+                    Command="{x:Bind ViewModel.NextCommand}"
                     IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.IsBusy), Mode=OneWay}" />
             </StackPanel>
         </Grid>

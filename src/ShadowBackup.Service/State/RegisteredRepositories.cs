@@ -127,7 +127,8 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
         return new DestinationConnection(path, ConnectBackend(path, ShareCredentialOf(registration)) as IDisposable);
     }
 
-    private NetworkCredential? ShareCredentialOf(RepositoryRegistration registration)
+    /// <summary>The share credential stored with <paramref name="registration"/>, if any.</summary>
+    public NetworkCredential? ShareCredentialOf(RepositoryRegistration registration)
     {
         if (registration.ProtectedShareCredential is null)
         {

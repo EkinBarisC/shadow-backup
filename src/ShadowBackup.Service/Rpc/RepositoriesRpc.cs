@@ -65,7 +65,9 @@ internal sealed partial class RepositoriesRpc(
             throw NameTaken(name);
         }
 
-        var shareCredential = request.ShareCredential is { } s ? new NetworkCredential(s.UserName, s.Password) : null;
+        var shareCredential = request.ShareCredential is { } s
+            ? new NetworkCredential(s.UserName, s.Password)
+            : await StoredShareCredentialAsync(kind, path, cancellationToken).ConfigureAwait(false);
         try
         {
             var backend = RegisteredRepositories.ConnectBackend(path, shareCredential);
@@ -256,6 +258,26 @@ internal sealed partial class RepositoriesRpc(
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, finished.Run.Error ?? $"The run ended {finished.Run.Status}."));
         }
+    }
+
+    /// <summary>
+    /// The share credential stored with a registration of <paramref name="path"/>, for an add that gives none: attaching
+    /// or unlocking a repository on a share connects the way its registration does (the caller still needs its password).
+    /// </summary>
+    private async Task<NetworkCredential?> StoredShareCredentialAsync(DestinationKind kind, string path, CancellationToken cancellationToken)
+    {
+        if (kind != DestinationKind.Smb)
+        {
+            return null;
+        }
+
+        var withCredential = await db.Repositories.AsNoTracking()
+            .Where(r => r.ProtectedShareCredential != null)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var wanted = path.TrimEnd('\\');
+        return withCredential.FirstOrDefault(r => string.Equals(r.Path.TrimEnd('\\'), wanted, StringComparison.OrdinalIgnoreCase)) is { } registration
+            ? registered.ShareCredentialOf(registration)
+            : null;
     }
 
     /// <summary>

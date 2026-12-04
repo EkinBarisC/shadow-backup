@@ -162,6 +162,40 @@ public sealed class StorageBackendContractTests : IDisposable
     }
 
     [Fact]
+    public async Task The_local_backend_deletes_a_read_only_object_without_leaving_a_temporary_file()
+    {
+        var backend = new LocalFileSystemBackend(_temp.Path);
+        await backend.PutIfAbsentAsync("data/ab/abc", "content"u8.ToArray(), Ct);
+        File.SetAttributes(_temp.Combine("data", "ab", "abc"), FileAttributes.ReadOnly);
+
+        await backend.DeleteAsync("data/ab/abc", Ct);
+
+        Assert.Empty(Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Listing_the_local_backend_removes_what_an_interrupted_delete_or_write_left_behind()
+    {
+        var backend = new LocalFileSystemBackend(_temp.Path);
+        await backend.PutIfAbsentAsync("data/ab/abc", "content"u8.ToArray(), Ct);
+        // A delete renamed its object away but could not delete it (something held it); a crashed write left its
+        // temporary file a day ago; a write running now has its temporary file open.
+        var deleted = _temp.Combine("data", "ab", $"abd.{Guid.NewGuid():N}.sb-deleted");
+        var crashed = _temp.Combine("data", "ab", $"abe.{Guid.NewGuid():N}.sb-tmp");
+        var writing = _temp.Combine("data", "ab", $"abf.{Guid.NewGuid():N}.sb-tmp");
+        File.WriteAllText(deleted, "old");
+        File.WriteAllText(crashed, "half");
+        File.SetLastWriteTimeUtc(crashed, DateTime.UtcNow.AddDays(-2));
+        File.WriteAllText(writing, "half");
+
+        Assert.Equal(["data/ab/abc"], await backend.ListAsync("", Ct).ToListAsync(Ct));
+
+        Assert.Equal(
+            [_temp.Combine("data", "ab", "abc"), writing],
+            Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task The_smb_backend_persists_objects_as_files_on_the_share_and_leaves_no_temporary_files()
     {
         var backend = (SmbStorageBackend)Create("smb");

@@ -4,11 +4,15 @@ namespace ShadowBackup.Storage;
 
 /// <summary>
 /// An <see cref="IStorageBackend"/> over a local folder. Each write goes to a temporary file in the target folder,
-/// is flushed to disk, and is then renamed into place, so an object is either fully present or absent.
+/// is flushed to disk, and is then renamed into place, so an object is either fully present or absent. A delete renames
+/// the object away before deleting it. Listings skip both kinds of temporary file, and remove those left behind: every
+/// renamed-away one, and a write's when it is a day old (its writer crashed).
 /// </summary>
 public sealed class LocalFileSystemBackend : IStorageBackend
 {
     private const string TempSuffix = ".sb-tmp";
+    private const string DeletedSuffix = ".sb-deleted";
+    private static readonly TimeSpan AbandonedWriteAge = TimeSpan.FromDays(1);
 
     private readonly string _root;
 
@@ -104,7 +108,7 @@ public sealed class LocalFileSystemBackend : IStorageBackend
         }
 
         var names = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-            .Where(path => !path.EndsWith(TempSuffix, StringComparison.Ordinal))
+            .Where(path => !IsLeftOver(path))
             .Select(path => Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/'))
             .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
@@ -122,13 +126,14 @@ public sealed class LocalFileSystemBackend : IStorageBackend
     /// <summary>
     /// Deletes the object, also while others read it. The file is first renamed to a temporary name (which listings
     /// skip), so the object is gone at once: Windows keeps a file that is still open under its name until the last
-    /// reader closes it, and refuses to open it meanwhile.
+    /// reader closes it, and refuses to open it meanwhile. If the renamed file cannot be deleted (something holds it
+    /// without sharing delete), the object is gone all the same and a later listing removes the file.
     /// </summary>
     public Task DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var path = PathOf(name);
-        var doomed = $"{path}.{Guid.NewGuid():N}{TempSuffix}";
+        var doomed = $"{path}.{Guid.NewGuid():N}{DeletedSuffix}";
         try
         {
             File.Move(path, doomed);
@@ -138,8 +143,47 @@ public sealed class LocalFileSystemBackend : IStorageBackend
             return Task.CompletedTask;
         }
 
-        File.Delete(doomed);
+        TryDelete(doomed);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is a temporary file rather than an object; one left behind (renamed away by a
+    /// delete, or written by a writer that crashed a day ago) is deleted if it can be.
+    /// </summary>
+    private static bool IsLeftOver(string path)
+    {
+        if (path.EndsWith(DeletedSuffix, StringComparison.Ordinal))
+        {
+            TryDelete(path);
+            return true;
+        }
+
+        if (!path.EndsWith(TempSuffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > AbandonedWriteAge)
+        {
+            TryDelete(path);
+        }
+
+        return true;
+    }
+
+    /// <summary>Deletes <paramref name="path"/>, read-only or not; a file something still holds is left for later.</summary>
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Still held open without delete sharing, or gone already: the next listing tries again.
+        }
     }
 
     private string PathOf(string name)

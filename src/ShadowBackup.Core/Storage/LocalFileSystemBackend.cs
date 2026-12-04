@@ -62,7 +62,7 @@ public sealed class LocalFileSystemBackend : IStorageBackend
         var path = PathOf(name);
         try
         {
-            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            return await ReadAllAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -119,10 +119,26 @@ public sealed class LocalFileSystemBackend : IStorageBackend
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Deletes the object, also while others read it. The file is first renamed to a temporary name (which listings
+    /// skip), so the object is gone at once: Windows keeps a file that is still open under its name until the last
+    /// reader closes it, and refuses to open it meanwhile.
+    /// </summary>
     public Task DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        File.Delete(PathOf(name));
+        var path = PathOf(name);
+        var doomed = $"{path}.{Guid.NewGuid():N}{TempSuffix}";
+        try
+        {
+            File.Move(path, doomed);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Task.CompletedTask;
+        }
+
+        File.Delete(doomed);
         return Task.CompletedTask;
     }
 
@@ -132,9 +148,25 @@ public sealed class LocalFileSystemBackend : IStorageBackend
         return Path.Join(_root, name.Replace('/', Path.DirectorySeparatorChar));
     }
 
+    /// <summary>
+    /// Reads the whole file, letting others read it and delete it meanwhile: a prune deletes objects the service may be
+    /// reading at the same time, and must not fail because of it (<see cref="File.ReadAllBytesAsync(string, CancellationToken)"/>
+    /// does not share delete).
+    /// </summary>
+    private static async Task<byte[]> ReadAllAsync(string path, CancellationToken cancellationToken)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 0, FileOptions.Asynchronous);
+        await using (stream.ConfigureAwait(false))
+        {
+            var content = new byte[stream.Length];
+            await stream.ReadExactlyAsync(content, cancellationToken).ConfigureAwait(false);
+            return content;
+        }
+    }
+
     private static async Task<bool> EnsureSameContentAsync(string name, string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
-        var existing = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        var existing = await ReadAllAsync(path, cancellationToken).ConfigureAwait(false);
         return existing.AsSpan().SequenceEqual(content.Span) ? false : throw new StorageConflictException(name);
     }
 }

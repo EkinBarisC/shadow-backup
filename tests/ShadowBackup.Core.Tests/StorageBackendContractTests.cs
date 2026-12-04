@@ -53,6 +53,54 @@ public sealed class StorageBackendContractTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Backends))]
+    public async Task An_object_another_reader_is_reading_can_be_deleted(string kind)
+    {
+        // Prune deletes index files and packs while the service may be reading them (the index cache, a restore): the
+        // delete must not fail because a reader has the object open.
+        var backend = Create(kind);
+        var names = Enumerable.Range(0, 100).Select(i => $"index/{i:x4}").ToList();
+        foreach (var name in names)
+        {
+            await backend.PutIfAbsentAsync(name, TestData.Random(256 * 1024, names.IndexOf(name)), Ct);
+        }
+
+        using var stopReading = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            while (!stopReading.IsCancellationRequested)
+            {
+                foreach (var name in names)
+                {
+                    try
+                    {
+                        await backend.GetAsync(name, Ct);
+                    }
+                    catch (StorageObjectNotFoundException)
+                    {
+                        // Deleted meanwhile.
+                    }
+                }
+            }
+        })).ToList();
+
+        try
+        {
+            foreach (var name in names)
+            {
+                await backend.DeleteAsync(name, Ct);
+            }
+        }
+        finally
+        {
+            await stopReading.CancelAsync();
+            await Task.WhenAll(readers);
+        }
+
+        Assert.Empty(await backend.ListAsync("index/", Ct).ToListAsync(Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
     public async Task Reading_a_missing_object_throws_not_found(string kind)
     {
         var backend = Create(kind);

@@ -10,6 +10,8 @@ namespace ShadowBackup.Service.Index;
 /// The Index cache file (ADR 0012): trees keyed by Blob ID with their entries, and the snapshots whose trees are all
 /// cached. Opening it checks its schema and integrity; a cache that fails either is deleted and created again, since
 /// everything in it can be rebuilt from the repositories. Writers use <see cref="BeginWrite"/>; readers <see cref="Read"/>.
+/// A reader whose query fails while the service runs says so (<see cref="ReportFailure"/>): the indexer then checks the
+/// cache the same way and rebuilds it if it is damaged, so the slow path does not last until the next start.
 /// </summary>
 internal sealed partial class IndexStore
 {
@@ -24,6 +26,38 @@ internal sealed partial class IndexStore
 
     /// <summary>The cache file.</summary>
     public string Path { get; }
+
+    /// <summary>A reader of the cache failed (<see cref="ReportFailure"/>).</summary>
+    public event EventHandler? Failed;
+
+    /// <summary>Tells that reading the cache failed, so it is checked and rebuilt if damaged.</summary>
+    public void ReportFailure() => Failed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// Checks the cache as <see cref="Open"/> does and, if it is damaged, deletes and creates it again; returns whether it
+    /// did. A cache still held open by a reader is left for the next failure to try again.
+    /// </summary>
+    public bool RebuildIfDamaged(ILogger logger)
+    {
+        if (Damage() is not { } damage)
+        {
+            return false;
+        }
+
+        LogRebuilding(logger, Path, damage);
+        try
+        {
+            Delete();
+        }
+        catch (IOException ex)
+        {
+            LogRebuildDeferred(logger, Path, ex.Message);
+            return false;
+        }
+
+        Migrate();
+        return true;
+    }
 
     /// <summary>
     /// Opens the cache at <paramref name="path"/>, creating it if needed. A file that is not a database, fails SQLite's
@@ -160,6 +194,9 @@ internal sealed partial class IndexStore
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Deleting the index cache {Path} to rebuild it: {Reason}")]
     private static partial void LogRebuilding(ILogger logger, string path, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The index cache {Path} could not be deleted yet; it is tried again when it fails next: {Reason}")]
+    private static partial void LogRebuildDeferred(ILogger logger, string path, string reason);
 }
 
 /// <summary>One entry of a cached tree, as read back.</summary>

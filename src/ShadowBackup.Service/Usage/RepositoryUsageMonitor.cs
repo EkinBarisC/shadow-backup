@@ -134,8 +134,9 @@ internal sealed partial class RepositoryUsageMonitor(
         }
         catch (SqliteException ex)
         {
-            // The cache is being rebuilt: keep what was known.
+            // The cache failed (and is rebuilt if damaged): keep what was known.
             LogLogicalSizeUnknown(logger, repositoryId, ex.Message);
+            index.ReportFailure();
             return (previous?.LogicalBytes ?? 0, previous?.LogicalByOwner ?? new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase));
         }
     }

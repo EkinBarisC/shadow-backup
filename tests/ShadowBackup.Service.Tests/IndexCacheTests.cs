@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 
 using Grpc.Core;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -154,6 +155,30 @@ public sealed partial class IndexCacheTests : IDisposable
         await service.RestartAsync();
 
         Assert.Equal(await ListAsync(id, recursive: true), Shape(await IndexedBrowseAsync(service, id, recursive: true)));
+    }
+
+    [Fact]
+    public async Task A_cache_that_fails_while_the_service_runs_is_rebuilt_without_a_restart()
+    {
+        await using var service = await StartAsync();
+        var id = await BackUpAsync(service, CreateSource("Documents"));
+        await IndexedBrowseAsync(service, id);
+        var expected = await ListAsync(id, recursive: true);
+
+        // Damaged behind the service's back: reading the cache now fails.
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(service.DataDirectory, "index.db"), Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var drop = connection.CreateCommand();
+            drop.CommandText = "DROP TABLE Entries";
+            drop.ExecuteNonQuery();
+        }
+
+        // Never wrong, only slower while it fails; then served from the rebuilt cache again.
+        var bypassed = await BrowseAsync(service, id, recursive: true);
+        Assert.Equal(expected, Shape(bypassed));
+        Assert.True(bypassed.IndexBuilding);
+        Assert.Equal(expected, Shape(await IndexedBrowseAsync(service, id, recursive: true)));
     }
 
     [Fact]

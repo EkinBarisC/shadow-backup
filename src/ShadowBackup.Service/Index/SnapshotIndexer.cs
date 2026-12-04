@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Service.Feed;
@@ -18,6 +19,7 @@ namespace ShadowBackup.Service.Index;
 /// cached snapshot reaches. It runs for every repository when the service starts, and for one repository when it is
 /// added, attached or removed, when a backup, forget or prune of it ends, and when a browse finds a snapshot not indexed.
 /// A repository whose key was forgotten keeps its cached rows until it is removed.
+/// When a reader of the cache fails it is checked, and rebuilt (every repository indexed again) if damaged.
 /// From a request until its reconcile ends the repository's index is building: the feed says so
 /// (<c>snapshot_index_changed</c>), and so does its usage, whose logical size counts only what is indexed.
 /// </summary>
@@ -28,6 +30,10 @@ internal sealed partial class SnapshotIndexer(
     private readonly Channel<Guid> _requests = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, byte> _pending = new();
     private readonly Lock _building = new();
+
+    // Sent through the requests to check the cache after a reader failed; at most one waits at a time.
+    private static readonly Guid CheckCache = Guid.Empty;
+    private int _checkPending;
 
     /// <summary>Asks for repository <paramref name="repositoryId"/> to be reconciled; requests made before it starts are merged.</summary>
     public void Request(Guid repositoryId)
@@ -69,52 +75,108 @@ internal sealed partial class SnapshotIndexer(
         async () =>
         {
             BackgroundMode.EnterForCurrentFlow();
-            await using (var scope = scopes.CreateAsyncScope())
+            store.Failed += OnCacheFailed;
+            try
             {
-                var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
-                foreach (var id in await db.Repositories.Select(r => r.Id).ToListAsync(stoppingToken).ConfigureAwait(false))
+                await RequestAllAsync(stoppingToken).ConfigureAwait(false);
+                await foreach (var id in _requests.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
                 {
-                    Request(id);
+                    if (id == CheckCache)
+                    {
+                        await CheckCacheAsync(stoppingToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await ReconcileAndMeasureAsync(id, stoppingToken).ConfigureAwait(false);
+                    }
                 }
             }
-
-            await foreach (var id in _requests.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                _pending.TryRemove(id, out _);
-                try
-                {
-                    await ReconcileAsync(id, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    return;
-                }
-#pragma warning disable CA1031 // The cache is only a cache: a failure is logged, and the next request tries again.
-                catch (Exception ex)
-#pragma warning restore CA1031
-                {
-                    LogReconcileFailed(logger, id, ex);
-                }
-
-                // The logical size comes from the cache just brought up to date; the stored bytes changed with the run.
-                try
-                {
-                    Reconciled(id);
-                    await usage.MeasureAsync(id, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    return;
-                }
-#pragma warning disable CA1031 // Usage is informational: a failure is logged, and the next reconcile measures again.
-                catch (Exception ex)
-#pragma warning restore CA1031
-                {
-                    LogUsageFailed(logger, id, ex);
-                }
+            }
+            finally
+            {
+                store.Failed -= OnCacheFailed;
             }
         },
         stoppingToken);
+
+    private void OnCacheFailed(object? sender, EventArgs e)
+    {
+        if (Interlocked.Exchange(ref _checkPending, 1) == 0)
+        {
+            _requests.Writer.TryWrite(CheckCache);
+        }
+    }
+
+    private async Task RequestAllAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+        foreach (var id in await db.Repositories.Select(r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            Request(id);
+        }
+    }
+
+    /// <summary>A reader failed: a damaged cache is rebuilt, and every repository indexed into it again.</summary>
+    private async Task CheckCacheAsync(CancellationToken cancellationToken)
+    {
+        Volatile.Write(ref _checkPending, 0);
+        try
+        {
+            if (store.RebuildIfDamaged(logger))
+            {
+                await RequestAllAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031 // The cache is only a cache: a failure is logged, and the next failure checks again.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogCacheCheckFailed(logger, ex);
+        }
+    }
+
+    private async Task ReconcileAndMeasureAsync(Guid id, CancellationToken stoppingToken)
+    {
+        _pending.TryRemove(id, out _);
+        try
+        {
+            await ReconcileAsync(id, stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // The cache is only a cache: a failure is logged, and the next request tries again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogReconcileFailed(logger, id, ex);
+            if (ex is SqliteException)
+            {
+                store.ReportFailure();
+            }
+        }
+
+        // The logical size comes from the cache just brought up to date; the stored bytes changed with the run.
+        try
+        {
+            Reconciled(id);
+            await usage.MeasureAsync(id, stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Usage is informational: a failure is logged, and the next reconcile measures again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogUsageFailed(logger, id, ex);
+        }
+    }
 
     private async Task ReconcileAsync(Guid repositoryId, CancellationToken cancellationToken)
     {
@@ -216,6 +278,9 @@ internal sealed partial class SnapshotIndexer(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Measuring the usage of repository {RepositoryId} failed")]
     private static partial void LogUsageFailed(ILogger logger, Guid repositoryId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Checking the index cache after a reader failed did not succeed")]
+    private static partial void LogCacheCheckFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Bringing the index cache of repository {RepositoryId} up to date failed")]
     private static partial void LogReconcileFailed(ILogger logger, Guid repositoryId, Exception exception);

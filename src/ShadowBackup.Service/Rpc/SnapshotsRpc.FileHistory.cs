@@ -49,6 +49,7 @@ internal sealed partial class SnapshotsRpc
             catch (SqliteException ex)
             {
                 LogCacheFailed(logger, ex);
+                index.ReportFailure();
                 return await HistoryAsync(null, false, opened.Repository, visible, request.Path, cancellationToken).ConfigureAwait(false);
             }
         }

@@ -88,8 +88,9 @@ internal sealed partial class SnapshotsRpc(
             }
             catch (SqliteException ex)
             {
-                // Never wrong, only slower: a cache that fails is bypassed (and rebuilt when the service starts).
+                // Never wrong, only slower: a cache that fails is bypassed, and rebuilt if it is damaged.
                 LogCacheFailed(logger, ex);
+                index.ReportFailure();
                 return await BrowseAsync(null, false, opened.Repository, snapshot, previous, request, cancellationToken).ConfigureAwait(false);
             }
         }

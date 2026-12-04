@@ -86,6 +86,7 @@ internal sealed partial class SnapshotsRpc
             catch (SqliteException ex)
             {
                 LogCacheFailed(Logger, ex);
+                IndexCache.ReportFailure();
                 cache = null;
             }
 

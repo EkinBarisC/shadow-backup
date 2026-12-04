@@ -28,7 +28,7 @@ internal sealed partial class ServiceInfoRpc(RunCoordinator coordinator, ILogger
         var caller = Caller.Of(context);
         var reply = new GetInfoReply { Version = ProductVersion, ProtocolVersion = ServiceProtocol.Version, CallerIsAdministrator = caller.IsAdministrator };
         reply.Running.AddRange(coordinator.Active
-            .Where(run => caller.IsAdministrator || string.Equals(run.OwnerSid, caller.Sid.Value, StringComparison.OrdinalIgnoreCase))
+            .Where(run => caller.MaySee(run.OwnerSid))
             .OrderBy(run => run.Started.StartedAt)
             .Select(run => new ActiveRun { RunId = run.Id.ToString("D"), Kind = run.Started.Kind.ToString().ToLowerInvariant(), PlanName = run.Started.PlanName ?? string.Empty }));
         return Task.FromResult(reply);

@@ -61,7 +61,7 @@ internal sealed partial class EventsRpc(
     {
         var initial = new EventState();
         foreach (var run in coordinator.Active
-            .Where(run => caller.OwnerFilter is not { } sid || string.Equals(run.OwnerSid, sid, StringComparison.OrdinalIgnoreCase))
+            .Where(run => caller.MaySee(run.OwnerSid))
             .OrderBy(run => run.Started.StartedAt))
         {
             var state = new ActiveRunState { Run = RunsRpc.ToInfo(run.Started) };

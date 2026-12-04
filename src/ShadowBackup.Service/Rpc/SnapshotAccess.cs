@@ -16,8 +16,7 @@ internal static class SnapshotAccess
     private const int FullIdLength = 64;
 
     /// <summary>Whether <paramref name="caller"/> may see <paramref name="snapshot"/>.</summary>
-    public static bool CanSee(Caller caller, SnapshotInfo snapshot) =>
-        caller.IsAdministrator || (snapshot.OwnerSid is { } owner && string.Equals(owner, caller.Sid.Value, StringComparison.OrdinalIgnoreCase));
+    public static bool CanSee(Caller caller, SnapshotInfo snapshot) => caller.MaySee(snapshot.OwnerSid);
 
     /// <summary>
     /// The snapshot a full ID or a unique prefix names. A prefix is matched only among the snapshots the caller may see,

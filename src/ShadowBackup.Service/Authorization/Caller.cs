@@ -40,6 +40,16 @@ internal sealed class Caller : IDisposable
     /// <summary>The owner SID whatever the caller lists is limited to: their own, or <see langword="null"/> (everyone's) for an administrator.</summary>
     public string? OwnerFilter => IsAdministrator ? null : Sid.Value;
 
+    /// <summary>
+    /// Whether the caller may see what <paramref name="ownerSid"/> owns: their own, or anything for an administrator.
+    /// Something without an owner (<see langword="null"/>) is an administrator's only.
+    /// </summary>
+    public bool MaySee(string? ownerSid) => Passes(OwnerFilter, ownerSid);
+
+    /// <summary>Whether an owner passes an <see cref="OwnerFilter"/>: any owner passes <see langword="null"/> (an administrator's).</summary>
+    public static bool Passes(string? ownerFilter, string? ownerSid) =>
+        ownerFilter is null || string.Equals(ownerSid, ownerFilter, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The caller of the current call.</summary>
     /// <exception cref="InvalidOperationException">The interceptor did not run for this call.</exception>
     public static Caller Of(ServerCallContext context)
@@ -58,7 +68,7 @@ internal sealed class Caller : IDisposable
     /// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/>, logged by the interceptor.</exception>
     public void DemandOwnerOrAdministrator(string ownerSid, string resource)
     {
-        if (IsAdministrator || string.Equals(Sid.Value, ownerSid, StringComparison.OrdinalIgnoreCase))
+        if (MaySee(ownerSid))
         {
             return;
         }

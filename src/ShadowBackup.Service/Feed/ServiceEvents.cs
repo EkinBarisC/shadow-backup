@@ -235,7 +235,7 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
         internal string? OwnerFilter => _ownerFilter;
 
         internal bool MaySee(string? ownerSid) =>
-            ownerSid is null || _ownerFilter is null || string.Equals(ownerSid, _ownerFilter, StringComparison.OrdinalIgnoreCase);
+            ownerSid is null || Authorization.Caller.Passes(_ownerFilter, ownerSid);
 
         public void Dispose()
         {

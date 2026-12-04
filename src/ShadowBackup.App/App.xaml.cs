@@ -51,7 +51,6 @@ public partial class App : Application
         services.GetRequiredService<ServiceSession>().Start();
 
         _window = new MainWindow(shell, services.GetRequiredService<IStrings>());
-        services.GetRequiredService<SaveFilePicker>().Owner = _window;
         services.GetRequiredService<Pickers>().Owner = _window;
         if (_launch.HasTray)
         {

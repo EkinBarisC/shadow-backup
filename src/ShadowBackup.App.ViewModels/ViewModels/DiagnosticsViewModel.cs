@@ -25,14 +25,14 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
 
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
-    private readonly ISaveFilePicker _picker;
+    private readonly IPickers _picker;
     private readonly AppLogs _appLogs;
     private readonly TimeProvider _time;
     private readonly ILogger<DiagnosticsViewModel> _logger;
     private byte[]? _bundle;
 
     public DiagnosticsViewModel(
-        ServiceSession session, IStrings strings, ISaveFilePicker picker, AppLogs appLogs, TimeProvider time, ILogger<DiagnosticsViewModel> logger)
+        ServiceSession session, IStrings strings, IPickers picker, AppLogs appLogs, TimeProvider time, ILogger<DiagnosticsViewModel> logger)
     {
         _session = session;
         _strings = strings;

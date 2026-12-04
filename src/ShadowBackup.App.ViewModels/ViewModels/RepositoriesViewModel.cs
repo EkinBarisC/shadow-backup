@@ -27,26 +27,23 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     private readonly IStrings _strings;
     private readonly IPickers _pickers;
     private readonly IClipboard _clipboard;
-    private readonly ISaveFilePicker _saveFilePicker;
     private readonly IPrinter _printer;
     private readonly IElevation _elevation;
     private readonly Dictionary<string, MaintenanceInfo> _maintenance = new(StringComparer.Ordinal);
 
     public RepositoriesViewModel(
-        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, ISaveFilePicker saveFilePicker, IPrinter printer, IElevation elevation)
+        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(pickers);
         ArgumentNullException.ThrowIfNull(clipboard);
-        ArgumentNullException.ThrowIfNull(saveFilePicker);
         ArgumentNullException.ThrowIfNull(printer);
         ArgumentNullException.ThrowIfNull(elevation);
         _session = session;
         _strings = strings;
         _pickers = pickers;
         _clipboard = clipboard;
-        _saveFilePicker = saveFilePicker;
         _printer = printer;
         _elevation = elevation;
         _session.Live.Changed += OnLiveChanged;
@@ -169,7 +166,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         await AddedAsync(reply.Repository).ConfigureAwait(true);
         if (reply.RecoveryKey.Length > 0)
         {
-            RecoveryKey = new RecoveryKeyViewModel(reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _saveFilePicker, _printer);
+            RecoveryKey = new RecoveryKeyViewModel(reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _pickers, _printer);
         }
 
         return true;
@@ -250,7 +247,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         await ActAsync(async () =>
         {
             var reply = await Client().NewRecoveryKeyAsync(new NewRecoveryKeyRequest { Repository = repository.Id }).ResponseAsync.ConfigureAwait(true);
-            RecoveryKey = new RecoveryKeyViewModel(repository.Name, reply.RecoveryKey, isNewRepository: false, _strings, _clipboard, _saveFilePicker, _printer);
+            RecoveryKey = new RecoveryKeyViewModel(repository.Name, reply.RecoveryKey, isNewRepository: false, _strings, _clipboard, _pickers, _printer);
         }).ConfigureAwait(true);
     }
 

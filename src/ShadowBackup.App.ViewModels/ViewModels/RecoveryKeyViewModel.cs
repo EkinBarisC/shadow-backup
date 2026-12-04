@@ -13,7 +13,7 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
 {
     private readonly IStrings _strings;
     private readonly IClipboard _clipboard;
-    private readonly ISaveFilePicker _saveFilePicker;
+    private readonly IPickers _saveFilePicker;
     private readonly IPrinter _printer;
 
     /// <param name="repositoryName">The repository the key unlocks.</param>
@@ -24,7 +24,7 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     /// <param name="saveFilePicker">For "save to file".</param>
     /// <param name="printer">For "print".</param>
     public RecoveryKeyViewModel(
-        string repositoryName, string key, bool isNewRepository, IStrings strings, IClipboard clipboard, ISaveFilePicker saveFilePicker, IPrinter printer)
+        string repositoryName, string key, bool isNewRepository, IStrings strings, IClipboard clipboard, IPickers saveFilePicker, IPrinter printer)
     {
         ArgumentNullException.ThrowIfNull(repositoryName);
         ArgumentNullException.ThrowIfNull(key);

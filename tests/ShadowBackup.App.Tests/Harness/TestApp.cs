@@ -34,8 +34,8 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>Plans: the list, the create/edit form and the plan actions.</summary>
     public PlansViewModel Plans { get; private set; } = null!;
 
-    /// <summary>The folder and file pickers the user answers through.</summary>
-    public ScriptedPickers Pickers { get; } = new();
+    /// <summary>The folder, file and "save as" pickers the user answers through.</summary>
+    public ScriptedPickers Pickers { get; private init; } = new();
 
     /// <summary>Activity: run history and run details.</summary>
     public ActivityViewModel Activity { get; private set; } = null!;
@@ -53,9 +53,6 @@ internal sealed class TestApp : IAsyncDisposable
     public HomeViewModel Home { get; }
     /// <summary>Settings' diagnostics bundle.</summary>
     public DiagnosticsViewModel Diagnostics { get; private set; } = null!;
-
-    /// <summary>The "save as" picker the user answers through.</summary>
-    public ScriptedSaveFilePicker SaveFilePicker { get; private init; } = new();
 
     /// <summary>The app's settings (notification preferences, "pause all"), in memory.</summary>
     public MemorySettingsStore SettingsStore { get; private init; } = new();
@@ -151,8 +148,8 @@ internal sealed class TestApp : IAsyncDisposable
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
                 var strings = new ReswStrings(language);
-                var saveFilePicker = new ScriptedSaveFilePicker();
-                var activity = new ActivityViewModel(session, strings, clipboard, saveFilePicker);
+                var pickers = new ScriptedPickers();
+                var activity = new ActivityViewModel(session, strings, clipboard, pickers);
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup), activity);
                 var home = new HomeViewModel(session, strings, TimeProvider.System);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
@@ -163,7 +160,7 @@ internal sealed class TestApp : IAsyncDisposable
                 var app = new TestApp(ui, session, notifications, shell, home)
                 {
                     Clipboard = clipboard,
-                    SaveFilePicker = saveFilePicker,
+                    Pickers = pickers,
                     SettingsStore = settingsStore,
                     Startup = startup,
                     Toasts = toasts,
@@ -171,13 +168,13 @@ internal sealed class TestApp : IAsyncDisposable
                     Tray = tray,
                     IdleReporter = idleReporter,
                 };
-                app.Setup = new SetupWizardViewModel(session, strings, app.Pickers, clipboard, app.SaveFilePicker, app.Printer, app.Volumes, app.KnownFolders);
+                app.Setup = new SetupWizardViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Volumes, app.KnownFolders);
                 app.Diagnostics = new DiagnosticsViewModel(
-                    session, strings, app.SaveFilePicker, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
+                    session, strings, app.Pickers, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
                 app.Activity = activity;
                 app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, ZonedClock.Istanbul);
                 app.Plans = new PlansViewModel(session, strings, app.Pickers);
-                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.SaveFilePicker, app.Printer, app.Elevation);
+                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation);
                 return app;
             });
 

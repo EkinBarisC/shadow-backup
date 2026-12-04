@@ -25,7 +25,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IClipboard _clipboard;
-    private readonly ISaveFilePicker _saveFilePicker;
+    private readonly IPickers _saveFilePicker;
     private readonly string _runId;
 
     // Each load of the first page of warnings starts a new generation; replies of older ones are dropped.
@@ -34,7 +34,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
     private Task? _loadingMore;
     private readonly CancellationTokenSource _closing = new();
 
-    internal RunDetailsViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, ISaveFilePicker saveFilePicker, string runId)
+    internal RunDetailsViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers saveFilePicker, string runId)
     {
         _session = session;
         _strings = strings;

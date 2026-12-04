@@ -33,7 +33,7 @@ public sealed class RepositoriesTests : IDisposable
         var path = _temp.Combine("backups");
         app.Pickers.NextFolders.Enqueue(path);
         var saved = _temp.Combine("recovery key.txt");
-        app.SaveFilePicker.NextSaveFile = saved;
+        app.Pickers.NextSaveFile = saved;
 
         await app.OnUi(() => app.Repositories.StartAdd());
         var form = await app.OnUi(() => app.Repositories.Add!);
@@ -70,7 +70,7 @@ public sealed class RepositoriesTests : IDisposable
         var file = await File.ReadAllTextAsync(saved, Ct);
         Assert.Contains(key, file, StringComparison.Ordinal);
         Assert.Contains("laptop", file, StringComparison.Ordinal);
-        Assert.Equal(["Shadow Backup recovery key - laptop.txt"], app.SaveFilePicker.SuggestedSaveFileNames);
+        Assert.Equal(["Shadow Backup recovery key - laptop.txt"], app.Pickers.SuggestedSaveFileNames);
         var printed = Assert.Single(app.Printer.Printed);
         Assert.Contains(key, printed.Text, StringComparison.Ordinal);
         Assert.Null(await app.OnUi(() => app.Repositories.RecoveryKey));

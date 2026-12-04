@@ -31,7 +31,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     private readonly IStrings _strings;
     private readonly IPickers _pickers;
     private readonly IClipboard _clipboard;
-    private readonly ISaveFilePicker _saveFilePicker;
     private readonly IPrinter _printer;
     private readonly IVolumes _volumes;
     private readonly IKnownFolders _knownFolders;
@@ -48,7 +47,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         IStrings strings,
         IPickers pickers,
         IClipboard clipboard,
-        ISaveFilePicker saveFilePicker,
         IPrinter printer,
         IVolumes volumes,
         IKnownFolders knownFolders)
@@ -57,7 +55,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(pickers);
         ArgumentNullException.ThrowIfNull(clipboard);
-        ArgumentNullException.ThrowIfNull(saveFilePicker);
         ArgumentNullException.ThrowIfNull(printer);
         ArgumentNullException.ThrowIfNull(volumes);
         ArgumentNullException.ThrowIfNull(knownFolders);
@@ -65,7 +62,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         _strings = strings;
         _pickers = pickers;
         _clipboard = clipboard;
-        _saveFilePicker = saveFilePicker;
         _printer = printer;
         _volumes = volumes;
         _knownFolders = knownFolders;
@@ -425,7 +421,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         SuggestSchedule(reply.Repository);
         if (reply.RecoveryKey.Length > 0)
         {
-            RecoveryKey = new RecoveryKeyViewModel(reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _saveFilePicker, _printer);
+            RecoveryKey = new RecoveryKeyViewModel(reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _pickers, _printer);
             ConfirmationGroup = Random.Shared.Next(1, reply.RecoveryKey.Split('-').Length + 1);
             ConfirmationPrompt = _strings.Format("Setup_ConfirmPrompt", ConfirmationGroup);
             GoTo(SetupStep.RecoveryKey);

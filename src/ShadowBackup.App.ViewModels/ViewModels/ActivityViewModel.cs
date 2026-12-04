@@ -25,7 +25,7 @@ public sealed partial class ActivityViewModel : ObservableObject
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IClipboard _clipboard;
-    private readonly ISaveFilePicker _saveFilePicker;
+    private readonly IPickers _saveFilePicker;
 
     // Each load of the first page starts a new generation; replies of older ones are dropped.
     private int _generation;
@@ -34,7 +34,7 @@ public sealed partial class ActivityViewModel : ObservableObject
     private Task? _loadingMore;
     private bool _loaded;
 
-    public ActivityViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, ISaveFilePicker saveFilePicker)
+    public ActivityViewModel(ServiceSession session, IStrings strings, IClipboard clipboard, IPickers saveFilePicker)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);

@@ -20,7 +20,7 @@ public sealed class DiagnosticsTests : IDisposable
         const string appLogLine = """{"@t":"2026-12-03T10:00:00Z","@mt":"App started"}""";
         File.WriteAllText(Path.Combine(app.AppLogsDirectory, "app-20261203.log"), appLogLine);
         var target = Path.Combine(_temp.Path, "bundle.zip");
-        app.SaveFilePicker.NextSaveFile = target;
+        app.Pickers.NextSaveFile = target;
 
         await app.OnUi(() => app.Diagnostics.CreateCommand.Execute(null));
         await app.UntilAsync(() => app.Diagnostics.Files.Count > 0, "the bundle's files are listed");
@@ -31,7 +31,7 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.Contains("runs.json", files);
         Assert.Contains("app-logs/app-20261203.log", files);
         Assert.Equal(Elevation.IsElevated, files.Any(f => f.StartsWith("logs/service-", StringComparison.Ordinal)));
-        Assert.Empty(app.SaveFilePicker.SuggestedSaveFileNames);
+        Assert.Empty(app.Pickers.SuggestedSaveFileNames);
         Assert.False(File.Exists(target));
         Assert.Equal(
             "The bundle holds the files below. It contains no file contents, passwords or keys.",
@@ -40,7 +40,7 @@ public sealed class DiagnosticsTests : IDisposable
         await app.OnUi(() => app.Diagnostics.SaveCommand.Execute(null));
         await app.UntilAsync(() => app.Diagnostics.Status == $"Saved the diagnostics bundle to {target}", "the bundle is saved");
 
-        Assert.Matches(@"^shadow-backup-diagnostics-\d{8}-\d{6}\.zip$", Assert.Single(app.SaveFilePicker.SuggestedSaveFileNames));
+        Assert.Matches(@"^shadow-backup-diagnostics-\d{8}-\d{6}\.zip$", Assert.Single(app.Pickers.SuggestedSaveFileNames));
         using var saved = ZipFile.OpenRead(target);
         Assert.Equal(files.Order(StringComparer.Ordinal), saved.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
         using var reader = new StreamReader(saved.GetEntry("app-logs/app-20261203.log")!.Open());
@@ -55,10 +55,10 @@ public sealed class DiagnosticsTests : IDisposable
         await app.UntilStateAsync(ServiceConnectionState.Connected);
         await app.OnUi(() => app.Diagnostics.CreateCommand.Execute(null));
         await app.UntilAsync(() => app.Diagnostics.Files.Count > 0, "the bundle's files are listed");
-        app.SaveFilePicker.NextSaveFile = null;
+        app.Pickers.NextSaveFile = null;
 
         await app.OnUi(() => app.Diagnostics.SaveCommand.Execute(null));
-        await app.UntilAsync(() => app.SaveFilePicker.SuggestedSaveFileNames.Count == 1, "the picker was shown");
+        await app.UntilAsync(() => app.Pickers.SuggestedSaveFileNames.Count == 1, "the picker was shown");
 
         Assert.True(await app.OnUi(() => app.Diagnostics.SaveCommand.CanExecute(null)));
         Assert.NotEmpty(await app.OnUi(() => app.Diagnostics.Files.ToList()));

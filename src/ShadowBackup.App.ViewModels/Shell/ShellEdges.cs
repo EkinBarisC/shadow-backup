@@ -54,7 +54,11 @@ public interface IPickers
     Task<string?> PickFolderAsync();
 
     /// <summary>A file the user picks; <see langword="null"/> when they cancel.</summary>
-    Task<string?> PickFileAsync();}
+    Task<string?> PickFileAsync();
+
+    /// <summary>Where the user chooses to save a file, starting from <paramref name="suggestedFileName"/>; <see langword="null"/> when they cancel.</summary>
+    Task<string?> PickSaveFileAsync(string suggestedFileName);
+}
 
 /// <summary>The clipboard.</summary>
 public interface IClipboard

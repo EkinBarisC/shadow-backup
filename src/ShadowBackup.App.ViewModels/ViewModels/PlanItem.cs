@@ -6,10 +6,12 @@ namespace ShadowBackup.App.ViewModels;
 /// <summary>One plan of the Plans list, in words: status, last result, next run, and its owner for an administrator.</summary>
 public sealed record PlanItem
 {
-    public PlanItem(PlanInfo plan, RunInfo? lastBackup, bool showOwner, IStrings strings)
+    public PlanItem(PlanInfo plan, RunInfo? lastBackup, bool showOwner, IStrings strings, PlansViewModel actions)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(strings);
+        ArgumentNullException.ThrowIfNull(actions);
+        Actions = actions;
         Info = plan;
         LastBackup = lastBackup;
         Id = plan.Id;
@@ -26,6 +28,9 @@ public sealed record PlanItem
                 : "Plans_NextRun_None");
         Owner = showOwner ? OwnerText.Label(strings, plan.OwnerSid) : string.Empty;
     }
+
+    /// <summary>The screen whose commands the plan's buttons run, with the plan as their parameter.</summary>
+    public PlansViewModel Actions { get; }
 
     /// <summary>The plan as the service reported it.</summary>
     public PlanInfo Info { get; }

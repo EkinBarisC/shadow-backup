@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Grpc.Core;
 
@@ -29,10 +30,11 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     private readonly IClipboard _clipboard;
     private readonly IPrinter _printer;
     private readonly IElevation _elevation;
+    private readonly IConfirmations _confirmations;
     private readonly Dictionary<string, MaintenanceInfo> _maintenance = new(StringComparer.Ordinal);
 
     public RepositoriesViewModel(
-        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation)
+        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation, IConfirmations confirmations)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
@@ -40,12 +42,14 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(clipboard);
         ArgumentNullException.ThrowIfNull(printer);
         ArgumentNullException.ThrowIfNull(elevation);
+        ArgumentNullException.ThrowIfNull(confirmations);
         _session = session;
         _strings = strings;
         _pickers = pickers;
         _clipboard = clipboard;
         _printer = printer;
         _elevation = elevation;
+        _confirmations = confirmations;
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnSessionChanged;
         Sync();
@@ -123,6 +127,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     public partial MaintenanceEditorViewModel? Maintenance { get; private set; }
 
     /// <summary>Reads each repository's maintenance schedule again (the list itself follows the event feed).</summary>
+    [RelayCommand]
     public async Task RefreshAsync()
     {
         try
@@ -143,14 +148,18 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     }
 
     /// <summary>Starts an elevated, window-only instance for the administrator-only actions.</summary>
+    [RelayCommand]
     public void RestartAsAdministrator() => _elevation.RestartElevated();
 
     /// <summary>Opens the "add repository" form.</summary>
+    [RelayCommand]
     public void StartAdd() => Add = new AddRepositoryViewModel(_session, _strings, _pickers);
 
+    [RelayCommand]
     public void CloseAdd() => Add = null;
 
     /// <summary>Adds the repository the form describes; a new repository's recovery key is then shown, once.</summary>
+    [RelayCommand]
     public async Task<bool> SaveAddAsync()
     {
         if (Add is not { } form || await form.SaveAsync().ConfigureAwait(true) is not { } reply)
@@ -173,7 +182,23 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     }
 
     /// <summary>Closes the recovery key; it is not shown again.</summary>
+    [RelayCommand]
     public void CloseRecoveryKey() => RecoveryKey = null;
+
+    /// <summary>"Forget key": asks the user what it stops, then forgets the stored key.</summary>
+    [RelayCommand]
+    private async Task ForgetKeyAsync(RepositoryItem repository)
+    {
+        RequestForgetKey(repository);
+        if (await ConfirmAsync("Repositories_ForgetKeyTitle", ForgetKeyConfirmation, "Repositories_ForgetKeyConfirm").ConfigureAwait(true))
+        {
+            await ConfirmForgetKeyAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            CancelForgetKey();
+        }
+    }
 
     public void RequestForgetKey(RepositoryItem repository)
     {
@@ -201,6 +226,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
             .ConfigureAwait(true);
     }
 
+    [RelayCommand]
     public void StartUnlock(RepositoryItem repository)
     {
         ArgumentNullException.ThrowIfNull(repository);
@@ -209,6 +235,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         UnlockError = string.Empty;
     }
 
+    [RelayCommand]
     public void CancelUnlock()
     {
         PendingUnlock = null;
@@ -217,6 +244,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     }
 
     /// <summary>Stores the key of <see cref="PendingUnlock"/> again, unlocked with the password (attaching it again).</summary>
+    [RelayCommand]
     public async Task<bool> ConfirmUnlockAsync()
     {
         if (PendingUnlock is not { } repository)
@@ -241,6 +269,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     }
 
     /// <summary>Makes a new recovery key (the old one stops working) and shows it once.</summary>
+    [RelayCommand]
     public async Task NewRecoveryKeyAsync(RepositoryItem repository)
     {
         ArgumentNullException.ThrowIfNull(repository);
@@ -250,6 +279,14 @@ public sealed partial class RepositoriesViewModel : ObservableObject
             RecoveryKey = new RecoveryKeyViewModel(repository.Name, reply.RecoveryKey, isNewRepository: false, _strings, _clipboard, _pickers, _printer);
         }).ConfigureAwait(true);
     }
+
+    /// <summary>Verifies the repository's structure now.</summary>
+    [RelayCommand]
+    private Task Verify(RepositoryItem repository) => VerifyAsync(repository, dataSample: false);
+
+    /// <summary>Verifies the repository's structure and a sample of its data now.</summary>
+    [RelayCommand]
+    private Task VerifyData(RepositoryItem repository) => VerifyAsync(repository, dataSample: true);
 
     /// <summary>Verifies the repository now: its structure, or with <paramref name="dataSample"/> also a sample of its data; the result shows on the item.</summary>
     public async Task VerifyAsync(RepositoryItem repository, bool dataSample)
@@ -292,6 +329,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     public void StartChangePassword(RepositoryItem repository)
     {
         ArgumentNullException.ThrowIfNull(repository);
@@ -299,6 +337,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         NewPassword = ConfirmNewPassword = PasswordError = string.Empty;
     }
 
+    [RelayCommand]
     public void CancelChangePassword()
     {
         PendingChangePassword = null;
@@ -306,6 +345,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     }
 
     /// <summary>Changes the password of <see cref="PendingChangePassword"/> (administrators).</summary>
+    [RelayCommand]
     public async Task<bool> ConfirmChangePasswordAsync()
     {
         if (PendingChangePassword is not { } repository)
@@ -329,6 +369,21 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         {
             PasswordError = ServiceText.Of(_strings, ex);
             return false;
+        }
+    }
+
+    /// <summary>"Remove": asks the user (the destination's data stays), then removes the registration.</summary>
+    [RelayCommand]
+    private async Task RemoveAsync(RepositoryItem repository)
+    {
+        RequestRemove(repository);
+        if (await ConfirmAsync("Repositories_RemoveTitle", RemoveConfirmation, "Repositories_RemoveConfirm").ConfigureAwait(true))
+        {
+            await ConfirmRemoveAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            CancelRemove();
         }
     }
 
@@ -366,6 +421,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     }
 
     /// <summary>Opens the maintenance schedule form on the schedule as the service has it now (administrators).</summary>
+    [RelayCommand]
     public async Task EditMaintenanceAsync(RepositoryItem repository)
     {
         ArgumentNullException.ThrowIfNull(repository);
@@ -376,9 +432,11 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         }).ConfigureAwait(true);
     }
 
+    [RelayCommand]
     public void CloseMaintenance() => Maintenance = null;
 
     /// <summary>Saves the maintenance form; once the service saved it the form closes.</summary>
+    [RelayCommand]
     public async Task<bool> SaveMaintenanceAsync()
     {
         if (Maintenance is not { } editor)
@@ -543,7 +601,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
             var item = at.item;
             if (item is null)
             {
-                item = new RepositoryItem(info);
+                item = new RepositoryItem(info, this);
                 Repositories.Insert(index, item);
             }
             else if (at.position != index)
@@ -555,6 +613,9 @@ public sealed partial class RepositoriesViewModel : ObservableObject
             item.UpdateMaintenance(_maintenance.GetValueOrDefault(info.Id), _strings);
         }
     }
+
+    private Task<bool> ConfirmAsync(string titleKey, string text, string confirmKey) =>
+        _confirmations.ConfirmAsync(_strings.Text(titleKey), text, _strings.Text(confirmKey), _strings.Text("Repositories_Cancel"));
 
     private Contracts.Repositories.RepositoriesClient Client() => new(_session.Channel);
 }

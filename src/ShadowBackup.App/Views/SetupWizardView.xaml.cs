@@ -37,12 +37,6 @@ public sealed partial class SetupWizardView : UserControl
 
     private void OnRefreshDrives(object sender, RoutedEventArgs e) => _ = ViewModel.RefreshDestinationsAsync();
 
-    private void OnCopyKey(object sender, RoutedEventArgs e) => ViewModel.RecoveryKey?.Copy();
-
-    private void OnSaveKey(object sender, RoutedEventArgs e) => _ = ViewModel.RecoveryKey?.SaveAsync();
-
-    private void OnPrintKey(object sender, RoutedEventArgs e) => _ = ViewModel.RecoveryKey?.PrintAsync();
-
     private void OnAddSource(object sender, RoutedEventArgs e) => _ = ViewModel.AddSourceAsync();
 
     private void OnClose(object sender, RoutedEventArgs e) => ViewModel.Close();

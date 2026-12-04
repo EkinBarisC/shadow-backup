@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Grpc.Core;
 
@@ -214,6 +215,7 @@ public sealed partial class PlanEditorViewModel : ObservableObject
     }
 
     /// <summary>Asks for a folder and adds it as a source (once).</summary>
+    [RelayCommand]
     public async Task AddSourceAsync()
     {
         if (await _pickers.PickFolderAsync().ConfigureAwait(true) is { } folder)
@@ -228,21 +230,26 @@ public sealed partial class PlanEditorViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(path);
         if (!Sources.Any(source => SamePath(source.Path, path)))
         {
-            Sources.Add(new SourceItem(path));
+            Sources.Add(new SourceItem(path, this));
         }
     }
 
+    [RelayCommand]
     public void RemoveSource(SourceItem source) => Sources.Remove(source);
 
     /// <summary>Adds a time trigger (daily at noon until the user changes it) and returns it.</summary>
     public TriggerItem AddTrigger()
     {
-        var trigger = new TriggerItem(_strings);
+        var trigger = new TriggerItem(_strings, this);
         trigger.SetKind(TriggerKind.Daily);
         Triggers.Add(trigger);
         return trigger;
     }
 
+    [RelayCommand]
+    private void NewTrigger() => AddTrigger();
+
+    [RelayCommand]
     public void RemoveTrigger(TriggerItem trigger) => Triggers.Remove(trigger);
 
     /// <summary>Saves the plan through the service; <see langword="false"/> when it refused, with its errors on the fields.</summary>
@@ -340,7 +347,7 @@ public sealed partial class PlanEditorViewModel : ObservableObject
         Name = definition.Name;
         foreach (var source in definition.Sources)
         {
-            Sources.Add(new SourceItem(source));
+            Sources.Add(new SourceItem(source, this));
         }
 
         var excludes = definition.Excludes.ToList();
@@ -354,7 +361,7 @@ public sealed partial class PlanEditorViewModel : ObservableObject
 
         foreach (var trigger in definition.Triggers)
         {
-            if (TriggerItem.From(trigger, _strings) is { } item)
+            if (TriggerItem.From(trigger, _strings, this) is { } item)
             {
                 Triggers.Add(item);
             }

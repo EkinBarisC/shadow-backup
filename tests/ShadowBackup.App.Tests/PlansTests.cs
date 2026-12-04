@@ -329,12 +329,14 @@ public sealed class PlansTests : IDisposable
         await app.OnUi(() => app.Plans.ShowRecentRunsAsync(Docs()));
         var recent = await app.OnUi(() => app.Plans.RecentRuns.Select(r => (r.Kind, r.Outcome, r.Plan)).ToList());
 
-        await app.OnUi(() => app.Plans.RequestDelete(Docs()));
-        var confirmation = await app.OnUi(() => app.Plans.DeleteConfirmation);
-        await app.OnUi(() => app.Plans.CancelDelete());
+        // "Delete" asks first: declining keeps the plan, confirming deletes it.
+        app.Confirmations.Answer = false;
+        await app.OnUi(() => Docs().Actions.DeleteCommand.ExecuteAsync(Docs()));
+        var (title, confirmation) = app.Confirmations.Asked[^1];
         var afterCancel = (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Count;
-        await app.OnUi(() => app.Plans.RequestDelete(Docs()));
-        await app.OnUi(() => app.Plans.ConfirmDeleteAsync());
+        var pendingAfterCancel = await app.OnUi(() => app.Plans.PendingDelete);
+        app.Confirmations.Answer = true;
+        await app.OnUi(() => Docs().Actions.DeleteCommand.ExecuteAsync(Docs()));
 
         Assert.Equal(("Paused", "Paused: no scheduled runs", true), paused);
         Assert.True(pausedInService);
@@ -343,10 +345,12 @@ public sealed class PlansTests : IDisposable
         Assert.StartsWith("Succeeded, ", lastResult, StringComparison.Ordinal);
         Assert.Contains(("Backup", "Succeeded", "Docs"), recent);
         Assert.All(recent, r => Assert.Equal("Docs", r.Plan));
+        Assert.Equal("Delete this plan?", title);
         Assert.Equal(
             "Delete the plan \"Docs\"? Its snapshots stay in the repository \"laptop\", and you can still restore from them. Its run history is kept too.",
             confirmation);
         Assert.Equal(2, afterCancel);
+        Assert.Null(pendingAfterCancel);
         Assert.Equal(["Photos"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
         Assert.Equal(["Photos"], (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Select(p => p.Definition.Name));
         Assert.Single((await service.SnapshotsClient().ListAsync(new ListSnapshotsRequest { Repository = "laptop" }, cancellationToken: Ct)).Snapshots);

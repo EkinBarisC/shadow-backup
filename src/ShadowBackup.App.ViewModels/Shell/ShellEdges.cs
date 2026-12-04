@@ -47,6 +47,16 @@ public interface IStartAtSignIn
     bool IsEnabled { get; set; }
 }
 
+/// <summary>Asks the user to confirm an action, in a dialog owned by the app's window.</summary>
+public interface IConfirmations
+{
+    /// <summary>
+    /// Whether the user confirmed: <paramref name="title"/> and <paramref name="text"/>, with a <paramref name="confirm"/>
+    /// button and a <paramref name="cancel"/> button (the default).
+    /// </summary>
+    Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel);
+}
+
 /// <summary>File and folder pickers, owned by the app's window.</summary>
 public interface IPickers
 {

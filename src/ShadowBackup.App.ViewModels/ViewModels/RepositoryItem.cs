@@ -14,7 +14,14 @@ namespace ShadowBackup.App.ViewModels;
 /// </summary>
 public sealed partial class RepositoryItem : ObservableObject
 {
-    internal RepositoryItem(RepositoryInfo info) => Info = info;
+    internal RepositoryItem(RepositoryInfo info, RepositoriesViewModel actions)
+    {
+        Info = info;
+        Actions = actions;
+    }
+
+    /// <summary>The screen whose commands the repository's buttons run, with the repository as their parameter.</summary>
+    public RepositoriesViewModel Actions { get; }
 
     public string Id => Info.Id;
 

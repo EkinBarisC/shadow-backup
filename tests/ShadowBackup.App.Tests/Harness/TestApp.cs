@@ -37,6 +37,9 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The folder, file and "save as" pickers the user answers through.</summary>
     public ScriptedPickers Pickers { get; private init; } = new();
 
+    /// <summary>The confirmation dialogs the user answers (yes, unless a test says otherwise).</summary>
+    public ScriptedConfirmations Confirmations { get; } = new();
+
     /// <summary>Activity: run history and run details.</summary>
     public ActivityViewModel Activity { get; private set; } = null!;
 
@@ -173,8 +176,8 @@ internal sealed class TestApp : IAsyncDisposable
                     session, strings, app.Pickers, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
                 app.Activity = activity;
                 app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, ZonedClock.Istanbul);
-                app.Plans = new PlansViewModel(session, strings, app.Pickers);
-                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation);
+                app.Plans = new PlansViewModel(session, strings, app.Pickers, app.Confirmations);
+                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation, app.Confirmations);
                 return app;
             });
 

@@ -8,9 +8,12 @@ using ShadowBackup.Contracts;
 namespace ShadowBackup.App.ViewModels;
 
 /// <summary>One source of the plan being edited, with the service's error about it (empty when none).</summary>
-public sealed partial class SourceItem(string path) : ObservableObject
+public sealed partial class SourceItem(string path, PlanEditorViewModel editor) : ObservableObject
 {
     public string Path { get; } = path;
+
+    /// <summary>The form whose commands the source's buttons run, with the source as their parameter.</summary>
+    public PlanEditorViewModel Editor { get; } = editor;
 
     /// <summary>Why the service refused this source (for example the user cannot read it); empty when it did not.</summary>
     [ObservableProperty]
@@ -94,9 +97,11 @@ public sealed partial class DayChoice(Weekday day, string title) : ObservableObj
 /// <summary>One time trigger of the plan being edited (drive-connect is a separate switch).</summary>
 public sealed partial class TriggerItem : ObservableObject
 {
-    public TriggerItem(IStrings strings)
+    public TriggerItem(IStrings strings, PlanEditorViewModel editor)
     {
         ArgumentNullException.ThrowIfNull(strings);
+        ArgumentNullException.ThrowIfNull(editor);
+        Editor = editor;
         KindChoices = [.. System.Enum.GetValues<TriggerKind>().Select(kind => new Choice<TriggerKind>(kind, strings.Text($"Plans_TriggerKind_{kind}")))];
         UnitChoices = [.. System.Enum.GetValues<IntervalUnit>().Select(unit => new Choice<IntervalUnit>(unit, strings.Text($"Plans_IntervalUnit_{unit}")))];
         var culture = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat;
@@ -106,6 +111,9 @@ public sealed partial class TriggerItem : ObservableObject
         Kind = KindChoices[0];
         Unit = UnitChoices[1];
     }
+
+    /// <summary>The form whose commands the trigger's buttons run, with the trigger as their parameter.</summary>
+    public PlanEditorViewModel Editor { get; }
 
     public IReadOnlyList<Choice<TriggerKind>> KindChoices { get; }
 
@@ -161,9 +169,9 @@ public sealed partial class TriggerItem : ObservableObject
     }
 
     /// <summary>The form's item for the service's <paramref name="trigger"/>; <see langword="null"/> for drive-connect.</summary>
-    internal static TriggerItem? From(PlanTrigger trigger, IStrings strings)
+    internal static TriggerItem? From(PlanTrigger trigger, IStrings strings, PlanEditorViewModel editor)
     {
-        var item = new TriggerItem(strings);
+        var item = new TriggerItem(strings, editor);
         switch (trigger.KindCase)
         {
             case PlanTrigger.KindOneofCase.Interval:

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Grpc.Core;
 
@@ -22,18 +23,21 @@ public sealed partial class PlansViewModel : ObservableObject
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IPickers _pickers;
+    private readonly IConfirmations _confirmations;
 
     // Each refresh starts a new generation; replies of older ones are dropped.
     private int _generation;
 
-    public PlansViewModel(ServiceSession session, IStrings strings, IPickers pickers)
+    public PlansViewModel(ServiceSession session, IStrings strings, IPickers pickers, IConfirmations confirmations)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(pickers);
+        ArgumentNullException.ThrowIfNull(confirmations);
         _session = session;
         _strings = strings;
         _pickers = pickers;
+        _confirmations = confirmations;
         _session.PropertyChanged += OnSessionChanged;
         _session.Live.Changed += OnLiveChanged;
     }
@@ -74,6 +78,7 @@ public sealed partial class PlansViewModel : ObservableObject
     public int RecentRunCount { get; set; } = 20;
 
     /// <summary>Loads the plans again, with each one's latest backup (or its backup in progress).</summary>
+    [RelayCommand]
     public async Task RefreshAsync()
     {
         var generation = ++_generation;
@@ -108,9 +113,11 @@ public sealed partial class PlansViewModel : ObservableObject
     }
 
     /// <summary>Opens the form for a new plan.</summary>
+    [RelayCommand]
     public Task NewPlanAsync() => OpenEditorAsync(new PlanEditorViewModel(_session, _strings, _pickers, existing: null));
 
     /// <summary>Opens the form on <paramref name="plan"/> as the service has it now.</summary>
+    [RelayCommand]
     public async Task EditAsync(PlanItem plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -126,9 +133,11 @@ public sealed partial class PlansViewModel : ObservableObject
     }
 
     /// <summary>Closes the form without saving.</summary>
+    [RelayCommand]
     public void CloseEditor() => Editor = null;
 
     /// <summary>Saves the form; once the service saved the plan the form closes and the list shows it.</summary>
+    [RelayCommand]
     public async Task<bool> SaveEditorAsync()
     {
         if (Editor is not { } editor || !await editor.SaveAsync().ConfigureAwait(true))
@@ -145,11 +154,14 @@ public sealed partial class PlansViewModel : ObservableObject
         return true;
     }
 
+    [RelayCommand]
     public Task PauseAsync(PlanItem plan) => ActAsync(plan, async client => (await client.PauseAsync(new PausePlanRequest { Plan = plan.Id }).ResponseAsync.ConfigureAwait(true)).Plan);
 
+    [RelayCommand]
     public Task ResumeAsync(PlanItem plan) => ActAsync(plan, async client => (await client.ResumeAsync(new ResumePlanRequest { Plan = plan.Id }).ResponseAsync.ConfigureAwait(true)).Plan);
 
     /// <summary>"Back up now": starts a backup of <paramref name="plan"/> and returns once it has started (it goes on in the service).</summary>
+    [RelayCommand]
     public async Task RunNowAsync(PlanItem plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -220,7 +232,24 @@ public sealed partial class PlansViewModel : ObservableObject
         }
     }
 
+    /// <summary>"Delete": asks the user (the plan's snapshots stay in the repository), then deletes the plan.</summary>
+    [RelayCommand]
+    private async Task DeleteAsync(PlanItem plan)
+    {
+        RequestDelete(plan);
+        if (await _confirmations.ConfirmAsync(
+            _strings.Text("Plans_DeleteTitle"), DeleteConfirmation, _strings.Text("Plans_DeleteConfirm"), _strings.Text("Plans_DeleteCancel")).ConfigureAwait(true))
+        {
+            await ConfirmDeleteAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            CancelDelete();
+        }
+    }
+
     /// <summary>Shows <paramref name="plan"/>'s recent runs (Activity's plan filter).</summary>
+    [RelayCommand]
     public async Task ShowRecentRunsAsync(PlanItem plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -241,6 +270,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     public void CloseRecentRuns()
     {
         RecentRunsPlan = null;
@@ -373,7 +403,7 @@ public sealed partial class PlansViewModel : ObservableObject
         }
     }
 
-    private PlanItem Item(PlanInfo plan, RunInfo? lastBackup) => new(plan, lastBackup, ShowsOwners, _strings);
+    private PlanItem Item(PlanInfo plan, RunInfo? lastBackup) => new(plan, lastBackup, ShowsOwners, _strings, this);
 
     /// <summary>The plan's backup in progress, else its latest ended backup; <see langword="null"/> when it never ran.</summary>
     private RunInfo? LastBackupOf(PlanInfo plan) =>

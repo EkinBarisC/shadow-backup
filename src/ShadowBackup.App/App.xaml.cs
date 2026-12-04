@@ -52,6 +52,7 @@ public partial class App : Application
 
         _window = new MainWindow(shell, services.GetRequiredService<IStrings>());
         services.GetRequiredService<Pickers>().Owner = _window;
+        services.GetRequiredService<Confirmations>().Owner = _window;
         if (_launch.HasTray)
         {
             StartTray(services);

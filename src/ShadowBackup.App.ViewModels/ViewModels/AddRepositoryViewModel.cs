@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Grpc.Core;
 
@@ -95,6 +96,7 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     public partial bool DestinationHoldsRepository { get; private set; }
 
     /// <summary>Picks the destination folder.</summary>
+    [RelayCommand]
     public async Task BrowseAsync()
     {
         if (await _pickers.PickFolderAsync().ConfigureAwait(true) is { } folder)

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using ShadowBackup.App.Shell;
 
@@ -58,6 +59,7 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     public partial bool IsKept { get; private set; }
 
     /// <summary>Puts the key on the clipboard.</summary>
+    [RelayCommand]
     public void Copy()
     {
         _clipboard.SetText(Key);
@@ -65,6 +67,7 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     }
 
     /// <summary>Saves the key, with what it unlocks, to a text file the user picks.</summary>
+    [RelayCommand]
     public async Task SaveAsync()
     {
         var path = await _saveFilePicker.PickSaveFileAsync(_strings.Format("RecoveryKey_FileName", RepositoryName)).ConfigureAwait(true);
@@ -85,6 +88,7 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     }
 
     /// <summary>Prints the key, with what it unlocks.</summary>
+    [RelayCommand]
     public async Task PrintAsync()
     {
         if (await _printer.PrintAsync(_strings.Format("RecoveryKey_FileName", RepositoryName), Document()).ConfigureAwait(true))

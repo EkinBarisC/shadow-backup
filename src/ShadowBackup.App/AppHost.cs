@@ -73,6 +73,8 @@ internal static class AppHost
         services.AddSingleton<ActivityViewModel>();
         services.AddSingleton<Pickers>();
         services.AddSingleton<IPickers>(provider => provider.GetRequiredService<Pickers>());
+        services.AddSingleton<Confirmations>();
+        services.AddSingleton<IConfirmations>(provider => provider.GetRequiredService<Confirmations>());
         services.AddSingleton<PlansViewModel>();
         services.AddSingleton<RepositoriesViewModel>();
         services.AddSingleton<ShellViewModel>();

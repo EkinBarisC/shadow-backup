@@ -21,8 +21,8 @@
         <TextBlock x:Uid="PlansTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
-            <Button x:Uid="PlansNewButton" Style="{StaticResource AccentButtonStyle}" Click="OnNewPlan" />
-            <Button x:Uid="PlansRefreshButton" Click="OnRefresh" />
+            <Button x:Uid="PlansNewButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.NewPlanCommand}" />
+            <Button x:Uid="PlansRefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
         </StackPanel>
 
         <TextBlock
@@ -58,12 +58,12 @@
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Uid="PlansRunNowButton" Click="OnRunNow" />
-                            <Button x:Uid="PlansEditButton" Click="OnEdit" />
-                            <Button x:Uid="PlansPauseButton" Click="OnPause" Visibility="{x:Bind local:PlansPage.Hidden(IsPaused)}" />
-                            <Button x:Uid="PlansResumeButton" Click="OnResume" Visibility="{x:Bind IsPaused}" />
-                            <Button x:Uid="PlansRecentRunsButton" Click="OnRecentRuns" />
-                            <Button x:Uid="PlansDeleteButton" Click="OnDelete" />
+                            <Button x:Uid="PlansRunNowButton" Command="{x:Bind Actions.RunNowCommand}" CommandParameter="{x:Bind}" />
+                            <Button x:Uid="PlansEditButton" Command="{x:Bind Actions.EditCommand}" CommandParameter="{x:Bind}" />
+                            <Button x:Uid="PlansPauseButton" Command="{x:Bind Actions.PauseCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind local:PlansPage.Hidden(IsPaused)}" />
+                            <Button x:Uid="PlansResumeButton" Command="{x:Bind Actions.ResumeCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind IsPaused}" />
+                            <Button x:Uid="PlansRecentRunsButton" Command="{x:Bind Actions.ShowRecentRunsCommand}" CommandParameter="{x:Bind}" />
+                            <Button x:Uid="PlansDeleteButton" Command="{x:Bind Actions.DeleteCommand}" CommandParameter="{x:Bind}" />
                         </StackPanel>
                     </StackPanel>
                 </DataTemplate>
@@ -84,7 +84,7 @@
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <TextBlock x:Uid="PlansRecentRunsTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                 <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.RecentRunsPlan.Name, Mode=OneWay, FallbackValue=''}" />
-                <Button x:Uid="PlansCloseRecentRunsButton" Click="OnCloseRecentRuns" />
+                <Button x:Uid="PlansCloseRecentRunsButton" Command="{x:Bind ViewModel.CloseRecentRunsCommand}" />
             </StackPanel>
             <ListView
                 x:Uid="PlansRecentRunsList"
@@ -140,14 +140,14 @@
                                 <StackPanel Padding="0,2">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock VerticalAlignment="Center" IsTextSelectionEnabled="True" Text="{x:Bind Path}" />
-                                        <Button x:Uid="PlanEditorRemoveSourceButton" Click="OnRemoveSource" />
+                                        <Button x:Uid="PlanEditorRemoveSourceButton" Command="{x:Bind Editor.RemoveSourceCommand}" CommandParameter="{x:Bind}" />
                                     </StackPanel>
                                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button x:Uid="PlanEditorAddSourceButton" Click="OnAddSource" />
+                    <Button x:Uid="PlanEditorAddSourceButton" Command="{x:Bind ViewModel.Editor.AddSourceCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Editor.SourcesError, Mode=OneWay, FallbackValue=''}" />
                 </StackPanel>
 
@@ -218,7 +218,7 @@
                                             x:Uid="PlanEditorTriggerTime"
                                             Time="{x:Bind Time, Mode=TwoWay}"
                                             Visibility="{x:Bind IsAtTime, Mode=OneWay}" />
-                                        <Button x:Uid="PlanEditorRemoveTriggerButton" Click="OnRemoveTrigger" />
+                                        <Button x:Uid="PlanEditorRemoveTriggerButton" Command="{x:Bind Editor.RemoveTriggerCommand}" CommandParameter="{x:Bind}" />
                                     </StackPanel>
                                     <ItemsControl ItemsSource="{x:Bind Days}" Visibility="{x:Bind IsWeekly, Mode=OneWay}">
                                         <ItemsControl.ItemsPanel>
@@ -238,7 +238,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button x:Uid="PlanEditorAddTriggerButton" Click="OnAddTrigger" />
+                    <Button x:Uid="PlanEditorAddTriggerButton" Command="{x:Bind ViewModel.Editor.NewTriggerCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                     <!-- Only for a repository on a removable or external disk. -->
                     <CheckBox
                         x:Uid="PlanEditorDriveConnect"
@@ -289,9 +289,9 @@
                     <Button
                         x:Uid="PlanEditorSaveButton"
                         Style="{StaticResource AccentButtonStyle}"
-                        Click="OnSave"
+                        Command="{x:Bind ViewModel.SaveEditorCommand}"
                         IsEnabled="{x:Bind local:PlansPage.Not(ViewModel.Editor.IsSaving), Mode=OneWay, FallbackValue=False}" />
-                    <Button x:Uid="PlanEditorCancelButton" Click="OnCancel" />
+                    <Button x:Uid="PlanEditorCancelButton" Command="{x:Bind ViewModel.CloseEditorCommand}" />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

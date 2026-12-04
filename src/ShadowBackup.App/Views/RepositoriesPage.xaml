@@ -26,8 +26,8 @@
         <TextBlock x:Uid="RepositoriesTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
-            <Button x:Uid="RepositoriesAddButton" Style="{StaticResource AccentButtonStyle}" Click="OnAdd" />
-            <Button x:Uid="RepositoriesRefreshButton" Click="OnRefresh" />
+            <Button x:Uid="RepositoriesAddButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.StartAddCommand}" />
+            <Button x:Uid="RepositoriesRefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
         </StackPanel>
 
         <!-- Why the administrator-only actions are disabled, and how to get them. -->
@@ -38,7 +38,7 @@
             Severity="Informational"
             Message="{x:Bind ViewModel.AdministratorNote}">
             <InfoBar.ActionButton>
-                <Button x:Uid="RepositoriesRestartAsAdministratorButton" Click="OnRestartAsAdministrator" />
+                <Button x:Uid="RepositoriesRestartAsAdministratorButton" Command="{x:Bind ViewModel.RestartAsAdministratorCommand}" />
             </InfoBar.ActionButton>
         </InfoBar>
 
@@ -74,16 +74,16 @@
                             <TextBlock Text="{x:Bind MaintenanceText, Mode=OneWay}" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Uid="RepositoriesVerifyButton" Click="OnVerify" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesVerifyDataButton" Click="OnVerifyData" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesUnlockButton" Click="OnUnlock" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesForgetKeyButton" Click="OnForgetKey" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesNewRecoveryKeyButton" Click="OnNewRecoveryKey" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesVerifyButton" Command="{x:Bind Actions.VerifyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesVerifyDataButton" Command="{x:Bind Actions.VerifyDataCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesUnlockButton" Command="{x:Bind Actions.StartUnlockCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesForgetKeyButton" Command="{x:Bind Actions.ForgetKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesNewRecoveryKeyButton" Command="{x:Bind Actions.NewRecoveryKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Uid="RepositoriesChangePasswordButton" Click="OnChangePassword" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesMaintenanceButton" Click="OnEditMaintenance" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesRemoveButton" Click="OnRemove" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesChangePasswordButton" Command="{x:Bind Actions.StartChangePasswordCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesMaintenanceButton" Command="{x:Bind Actions.EditMaintenanceCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                            <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
                         </StackPanel>
                         <ProgressBar x:Uid="RepositoryVerifyProgressBar" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
                         <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind VerifyResult, Mode=OneWay}" />
@@ -116,7 +116,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox x:Uid="AddRepositoryPath" Text="{x:Bind ViewModel.Add.Path, Mode=TwoWay, FallbackValue='', UpdateSourceTrigger=PropertyChanged}" />
-                        <Button x:Uid="AddRepositoryBrowseButton" Grid.Column="1" VerticalAlignment="Bottom" Click="OnBrowse" />
+                        <Button x:Uid="AddRepositoryBrowseButton" Grid.Column="1" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.Add.BrowseCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                     </Grid>
                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PathError, Mode=OneWay, FallbackValue=''}" />
                     <TextBox x:Uid="AddRepositoryName" Text="{x:Bind ViewModel.Add.Name, Mode=TwoWay, FallbackValue=''}" />
@@ -146,8 +146,8 @@
                     </StackPanel>
                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="AddRepositorySaveButton" Style="{StaticResource AccentButtonStyle}" Click="OnSaveAdd" IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
-                        <Button x:Uid="AddRepositoryCancelButton" Click="OnCloseAdd" />
+                        <Button x:Uid="AddRepositorySaveButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.SaveAddCommand}" IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
+                        <Button x:Uid="AddRepositoryCancelButton" Command="{x:Bind ViewModel.CloseAddCommand}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -162,12 +162,12 @@
                         TextWrapping="Wrap"
                         Text="{x:Bind ViewModel.RecoveryKey.Key, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="RecoveryKeyCopyButton" Click="OnCopyKey" />
-                        <Button x:Uid="RecoveryKeySaveButton" Click="OnSaveKey" />
-                        <Button x:Uid="RecoveryKeyPrintButton" Click="OnPrintKey" />
+                        <Button x:Uid="RecoveryKeyCopyButton" Command="{x:Bind ViewModel.RecoveryKey.CopyCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                        <Button x:Uid="RecoveryKeySaveButton" Command="{x:Bind ViewModel.RecoveryKey.SaveCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                        <Button x:Uid="RecoveryKeyPrintButton" Command="{x:Bind ViewModel.RecoveryKey.PrintCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                     </StackPanel>
                     <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Status, Mode=OneWay, FallbackValue=''}" />
-                    <Button x:Uid="RecoveryKeyDoneButton" Style="{StaticResource AccentButtonStyle}" Click="OnCloseKey" />
+                    <Button x:Uid="RecoveryKeyDoneButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.CloseRecoveryKeyCommand}" />
                 </StackPanel>
 
                 <!-- Unlock with the password. -->
@@ -177,8 +177,8 @@
                     <PasswordBox x:Uid="UnlockPassword" Password="{x:Bind ViewModel.UnlockPassword, Mode=TwoWay}" />
                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.UnlockError, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="UnlockButton" Style="{StaticResource AccentButtonStyle}" Click="OnConfirmUnlock" />
-                        <Button x:Uid="UnlockCancelButton" Click="OnCancelUnlock" />
+                        <Button x:Uid="UnlockButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmUnlockCommand}" />
+                        <Button x:Uid="UnlockCancelButton" Command="{x:Bind ViewModel.CancelUnlockCommand}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -190,8 +190,8 @@
                     <PasswordBox x:Uid="ChangePasswordConfirm" Password="{x:Bind ViewModel.ConfirmNewPassword, Mode=TwoWay}" />
                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="ChangePasswordButton" Style="{StaticResource AccentButtonStyle}" Click="OnConfirmChangePassword" />
-                        <Button x:Uid="ChangePasswordCancelButton" Click="OnCancelChangePassword" />
+                        <Button x:Uid="ChangePasswordButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmChangePasswordCommand}" />
+                        <Button x:Uid="ChangePasswordCancelButton" Command="{x:Bind ViewModel.CancelChangePasswordCommand}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -207,8 +207,8 @@
                     <CheckBox x:Uid="MaintenanceNotOnBattery" IsChecked="{x:Bind ViewModel.Maintenance.NotOnBattery, Mode=TwoWay, FallbackValue=False}" />
                     <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Maintenance.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="MaintenanceSaveButton" Style="{StaticResource AccentButtonStyle}" Click="OnSaveMaintenance" />
-                        <Button x:Uid="MaintenanceCancelButton" Click="OnCloseMaintenance" />
+                        <Button x:Uid="MaintenanceSaveButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.SaveMaintenanceCommand}" />
+                        <Button x:Uid="MaintenanceCancelButton" Command="{x:Bind ViewModel.CloseMaintenanceCommand}" />
                     </StackPanel>
                 </StackPanel>
             </StackPanel>

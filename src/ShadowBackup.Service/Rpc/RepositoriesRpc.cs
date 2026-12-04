@@ -134,7 +134,7 @@ internal sealed partial class RepositoriesRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
-        caller.DemandOwnerOrAdministrator(registration.OwnerSid, $"repository '{registration.Name}'");
+        caller.DemandOwnerOrAdministrator(registration.OwnerSid, OwnedResource.Repository, registration.Name);
 
         registration.ProtectedMasterKey = null;
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
@@ -171,7 +171,7 @@ internal sealed partial class RepositoriesRpc(
         ArgumentNullException.ThrowIfNull(context);
         var caller = Caller.Of(context);
         var registration = await FindAsync(request.Repository, context.CancellationToken).ConfigureAwait(false);
-        caller.DemandOwnerOrAdministrator(registration.OwnerSid, $"repository '{registration.Name}'");
+        caller.DemandOwnerOrAdministrator(registration.OwnerSid, OwnedResource.Repository, registration.Name);
 
         RecoveryKey? recoveryKey = null;
         await RunToEndAsync(

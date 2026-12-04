@@ -368,6 +368,11 @@ message RunInfo {
   string error_code = 26;
   // The values error names, in the order the code's texts use them.
   repeated string error_args = 27;
+  // The stable code of trigger_details (ServiceMessageCodes in C#); empty for none. A client shows trigger_details as is
+  // for a code it does not know.
+  string trigger_details_code = 28;
+  // The values trigger_details names, in the order the code's texts use them.
+  repeated string trigger_details_args = 29;
 }
 
 // What run history keeps of a verify (the full report goes only to the clients watching it).

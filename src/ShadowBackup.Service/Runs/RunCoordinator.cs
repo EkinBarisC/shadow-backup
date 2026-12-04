@@ -70,7 +70,9 @@ internal sealed partial class RunCoordinator(
             Kind = RunKindValue.Backup,
             Status = RunStatusValue.Running,
             Trigger = start.Trigger,
-            TriggerDetails = start.TriggerDetails,
+            TriggerDetails = start.TriggerDetails?.Text,
+            TriggerDetailsCode = start.TriggerDetails?.Code,
+            TriggerDetailsArgs = start.TriggerDetails is { } details ? [.. details.Args] : null,
             OwnerSid = start.Request.OwnerSid ?? throw new ArgumentException("A service run always has an owner.", nameof(start)),
             RepositoryId = start.Repository.Id,
             RepositoryName = start.Repository.Name,
@@ -206,7 +208,7 @@ internal sealed partial class RunCoordinator(
     /// Records a run of <paramref name="start"/> that a condition held back, as Skipped with <paramref name="reason"/>. It
     /// never starts: the scheduler starts a new run once the condition clears.
     /// </summary>
-    public Task<RunRecord> RecordSkippedAsync(BackupStart start, SkipReason reason, CancellationToken cancellationToken)
+    public Task<RunRecord> RecordSkippedAsync(BackupStart start, CodedMessage reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(start);
         return RecordSkippedAsync(
@@ -226,7 +228,7 @@ internal sealed partial class RunCoordinator(
     }
 
     /// <summary>Records a run of another kind (a maintenance run) that a condition held back, as Skipped with <paramref name="reason"/>.</summary>
-    public Task<RunRecord> RecordSkippedAsync(RunStart start, SkipReason reason, CancellationToken cancellationToken)
+    public Task<RunRecord> RecordSkippedAsync(RunStart start, CodedMessage reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(start);
         return RecordSkippedAsync(
@@ -244,7 +246,7 @@ internal sealed partial class RunCoordinator(
             cancellationToken);
     }
 
-    private async Task<RunRecord> RecordSkippedAsync(RunRecord record, SkipReason reason, CancellationToken cancellationToken)
+    private async Task<RunRecord> RecordSkippedAsync(RunRecord record, CodedMessage reason, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         record.Id = Guid.NewGuid();
@@ -394,12 +396,7 @@ internal sealed partial class RunCoordinator(
         }
         catch (Exception ex) when (ExpectedFailure(ex, start.Repository) is { } message)
         {
-            record.Status = RunStatusValue.Failed;
-            record.Error = message;
-            if (ex is CryptographicException)
-            {
-                record.SetError(message, Contracts.ServiceMessageCodes.StoredKeyUnusable, start.Repository.Name);
-            }
+            RecordExpectedFailure(record, ex, message, start.Repository);
         }
 #pragma warning disable CA1031 // A run's failure is recorded in its history, whatever it is; the service keeps going.
         catch (Exception ex)
@@ -474,12 +471,7 @@ internal sealed partial class RunCoordinator(
         }
         catch (Exception ex) when (ExpectedFailure(ex, start.Repository) is { } message)
         {
-            record.Status = RunStatusValue.Failed;
-            record.Error = message;
-            if (ex is CryptographicException)
-            {
-                record.SetError(message, Contracts.ServiceMessageCodes.StoredKeyUnusable, start.Repository.Name);
-            }
+            RecordExpectedFailure(record, ex, message, start.Repository);
         }
 #pragma warning disable CA1031 // A run's failure is recorded in its history, whatever it is; the service keeps going.
         catch (Exception ex)
@@ -535,7 +527,15 @@ internal sealed partial class RunCoordinator(
                 RunOutcome.Cancelled => RunStatusValue.Cancelled,
                 _ => RunStatusValue.Failed,
             };
-            record.Error = end.Error;
+            if (end is { Error: { } error, ErrorCode: { } code })
+            {
+                record.SetError(error, code, [.. end.ErrorArgs]);
+            }
+            else
+            {
+                record.Error = end.Error;
+            }
+
             end.Summarize?.Invoke(record);
             warnings.AddRange(end.Warnings);
             report = end.Report;
@@ -546,12 +546,7 @@ internal sealed partial class RunCoordinator(
         }
         catch (Exception ex) when (ExpectedFailure(ex, start.Repository) is { } message)
         {
-            record.Status = RunStatusValue.Failed;
-            record.Error = message;
-            if (ex is CryptographicException)
-            {
-                record.SetError(message, Contracts.ServiceMessageCodes.StoredKeyUnusable, start.Repository.Name);
-            }
+            RecordExpectedFailure(record, ex, message, start.Repository);
         }
 #pragma warning disable CA1031 // A run's failure is recorded in its history, whatever it is; the service keeps going.
         catch (Exception ex)
@@ -665,6 +660,24 @@ internal sealed partial class RunCoordinator(
     }
 
     /// <summary>The message a run records for a failure that is not a bug: the repository or its key is not usable.</summary>
+    /// <summary>Records a run that failed the expected way: its message, with its code when it has one.</summary>
+    private static void RecordExpectedFailure(RunRecord record, Exception exception, string message, RepositoryRegistration repository)
+    {
+        record.Status = RunStatusValue.Failed;
+        switch (exception)
+        {
+            case CryptographicException:
+                record.SetError(message, Contracts.ServiceMessageCodes.StoredKeyUnusable, repository.Name);
+                break;
+            case RepositoryException { Code: { } code } coded:
+                record.SetError(message, code, [.. coded.Args]);
+                break;
+            default:
+                record.Error = message;
+                break;
+        }
+    }
+
     internal static string? ExpectedFailure(Exception exception, RepositoryRegistration repository) => exception switch
     {
         RepositoryException or StorageException or StoredKeyMissingException or IOException or UnauthorizedAccessException => exception.Message,
@@ -723,7 +736,7 @@ internal sealed record BackupStart(
     RunPriority Priority = RunPriority.Normal)
 {
     /// <summary>More about what started it, for history; <see langword="null"/> for nothing more.</summary>
-    public string? TriggerDetails { get; init; }
+    public CodedMessage? TriggerDetails { get; init; }
 
     /// <summary>Warnings known before it starts, recorded first among its warnings; any makes a backup that succeeded Completed with warnings.</summary>
     public IReadOnlyList<RunWarning> Warnings { get; init; } = [];
@@ -784,6 +797,12 @@ internal sealed record RunEnd(RunOutcome Outcome, IReadOnlyList<RunWarning> Warn
 {
     /// <summary>Why it failed; recorded in history.</summary>
     public string? Error { get; init; }
+
+    /// <summary>The stable code of <see cref="Error"/> (Contracts.ServiceMessageCodes); <see langword="null"/> for none.</summary>
+    public string? ErrorCode { get; init; }
+
+    /// <summary>The values <see cref="Error"/> names, for <see cref="ErrorCode"/>'s texts.</summary>
+    public IReadOnlyList<string> ErrorArgs { get; init; } = [];
 
     /// <summary>What a verify, forget or prune found or did, for the clients watching; not recorded.</summary>
     public Contracts.RunEvent? Report { get; init; }

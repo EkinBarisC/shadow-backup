@@ -321,6 +321,37 @@ public sealed class PlanTests : IDisposable
         Assert.Contains("Permission denied", run.Error, StringComparison.Ordinal);
         await using var db = StateDatabase.Open(service.DataDirectory);
         Assert.Equal(2, db.Plans.Count());
+
+        // The refusal carries its code, so the app says it in its user's language.
+        var refused = await Assert.ThrowsAsync<RpcException>(async () =>
+            await service.PlansClient().DeleteAsync(new DeletePlanRequest { Plan = theirs.ToString() }, cancellationToken: Ct));
+        var detail = ErrorDetailTrailer.Of(refused);
+        Assert.Equal(StatusCode.PermissionDenied, refused.StatusCode);
+        Assert.Equal(ServiceMessageCodes.PlanOwnedByAnotherAccount, detail?.Code);
+        Assert.Equal(["Theirs"], detail!.Args);
+    }
+
+    [Fact]
+    public async Task Saving_a_plan_refuses_an_idle_time_over_a_day_and_a_wait_for_idle_over_a_week()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = CreateSource("Documents");
+
+        async Task<FieldViolation> RefusedAsync(PlanConditions conditions)
+        {
+            var refused = await Assert.ThrowsAsync<RpcException>(async () => await service.PlansClient().CreateAsync(
+                new CreatePlanRequest { Definition = new PlanDefinition { Name = "Docs", Repository = "laptop", Sources = { source }, Conditions = conditions } },
+                cancellationToken: Ct));
+            Assert.Equal(StatusCode.InvalidArgument, refused.StatusCode);
+            return Assert.Single(FieldViolationTrailer.Of(refused));
+        }
+
+        var idle = await RefusedAsync(new PlanConditions { WaitForIdle = true, IdleMinutes = 25 * 60 });
+        var wait = await RefusedAsync(new PlanConditions { WaitForIdle = true, IdleMaxWaitMinutes = 8 * 24 * 60 });
+
+        Assert.Equal((ServiceMessageCodes.IdleTimeTooLong, "24"), (idle.Code, Assert.Single(idle.Args)));
+        Assert.Equal((ServiceMessageCodes.IdleWaitTooLong, "7"), (wait.Code, Assert.Single(wait.Args)));
     }
 
     [Fact]

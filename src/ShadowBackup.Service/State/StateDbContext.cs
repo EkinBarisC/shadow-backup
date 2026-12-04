@@ -162,6 +162,12 @@ internal sealed class RunRecord : IOwned
     /// <summary>More about what started it, for history (a run that waited for idle as long as its plan allows); <see langword="null"/> for nothing more.</summary>
     public string? TriggerDetails { get; set; }
 
+    /// <summary>The stable code of <see cref="TriggerDetails"/> (Contracts.ServiceMessageCodes); <see langword="null"/> for none.</summary>
+    public string? TriggerDetailsCode { get; set; }
+
+    /// <summary>The values <see cref="TriggerDetails"/> names, for <see cref="TriggerDetailsCode"/>'s texts.</summary>
+    public List<string>? TriggerDetailsArgs { get; set; }
+
     /// <summary>The SID of the account it belongs to: the caller who started it, or the plan owner.</summary>
     public required string OwnerSid { get; set; }
 

@@ -1,5 +1,6 @@
 using Grpc.Core;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
@@ -90,16 +91,18 @@ internal static class SnapshotAccess
 
     private static void Demand(Caller caller, SnapshotInfo snapshot)
     {
-        var resource = $"snapshot {snapshot.Id[..8]}";
+        var shortId = snapshot.Id[..8];
         if (snapshot.OwnerSid is { } owner)
         {
-            caller.DemandOwnerOrAdministrator(owner, resource);
+            caller.DemandOwnerOrAdministrator(owner, OwnedResource.Snapshot, shortId);
         }
         else if (!caller.IsAdministrator)
         {
-            throw new RpcException(new Status(
+            throw ErrorDetailTrailer.Refusal(
                 StatusCode.PermissionDenied,
-                $"Permission denied: {resource} has no owner (it was taken offline or before the service managed backups). Only an administrator may use it."));
+                ServiceMessageCodes.SnapshotWithoutOwner,
+                $"Permission denied: snapshot {shortId} has no owner (it was taken offline or before the service managed backups). Only an administrator may use it.",
+                shortId);
         }
     }
 

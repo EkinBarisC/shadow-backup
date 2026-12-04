@@ -38,6 +38,13 @@ public static class ServiceText
         return run.Error.Length == 0 ? string.Empty : Localize(strings, run.ErrorCode, run.ErrorArgs, run.Error);
     }
 
+    /// <summary>More about what started a run (it waited for idle as long as its plan allows); empty for nothing more.</summary>
+    public static string TriggerDetailsOf(IStrings strings, RunInfo run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return run.TriggerDetails.Length == 0 ? string.Empty : Localize(strings, run.TriggerDetailsCode, run.TriggerDetailsArgs, run.TriggerDetails);
+    }
+
     /// <summary>A refusal's message.</summary>
     public static string Of(IStrings strings, RpcException refusal)
     {

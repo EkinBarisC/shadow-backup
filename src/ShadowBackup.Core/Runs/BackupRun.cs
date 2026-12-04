@@ -212,7 +212,7 @@ internal sealed class BackupRun(
                 : full;
             FileSystemInfo info = Directory.Exists(read) ? new DirectoryInfo(read)
                 : File.Exists(read) ? new FileInfo(read)
-                : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.");
+                : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.") { Code = ErrorCodes.SourceMissing, Args = [path] };
             var name = Path.GetFileName(full);
             if (name.Length == 0)
             {

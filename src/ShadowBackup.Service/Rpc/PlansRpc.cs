@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Grpc.Core;
 
 using Microsoft.EntityFrameworkCore;
@@ -214,12 +216,14 @@ internal sealed partial class PlansRpc(
         var idleMaxWaitMinutes = conditions.IdleMaxWaitMinutes == 0 ? PlanRecord.DefaultIdleMaxWaitMinutes : (int)Math.Min(conditions.IdleMaxWaitMinutes, int.MaxValue);
         if (idleMinutes > MaxIdleMinutes)
         {
-            throw Invalid($"Wait for at most {MaxIdleMinutes / 60} hours of idle time.", PlanFields.Conditions);
+            var hours = (MaxIdleMinutes / 60).ToString(CultureInfo.InvariantCulture);
+            throw Invalid($"Wait for at most {hours} hours of idle time.", PlanFields.Conditions, code: ServiceMessageCodes.IdleTimeTooLong, args: hours);
         }
 
         if (idleMaxWaitMinutes > MaxIdleWaitMinutes)
         {
-            throw Invalid($"A run can wait for idle for at most {MaxIdleWaitMinutes / 60 / 24} days.", PlanFields.Conditions);
+            var days = (MaxIdleWaitMinutes / 60 / 24).ToString(CultureInfo.InvariantCulture);
+            throw Invalid($"A run can wait for idle for at most {days} days.", PlanFields.Conditions, code: ServiceMessageCodes.IdleWaitTooLong, args: days);
         }
 
         var repository = await registered.FindAsync(definition.Repository, cancellationToken).ConfigureAwait(false)

@@ -1870,4 +1870,31 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Service_NoIdleReporter" xml:space="preserve">
     <value>The plan waits until you are idle, but no tray app reported for your account (for example, you were signed out), so the run started without waiting.</value>
   </data>
+  <data name="Service_VerifyFoundProblems" xml:space="preserve">
+    <value>Verify found {0} problem(s).</value>
+  </data>
+  <data name="Service_WaitedForIdleLongest" xml:space="preserve">
+    <value>Started without waiting longer for you to be idle: it waited {0} minutes, the longest the plan allows.</value>
+  </data>
+  <data name="Service_PlanOwnedByAnotherAccount" xml:space="preserve">
+    <value>Permission denied: plan '{0}' belongs to another account. Only its owner or an administrator may do that.</value>
+  </data>
+  <data name="Service_RepositoryOwnedByAnotherAccount" xml:space="preserve">
+    <value>Permission denied: repository '{0}' belongs to another account. Only its owner or an administrator may do that.</value>
+  </data>
+  <data name="Service_RunOwnedByAnotherAccount" xml:space="preserve">
+    <value>Permission denied: run {0} belongs to another account. Only its owner or an administrator may do that.</value>
+  </data>
+  <data name="Service_SnapshotOwnedByAnotherAccount" xml:space="preserve">
+    <value>Permission denied: snapshot {0} belongs to another account. Only its owner or an administrator may do that.</value>
+  </data>
+  <data name="Service_SnapshotWithoutOwner" xml:space="preserve">
+    <value>Permission denied: snapshot {0} has no owner (it was taken offline or before the service managed backups). Only an administrator may use it.</value>
+  </data>
+  <data name="Service_IdleTimeTooLong" xml:space="preserve">
+    <value>Wait for at most {0} hours of idle time.</value>
+  </data>
+  <data name="Service_IdleWaitTooLong" xml:space="preserve">
+    <value>A run can wait for idle for at most {0} days.</value>
+  </data>
 </root>

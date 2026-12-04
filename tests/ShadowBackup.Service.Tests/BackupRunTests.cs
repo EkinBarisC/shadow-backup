@@ -138,6 +138,8 @@ public sealed partial class BackupRunTests : IDisposable
         var run = Assert.Single((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs);
         Assert.Equal(RunStatus.Failed, run.Status);
         Assert.Null(run.Summary);
+        Assert.Equal(ServiceMessageCodes.SourceMissing, run.ErrorCode);
+        Assert.Equal([missing], run.ErrorArgs);
     }
 
     [Fact]

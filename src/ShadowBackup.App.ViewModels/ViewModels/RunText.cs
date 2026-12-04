@@ -57,6 +57,7 @@ public static class RunText
             { Kind: RunKind.Verify or RunKind.Prune, Trigger: RunTrigger.Schedule or RunTrigger.CatchUp } => strings.Text("Run_Explanation_Maintenance"),
             { Trigger: RunTrigger.CatchUp } => strings.Text("Run_Explanation_CatchUp"),
             { Trigger: RunTrigger.DriveConnect } => strings.Text("Run_Explanation_DriveConnect"),
+            { TriggerDetails.Length: > 0 } => ServiceText.TriggerDetailsOf(strings, run),
             _ => string.Empty,
         };
     }

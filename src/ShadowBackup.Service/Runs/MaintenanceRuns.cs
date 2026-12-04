@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using ShadowBackup.Contracts;
 
 using CoreForgetResult = ShadowBackup.ForgetResult;
@@ -30,10 +32,13 @@ internal static partial class MaintenanceRuns
         }
 
         var problems = ownerSid is null ? result.Problems : await OwnAffectedOnlyAsync(repository, result.Problems, ownerSid, cancellationToken).ConfigureAwait(false);
-        var error = result.Error ?? (problems.Count == 0 ? null : problems.Count == 1 ? "Verify found 1 problem." : $"Verify found {problems.Count} problems.");
+        var found = result.Error is null && problems.Count > 0;
+        var error = result.Error ?? (!found ? null : problems.Count == 1 ? "Verify found 1 problem." : $"Verify found {problems.Count} problems.");
         return new RunEnd(result.Outcome, result.Warnings)
         {
             Error = error,
+            ErrorCode = found ? Contracts.ServiceMessageCodes.VerifyFoundProblems : null,
+            ErrorArgs = found ? [problems.Count.ToString(CultureInfo.InvariantCulture)] : [],
             Report = new RunEvent { Verify = ToReport(result, problems) },
             Summarize = record =>
             {

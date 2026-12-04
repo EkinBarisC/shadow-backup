@@ -43,7 +43,7 @@ internal sealed class SavedPlans(StateDbContext db)
         if (Guid.TryParse(text, out var id))
         {
             var byId = await plans.SingleOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false) ?? throw NoSuchPlan(text);
-            caller.DemandOwnerOrAdministrator(byId.OwnerSid, $"plan '{byId.Name}'");
+            caller.DemandOwnerOrAdministrator(byId.OwnerSid, OwnedResource.Plan, byId.Name);
             return byId;
         }
 

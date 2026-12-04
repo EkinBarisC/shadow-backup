@@ -71,6 +71,8 @@ public sealed class WaitForIdleTests : IDisposable
         Assert.Equal(0u, run.WarningCount);
         Assert.Equal("schedule", run.Trigger);
         Assert.Contains("waited 1 h 30 min", run.TriggerDetails, StringComparison.Ordinal);
+        Assert.Equal(ServiceMessageCodes.WaitedForIdleLongest, run.TriggerDetailsCode);
+        Assert.Equal(["90"], run.TriggerDetailsArgs);
         var conditions = (await GetPlanAsync(service, "Docs")).Definition.Conditions;
         Assert.Equal((true, 15u, 90u), (conditions.WaitForIdle, conditions.IdleMinutes, conditions.IdleMaxWaitMinutes));
     }

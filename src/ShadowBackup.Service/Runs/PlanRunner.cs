@@ -284,7 +284,7 @@ internal sealed partial class PlanRunner(IServiceScopeFactory scopes, RunCoordin
 internal sealed record PlanRun(Guid PlanId, string Trigger, RunPriority Priority, TimeSpan LockWait)
 {
     /// <summary>More about what asks for it, kept in the run's history (<see cref="State.RunRecord.TriggerDetails"/>).</summary>
-    public string? TriggerDetails { get; init; }
+    public CodedMessage? TriggerDetails { get; init; }
 
     /// <summary>Warnings known before it starts (a condition it could not honour), recorded first among the run's warnings.</summary>
     public IReadOnlyList<RunWarning> Warnings { get; init; } = [];

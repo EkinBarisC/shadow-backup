@@ -100,6 +100,24 @@ public sealed partial class TurkishTests
     }
 
     [Fact]
+    public async Task A_run_that_waited_for_idle_as_long_as_its_plan_allows_says_so_in_Turkish()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, trigger: "schedule");
+        run.TriggerDetails = "Started without waiting longer for the owner to be idle: it waited 1 h 30 min, the longest the plan allows.";
+        run.TriggerDetailsCode = ServiceMessageCodes.WaitedForIdleLongest;
+        run.TriggerDetailsArgs = ["90"];
+        await PlantAsync(service, run);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+
+        await app.OnUi(() => app.Activity.RefreshAsync());
+
+        Assert.Equal(
+            "Bilgisayarı kullanmadığınız zaman daha fazla beklenmeden başladı: planın izin verdiği en uzun süre olan 90 dakika bekledi.",
+            await app.OnUi(() => app.Activity.Runs[0].Explanation));
+    }
+
+    [Fact]
     public async Task A_refusal_with_a_known_code_shows_in_Turkish_on_the_field_it_is_about()
     {
         using var temp = new TempDirectory();

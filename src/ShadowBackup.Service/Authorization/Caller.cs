@@ -2,6 +2,7 @@ using System.Security.Principal;
 
 using Grpc.Core;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Service.State;
 
 namespace ShadowBackup.Service.Authorization;
@@ -64,23 +65,39 @@ internal sealed class Caller : IDisposable
 
     /// <summary>Refuses the call unless the caller owns the resource (<paramref name="ownerSid"/>) or is an administrator.</summary>
     /// <param name="ownerSid">The resource's owner SID.</param>
-    /// <param name="resource">The resource, for the message ("repository 'nas'").</param>
-    /// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/>, logged by the interceptor.</exception>
-    public void DemandOwnerOrAdministrator(string ownerSid, string resource)
+    /// <param name="kind">What the resource is.</param>
+    /// <param name="name">Its name (a plan, a repository) or short ID (a run, a snapshot), for the message.</param>
+    /// <exception cref="RpcException"><see cref="StatusCode.PermissionDenied"/> with its code, logged by the interceptor.</exception>
+    public void DemandOwnerOrAdministrator(string ownerSid, OwnedResource kind, string name)
     {
         if (MaySee(ownerSid))
         {
             return;
         }
 
-        throw new RpcException(new Status(
-            StatusCode.PermissionDenied,
-            $"Permission denied: {resource} belongs to another account. Only its owner or an administrator may do that."));
+        var (resource, code) = kind switch
+        {
+            OwnedResource.Plan => ($"plan '{name}'", ServiceMessageCodes.PlanOwnedByAnotherAccount),
+            OwnedResource.Repository => ($"repository '{name}'", ServiceMessageCodes.RepositoryOwnedByAnotherAccount),
+            OwnedResource.Run => ($"run {name}", ServiceMessageCodes.RunOwnedByAnotherAccount),
+            _ => ($"snapshot {name}", ServiceMessageCodes.SnapshotOwnedByAnotherAccount),
+        };
+        throw ErrorDetailTrailer.Refusal(
+            StatusCode.PermissionDenied, code, $"Permission denied: {resource} belongs to another account. Only its owner or an administrator may do that.", name);
     }
 
     public void Dispose() => Identity.Dispose();
 
     public override string ToString() => Sid.Value;
+}
+
+/// <summary>What <see cref="Caller.DemandOwnerOrAdministrator"/> guards.</summary>
+internal enum OwnedResource
+{
+    Plan,
+    Repository,
+    Run,
+    Snapshot,
 }
 
 internal static class OwnedQueries

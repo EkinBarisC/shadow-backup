@@ -1872,4 +1872,31 @@ as\backups\pc</value>
   <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Genişlet ya da daralt</value>
   </data>
+  <data name="Service_VerifyFoundProblems" xml:space="preserve">
+    <value>Doğrulama {0} sorun buldu.</value>
+  </data>
+  <data name="Service_WaitedForIdleLongest" xml:space="preserve">
+    <value>Bilgisayarı kullanmadığınız zaman daha fazla beklenmeden başladı: planın izin verdiği en uzun süre olan {0} dakika bekledi.</value>
+  </data>
+  <data name="Service_PlanOwnedByAnotherAccount" xml:space="preserve">
+    <value>İzin verilmedi: '{0}' planı başka bir hesaba ait. Bunu yalnızca sahibi ya da bir yönetici yapabilir.</value>
+  </data>
+  <data name="Service_RepositoryOwnedByAnotherAccount" xml:space="preserve">
+    <value>İzin verilmedi: '{0}' deposu başka bir hesaba ait. Bunu yalnızca sahibi ya da bir yönetici yapabilir.</value>
+  </data>
+  <data name="Service_RunOwnedByAnotherAccount" xml:space="preserve">
+    <value>İzin verilmedi: {0} çalıştırması başka bir hesaba ait. Bunu yalnızca sahibi ya da bir yönetici yapabilir.</value>
+  </data>
+  <data name="Service_SnapshotOwnedByAnotherAccount" xml:space="preserve">
+    <value>İzin verilmedi: {0} anlık görüntüsü başka bir hesaba ait. Bunu yalnızca sahibi ya da bir yönetici yapabilir.</value>
+  </data>
+  <data name="Service_SnapshotWithoutOwner" xml:space="preserve">
+    <value>İzin verilmedi: {0} anlık görüntüsünün sahibi yok (çevrimdışı ya da hizmet yedeklemeleri yönetmeden önce alındı). Yalnızca bir yönetici kullanabilir.</value>
+  </data>
+  <data name="Service_IdleTimeTooLong" xml:space="preserve">
+    <value>Bilgisayarı kullanmadığınız süre için en fazla {0} saat bekleyin.</value>
+  </data>
+  <data name="Service_IdleWaitTooLong" xml:space="preserve">
+    <value>Bir çalıştırma, bilgisayarı kullanmadığınız zamanı en fazla {0} gün bekleyebilir.</value>
+  </data>
 </root>

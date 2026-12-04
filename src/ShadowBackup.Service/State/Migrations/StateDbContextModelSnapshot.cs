@@ -332,6 +332,12 @@ namespace ShadowBackup.Service.State.Migrations
                     b.Property<string>("TriggerDetails")
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("TriggerDetailsArgs")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TriggerDetailsCode")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("WarningCount")
                         .HasColumnType("INTEGER");
 

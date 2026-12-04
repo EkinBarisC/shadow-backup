@@ -124,9 +124,10 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
-    public void Every_warning_code_the_engine_records_is_a_service_message_code()
+    public void Every_warning_and_error_code_the_engine_records_is_a_service_message_code()
     {
         var engine = typeof(WarningCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Concat(typeof(ErrorCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
             .Where(field => field.IsLiteral)
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToList();

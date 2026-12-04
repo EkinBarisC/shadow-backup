@@ -254,7 +254,7 @@ internal sealed partial class RunsRpc(
 
         if (coordinator.FindActive(id) is { } active)
         {
-            caller.DemandOwnerOrAdministrator(active.OwnerSid, $"run {Short(id)}");
+            caller.DemandOwnerOrAdministrator(active.OwnerSid, OwnedResource.Run, Short(id));
             await StreamAsync(active, responseStream, context.CancellationToken).ConfigureAwait(false);
             return;
         }
@@ -280,7 +280,7 @@ internal sealed partial class RunsRpc(
                 StatusCode.FailedPrecondition, $"Run {Short(id)} is not in progress; it ended {StatusText(run.Status)}."));
         }
 
-        caller.DemandOwnerOrAdministrator(active.OwnerSid, $"run {Short(id)}");
+        caller.DemandOwnerOrAdministrator(active.OwnerSid, OwnedResource.Run, Short(id));
         active.Cancel();
         LogCancelRequested(logger, id, caller.Sid.Value);
         return new CancelRunReply { Run = ToInfo(active.Started) };
@@ -514,7 +514,7 @@ internal sealed partial class RunsRpc(
     {
         var run = await db.Runs.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false)
             ?? throw NoSuchRun(id.ToString("D"));
-        caller.DemandOwnerOrAdministrator(run.OwnerSid, $"run {Short(id)}");
+        caller.DemandOwnerOrAdministrator(run.OwnerSid, OwnedResource.Run, Short(id));
         return run;
     }
 
@@ -590,6 +590,7 @@ internal sealed partial class RunsRpc(
             PlanId = run.PlanId?.ToString("D") ?? string.Empty,
             Trigger = run.Trigger,
             TriggerDetails = run.TriggerDetails ?? string.Empty,
+            TriggerDetailsCode = run.TriggerDetailsCode ?? string.Empty,
             StartedAt = Timestamp.FromDateTimeOffset(run.StartedAt),
             EndedAt = run.EndedAt is { } ended ? Timestamp.FromDateTimeOffset(ended) : null,
             SnapshotId = run.SnapshotId ?? string.Empty,
@@ -600,6 +601,7 @@ internal sealed partial class RunsRpc(
         };
         info.Sources.AddRange(run.Sources);
         info.ErrorArgs.AddRange(run.ErrorArgs ?? []);
+        info.TriggerDetailsArgs.AddRange(run.TriggerDetailsArgs ?? []);
         if (run.Kind == RunKindValue.Restore)
         {
             if (run.Files is { } restored)

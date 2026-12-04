@@ -77,6 +77,14 @@ public static class ServiceMessageCodes
     /// <summary>A repository's stored key cannot be unprotected on this PC. Args: the repository.</summary>
     public const string StoredKeyUnusable = "StoredKeyUnusable";
 
+    /// <summary>A verify found damage. Args: how many problems.</summary>
+    public const string VerifyFoundProblems = "VerifyFoundProblems";
+
+    // More about what started a run (RunInfo.TriggerDetailsCode).
+
+    /// <summary>A scheduled run waited for idle as long as its plan allows and started anyway. Args: the minutes it waited.</summary>
+    public const string WaitedForIdleLongest = "WaitedForIdleLongest";
+
     // Refusals and field errors.
 
     /// <summary>Args: the repository name given.</summary>
@@ -103,7 +111,7 @@ public static class ServiceMessageCodes
     /// <summary>Args: the source.</summary>
     public const string SourceNotReadable = "SourceNotReadable";
 
-    /// <summary>Args: the source.</summary>
+    /// <summary>A plan's source, or a backup's (also a run's error: ErrorCodes in ShadowBackup.Core). Args: the source.</summary>
     public const string SourceMissing = "SourceMissing";
 
     /// <summary>Some sources cannot be read or do not exist (each one's error is on its field).</summary>
@@ -111,6 +119,27 @@ public static class ServiceMessageCodes
 
     /// <summary>Args: the plan.</summary>
     public const string PlanOfAnotherAccount = "PlanOfAnotherAccount";
+
+    /// <summary>Only its owner or an administrator may act on the plan. Args: the plan.</summary>
+    public const string PlanOwnedByAnotherAccount = "PlanOwnedByAnotherAccount";
+
+    /// <summary>Only its owner or an administrator may act on the repository. Args: the repository.</summary>
+    public const string RepositoryOwnedByAnotherAccount = "RepositoryOwnedByAnotherAccount";
+
+    /// <summary>Only its owner or an administrator may act on the run. Args: the run's short ID.</summary>
+    public const string RunOwnedByAnotherAccount = "RunOwnedByAnotherAccount";
+
+    /// <summary>Only its owner or an administrator may use the snapshot. Args: the snapshot's short ID.</summary>
+    public const string SnapshotOwnedByAnotherAccount = "SnapshotOwnedByAnotherAccount";
+
+    /// <summary>Only an administrator may use a snapshot without an owner. Args: the snapshot's short ID.</summary>
+    public const string SnapshotWithoutOwner = "SnapshotWithoutOwner";
+
+    /// <summary>A plan's idle time is over the longest. Args: the longest, in hours.</summary>
+    public const string IdleTimeTooLong = "IdleTimeTooLong";
+
+    /// <summary>A plan's longest wait for idle is over the limit. Args: the limit, in days.</summary>
+    public const string IdleWaitTooLong = "IdleWaitTooLong";
 
     public const string SearchNeedsQuery = "SearchNeedsQuery";
 

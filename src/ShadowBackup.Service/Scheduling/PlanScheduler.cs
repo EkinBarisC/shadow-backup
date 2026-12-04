@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -365,7 +366,10 @@ internal sealed partial class PlanScheduler(
             case IdleWait.WaitedLongest waited:
                 request = request with
                 {
-                    TriggerDetails = $"Started without waiting longer for the owner to be idle: it waited {MinutesText(waited.For)}, the longest the plan allows.",
+                    TriggerDetails = new CodedMessage(
+                        $"Started without waiting longer for the owner to be idle: it waited {MinutesText(waited.For)}, the longest the plan allows.",
+                        Contracts.ServiceMessageCodes.WaitedForIdleLongest,
+                        ((long)Math.Round(waited.For.TotalMinutes)).ToString(CultureInfo.InvariantCulture)),
                 };
                 break;
         }
@@ -473,7 +477,7 @@ internal sealed partial class PlanScheduler(
         {
             return new Holding(
                 PlanWaitingReason.Battery,
-                new SkipReason(
+                new CodedMessage(
                     "The PC is running on battery and the plan runs only on AC power. It runs when the PC is plugged in.",
                     Contracts.ServiceMessageCodes.PlanOnBattery));
         }
@@ -483,7 +487,7 @@ internal sealed partial class PlanScheduler(
         {
             return new Holding(
                 PlanWaitingReason.DriveNotConnected,
-                new SkipReason(
+                new CodedMessage(
                     $"The disk of repository '{repository.Name}' is not connected. The plan runs when it is connected.",
                     Contracts.ServiceMessageCodes.DriveNotConnected,
                     repository.Name));
@@ -493,7 +497,7 @@ internal sealed partial class PlanScheduler(
     }
 
     /// <summary>A condition holding back a scheduled run: what clients show, and the reason recorded in history.</summary>
-    private sealed record Holding(PlanWaitingReason Waiting, SkipReason Reason);
+    private sealed record Holding(PlanWaitingReason Waiting, CodedMessage Reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "System event {Kind} (on battery: {OnBattery})")]
     private static partial void LogSystemEvent(ILogger logger, SystemEventKind kind, bool onBattery);

@@ -23,14 +23,14 @@ public static class UsageText
         }
 
         return usage.TotalBytes > 0
-            ? strings.Format("Usage_Summary", RunText.Size(strings, usage.StoredBytes), RunText.Size(strings, usage.FreeBytes), RunText.Size(strings, usage.TotalBytes))
-            : strings.Format("Usage_Stored", RunText.Size(strings, usage.StoredBytes));
+            ? strings.Format("Usage_Summary", SizeText.Of(strings, usage.StoredBytes), SizeText.Of(strings, usage.FreeBytes), SizeText.Of(strings, usage.TotalBytes))
+            : strings.Format("Usage_Stored", SizeText.Of(strings, usage.StoredBytes));
     }
 
     /// <summary>"Your files in it: 3.4 GB" (the logical size of the snapshots the user may see, each content once).</summary>
     public static string Logical(IStrings strings, RepositoryUsage? usage)
     {
         ArgumentNullException.ThrowIfNull(strings);
-        return usage?.MeasuredAt is null ? string.Empty : strings.Format("Usage_Logical", RunText.Size(strings, usage.LogicalBytes));
+        return usage?.MeasuredAt is null ? string.Empty : strings.Format("Usage_Logical", SizeText.Of(strings, usage.LogicalBytes));
     }
 }

@@ -225,7 +225,7 @@ public sealed partial class RestoreSearch : ObservableObject
             {
                 var time = TimeZoneInfo.ConvertTime(o.Time.ToDateTimeOffset(), zone);
                 return new SearchResultSnapshot(
-                    hit.RepositoryId, hit.Path, o.SnapshotId, time, RestoreText.DateTime(time), o.HasSize ? RestoreText.Size(_strings, o.Size) : string.Empty);
+                    hit.RepositoryId, hit.Path, o.SnapshotId, time, TimeText.DateTime(time), o.HasSize ? SizeText.Of(_strings, o.Size) : string.Empty);
             })
             .ToList();
         var summary = snapshots.Count == 1

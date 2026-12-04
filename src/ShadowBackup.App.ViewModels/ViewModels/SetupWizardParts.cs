@@ -44,7 +44,7 @@ public sealed class DestinationChoice
         IsSystem = volume.IsSystem;
         var drive = volume.Root.TrimEnd('\\');
         Title = volume.Label.Length > 0 ? strings.Format("Setup_Destination_Title", volume.Label, drive) : strings.Format("Setup_Destination_NoLabel", drive);
-        FreeText = strings.Format("Setup_Destination_Free", RunText.Size(strings, volume.FreeBytes), RunText.Size(strings, volume.TotalBytes));
+        FreeText = strings.Format("Setup_Destination_Free", SizeText.Of(strings, volume.FreeBytes), SizeText.Of(strings, volume.TotalBytes));
         KindText = strings.Text(volume.IsRemovable ? "Setup_Destination_Removable" : "Setup_Destination_Fixed");
         Warning = volume.IsSystem ? strings.Text("Setup_Destination_SystemWarning") : string.Empty;
     }

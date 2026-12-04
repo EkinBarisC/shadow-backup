@@ -228,7 +228,7 @@ public sealed class ToastNotifier : IDisposable
             shown[plan.Id] = today;
             changed = true;
             var body = plan.LastSucceededAt is { } last
-                ? _strings.Format("Toast_StaleProtection_Body", HomeViewModel.LocalTime(last, _time.LocalTimeZone))
+                ? _strings.Format("Toast_StaleProtection_Body", TimeText.Local(last, _time.LocalTimeZone))
                 : _strings.Text("Toast_StaleProtection_NeverBody");
             _notifications.Show(new Toast(
                 _strings.Format("Toast_StaleProtection_Title", plan.Definition.Name, days.ToString(CultureInfo.CurrentCulture)),

@@ -624,7 +624,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     private async Task MeasureAsync(SuggestedSource source)
     {
         var bytes = await Task.Run(() => SizeOf(source.Path)).ConfigureAwait(true);
-        source.SizeText = RunText.Size(_strings, bytes);
+        source.SizeText = SizeText.Of(_strings, bytes);
     }
 
     private static bool HoldsData(string path)
@@ -785,7 +785,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         }
 
         FilesText = backup.Files == 1 ? _strings.Text("Home_Run_OneFile") : _strings.Format("Home_Run_Files", backup.Files);
-        BytesText = _strings.Format("Home_Run_Bytes", RunText.Size(_strings, backup.BytesRead));
+        BytesText = _strings.Format("Home_Run_Bytes", SizeText.Of(_strings, backup.BytesRead));
         CurrentPath = backup.CurrentPath;
     }
 

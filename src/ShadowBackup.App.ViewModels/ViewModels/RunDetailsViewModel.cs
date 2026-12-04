@@ -200,7 +200,7 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
                 switch (e.EventCase)
                 {
                     case RunEvent.EventOneofCase.Progress:
-                        Progress = _strings.Format("RunDetails_BackupProgress", e.Progress.Files, RunText.Size(_strings, e.Progress.BytesRead));
+                        Progress = _strings.Format("RunDetails_BackupProgress", e.Progress.Files, SizeText.Of(_strings, e.Progress.BytesRead));
                         CurrentPath = e.Progress.CurrentPath;
                         break;
                     case RunEvent.EventOneofCase.RestoreProgress:
@@ -209,8 +209,8 @@ public sealed partial class RunDetailsViewModel : ObservableObject, IDisposable
                             "RunDetails_RestoreProgress",
                             restore.FilesDone,
                             restore.FilesTotal,
-                            RunText.Size(_strings, restore.BytesDone),
-                            RunText.Size(_strings, restore.BytesTotal));
+                            SizeText.Of(_strings, restore.BytesDone),
+                            SizeText.Of(_strings, restore.BytesTotal));
                         CurrentPath = restore.CurrentPath;
                         break;
                     case RunEvent.EventOneofCase.Ended:

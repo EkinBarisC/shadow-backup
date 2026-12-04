@@ -116,14 +116,14 @@ public sealed partial class FileHistory : ObservableObject
                 var holders = found.Snapshots.Select(s =>
                 {
                     var time = TimeZoneInfo.ConvertTime(s.Time.ToDateTimeOffset(), zone);
-                    return new HistorySnapshot(s.Id, time, RestoreText.DateTime(time), s.Path, sources.GetValueOrDefault(s.Id) ?? []);
+                    return new HistorySnapshot(s.Id, time, TimeText.DateTime(time), s.Path, sources.GetValueOrDefault(s.Id) ?? []);
                 }).ToList();
                 Versions.Add(new FileVersionItem(
                     found.Fingerprint,
                     found.Size,
-                    RestoreText.Size(_strings, found.Size),
+                    SizeText.Of(_strings, found.Size),
                     modified,
-                    modified is { } local ? RestoreText.DateTime(local) : string.Empty,
+                    modified is { } local ? TimeText.DateTime(local) : string.Empty,
                     holders.Count == 1 ? _strings.Text("History_InOneSnapshot") : _strings.Format("History_InSnapshots", holders.Count),
                     holders));
             }

@@ -253,7 +253,7 @@ public sealed partial class RestoreViewModel : ObservableObject
                 var time = TimeZoneInfo.ConvertTime(s.Time.ToDateTimeOffset(), zone);
                 var size = s.Summary?.BytesAdded ?? 0;
                 return new TimelineSnapshot(
-                    s.Id, time, RestoreText.TimeOfDay(time), s.Outcome, RestoreText.Outcome(_strings, s.Outcome), size, _strings.Format("Restore_SnapshotSize", RestoreText.Size(_strings, size)),
+                    s.Id, time, TimeText.TimeOfDay(time), s.Outcome, RestoreText.Outcome(_strings, s.Outcome), size, _strings.Format("Restore_SnapshotSize", SizeText.Of(_strings, size)),
                     s.Plan?.Name ?? string.Empty, [.. s.Paths]);
             })
             .OrderByDescending(s => s.Time);

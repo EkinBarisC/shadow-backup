@@ -81,7 +81,7 @@ public static class RunText
     public static string StartedAt(RunInfo run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return run.StartedAt.ToDateTimeOffset().ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
+        return TimeText.Local(run.StartedAt, TimeZoneInfo.Local);
     }
 
     /// <summary>What the run did, in one line; empty when it ended before it did anything.</summary>
@@ -91,34 +91,12 @@ public static class RunText
         ArgumentNullException.ThrowIfNull(run);
         return run switch
         {
-            { Summary: { } backup } => strings.Format("Run_Summary_Backup", backup.Files, Size(strings, backup.BytesRead), Size(strings, backup.BytesAdded)),
-            { RestoreSummary: { } restore } => strings.Format("Run_Summary_Restore", restore.Files, Size(strings, restore.BytesWritten)),
+            { Summary: { } backup } => strings.Format("Run_Summary_Backup", backup.Files, SizeText.Of(strings, backup.BytesRead), SizeText.Of(strings, backup.BytesAdded)),
+            { RestoreSummary: { } restore } => strings.Format("Run_Summary_Restore", restore.Files, SizeText.Of(strings, restore.BytesWritten)),
             { VerifySummary: { } verify } => strings.Format("Run_Summary_Verify", verify.Packs, verify.Problems),
-            { PruneSummary: { } prune } => strings.Format("Run_Summary_Prune", Size(strings, prune.BytesFreed)),
+            { PruneSummary: { } prune } => strings.Format("Run_Summary_Prune", SizeText.Of(strings, prune.BytesFreed)),
             { ForgetSummary: { } forget } => strings.Format("Run_Summary_Forget", forget.Removed, forget.Kept),
             _ => string.Empty,
-        };
-    }
-
-    /// <summary>A number of bytes in the largest unit that keeps it at least 1, in the user's culture.</summary>
-    public static string Size(IStrings strings, long bytes)
-    {
-        ArgumentNullException.ThrowIfNull(strings);
-        double value = bytes;
-        var unit = 0;
-        while (Math.Abs(value) >= 1024 && unit < 4)
-        {
-            value /= 1024;
-            unit++;
-        }
-
-        return unit switch
-        {
-            0 => strings.Format("Size_Bytes", bytes),
-            1 => strings.Format("Size_KB", value),
-            2 => strings.Format("Size_MB", value),
-            3 => strings.Format("Size_GB", value),
-            _ => strings.Format("Size_TB", value),
         };
     }
 }

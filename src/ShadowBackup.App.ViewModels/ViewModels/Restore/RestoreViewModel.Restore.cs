@@ -258,8 +258,8 @@ public sealed partial class RestoreViewModel
         var parts = new List<string>
         {
             summary.Files == 1
-                ? _strings.Format("Restore_Done_File", RestoreText.Size(_strings, summary.BytesWritten), target)
-                : _strings.Format("Restore_Done_Files", summary.Files, RestoreText.Size(_strings, summary.BytesWritten), target),
+                ? _strings.Format("Restore_Done_File", SizeText.Of(_strings, summary.BytesWritten), target)
+                : _strings.Format("Restore_Done_Files", summary.Files, SizeText.Of(_strings, summary.BytesWritten), target),
         };
         if (summary.FilesSkipped > 0)
         {

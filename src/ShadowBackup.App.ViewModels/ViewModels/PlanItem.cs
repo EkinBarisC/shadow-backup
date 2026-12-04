@@ -20,7 +20,7 @@ public sealed record PlanItem
             ? strings.Text("Plans_LastResult_Never")
             : strings.Format("Plans_LastResult", RunText.Outcome(strings, lastBackup.Status), RunText.StartedAt(lastBackup));
         NextRun = plan.NextRunAt is { } next
-            ? next.ToDateTimeOffset().ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+            ? TimeText.Local(next, TimeZoneInfo.Local)
             : strings.Text(plan.Paused ? "Plans_NextRun_Paused"
                 : plan.Definition.Triggers.Any(t => t.KindCase == PlanTrigger.KindOneofCase.DriveConnect) ? "Plans_NextRun_DriveConnect"
                 : "Plans_NextRun_None");

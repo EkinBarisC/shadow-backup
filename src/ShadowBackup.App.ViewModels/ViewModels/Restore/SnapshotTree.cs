@@ -401,9 +401,9 @@ public sealed partial class SnapshotTree : ObservableObject
             Rows.Insert(index++, new TreeRow(folder, entry.Path, entry.Type, _strings)
             {
                 Size = entry.HasSize ? entry.Size : null,
-                SizeText = entry.HasSize ? RestoreText.Size(_strings, entry.Size) : string.Empty,
+                SizeText = entry.HasSize ? SizeText.Of(_strings, entry.Size) : string.Empty,
                 Modified = modified,
-                ModifiedText = modified is { } time ? RestoreText.DateTime(time) : string.Empty,
+                ModifiedText = modified is { } time ? TimeText.DateTime(time) : string.Empty,
                 IsChanged = entry.Changed,
                 IsChecked = inherit,
             });

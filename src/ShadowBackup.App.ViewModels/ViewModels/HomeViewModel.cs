@@ -221,7 +221,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 yield return new AttentionItem(
                     AttentionKind.DestinationNearlyFull,
                     repository.Id,
-                    _strings.Format("Home_Attention_NearlyFull", repository.Name, RunText.Size(_strings, usage.FreeBytes), RunText.Size(_strings, usage.TotalBytes)));
+                    _strings.Format("Home_Attention_NearlyFull", repository.Name, SizeText.Of(_strings, usage.FreeBytes), SizeText.Of(_strings, usage.TotalBytes)));
             }
         }
     }
@@ -267,7 +267,4 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
-    /// <summary>A time the service sent, in the user's local time and format.</summary>
-    internal static string LocalTime(Timestamp time, TimeZoneInfo zone) =>
-        TimeZoneInfo.ConvertTime(time.ToDateTimeOffset(), zone).ToString("g", CultureInfo.CurrentCulture);
 }

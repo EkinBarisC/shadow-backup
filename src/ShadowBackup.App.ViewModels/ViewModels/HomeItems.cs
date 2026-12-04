@@ -65,12 +65,12 @@ public sealed partial class HomePlanItem : ObservableObject
         Owner = owner ?? string.Empty;
         ShowsOwner = owner is not null;
         LastSuccess = plan.LastSucceededAt is { } succeeded
-            ? strings.Format("Home_LastSuccess", HomeViewModel.LocalTime(succeeded, zone))
+            ? strings.Format("Home_LastSuccess", TimeText.Local(succeeded, zone))
             : strings.Text("Home_LastSuccess_Never");
         NextRun = plan switch
         {
             { Paused: true } => strings.Text("Home_NextRun_Paused"),
-            { NextRunAt: { } next } => strings.Format("Home_NextRun", HomeViewModel.LocalTime(next, zone)),
+            { NextRunAt: { } next } => strings.Format("Home_NextRun", TimeText.Local(next, zone)),
             _ => strings.Text("Home_NextRun_None"),
         };
         IsWaiting = plan.WaitingForConditions;
@@ -153,7 +153,7 @@ public sealed partial class HomeRunItem : ObservableObject
         };
         Files = files;
         FilesText = files == 1 ? strings.Text("Home_Run_OneFile") : strings.Format("Home_Run_Files", files);
-        BytesText = strings.Format("Home_Run_Bytes", RunText.Size(strings, bytes));
+        BytesText = strings.Format("Home_Run_Bytes", SizeText.Of(strings, bytes));
         CurrentPath = path;
 
         // The speed between two progress reports, smoothed so it does not jump with every file.
@@ -161,7 +161,7 @@ public sealed partial class HomeRunItem : ObservableObject
         {
             var sample = (bytes - lastBytes) / (now - _lastAt).TotalSeconds;
             _bytesPerSecond = _bytesPerSecond is { } speed ? (speed + sample) / 2 : sample;
-            SpeedText = strings.Format("Home_Run_Speed", RunText.Size(strings, (long)_bytesPerSecond.Value));
+            SpeedText = strings.Format("Home_Run_Speed", SizeText.Of(strings, (long)_bytesPerSecond.Value));
         }
 
         if (_lastBytes != bytes)

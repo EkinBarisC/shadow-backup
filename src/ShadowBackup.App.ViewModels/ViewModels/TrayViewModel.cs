@@ -302,7 +302,7 @@ public sealed class TrayViewModel : IDisposable
             .MaxBy(run => run.EndedAt.ToDateTimeOffset());
         return last is null
             ? _strings.Text("Tray_LastBackup_Never")
-            : _strings.Format("Tray_LastBackup", last.PlanName, RunText.Outcome(_strings, last.Status), HomeViewModel.LocalTime(last.EndedAt, _time.LocalTimeZone));
+            : _strings.Format("Tray_LastBackup", last.PlanName, RunText.Outcome(_strings, last.Status), TimeText.Local(last.EndedAt, _time.LocalTimeZone));
     }
 
     /// <summary>A time in the user's zone: the time alone today, else the date and time.</summary>
@@ -311,6 +311,6 @@ public sealed class TrayViewModel : IDisposable
         var zone = _time.LocalTimeZone;
         var local = TimeZoneInfo.ConvertTime(at, zone);
         var today = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), zone).Date;
-        return local.ToString(local.Date == today ? "t" : "g", CultureInfo.CurrentCulture);
+        return local.Date == today ? TimeText.TimeOfDay(local) : TimeText.DateTime(local);
     }
 }

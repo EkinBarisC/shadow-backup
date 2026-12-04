@@ -42,33 +42,6 @@ public sealed record TimelineSnapshot(
 /// <summary>Sizes and times as the Restore screen shows them.</summary>
 internal static class RestoreText
 {
-    private static readonly string[] Units = ["Restore_Size_KB", "Restore_Size_MB", "Restore_Size_GB", "Restore_Size_TB"];
-
-    /// <summary>A byte count in the largest unit that keeps it at least 1 ("9 bytes", "1.5 MB").</summary>
-    public static string Size(IStrings strings, long bytes)
-    {
-        if (bytes < 1024)
-        {
-            return strings.Format("Restore_Size_Bytes", bytes);
-        }
-
-        var value = (double)bytes;
-        var unit = -1;
-        while (value >= 1024 && unit < Units.Length - 1)
-        {
-            value /= 1024;
-            unit++;
-        }
-
-        return strings.Format(Units[unit], value);
-    }
-
-    /// <summary>A time of day in the user's culture.</summary>
-    public static string TimeOfDay(DateTimeOffset time) => time.ToString("t", CultureInfo.CurrentCulture);
-
-    /// <summary>A date and time in the user's culture.</summary>
-    public static string DateTime(DateTimeOffset time) => time.ToString("g", CultureInfo.CurrentCulture);
-
     /// <summary>"Today", "Yesterday" or the long date.</summary>
     public static string Day(IStrings strings, DateOnly day, DateOnly today) =>
         day == today ? strings.Text("Restore_Today")

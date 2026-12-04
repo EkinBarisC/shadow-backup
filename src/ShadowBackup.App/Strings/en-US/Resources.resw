@@ -586,21 +586,6 @@
   <data name="Restore_SnapshotSize" xml:space="preserve">
     <value>{0} new</value>
   </data>
-  <data name="Restore_Size_Bytes" xml:space="preserve">
-    <value>{0:N0} bytes</value>
-  </data>
-  <data name="Restore_Size_KB" xml:space="preserve">
-    <value>{0:0.#} KB</value>
-  </data>
-  <data name="Restore_Size_MB" xml:space="preserve">
-    <value>{0:0.#} MB</value>
-  </data>
-  <data name="Restore_Size_GB" xml:space="preserve">
-    <value>{0:0.#} GB</value>
-  </data>
-  <data name="Restore_Size_TB" xml:space="preserve">
-    <value>{0:0.#} TB</value>
-  </data>
 
   <!-- Restore search (view) -->
   <data name="RestoreSearchOpenButton.Content" xml:space="preserve">

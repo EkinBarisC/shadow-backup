@@ -34,6 +34,7 @@ public sealed class IndexBuildingTests : IDisposable
             services.AddSingleton<IndexingGate>(gate);
         });
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await MeasuredAsync(service);
         var source = _temp.Combine("Documents");
         Directory.CreateDirectory(source);
         File.WriteAllText(Path.Combine(source, "a.txt"), "alpha");
@@ -65,6 +66,18 @@ public sealed class IndexBuildingTests : IDisposable
         Assert.Equal([@"Documents\a.txt"], await app.OnUi(() => search.Results.Select(r => r.Path).ToList()));
         Assert.Single(await app.OnUi(() => app.Restore.History.Versions.ToList()));
         Assert.Contains(await app.OnUi(() => app.Restore.Tree.Rows.Select(r => r.Path).ToList()), path => path == "Documents");
+    }
+
+    /// <summary>Waits for the empty repository's first measurement, so the backup's index request starts a new one.</summary>
+    private static async Task MeasuredAsync(ServiceTestHost service)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (await service.RepositoriesClient().GetUsageAsync(new GetRepositoryUsageRequest { Repository = "laptop" }, cancellationToken: Ct)
+            is not { MeasuredAt: not null, IndexBuilding: false })
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The repository was not measured in time.");
+            await Task.Delay(50, Ct);
+        }
     }
 
     private static async Task BackUpAsync(ServiceTestHost service, string source)

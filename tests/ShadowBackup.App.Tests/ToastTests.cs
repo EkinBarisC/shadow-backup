@@ -41,7 +41,9 @@ public sealed class ToastTests : IDisposable
         var failed = (await service.RunsClient().ListAsync(new ListRunsRequest { Limit = 1 }, cancellationToken: TestContext.Current.CancellationToken)).Runs[0];
         Assert.Equal(RunStatus.Failed, failed.Status);
         Assert.Equal("Backup of Docs failed", toast.Title);
-        Assert.Equal(failed.Error, toast.Body);
+        // The error carries its code: the toast says it in the app's words, not the service's English.
+        Assert.Equal(ServiceMessageCodes.SourceMissing, failed.ErrorCode);
+        Assert.Equal($"No folder or file exists at '{source}'.", toast.Body);
         var button = Assert.Single(toast.Buttons);
         Assert.Equal("Open details", button.Text);
 

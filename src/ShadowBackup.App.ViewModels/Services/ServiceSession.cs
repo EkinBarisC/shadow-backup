@@ -8,6 +8,7 @@ using Grpc.Net.Client;
 using Microsoft.Extensions.Logging;
 
 using ShadowBackup.Contracts;
+using ShadowBackup.Client;
 
 namespace ShadowBackup.App.Services;
 
@@ -35,7 +36,7 @@ public sealed record ServiceSessionOptions
     public TimeSpan MaxRetryDelay { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>What the service control manager says about the installed service, to explain an unanswered pipe.</summary>
-    public Func<InstalledServiceState> QueryInstalledService { get; init; } = ServiceConnection.QueryInstalledService;
+    public Func<InstalledServiceState> QueryInstalledService { get; init; } = InstalledService.Query;
 }
 
 /// <summary>What the handshake told the app about the service.</summary>

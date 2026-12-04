@@ -1,4 +1,5 @@
 using ShadowBackup.Contracts;
+using ShadowBackup.Client;
 
 using Vss.Net;
 
@@ -19,7 +20,7 @@ internal sealed class CliHost(TextWriter output, TextWriter error, Func<string, 
     public TextWriter? Progress { get; init; }
 
     /// <summary>What the service control manager reports about the installed service.</summary>
-    public Func<InstalledServiceState> QueryInstalledService { get; init; } = ServiceConnection.QueryInstalledService;
+    public Func<InstalledServiceState> QueryInstalledService { get; init; } = InstalledService.Query;
 
     /// <summary>How long a call waits for the service's pipe before reporting the service unreachable.</summary>
     public TimeSpan ServiceConnectTimeout { get; init; } = ServiceChannel.DefaultConnectTimeout;

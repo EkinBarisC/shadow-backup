@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\ShadowBackup.Client\ShadowBackup.Client.csproj" />
     <ProjectReference Include="..\ShadowBackup.Contracts\ShadowBackup.Contracts.csproj" />
   </ItemGroup>
 

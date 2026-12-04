@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
+using ShadowBackup.App.Services;
 using ShadowBackup.App.Shell;
 using ShadowBackup.Contracts;
 
@@ -90,7 +91,7 @@ public sealed partial class RepositoryItem : ObservableObject
     /// <summary>The problems the last verify found, one line each.</summary>
     public ObservableCollection<string> VerifyProblems { get; } = [];
 
-    internal void Update(RepositoryInfo info, RepositoryUsage? usage, bool isAdministrator, string callerSid, IStrings strings)
+    internal void Update(RepositoryInfo info, RepositoryUsage? usage, bool isAdministrator, IStrings strings)
     {
         Info = info;
         Name = info.Name;
@@ -105,11 +106,11 @@ public sealed partial class RepositoryItem : ObservableObject
         LogicalText = ViewModels.UsageText.Logical(strings, usage);
         IsNearlyFull = ViewModels.UsageText.IsNearlyFull(usage);
         KeyText = strings.Text(info.KeyStored ? "Repositories_Key_Stored" : "Repositories_Key_Forgotten");
-        Owner = isAdministrator ? strings.Format("Repositories_Owner", OwnerText.Name(info.OwnerSid)) : string.Empty;
+        Owner = isAdministrator ? OwnerText.Label(strings, info.OwnerSid) : string.Empty;
         ShowsOwner = isAdministrator;
 
         // As the service authorizes them (ADR 0008): ForgetKey and NewRecoveryKey need the owner or an administrator.
-        var ownerOrAdministrator = isAdministrator || string.Equals(info.OwnerSid, callerSid, StringComparison.OrdinalIgnoreCase);
+        var ownerOrAdministrator = isAdministrator || CurrentUser.Owns(info.OwnerSid);
         CanForgetKey = ownerOrAdministrator && info.KeyStored;
         CanNewRecoveryKey = ownerOrAdministrator && info.KeyStored;
         CanUnlock = !info.KeyStored;

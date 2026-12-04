@@ -42,7 +42,7 @@ public sealed partial class PlansViewModel : ObservableObject
     public ObservableCollection<PlanItem> Plans { get; } = [];
 
     /// <summary>Whether the list shows owners (the user is an administrator, so sees every account's plans).</summary>
-    public bool ShowsOwners => _session.Status?.CallerIsAdministrator == true;
+    public bool ShowsOwners => _session.IsAdministrator;
 
     /// <summary>Why the last action failed; empty when it did not.</summary>
     [ObservableProperty]

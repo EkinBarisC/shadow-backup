@@ -187,9 +187,6 @@
   <data name="Plans_NextRun_None" xml:space="preserve">
     <value>Not scheduled</value>
   </data>
-  <data name="Plans_Owner" xml:space="preserve">
-    <value>Owner: {0}</value>
-  </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
     <value>Delete the plan "{0}"? Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
   </data>
@@ -757,7 +754,7 @@
   <data name="Home_CancelRun_Name" xml:space="preserve">
     <value>Cancel: {0}</value>
   </data>
-  <data name="Home_Owner" xml:space="preserve">
+  <data name="Owner" xml:space="preserve">
     <value>Owner: {0}</value>
   </data>
   <data name="Home_Run_PlanBackup" xml:space="preserve">
@@ -1317,9 +1314,6 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Repositories_Key_Forgotten" xml:space="preserve">
     <value>Key forgotten: scheduled backups stop until you unlock it</value>
-  </data>
-  <data name="Repositories_Owner" xml:space="preserve">
-    <value>Owner: {0}</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>Prune every {0} days</value>

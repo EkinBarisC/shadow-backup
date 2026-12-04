@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Principal;
 
 using ShadowBackup.App.Services;
 using ShadowBackup.App.Shell;
@@ -26,7 +25,6 @@ public sealed class ToastNotifier : IDisposable
     private readonly INotifications _notifications;
     private readonly IAppSettingsStore _settings;
     private readonly TimeProvider _time;
-    private readonly string _userSid;
     private readonly SynchronizationContext? _ui;
     private readonly ITimer _staleTimer;
 
@@ -46,7 +44,6 @@ public sealed class ToastNotifier : IDisposable
         _notifications = notifications;
         _settings = settings;
         _time = time;
-        _userSid = WindowsIdentity.GetCurrent().User?.Value ?? string.Empty;
         _ui = SynchronizationContext.Current;
         _session.Live.Changed += OnLiveChanged;
         _staleTimer = time.CreateTimer(_ => OnUi(CheckStaleProtection), null, StaleCheckInterval, StaleCheckInterval);
@@ -92,11 +89,9 @@ public sealed class ToastNotifier : IDisposable
         }
     }
 
-    private bool IsMine(string ownerSid) => string.Equals(ownerSid, _userSid, StringComparison.OrdinalIgnoreCase);
-
     private void OnRunStarted(RunInfo run)
     {
-        if (!IsMine(run.OwnerSid) || run is not { Kind: RunKind.Backup, Trigger: RunTrigger.DriveConnect })
+        if (!CurrentUser.Owns(run.OwnerSid) || run is not { Kind: RunKind.Backup, Trigger: RunTrigger.DriveConnect })
         {
             return;
         }
@@ -117,7 +112,7 @@ public sealed class ToastNotifier : IDisposable
 
     private void OnRunEnded(RunInfo run)
     {
-        if (!IsMine(run.OwnerSid))
+        if (!CurrentUser.Owns(run.OwnerSid))
         {
             return;
         }
@@ -211,7 +206,7 @@ public sealed class ToastNotifier : IDisposable
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _time.LocalTimeZone).DateTime);
         var shown = new Dictionary<string, DateOnly>(settings.StaleRemindersShown, StringComparer.Ordinal);
         var changed = false;
-        foreach (var plan in _session.Live.Plans.Values.Where(p => IsMine(p.OwnerSid)).OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var plan in _session.Live.Plans.Values.Where(p => CurrentUser.Owns(p.OwnerSid)).OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var since = (plan.LastSucceededAt ?? plan.CreatedAt)?.ToDateTimeOffset();
             if (since is null)

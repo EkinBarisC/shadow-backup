@@ -90,7 +90,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         var state = _session.State;
         ShowsConnectionBanner = state != ServiceConnectionState.Connected;
-        IsConnectionProblem = state is not (ServiceConnectionState.Connected or ServiceConnectionState.Connecting);
+        IsConnectionProblem = state.IsProblem();
         ConnectionTitle = ConnectionText.Title(_strings, state);
         ConnectionGuidance = ConnectionText.Guidance(_strings, state);
     }

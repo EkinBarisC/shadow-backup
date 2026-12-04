@@ -306,7 +306,7 @@ public sealed partial class RestoreViewModel
 
     private void UpdateRole()
     {
-        CanRestoreSecurityDescriptors = _session.State == ServiceConnectionState.Connected && _session.Status?.CallerIsAdministrator == true;
+        CanRestoreSecurityDescriptors = _session.State == ServiceConnectionState.Connected && _session.IsAdministrator;
         if (!CanRestoreSecurityDescriptors)
         {
             RestoreSecurityDescriptors = false;

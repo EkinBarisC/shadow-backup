@@ -24,7 +24,7 @@ public sealed record PlanItem
             : strings.Text(plan.Paused ? "Plans_NextRun_Paused"
                 : plan.Definition.Triggers.Any(t => t.KindCase == PlanTrigger.KindOneofCase.DriveConnect) ? "Plans_NextRun_DriveConnect"
                 : "Plans_NextRun_None");
-        Owner = showOwner ? strings.Format("Plans_Owner", OwnerText.Name(plan.OwnerSid)) : string.Empty;
+        Owner = showOwner ? OwnerText.Label(strings, plan.OwnerSid) : string.Empty;
     }
 
     /// <summary>The plan as the service reported it.</summary>

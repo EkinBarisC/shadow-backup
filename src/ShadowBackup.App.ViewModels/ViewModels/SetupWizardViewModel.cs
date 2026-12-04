@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Security.Principal;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -36,7 +35,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     private readonly IPrinter _printer;
     private readonly IVolumes _volumes;
     private readonly IKnownFolders _knownFolders;
-    private readonly string _userSid;
 
     private bool _decided;
     private bool _closed;
@@ -71,11 +69,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         _printer = printer;
         _volumes = volumes;
         _knownFolders = knownFolders;
-        using (var identity = WindowsIdentity.GetCurrent())
-        {
-            _userSid = identity.User?.Value ?? string.Empty;
-        }
-
         Repository = new AddRepositoryViewModel(session, strings, pickers);
         Repository.PropertyChanged += OnRepositoryChanged;
         ExcludePresetChoices = ExcludePresets.Create(strings);
@@ -743,7 +736,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     private void ShowSetupProblem()
     {
         var state = _session.State;
-        HasSetupProblem = state is not (ServiceConnectionState.Connected or ServiceConnectionState.Connecting);
+        HasSetupProblem = state.IsProblem();
         SetupProblemTitle = HasSetupProblem ? ConnectionText.Title(_strings, state) : string.Empty;
         SetupProblemGuidance = HasSetupProblem ? ConnectionText.Guidance(_strings, state) : string.Empty;
     }
@@ -755,7 +748,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
             case ServiceEvent.EventOneofCase.InitialState when !_decided:
                 // Decided once, on the first connection: open for a user without plans; never for one with a plan.
                 _decided = true;
-                var hasPlan = _session.Live.Plans.Values.Any(plan => string.Equals(plan.OwnerSid, _userSid, StringComparison.OrdinalIgnoreCase));
+                var hasPlan = _session.Live.Plans.Values.Any(plan => CurrentUser.Owns(plan.OwnerSid));
                 if (!hasPlan)
                 {
                     IsOpen = true;

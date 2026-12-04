@@ -95,8 +95,17 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
     public ServiceStatus? Status
     {
         get => _status;
-        private set => SetProperty(ref _status, value);
+        private set
+        {
+            if (SetProperty(ref _status, value))
+            {
+                OnPropertyChanged(nameof(IsAdministrator));
+            }
+        }
     }
+
+    /// <summary>Whether the service treats this user as an administrator (<see langword="false"/> while it is not reached).</summary>
+    public bool IsAdministrator => Status?.CallerIsAdministrator == true;
 
     /// <summary>Starts connecting in the background. Changes are raised on the caller's synchronization context.</summary>
     public void Start()

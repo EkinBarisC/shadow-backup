@@ -187,9 +187,6 @@
   <data name="Plans_NextRun_None" xml:space="preserve">
     <value>Zamanlanmadı</value>
   </data>
-  <data name="Plans_Owner" xml:space="preserve">
-    <value>Sahibi: {0}</value>
-  </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
     <value>"{0}" planı silinsin mi? Anlık görüntüleri "{1}" deposunda kalır ve onlardan geri yükleme yapmaya devam edebilirsiniz. Çalıştırma geçmişi de saklanır.</value>
   </data>
@@ -727,7 +724,7 @@
   <data name="Home_CancelRun_Name" xml:space="preserve">
     <value>İptal et: {0}</value>
   </data>
-  <data name="Home_Owner" xml:space="preserve">
+  <data name="Owner" xml:space="preserve">
     <value>Sahibi: {0}</value>
   </data>
   <data name="Home_Run_PlanBackup" xml:space="preserve">
@@ -1288,9 +1285,6 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Repositories_Key_Forgotten" xml:space="preserve">
     <value>Anahtar unutuldu: kilidini açana kadar zamanlanmış yedeklemeler durur</value>
-  </data>
-  <data name="Repositories_Owner" xml:space="preserve">
-    <value>Sahibi: {0}</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>{0} günde bir budama</value>

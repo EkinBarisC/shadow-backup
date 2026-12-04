@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Security.Principal;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -31,7 +30,6 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     private readonly ISaveFilePicker _saveFilePicker;
     private readonly IPrinter _printer;
     private readonly IElevation _elevation;
-    private readonly string _callerSid;
     private readonly Dictionary<string, MaintenanceInfo> _maintenance = new(StringComparer.Ordinal);
 
     public RepositoriesViewModel(
@@ -51,11 +49,6 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         _saveFilePicker = saveFilePicker;
         _printer = printer;
         _elevation = elevation;
-        using (var identity = WindowsIdentity.GetCurrent())
-        {
-            _callerSid = identity.User!.Value;
-        }
-
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnSessionChanged;
         Sync();
@@ -65,7 +58,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
     public ObservableCollection<RepositoryItem> Repositories { get; } = [];
 
     /// <summary>Whether the service treats the user as an administrator.</summary>
-    public bool IsAdministrator => _session.Status?.CallerIsAdministrator == true;
+    public bool IsAdministrator => _session.IsAdministrator;
 
     public bool CanChangePassword => IsAdministrator;
 
@@ -561,7 +554,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject
                 Repositories.Move(at.position, index);
             }
 
-            item.Update(info, _session.Live.Usage.GetValueOrDefault(info.Id), IsAdministrator, _callerSid, _strings);
+            item.Update(info, _session.Live.Usage.GetValueOrDefault(info.Id), IsAdministrator, _strings);
             item.UpdateMaintenance(_maintenance.GetValueOrDefault(info.Id), _strings);
         }
     }

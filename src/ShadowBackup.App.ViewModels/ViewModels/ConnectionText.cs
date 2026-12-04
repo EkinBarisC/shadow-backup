@@ -17,8 +17,10 @@ public static class ConnectionText
     public static string Guidance(IStrings strings, ServiceConnectionState state)
     {
         ArgumentNullException.ThrowIfNull(strings);
-        return state is ServiceConnectionState.Connected or ServiceConnectionState.Connecting
-            ? string.Empty
-            : strings.Text($"Connection_{state}_Guidance");
+        return state.IsProblem() ? strings.Text($"Connection_{state}_Guidance") : string.Empty;
     }
+
+    /// <summary>Whether <paramref name="state"/> is a problem to show the user (anything but connected or connecting).</summary>
+    public static bool IsProblem(this ServiceConnectionState state) =>
+        state is not (ServiceConnectionState.Connected or ServiceConnectionState.Connecting);
 }

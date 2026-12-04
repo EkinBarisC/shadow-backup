@@ -146,7 +146,7 @@ public sealed partial class HomeViewModel : ObservableObject
     private void Refresh()
     {
         var live = _session.Live;
-        var showsOwner = _session.Status?.CallerIsAdministrator == true;
+        var showsOwner = _session.IsAdministrator;
         var now = _time.GetTimestamp();
 
         var plans = live.Plans.Values
@@ -156,14 +156,14 @@ public sealed partial class HomeViewModel : ObservableObject
         Sync(Plans, plans, plan => plan.Id, item => item.Id, plan => new HomePlanItem(plan.Id, this), (item, plan) => item.Update(
             plan,
             running: live.ActiveRuns.Values.Any(run => run.Run.Kind == RunKind.Backup && run.Run.PlanId == plan.Id),
-            showsOwner ? _strings.Format("Home_Owner", OwnerText.Name(plan.OwnerSid)) : null,
+            showsOwner ? OwnerText.Label(_strings, plan.OwnerSid) : null,
             _strings,
             _time.LocalTimeZone));
 
         var runs = live.ActiveRuns.Values.OrderBy(run => run.Run.StartedAt).ToList();
         Sync(Runs, runs, run => run.Run.Id, item => item.Id, run => new HomeRunItem(run.Run.Id, this), (item, run) => item.Update(
             run,
-            showsOwner ? _strings.Format("Home_Owner", OwnerText.Name(run.Run.OwnerSid)) : null,
+            showsOwner ? OwnerText.Label(_strings, run.Run.OwnerSid) : null,
             _strings,
             _time.GetElapsedTime(0, now)));
         HasRuns = Runs.Count > 0;

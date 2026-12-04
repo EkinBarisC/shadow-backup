@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Security.Principal;
 
 using Grpc.Core;
 
@@ -26,7 +25,6 @@ public sealed class TrayViewModel : IDisposable
     private readonly HomeViewModel _home;
     private readonly IAppSettingsStore _settings;
     private readonly TimeProvider _time;
-    private readonly string _userSid;
     private readonly SynchronizationContext? _ui;
     private ITimer? _resumeTimer;
     private string? _shown;
@@ -46,7 +44,6 @@ public sealed class TrayViewModel : IDisposable
         _home = home;
         _settings = settings;
         _time = time;
-        _userSid = WindowsIdentity.GetCurrent().User?.Value ?? string.Empty;
         _ui = SynchronizationContext.Current;
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnChanged;
@@ -225,9 +222,7 @@ public sealed class TrayViewModel : IDisposable
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
 
-    private bool IsMine(string ownerSid) => string.Equals(ownerSid, _userSid, StringComparison.OrdinalIgnoreCase);
-
-    private List<PlanInfo> MyPlans() => [.. _session.Live.Plans.Values.Where(plan => IsMine(plan.OwnerSid))];
+    private List<PlanInfo> MyPlans() => [.. _session.Live.Plans.Values.Where(plan => CurrentUser.Owns(plan.OwnerSid))];
 
     /// <summary>Shows the tray's state now, unless it shows that already.</summary>
     private void Refresh()

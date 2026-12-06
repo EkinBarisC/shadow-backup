@@ -230,6 +230,21 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_Turkish_strings_name_the_tray_app_after_the_notification_area_as_Windows_does()
+    {
+        var turkish = AppSources.ReadResources(AppSources.TurkishResources);
+
+        var mentions = English
+            .Where(entry => entry.Value.Contains("tray app", StringComparison.OrdinalIgnoreCase) || entry.Value.Contains("notification area", StringComparison.OrdinalIgnoreCase))
+            .Select(entry => entry.Key)
+            .ToList();
+
+        Assert.NotEmpty(mentions);
+        Assert.All(mentions, key => Assert.Contains("bildirim alan", turkish[key], StringComparison.Ordinal));
+        Assert.DoesNotContain(turkish, entry => entry.Value.Contains("tepsi", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Every_service_warning_and_error_code_has_an_English_and_a_Turkish_text()
     {
         var turkish = AppSources.ReadResources(AppSources.TurkishResources);

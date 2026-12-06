@@ -1118,8 +1118,7 @@
     <value>Var olan bir depoyu bağla</value>
   </data>
   <data name="AddRepositoryPath.Header" xml:space="preserve">
-    <value>Hedef klasör: bir diskteki klasör ya da \
-as\backups\pc gibi bir paylaşım</value>
+    <value>Hedef klasör: bir diskteki klasör ya da \\nas\backups\pc gibi bir paylaşım</value>
   </data>
   <data name="AddRepositoryBrowseButton.Content" xml:space="preserve">
     <value>Gözat…</value>
@@ -1475,8 +1474,7 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Paylaşım klasörü</value>
   </data>
   <data name="SetupSharePath.PlaceholderText" xml:space="preserve">
-    <value>\
-as\backups\pc</value>
+    <value>\\nas\backups\pc</value>
   </data>
   <data name="SetupPasswordHint.Text" xml:space="preserve">
     <value>Yedekleriniz bu parolayla şifrelenir. Dosyalarınızı başka bir bilgisayara geri yüklemek için bu parolaya ya da kurtarma anahtarına ihtiyacınız olacak.</value>

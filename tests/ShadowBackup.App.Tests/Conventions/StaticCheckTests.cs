@@ -255,6 +255,33 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_resource_check_catches_a_path_whose_backslash_became_an_escape_and_a_line_break_English_does_not_have()
+    {
+        var english = new Dictionary<string, string>
+        {
+            ["Share"] = @"Destination folder, or a share such as \\nas\backups\pc",
+            ["Excludes"] = "One pattern per line, such as **\\node_modules:\nfolders end with \\",
+            ["Wrapped"] = "Back up now",
+            ["Kept"] = @"A share such as \\nas\backups\pc.",
+        };
+        var turkish = new Dictionary<string, string>
+        {
+            ["Share"] = "Hedef klasör ya da \\\nas\\backups\\pc gibi bir paylaşım",
+            ["Excludes"] = "Her satıra bir desen, örneğin **\\node_modules:\nklasörler \\ ile biter",
+            ["Wrapped"] = "Şimdi\nyedekle",
+            ["Kept"] = @"\\nas\backups\pc gibi bir paylaşım",
+        };
+
+        Assert.Equal(
+            [
+                "Share: 0 line breaks in English but 1 in Turkish",
+                @"Share: paths and patterns \\nas\backups\pc in English but \, as\backups\pc in Turkish",
+                "Wrapped: 0 line breaks in English but 1 in Turkish",
+            ],
+            ResourceChecks.Differences(english, turkish));
+    }
+
+    [Fact]
     public void The_accessibility_check_catches_an_unnamed_button_and_accepts_named_ones()
     {
         var resources = new Dictionary<string, string>

@@ -4,7 +4,8 @@ namespace ShadowBackup.App.Tests.Conventions;
 
 /// <summary>
 /// Compares two languages' resources: every key in both, none empty, and each value with the same format placeholders
-/// (<c>{0}</c>, <c>{1:N0}</c>...), so a translation can neither go missing nor drop or invent a value.
+/// (<c>{0}</c>, <c>{1:N0}</c>...), the same number of line breaks and the same paths and patterns, so a translation can
+/// neither go missing, drop or invent a value, nor lose a backslash to an escape (the <c>\n</c> of <c>\\nas</c> read as a newline).
 /// </summary>
 internal static partial class ResourceChecks
 {
@@ -26,6 +27,18 @@ internal static partial class ResourceChecks
                 continue;
             }
 
+            if (LineBreaks(translation) != LineBreaks(value))
+            {
+                offences.Add($"{key}: {LineBreaks(value)} line breaks in English but {LineBreaks(translation)} in Turkish");
+            }
+
+            var englishLiterals = Literals(value);
+            var turkishLiterals = Literals(translation);
+            if (!englishLiterals.SequenceEqual(turkishLiterals))
+            {
+                offences.Add($"{key}: paths and patterns {Describe(englishLiterals)} in English but {Describe(turkishLiterals)} in Turkish");
+            }
+
             var expected = Placeholders(value);
             var actual = Placeholders(translation);
             if (!expected.SequenceEqual(actual))
@@ -40,7 +53,19 @@ internal static partial class ResourceChecks
     private static List<string> Placeholders(string value) =>
         [.. Placeholder().Matches(value).Select(match => "{" + match.Groups[1].Value + "}").Distinct().Order(StringComparer.Ordinal)];
 
+    private static int LineBreaks(string value) => value.Count(character => character == '\n');
+
+    /// <summary>
+    /// What a translation copies as it is: every word with a backslash (a path such as <c>\\nas\backups\pc</c>, a
+    /// pattern such as <c>**\node_modules</c>), so a lost or doubled backslash, or one read as an escape, shows.
+    /// </summary>
+    private static List<string> Literals(string value) =>
+        [.. Literal().Matches(value).Select(match => match.Value.TrimEnd('.', ':', '!', '?')).Order(StringComparer.Ordinal)];
+
     private static string Describe(List<string> placeholders) => placeholders.Count == 0 ? "none" : string.Join(", ", placeholders);
+
+    [GeneratedRegex(@"[^\s""'“”«»(),;]*\\[^\s""'“”«»(),;]*")]
+    private static partial Regex Literal();
 
     [GeneratedRegex(@"\{(\d+)(?:[,:][^}]*)?\}")]
     private static partial Regex Placeholder();

@@ -17,6 +17,9 @@ internal static partial class Program
     /// <summary>How this process runs (tray or window-only), decided before XAML starts.</summary>
     public static AppLaunch Launch { get; private set; } = AppLaunch.Of([], isElevated: false);
 
+    /// <summary>The app's resources in the language it shows (and the switch between languages), made before XAML starts.</summary>
+    public static AppResources Resources { get; private set; } = null!;
+
     /// <summary>Launches redirected to this instance, held from the moment it owns the key until the app takes them.</summary>
     public static RedirectedLaunches Redirected { get; } = new();
 
@@ -41,17 +44,13 @@ internal static partial class Program
     }
 
     /// <summary>
-    /// Applies the language chosen in Settings before XAML loads any resource: the resource loader's language and the
-    /// threads' UI culture. Without a choice, Windows' display language applies.
+    /// Applies the language chosen in Settings before XAML loads any resource: the resources' language and the threads'
+    /// UI culture. Without a choice, Windows' display language applies. A later choice applies at once (<see cref="AppResources"/>).
     /// </summary>
     private static void ApplyLanguage()
     {
-        var language = AppLanguage.Supported(new JsonAppSettingsStore(AppDataFolder.SettingsFile).Load().Language);
-        if (language is not null)
-        {
-            Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = language;
-            AppLanguage.ApplyUiCulture(language);
-        }
+        Resources = new AppResources();
+        Resources.Apply(new JsonAppSettingsStore(AppDataFolder.SettingsFile).Load().Language);
     }
 
     /// <summary>Whether this process runs elevated (an administrator's full token).</summary>

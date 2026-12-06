@@ -1,7 +1,6 @@
 using System.Diagnostics;
 
 using Microsoft.UI.Dispatching;
-using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 
@@ -10,14 +9,6 @@ using ShadowBackup.App.Shell;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace ShadowBackup.App;
-
-/// <summary><see cref="IStrings"/> from the app's <c>.resw</c> resources, in the user's language.</summary>
-internal sealed class ResourceStrings : IStrings
-{
-    private readonly ResourceLoader _loader = new();
-
-    public string Text(string key) => _loader.GetString(key);
-}
 
 /// <summary>
 /// Toasts through Windows App SDK <c>AppNotifications</c>. For this unpackaged app, <see cref="AppNotificationManager.Register()"/>

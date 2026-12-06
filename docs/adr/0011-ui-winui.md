@@ -36,7 +36,7 @@ WinUI is Microsoft's current native UI:
   - **Settings.**
   - **Tray menu:** back up now, pause, last status.
 - **Onboarding goal:** a non-technical user gets a first backup in about two minutes.
-- **Localization:** English and Turkish via `.resw`, following the system language.
+- **Localization:** English and Turkish via `.resw`, following the system language unless the user picks one in Settings. A new choice applies at once: the app reads its resources in the new language and builds the window's content (and its ViewModels) again; the tray menu and Home, which live as long as the app, build their text again.
 - **Accessibility:** full keyboard navigation, AutomationProperties for Narrator, high-contrast support. Checked with Accessibility Insights.
 
 ## Consequences

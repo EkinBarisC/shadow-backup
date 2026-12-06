@@ -16,18 +16,24 @@ namespace ShadowBackup.App;
 /// Starts the host, the <see cref="ServiceSession"/> and the main window. The tray app (not elevated) also starts the
 /// tray icon and its toasts, keeps running when its window is closed, and starts hidden with <c>--tray</c>; a second
 /// launch (redirected here by <see cref="Program"/>) or a click on the icon shows the window. A toast click that launched
-/// the app, or reached it, is handed to the shell, which opens the screen the toast is about.
+/// the app, or reached it, is handed to the shell, which opens the screen the toast is about. A language switch builds
+/// the window's content again, with new window ViewModels in a new scope, in the new language; the window, the session,
+/// the tray and the toasts live on.
 /// </summary>
 public partial class App : Application
 {
     private readonly AppLaunch _launch = Program.Launch;
     private IHost? _host;
     private MainWindow? _window;
+    private IServiceScope? _windowScope;
+    private ShellViewModel? _shell;
     private DispatcherQueue? _dispatcher;
     private bool _exiting;
 
     public App()
     {
+        // Every x:Uid reads through the app's resources, so a language switch reaches new XAML.
+        ResourceManagerRequested += (_, e) => e.CustomResourceManager = Program.Resources;
         InitializeComponent();
         if (_launch.HasTray)
         {
@@ -36,23 +42,23 @@ public partial class App : Application
         }
     }
 
-    /// <summary>The app's services, for views that resolve their ViewModel.</summary>
-    public static IServiceProvider Services => ((App)Current)._host?.Services ?? throw new InvalidOperationException("The app has not started.");
+    /// <summary>The services of the window's content (its ViewModels, and the app's), for views that resolve their ViewModel.</summary>
+    public static IServiceProvider Services => ((App)Current)._windowScope?.ServiceProvider ?? throw new InvalidOperationException("The app has not started.");
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _host = AppHost.Build();
+        _host = AppHost.Build(Program.Resources);
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         var services = _host.Services;
 
         // Resolved on the UI thread: the session raises its changes here, and notifications dispatch clicks here.
-        var shell = services.GetRequiredService<ShellViewModel>();
         _ = services.GetRequiredService<INotifications>();
+        _window = new MainWindow();
+        ShowNewContent();
         services.GetRequiredService<ServiceSession>().Start();
-
-        _window = new MainWindow(shell, services.GetRequiredService<IStrings>());
         services.GetRequiredService<Pickers>().Owner = _window;
         services.GetRequiredService<Confirmations>().Owner = _window;
+        services.GetRequiredService<ILanguageSwitch>().Switched += (_, _) => _dispatcher?.TryEnqueue(ShowNewContent);
         if (_launch.HasTray)
         {
             StartTray(services);
@@ -72,8 +78,32 @@ public partial class App : Application
 
         if (activation is { Kind: ExtendedActivationKind.AppNotification, Data: AppNotificationActivatedEventArgs toast })
         {
-            shell.Activate(AppNotifications.ActivationOf(toast));
+            _shell?.Activate(AppNotifications.ActivationOf(toast));
         }
+    }
+
+    /// <summary>
+    /// Gives the window new content, with its ViewModels in a new scope, built in the language the app shows now; it
+    /// stays on the screen the old content showed. The old ViewModels are disposed, so nothing follows the session twice.
+    /// </summary>
+    private void ShowNewContent()
+    {
+        if (_host is not { } host || _window is null)
+        {
+            return;
+        }
+
+        var page = _shell?.CurrentPage;
+        var old = _windowScope;
+        _windowScope = host.Services.CreateScope();
+        _shell = _windowScope.ServiceProvider.GetRequiredService<ShellViewModel>();
+        if (page is { } current)
+        {
+            _shell.CurrentPage = current;
+        }
+
+        _window.ShowShell(_shell, host.Services.GetRequiredService<IStrings>());
+        old?.Dispose();
     }
 
     private void StartTray(IServiceProvider services)
@@ -119,7 +149,7 @@ public partial class App : Application
         if (args is { Kind: ExtendedActivationKind.AppNotification, Data: AppNotificationActivatedEventArgs toast })
         {
             ShowWindow();
-            _host?.Services.GetRequiredService<ShellViewModel>().Activate(AppNotifications.ActivationOf(toast));
+            _shell?.Activate(AppNotifications.ActivationOf(toast));
         }
         else if (!(args.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch
             && AppLaunch.Of(launch.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), isElevated: false).StartInTray))
@@ -148,6 +178,8 @@ public partial class App : Application
 
         _host = null;
         Program.Redirected.Detach();
+        _windowScope?.Dispose();
+        _windowScope = null;
         // Disposing the host disposes the tray icon, the toasts and the notification registration.
         await host.Services.GetRequiredService<ServiceSession>().DisposeAsync();
         host.Dispose();

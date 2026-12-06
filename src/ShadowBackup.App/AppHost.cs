@@ -16,14 +16,16 @@ namespace ShadowBackup.App;
 
 /// <summary>
 /// The app's composition root (Generic Host DI, ADR 0011): the shell-edge implementations, the <see cref="ServiceSession"/>
-/// and every ViewModel. Logs go to daily rolling JSON-lines files under <c>%LocalAppData%\ShadowBackup\logs</c>.
+/// and every ViewModel. What lives as long as the app (the session, the tray, toasts, idle reports, Home, which the tray
+/// shows) is a singleton; the window's ViewModels are scoped to the window's content, which the app builds again in a
+/// new scope when the user switches the language (<see cref="App"/>). Logs go to daily rolling JSON-lines files under <c>%LocalAppData%\ShadowBackup\logs</c>.
 /// </summary>
 internal static class AppHost
 {
     /// <summary>The service's pipe for a side-by-side or test instance (as the CLI reads it); the installed service's otherwise.</summary>
     public const string PipeVariable = "SHADOW_BACKUP_PIPE";
 
-    public static IHost Build()
+    public static IHost Build(AppResources resources)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -49,7 +51,8 @@ internal static class AppHost
             ClientVersion = ProductVersion,
         });
         services.AddSingleton<ServiceSession>();
-        services.AddSingleton<IStrings, ResourceStrings>();
+        services.AddSingleton<IStrings>(resources);
+        services.AddSingleton<ILanguageSwitch>(resources);
         // An elevated instance is window-only: no toasts (and no tray or idle reports).
         var elevation = new WindowsElevation();
         services.AddSingleton<IElevation>(elevation);
@@ -66,22 +69,22 @@ internal static class AppHost
         services.AddSingleton<IAppSettingsStore>(new JsonAppSettingsStore(AppDataFolder.SettingsFile));
         services.AddSingleton<IClipboard, WindowsClipboard>();
         services.AddSingleton<ILauncher, ShellLauncher>();
-        services.AddSingleton<SettingsViewModel>();
+        services.AddScoped<SettingsViewModel>();
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton(new AppLogs(AppDataFolder.LogsDirectory));
-        services.AddSingleton<DiagnosticsViewModel>();
-        services.AddSingleton<ActivityViewModel>();
+        services.AddScoped<DiagnosticsViewModel>();
+        services.AddScoped<ActivityViewModel>();
         services.AddSingleton<Pickers>();
         services.AddSingleton<IPickers>(provider => provider.GetRequiredService<Pickers>());
         services.AddSingleton<Confirmations>();
         services.AddSingleton<IConfirmations>(provider => provider.GetRequiredService<Confirmations>());
-        services.AddSingleton<PlansViewModel>();
-        services.AddSingleton<RepositoriesViewModel>();
-        services.AddSingleton<ShellViewModel>();
-        services.AddSingleton<RestoreViewModel>();
+        services.AddScoped<PlansViewModel>();
+        services.AddScoped<RepositoriesViewModel>();
+        services.AddScoped<ShellViewModel>();
+        services.AddScoped<RestoreViewModel>();
         services.AddSingleton<IVolumes, WindowsVolumes>();
         services.AddSingleton<IKnownFolders, WindowsKnownFolders>();
-        services.AddSingleton<SetupWizardViewModel>();
+        services.AddScoped<SetupWizardViewModel>();
         services.AddSingleton<IStartAtSignIn, StartAtSignIn>();
         services.AddSingleton<TrayIcon>();
         services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());

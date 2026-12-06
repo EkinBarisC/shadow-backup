@@ -21,7 +21,7 @@ The stack must be current, Microsoft-first and free of deprecated components. Th
 | `ShadowBackup.Client` | What the CLI and the app share beyond the contracts: the service control manager query that explains an unreachable service | `net10.0-windows` |
 | `ShadowBackup.Service` | Worker Service: scheduler, triggers, state, gRPC server | `net10.0-windows` |
 | `ShadowBackup.App` | WinUI GUI and tray: XAML views, the shell (window, navigation, tray, toasts, pickers) and DI wiring only | `net10.0-windows10.0.x` |
-| `ShadowBackup.App.ViewModels` | Every ViewModel (CommunityToolkit.Mvvm), `ServiceSession`, and the shell-edge interfaces (notifications, tray shell, pickers, clipboard, open with default app, app settings storage; `TimeProvider`). No WinUI reference, so `ShadowBackup.App.Tests` builds the ViewModels for real against the real service without a XAML runtime | `net10.0-windows` |
+| `ShadowBackup.App.ViewModels` | Every ViewModel (CommunityToolkit.Mvvm), `ServiceSession`, and the shell-edge interfaces (notifications, tray shell, pickers, clipboard, open with default app, app settings storage, language switch; `TimeProvider`). No WinUI reference, so `ShadowBackup.App.Tests` builds the ViewModels for real against the real service without a XAML runtime | `net10.0-windows` |
 | `ShadowBackup.Cli` | CLI (System.CommandLine 2.0.x) | `net10.0-windows` |
 | `ShadowBackup.Installer` | WiX v7 MSI | WixToolset.Sdk |
 | `tests/*`, `bench/*` | Tests per project; BenchmarkDotNet | |

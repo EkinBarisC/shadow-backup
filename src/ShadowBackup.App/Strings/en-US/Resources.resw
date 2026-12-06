@@ -1684,9 +1684,6 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Settings_Language_Turkish" xml:space="preserve">
     <value>Türkçe</value>
   </data>
-  <data name="Settings_Language_RestartNote" xml:space="preserve">
-    <value>Restart Shadow Backup to use the new language.</value>
-  </data>
   <data name="Service_CannotListFolder" xml:space="preserve">
     <value>Cannot list folder: {0}</value>
   </data>

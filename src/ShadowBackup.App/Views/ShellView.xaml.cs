@@ -1,32 +1,27 @@
 using System.ComponentModel;
 
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-using ShadowBackup.App.Shell;
 using ShadowBackup.App.ViewModels;
-using ShadowBackup.App.Views;
 
-namespace ShadowBackup.App;
+namespace ShadowBackup.App.Views;
 
-/// <summary>The window: the connection banner, the navigation pane and the screen shown.</summary>
-public sealed partial class MainWindow : Window
+/// <summary>The window's content: the connection banner, the navigation pane and the screen shown.</summary>
+public sealed partial class ShellView : UserControl
 {
-    internal MainWindow(ShellViewModel viewModel, IStrings strings)
+    internal ShellView(ShellViewModel viewModel)
     {
         ViewModel = viewModel;
         InitializeComponent();
-        Title = strings.Text("AppTitle");
-        ExtendsContentIntoTitleBar = false;
         ViewModel.PropertyChanged += OnViewModelChanged;
         ShowPage(ViewModel.CurrentPage);
     }
 
     public ShellViewModel ViewModel { get; }
 
-    /// <summary>The banner's severity: an error for a problem, information while connecting.</summary>
     public static bool Not(bool value) => !value;
 
+    /// <summary>The banner's severity: an error for a problem, information while connecting.</summary>
     public static InfoBarSeverity SeverityOf(bool isProblem) => isProblem ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
 
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

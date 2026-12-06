@@ -44,7 +44,6 @@
                 ItemsSource="{x:Bind ViewModel.LanguageChoices}"
                 SelectedItem="{x:Bind ViewModel.SelectedLanguage, Mode=OneWay}"
                 SelectionChanged="OnLanguageChanged" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LanguageNote, Mode=OneWay}" />
 
             <TextBlock x:Uid="SettingsStartupHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ToggleSwitch x:Uid="StartAtSignInSwitch" IsOn="{x:Bind ViewModel.StartAtSignIn, Mode=TwoWay}" />

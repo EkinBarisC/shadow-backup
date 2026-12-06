@@ -77,6 +77,8 @@ internal static class LoopbackShare
     {
         var start = new ProcessStartInfo("net.exe")
         {
+            // Never the console's input: a question from net would wait on it for good.
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -88,6 +90,7 @@ internal static class LoopbackShare
         }
 
         using var process = Process.Start(start)!;
+        process.StandardInput.Close();
         _ = process.StandardOutput.ReadToEnd();
         _ = process.StandardError.ReadToEnd();
         process.WaitForExit();

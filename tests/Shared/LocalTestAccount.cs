@@ -52,13 +52,25 @@ internal sealed class LocalTestAccount : IDisposable
 
     private static void Net(params string[] arguments)
     {
-        var start = new ProcessStartInfo("net.exe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo("net.exe")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
         using var process = Process.Start(start)!;
+
+        // "net user" asks whether to keep a password longer than 14 characters and waits for an answer: it gets "Y"
+        // here rather than the console's input, which a run from a console never answers.
+        process.StandardInput.WriteLine("Y");
+        process.StandardInput.Close();
         var error = process.StandardError.ReadToEnd();
         process.StandardOutput.ReadToEnd();
         process.WaitForExit();

@@ -73,7 +73,9 @@ public sealed class PlansTests : IDisposable
         Assert.True(plan.Definition.IncludeCloudOnlyFiles);
 
         var row = await app.OnUi(() => Assert.Single(app.Plans.Plans));
-        Assert.Equal(("Docs", "laptop", "Active", "Never backed up", string.Empty), (row.Name, row.Repository, row.Status, row.LastResult, row.Owner));
+        // An administrator sees every plan's owner, their own too.
+        var owner = Elevation.IsElevated ? $"Owner: {WindowsIdentity.GetCurrent().Name}" : string.Empty;
+        Assert.Equal(("Docs", "laptop", "Active", "Never backed up", owner), (row.Name, row.Repository, row.Status, row.LastResult, row.Owner));
         Assert.Equal(plan.NextRunAt.ToDateTimeOffset().ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture), row.NextRun);
 
         // Editing shows the plan as saved; the changes round-trip.

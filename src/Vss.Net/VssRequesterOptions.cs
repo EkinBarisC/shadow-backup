@@ -17,4 +17,11 @@ public sealed record VssRequesterOptions
 
     /// <summary>How often a pending VSS operation is polled for completion and cancellation.</summary>
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    /// How long <see cref="VssRequester.CreateSnapshotSetAsync"/> keeps retrying while another shadow copy is being
+    /// created (VSS takes one at a time, from any program) before it throws <see cref="VssSnapshotInProgressException"/>.
+    /// <see cref="TimeSpan.Zero"/> never retries.
+    /// </summary>
+    public TimeSpan SnapshotInProgressWait { get; init; } = TimeSpan.FromMinutes(2);
 }

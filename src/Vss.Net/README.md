@@ -34,7 +34,7 @@ using var stream = File.OpenRead(shadowPath);
 
 | Member | What it does |
 |---|---|
-| `VssRequester.CreateSnapshotSetAsync(paths, ct)` | Runs the full requester flow and returns a `VssSnapshotSet`. Any path on a volume selects that volume. Cancellation cancels the pending VSS operation and deletes the partial set. |
+| `VssRequester.CreateSnapshotSetAsync(paths, ct)` | Runs the full requester flow and returns a `VssSnapshotSet`. Any path on a volume selects that volume. While another shadow copy is being created (by any program), it waits and retries for up to `VssRequesterOptions.SnapshotInProgressWait` (2 minutes by default). Cancellation cancels the pending VSS operation and deletes the partial set. |
 | `VssSnapshotSet.MapPath(path)` / `TryMapPath` | Maps an original path to the same path inside its volume's shadow copy. |
 | `VssSnapshotSet.Snapshots` | One `VssSnapshot` per volume: the volume GUID path, the shadow copy device and the creation time. |
 | `VssSnapshotSet.Dispose` / `DisposeAsync` | Deletes the set. Never throws. |
@@ -57,7 +57,7 @@ process exits, so orphans are rare, but cleanup covers the cases where that does
 
 - `VssAccessDeniedException`: the process is not elevated.
 - `VssVolumeNotSupportedException`: the volume cannot be shadow-copied (network, FAT, …).
-- `VssSnapshotInProgressException`: another shadow copy is being created; retry later.
+- `VssSnapshotInProgressException`: another shadow copy was still being created after `SnapshotInProgressWait`.
 - `VssWriterException`: a writer failed or did not respond.
 
 ## Requester flow

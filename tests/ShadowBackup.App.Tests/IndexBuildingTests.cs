@@ -24,7 +24,7 @@ public sealed class IndexBuildingTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
-    public async Task When_the_index_is_complete_the_usage_the_tree_the_search_and_the_history_are_read_again()
+    public async Task When_the_index_is_complete_the_usage_the_search_and_the_history_are_read_again_and_the_tree_stays_as_it_is()
     {
         var gate = new ClosedIndexingGate();
         await using var service = await ServiceTestHost.StartAsync(services =>
@@ -54,6 +54,10 @@ public sealed class IndexBuildingTests : IDisposable
         Assert.True(await app.OnUi(() => app.Restore.Tree.IndexBuilding));
         Assert.True(await app.OnUi(() => search.IndexBuilding));
         Assert.True(await app.OnUi(() => app.Restore.History.IndexBuilding));
+        var tree = app.Restore.Tree;
+        await app.OnUi(() => tree.ToggleExpandedCommand.ExecuteAsync(tree.Rows.Single(r => r.Path == "Documents")));
+        await app.OnUi(() => tree.FocusedRow = tree.Rows.Single(r => r.Path == @"Documents\a.txt"));
+        var rowsBefore = await app.OnUi(() => tree.Rows.ToList());
 
         gate.Open();
 
@@ -65,7 +69,10 @@ public sealed class IndexBuildingTests : IDisposable
             "the app asks again once the index is complete");
         Assert.Equal([@"Documents\a.txt"], await app.OnUi(() => search.Results.Select(r => r.Path).ToList()));
         Assert.Single(await app.OnUi(() => app.Restore.History.Versions.ToList()));
-        Assert.Contains(await app.OnUi(() => app.Restore.Tree.Rows.Select(r => r.Path).ToList()), path => path == "Documents");
+
+        // The tree is not read again: the user stays where they were, with nothing taken away under them.
+        Assert.Equal(rowsBefore, await app.OnUi(() => tree.Rows.ToList()));
+        Assert.Equal(@"Documents\a.txt", await app.OnUi(() => tree.FocusedRow?.Path));
     }
 
     /// <summary>Waits for the empty repository's first measurement, so the backup's index request starts a new one.</summary>

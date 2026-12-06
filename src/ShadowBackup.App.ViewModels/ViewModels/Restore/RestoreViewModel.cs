@@ -281,8 +281,8 @@ public sealed partial class RestoreViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// A repository's index is complete: what was read more slowly while it was building (the tree, the history, the
-    /// search) is read again, now from the index and with the building note gone.
+    /// A repository's index is complete: the history and the search, which may have left out what was not indexed yet,
+    /// are read again, now from the index and with the building note gone; the tree only loses its note.
     /// </summary>
     private void OnLiveChanged(object? sender, ServiceEvent e)
     {
@@ -291,10 +291,7 @@ public sealed partial class RestoreViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Tree.IndexBuilding && Tree.Repository == index.RepositoryId)
-        {
-            _ = Tree.ShowAsync(index.RepositoryId, Tree.SnapshotId);
-        }
+        Tree.OnIndexComplete(index.RepositoryId);
 
         if (History.IndexBuilding && History.Repository == index.RepositoryId)
         {

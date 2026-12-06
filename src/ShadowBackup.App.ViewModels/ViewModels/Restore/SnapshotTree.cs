@@ -133,6 +133,19 @@ public sealed partial class SnapshotTree : ObservableObject
     }
 
     /// <summary>
+    /// <paramref name="repository"/>'s index is complete: the building note goes. Nothing is read again, since a browse
+    /// reads the same entries from the index as from the repository (ADR 0012): the open folders, the pages loaded, the
+    /// checks and the focus stay as they are.
+    /// </summary>
+    public void OnIndexComplete(string repository)
+    {
+        if (string.Equals(repository, Repository, StringComparison.Ordinal))
+        {
+            IndexBuilding = false;
+        }
+    }
+
+    /// <summary>
     /// Right arrow: opens a closed folder; on an open folder, moves to its first entry. Without a row, the focused one.
     /// </summary>
     [RelayCommand(AllowConcurrentExecutions = true)]

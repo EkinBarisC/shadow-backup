@@ -278,7 +278,7 @@ public sealed class RepositoryRegistrationTests
         try
         {
             await using var service = await ServiceTestHost.StartAsync();
-            var path = $@"\\127.0.0.1\{share}\repo";
+            var path = $@"\\{LoopbackShare.Servers.ServiceRegistration}\{share}\repo";
             await service.RepositoriesClient().AddAsync(
                 new AddRepositoryRequest
                 {
@@ -292,7 +292,10 @@ public sealed class RepositoryRegistrationTests
 
             // The stored account can no longer sign in: an unlock that gives no share credential must still use it, and
             // so be refused, rather than connect as the service's own account.
+            // Windows keeps a connection made before the account was disabled (the service holds the repository
+            // open): a restart closes it, so the unlock has to sign in again.
             account.Disable();
+            await service.RestartAsync();
             var refused = await Assert.ThrowsAsync<RpcException>(async () => await service.RepositoriesClient().AddAsync(
                 new AddRepositoryRequest { Path = path, Name = "nas", Password = Password }, cancellationToken: Ct));
 

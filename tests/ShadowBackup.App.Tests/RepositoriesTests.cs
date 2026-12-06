@@ -152,7 +152,7 @@ public sealed class RepositoriesTests : IDisposable
         {
             await using var service = await ServiceTestHost.StartAsync();
             await using var app = await TestApp.StartAsync(service);
-            var path = $@"\\127.0.0.1\{share}\repo";
+            var path = $@"\\{LoopbackShare.Servers.AppRepositories}\{share}\repo";
 
             var added = await AddAsync(app, form =>
             {

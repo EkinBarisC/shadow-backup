@@ -340,7 +340,7 @@ public sealed class SetupWizardTests : IDisposable
             await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
             await using var app = await TestApp.StartAsync(service);
             app.KnownFolders.Folders = [new(Folder("Documents", ("a.txt", "alpha")), false)];
-            var path = $@"\\127.0.0.1\{share}\pc";
+            var path = $@"\\{LoopbackShare.Servers.AppSetupWizard}\{share}\pc";
             var wizard = await OpenAsync(app);
 
             await app.OnUi(() =>

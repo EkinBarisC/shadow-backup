@@ -106,6 +106,44 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void No_text_in_the_app_is_clipped_where_it_could_wrap_or_grow()
+    {
+        AssertNone(file => XamlChecks.ClippedText(File.ReadAllText(file)), "Text that clips at a narrow width, in a long translation or at a large text size");
+    }
+
+    [Fact]
+    public void The_clipping_check_catches_text_that_cannot_wrap_or_grow()
+    {
+        const string Xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <StackPanel Width="680">
+                <StackPanel Orientation="Horizontal"><TextBlock TextWrapping="Wrap" Text="{x:Bind A}" /></StackPanel>
+                <StackPanel><TextBlock TextWrapping="Wrap" Text="{x:Bind B}" /></StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
+                  <Button Content="{x:Bind C}" />
+                  <TextBlock Grid.Column="1" Text="{x:Bind D}" />
+                  <TextBlock Grid.Column="2" Text="{x:Bind E}" />
+                </Grid>
+                <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind F}" />
+                <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind G}" ToolTipService.ToolTip="{x:Bind G}" />
+                <Button><Button.Flyout><Flyout><Grid Height="560" /></Flyout></Button.Flyout></Button>
+              </StackPanel>
+            </UserControl>
+            """;
+
+        Assert.Equal(
+            [
+                "line 2: <StackPanel>: a fixed size where its content goes (use MaxWidth and MaxHeight)",
+                "line 3: <TextBlock>: wraps inside a horizontal StackPanel, so it never wraps",
+                "line 9: <TextBlock>: in a grid column 100 wide",
+                "line 11: <TextBlock>: trimmed with no tooltip showing the whole text",
+                "line 13: <Grid>: a fixed size where its content goes (use MaxWidth and MaxHeight)",
+            ],
+            XamlChecks.ClippedText(Xaml));
+    }
+
+    [Fact]
     public void No_state_in_the_app_is_shown_by_colour_alone()
     {
         AssertNone(file => XamlChecks.ColourOnlyState(File.ReadAllText(file)), "State shown by colour alone (add text or an accessible name)");

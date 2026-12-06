@@ -64,27 +64,29 @@
                             <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
                         </StackPanel>
                         <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" Text="{x:Bind Destination, Mode=OneWay}" />
-                        <StackPanel Orientation="Horizontal" Spacing="24">
-                            <TextBlock Text="{x:Bind UsageText, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind LogicalText, Mode=OneWay}" />
-                        </StackPanel>
-                        <TextBlock Text="{x:Bind KeyText, Mode=OneWay}" />
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock TextWrapping="Wrap" Text="{x:Bind UsageText, Mode=OneWay}" />
+                        <TextBlock TextWrapping="Wrap" Text="{x:Bind LogicalText, Mode=OneWay}" />
+                        <TextBlock TextWrapping="Wrap" Text="{x:Bind KeyText, Mode=OneWay}" />
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock x:Uid="RepositoriesMaintenanceLabel" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind MaintenanceText, Mode=OneWay}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Grid.Column="1" Text="{x:Bind MaintenanceText, Mode=OneWay}" TextWrapping="Wrap" />
+                        </Grid>
+                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                             <Button x:Uid="RepositoriesVerifyButton" Command="{x:Bind Actions.VerifyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
                             <Button x:Uid="RepositoriesVerifyDataButton" Command="{x:Bind Actions.VerifyDataCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
                             <Button x:Uid="RepositoriesUnlockButton" Command="{x:Bind Actions.StartUnlockCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
                             <Button x:Uid="RepositoriesForgetKeyButton" Command="{x:Bind Actions.ForgetKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
                             <Button x:Uid="RepositoriesNewRecoveryKeyButton" Command="{x:Bind Actions.NewRecoveryKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        </local:WrapPanel>
+                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                             <Button x:Uid="RepositoriesChangePasswordButton" Command="{x:Bind Actions.StartChangePasswordCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
                             <Button x:Uid="RepositoriesMaintenanceButton" Command="{x:Bind Actions.EditMaintenanceCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
                             <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                        </StackPanel>
+                        </local:WrapPanel>
                         <ProgressBar x:Uid="RepositoryVerifyProgressBar" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
                         <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind VerifyResult, Mode=OneWay}" />
                         <ItemsControl ItemsSource="{x:Bind VerifyProblems}">

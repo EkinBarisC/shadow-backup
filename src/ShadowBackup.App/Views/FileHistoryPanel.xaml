@@ -10,13 +10,17 @@
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
 
-    <StackPanel Width="440" Spacing="8">
+    <StackPanel MinWidth="320" MaxWidth="440" Spacing="8">
         <TextBlock x:Uid="FileHistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
         <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Path, Mode=OneWay}" />
-        <StackPanel Orientation="Horizontal" Spacing="12">
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <ProgressRing x:Uid="FileHistoryLoadingRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.History.IsLoading, Mode=OneWay}" />
-            <TextBlock x:Uid="FileHistoryIndexBuilding" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.History.IndexBuilding, Mode=OneWay}" />
-        </StackPanel>
+            <TextBlock x:Uid="FileHistoryIndexBuilding" Grid.Column="1" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.History.IndexBuilding, Mode=OneWay}" />
+        </Grid>
         <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Error, Mode=OneWay}" />
         <ListView
             x:Name="VersionList"

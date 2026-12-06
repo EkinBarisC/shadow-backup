@@ -32,6 +32,12 @@
         <Button x:Uid="RestoreSearchOpenButton" Grid.Column="1" HorizontalAlignment="Right">
             <Button.Flyout>
                 <Flyout x:Name="SearchFlyout" Placement="BottomEdgeAlignedRight">
+                    <!-- Wider than a flyout's default (456), so the filters fit on fewer lines; it scrolls vertically. -->
+                    <Flyout.FlyoutPresenterStyle>
+                        <Style TargetType="FlyoutPresenter">
+                            <Setter Property="MaxWidth" Value="760" />
+                        </Style>
+                    </Flyout.FlyoutPresenterStyle>
                     <local:RestoreSearchPanel ResultOpened="OnSearchResultOpened" />
                 </Flyout>
             </Button.Flyout>
@@ -129,8 +135,8 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="100" />
-                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="Auto" MinWidth="100" />
+                                    <ColumnDefinition Width="Auto" MinWidth="160" />
                                 </Grid.ColumnDefinitions>
                                 <Button
                                     x:Uid="RestoreExpandButton"
@@ -152,7 +158,13 @@
                                     Tag="{x:Bind}"
                                     Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}"
                                     Click="OnCheckClick" />
-                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Name}" Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Text="{x:Bind Name}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTipService.ToolTip="{x:Bind Name}"
+                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
                                 <Button Grid.Column="2" Content="{x:Bind Name}" Tag="{x:Bind}" Visibility="{x:Bind IsMore}" Click="OnLoadMoreClick" />
                                 <TextBlock x:Uid="RestoreChangedMarker" Grid.Column="3" VerticalAlignment="Center" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind IsChanged}" />
                                 <TextBlock Grid.Column="4" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{x:Bind SizeText}" />
@@ -166,7 +178,7 @@
 
         <!-- How: where to, conflicts, permissions; progress and the summary. -->
         <StackPanel Grid.Row="3" Grid.Column="1" Spacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
                 <ToggleSwitch x:Uid="RestoreOriginalSwitch" IsOn="{x:Bind ViewModel.RestoreToOriginalLocation, Mode=TwoWay}" />
                 <TextBox
                     x:Uid="RestoreTargetBox"
@@ -174,19 +186,19 @@
                     IsEnabled="{x:Bind local:RestorePage.Not(ViewModel.RestoreToOriginalLocation), Mode=OneWay}"
                     Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <Button x:Uid="RestoreBrowseButton" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.PickTargetFolderCommand}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            </local:WrapPanel>
+            <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
                 <ComboBox x:Name="ConflictBox" x:Uid="RestoreConflictBox" ItemsSource="{x:Bind ViewModel.ConflictChoices}" SelectionChanged="OnConflictChanged" />
                 <ToggleSwitch
                     x:Uid="RestorePermissionsSwitch"
                     Visibility="{x:Bind ViewModel.CanRestoreSecurityDescriptors, Mode=OneWay}"
                     IsOn="{x:Bind ViewModel.RestoreSecurityDescriptors, Mode=TwoWay}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            </local:WrapPanel>
+            <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                 <Button x:Uid="RestoreButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.RestoreCommand}" />
                 <Button x:Uid="RestoreCancelButton" Command="{x:Bind ViewModel.CancelRestoreCommand}" />
                 <Button x:Uid="RestoreOpenFolderButton" Command="{x:Bind ViewModel.OpenRestoredFolderCommand}" />
-            </StackPanel>
+            </local:WrapPanel>
             <ProgressBar x:Uid="RestoreProgressBar" Maximum="1" Value="{x:Bind ViewModel.Progress, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsRestoring, Mode=OneWay}" />
             <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
             <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />

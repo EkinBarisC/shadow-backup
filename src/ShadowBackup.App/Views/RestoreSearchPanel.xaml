@@ -10,13 +10,16 @@
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
 
-    <Grid Width="680" Height="560" RowSpacing="8">
+    <!--
+      Sized to its content up to MaxWidth: the filters wrap onto more lines when they do not fit (a long translation, a
+      large text size), and the flyout scrolls vertically.
+    -->
+    <Grid MinWidth="360" MaxWidth="720" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Grid ColumnSpacing="8">
@@ -44,58 +47,50 @@
                 Command="{x:Bind ViewModel.CancelCommand}" />
         </Grid>
 
-        <Grid Grid.Row="1" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <local:WrapPanel Grid.Row="1" HorizontalSpacing="8" VerticalSpacing="8">
             <ComboBox
                 x:Name="RepositoryBox"
                 x:Uid="RestoreSearchRepositoryBox"
-                HorizontalAlignment="Stretch"
+                MinWidth="200"
                 ItemsSource="{x:Bind ViewModel.RepositoryChoices}"
                 SelectionChanged="OnRepositoryChanged" />
             <ComboBox
                 x:Name="PlanBox"
                 x:Uid="RestoreSearchPlanBox"
-                Grid.Column="1"
-                HorizontalAlignment="Stretch"
+                MinWidth="200"
                 ItemsSource="{x:Bind ViewModel.PlanChoices}"
                 SelectionChanged="OnPlanChanged" />
             <ComboBox
                 x:Name="TypeBox"
                 x:Uid="RestoreSearchTypeBox"
-                Grid.Column="2"
-                HorizontalAlignment="Stretch"
+                MinWidth="200"
                 ItemsSource="{x:Bind ViewModel.TypeChoices}"
                 SelectionChanged="OnTypeChanged" />
-        </Grid>
+            <TextBox x:Uid="RestoreSearchFolderBox" MinWidth="240" Text="{x:Bind ViewModel.Folder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <CalendarDatePicker x:Uid="RestoreSearchFromPicker" DateChanged="OnFromChanged" />
+            <CalendarDatePicker x:Uid="RestoreSearchToPicker" DateChanged="OnToChanged" />
+        </local:WrapPanel>
 
-        <Grid Grid.Row="2" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox x:Uid="RestoreSearchFolderBox" Text="{x:Bind ViewModel.Folder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <CalendarDatePicker x:Uid="RestoreSearchFromPicker" Grid.Column="1" DateChanged="OnFromChanged" />
-            <CalendarDatePicker x:Uid="RestoreSearchToPicker" Grid.Column="2" DateChanged="OnToChanged" />
-        </Grid>
-
-        <StackPanel Grid.Row="3" Spacing="4">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+        <StackPanel Grid.Row="2" Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <ProgressRing x:Uid="RestoreSearchProgressRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
-                <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
-                <TextBlock x:Uid="RestoreSearchIndexBuilding" Visibility="{x:Bind ViewModel.IndexBuilding, Mode=OneWay}" />
-            </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+                    <TextBlock x:Uid="RestoreSearchIndexBuilding" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.IndexBuilding, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
             <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Unavailable, Mode=OneWay}" />
             <TextBlock local:Live.Region="Assertive" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
         </StackPanel>
 
         <ListView
             x:Uid="RestoreSearchResults"
-            Grid.Row="4"
+            Grid.Row="3"
+            MaxHeight="400"
             ItemsSource="{x:Bind ViewModel.Results}"
             SelectionMode="None"
             IsItemClickEnabled="True"
@@ -109,7 +104,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" />
-                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Folder}" />
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Folder}" />
                             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind SnapshotsText}" />
                             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind RepositoryName}" />
                         </StackPanel>

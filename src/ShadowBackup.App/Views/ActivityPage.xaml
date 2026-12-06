@@ -20,8 +20,8 @@
 
         <TextBlock x:Uid="ActivityTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
 
-        <!-- Filters -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
+        <!-- Filters, wrapping onto more lines when the window (or the list, beside a run's details) is narrow. -->
+        <local:WrapPanel Grid.Row="1" HorizontalSpacing="12" VerticalSpacing="8">
             <ComboBox
                 x:Name="PlanFilter"
                 x:Uid="ActivityPlanFilter"
@@ -58,7 +58,7 @@
             <CalendarDatePicker x:Uid="ActivityToDate" Date="{x:Bind ViewModel.ToDate, Mode=TwoWay}" />
             <Button x:Uid="ActivityClearFiltersButton" VerticalAlignment="Bottom" Click="OnClearFilters" />
             <Button x:Uid="ActivityRefreshButton" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.RefreshCommand}" />
-        </StackPanel>
+        </local:WrapPanel>
 
         <TextBlock
             Grid.Row="2"
@@ -112,12 +112,12 @@
             </Grid.RowDefinitions>
 
             <StackPanel Grid.Row="0" Spacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="12">
+                <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="4">
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Details.Run.Kind, Mode=OneWay, FallbackValue=''}" />
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Details.Run.Outcome, Mode=OneWay, FallbackValue=''}" />
                     <Button x:Uid="RunDetailsCloseButton" Click="OnCloseDetails" />
-                </StackPanel>
-                <TextBlock local:Live.Region="Polite" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
+                </local:WrapPanel>
+                <TextBlock local:Live.Region="Polite" IsTextSelectionEnabled="True" TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.Run.Explanation, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock local:Live.Region="Assertive"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
@@ -130,14 +130,14 @@
             <StackPanel Grid.Row="1" Spacing="4" Visibility="{x:Bind ViewModel.Details.IsRunning, Mode=OneWay, FallbackValue=Collapsed}">
                 <ProgressBar x:Uid="RunDetailsProgressBar" IsIndeterminate="True" />
                 <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.Details.Progress, Mode=OneWay, FallbackValue=''}" />
-                <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" ToolTipService.ToolTip="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" />
             </StackPanel>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
+            <local:WrapPanel Grid.Row="2" HorizontalSpacing="12" VerticalSpacing="8">
                 <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.Details.WarningCount, Mode=OneWay, FallbackValue=''}" />
                 <Button x:Uid="RunDetailsCopyButton" Command="{x:Bind ViewModel.Details.CopyWarningsCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                 <Button x:Uid="RunDetailsExportButton" Command="{x:Bind ViewModel.Details.ExportWarningsCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-            </StackPanel>
+            </local:WrapPanel>
 
             <StackPanel Grid.Row="3" Spacing="4">
                 <TextBox x:Uid="RunDetailsSearch" Text="{x:Bind ViewModel.Details.WarningSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}" />

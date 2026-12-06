@@ -193,7 +193,7 @@
                             <TextBlock Text="{x:Bind ViewModel.FilesText, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind ViewModel.BytesText, Mode=OneWay}" />
                         </StackPanel>
-                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
+                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
                         <TextBlock
                             local:Live.Region="Assertive"
                             Style="{StaticResource BodyStrongTextBlockStyle}"

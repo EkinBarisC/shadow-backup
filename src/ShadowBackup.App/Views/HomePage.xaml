@@ -53,7 +53,7 @@
                                         <TextBlock Text="{x:Bind BytesText, Mode=OneWay}" />
                                         <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" />
                                     </StackPanel>
-                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind CurrentPath, Mode=OneWay}" />
+                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind CurrentPath, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}" />
                                     <ProgressBar x:Uid="HomeRunProgressBar" IsIndeterminate="True" />
                                 </StackPanel>
                                 <Button

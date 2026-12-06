@@ -209,6 +209,62 @@ internal static class XamlChecks
         }
     }
 
+    /// <summary>
+    /// What clips text instead of letting it wrap or grow, as "line: element: reason":
+    /// <list type="bullet">
+    /// <item>a wrapping text block in a horizontal stack panel (which gives it all the width it wants, so it never wraps);</item>
+    /// <item>a text block in a grid column of fixed width (use <c>Auto</c> with a <c>MinWidth</c>, so it grows with the text size);</item>
+    /// <item>text that is cut short (<c>TextTrimming</c>) with no tooltip to read it whole;</item>
+    /// <item>a fixed <c>Width</c> or <c>Height</c> on a user control's root or a flyout's content (use <c>MaxWidth</c>/<c>MaxHeight</c>).</item>
+    /// </list>
+    /// </summary>
+    public static IEnumerable<string> ClippedText(string xaml)
+    {
+        var document = Parse(xaml);
+        foreach (var element in document.Descendants())
+        {
+            var name = element.Name.LocalName;
+            if (name == "TextBlock" && (string?)element.Attribute("TextWrapping") is "Wrap" or "WrapWholeWords"
+                && element.Parent is { Name.LocalName: "StackPanel" } stack && (string?)stack.Attribute("Orientation") == "Horizontal")
+            {
+                yield return $"{Describe(element)}: wraps inside a horizontal StackPanel, so it never wraps";
+            }
+
+            if (name == "TextBlock" && FixedColumnWidth(element) is { } width)
+            {
+                yield return $"{Describe(element)}: in a grid column {width} wide";
+            }
+
+            if (name == "TextBlock" && (string?)element.Attribute("TextTrimming") is { } trimming && trimming != "None"
+                && element.Attribute("ToolTipService.ToolTip") is null)
+            {
+                yield return $"{Describe(element)}: trimmed with no tooltip showing the whole text";
+            }
+
+            var isRoot = element.Parent is { } parent && (parent == document.Root && parent.Name.LocalName == "UserControl" || parent.Name.LocalName == "Flyout");
+            if (isRoot && (IsFixedSize(element.Attribute("Width")) || IsFixedSize(element.Attribute("Height"))))
+            {
+                yield return $"{Describe(element)}: a fixed size where its content goes (use MaxWidth and MaxHeight)";
+            }
+        }
+    }
+
+    /// <summary>The fixed width of the grid column <paramref name="element"/> sits in, if it does (and spans no other).</summary>
+    private static string? FixedColumnWidth(XElement element)
+    {
+        if (element.Parent is not { Name.LocalName: "Grid" } grid || (int.TryParse((string?)element.Attribute("Grid.ColumnSpan"), out var span) && span > 1))
+        {
+            return null;
+        }
+
+        var columns = grid.Elements().Where(child => child.Name.LocalName == "Grid.ColumnDefinitions").SelectMany(child => child.Elements()).ToList();
+        var index = int.TryParse((string?)element.Attribute("Grid.Column"), out var column) ? column : 0;
+        return index < columns.Count && IsFixedSize(columns[index].Attribute("Width")) ? (string)columns[index].Attribute("Width")! : null;
+    }
+
+    private static bool IsFixedSize(XAttribute? size) =>
+        size is not null && double.TryParse(size.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+
     /// <summary>The <c>local:Live.Region</c> attribute of <paramref name="element"/>, if any.</summary>
     private static XAttribute? LiveRegion(XElement element) =>
         element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Live.Region" && attribute.Name.NamespaceName == AppViewsNamespace);

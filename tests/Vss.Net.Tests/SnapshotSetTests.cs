@@ -49,7 +49,7 @@ public sealed class SnapshotSetTests : IDisposable
         Assert.NotEqual(Guid.Empty, set.Id);
         Assert.StartsWith(@"\\?\Volume{", snapshot.VolumeName, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(@"\\?\GLOBALROOT\Device\", snapshot.DeviceObject, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(snapshot.DeviceObject + file[volumeRoot.Length..], set.MapPath(file), ignoreCase: true);
+        Assert.Equal(snapshot.DeviceObject + @"\" + file[volumeRoot.Length..], set.MapPath(file), ignoreCase: true);
         Assert.True(set.TryMapPath(file, out var mapped));
         Assert.Equal(set.MapPath(file), mapped);
     }

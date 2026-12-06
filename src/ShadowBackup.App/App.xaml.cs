@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -24,6 +25,7 @@ public partial class App : Application
 {
     private readonly AppLaunch _launch = Program.Launch;
     private IHost? _host;
+    private IDisposable? _crashLog;
     private MainWindow? _window;
     private IServiceScope? _windowScope;
     private ShellViewModel? _shell;
@@ -35,6 +37,7 @@ public partial class App : Application
         // Every x:Uid reads through the app's resources, so a language switch reaches new XAML.
         ResourceManagerRequested += (_, e) => e.CustomResourceManager = Program.Resources;
         InitializeComponent();
+        UnhandledException += OnUnhandledException;
         if (_launch.HasTray)
         {
             // The tray app lives on without a window; it ends from the tray's "Exit".
@@ -50,6 +53,7 @@ public partial class App : Application
         _host = AppHost.Build(Program.Resources);
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         var services = _host.Services;
+        _crashLog = CrashLog.Watch(services.GetRequiredService<ILogger<App>>());
 
         // Resolved on the UI thread: the session raises its changes here, and notifications dispatch clicks here.
         _ = services.GetRequiredService<INotifications>();
@@ -119,6 +123,18 @@ public partial class App : Application
         _ = services.GetRequiredService<IdleReporter>();
     }
 
+    /// <summary>
+    /// Logs an exception the UI thread did not handle, and leaves it unhandled: the app ends as it would have, and the
+    /// log says why.
+    /// </summary>
+    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        if (_host?.Services.GetService<ILogger<App>>() is { } logger)
+        {
+            CrashLog.Unhandled(logger, e.Exception, "XAML");
+        }
+    }
+
     /// <summary>Closing the tray app's window hides it: the app stays in the tray.</summary>
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
@@ -180,6 +196,8 @@ public partial class App : Application
         Program.Redirected.Detach();
         _windowScope?.Dispose();
         _windowScope = null;
+        _crashLog?.Dispose();
+        _crashLog = null;
         // Disposing the host disposes the tray icon, the toasts and the notification registration.
         await host.Services.GetRequiredService<ServiceSession>().DisposeAsync();
         host.Dispose();

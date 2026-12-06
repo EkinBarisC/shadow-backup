@@ -31,7 +31,8 @@ internal sealed class LocalTestAccount : IDisposable
     public static LocalTestAccount Create()
     {
         var name = $"sbtest{RandomNumberGenerator.GetHexString(8, lowercase: true)}";
-        var password = $"Aa1!{RandomNumberGenerator.GetHexString(24)}";
+        // 14 characters at most: for a longer password "net user" asks a yes/no question, in the language of Windows.
+        var password = $"Aa1!{RandomNumberGenerator.GetHexString(10)}";
         Net("user", name, password, "/add", "/comment:Shadow Backup test account (safe to delete)");
         try
         {
@@ -67,9 +68,7 @@ internal sealed class LocalTestAccount : IDisposable
 
         using var process = Process.Start(start)!;
 
-        // "net user" asks whether to keep a password longer than 14 characters and waits for an answer: it gets "Y"
-        // here rather than the console's input, which a run from a console never answers.
-        process.StandardInput.WriteLine("Y");
+        // Never the console's input: a question from net would wait on it for good; with no input it fails instead.
         process.StandardInput.Close();
         var error = process.StandardError.ReadToEnd();
         process.StandardOutput.ReadToEnd();

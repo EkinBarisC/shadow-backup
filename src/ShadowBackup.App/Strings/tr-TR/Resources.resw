@@ -432,6 +432,12 @@
   <data name="RestoreOriginalSwitch.Header" xml:space="preserve">
     <value>Özgün konumuna geri yükle</value>
   </data>
+  <data name="RestoreOriginalSwitch.OnContent" xml:space="preserve">
+    <value>Açık</value>
+  </data>
+  <data name="RestoreOriginalSwitch.OffContent" xml:space="preserve">
+    <value>Kapalı</value>
+  </data>
   <data name="RestoreTargetBox.Header" xml:space="preserve">
     <value>Ya da bu klasöre geri yükle</value>
   </data>
@@ -443,6 +449,12 @@
   </data>
   <data name="RestorePermissionsSwitch.Header" xml:space="preserve">
     <value>İzinleri geri yükle (sahip ve erişim kuralları)</value>
+  </data>
+  <data name="RestorePermissionsSwitch.OnContent" xml:space="preserve">
+    <value>Açık</value>
+  </data>
+  <data name="RestorePermissionsSwitch.OffContent" xml:space="preserve">
+    <value>Kapalı</value>
   </data>
   <data name="RestoreButton.Content" xml:space="preserve">
     <value>Seçilenleri geri yükle</value>
@@ -585,8 +597,14 @@
   <data name="RestoreSearchFromPicker.Header" xml:space="preserve">
     <value>Başlangıç</value>
   </data>
+  <data name="RestoreSearchFromPicker.PlaceholderText" xml:space="preserve">
+    <value>Bir tarih seçin</value>
+  </data>
   <data name="RestoreSearchToPicker.Header" xml:space="preserve">
     <value>Bitiş</value>
+  </data>
+  <data name="RestoreSearchToPicker.PlaceholderText" xml:space="preserve">
+    <value>Bir tarih seçin</value>
   </data>
   <data name="RestoreSearchIndexBuilding.Text" xml:space="preserve">
     <value>Bazı anlık görüntüler hâlâ dizinleniyor, bu yüzden arama daha yavaş.</value>
@@ -841,8 +859,14 @@
   <data name="ActivityFromDate.Header" xml:space="preserve">
     <value>Başlangıç</value>
   </data>
+  <data name="ActivityFromDate.PlaceholderText" xml:space="preserve">
+    <value>Bir tarih seçin</value>
+  </data>
   <data name="ActivityToDate.Header" xml:space="preserve">
     <value>Bitiş</value>
+  </data>
+  <data name="ActivityToDate.PlaceholderText" xml:space="preserve">
+    <value>Bir tarih seçin</value>
   </data>
   <data name="ActivityClearFiltersButton.Content" xml:space="preserve">
     <value>Filtreleri temizle</value>
@@ -1592,6 +1616,12 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="StartAtSignInSwitch.Header" xml:space="preserve">
     <value>Oturum açtığımda Shadow Backup'ı bildirim alanında başlat</value>
+  </data>
+  <data name="StartAtSignInSwitch.OnContent" xml:space="preserve">
+    <value>Açık</value>
+  </data>
+  <data name="StartAtSignInSwitch.OffContent" xml:space="preserve">
+    <value>Kapalı</value>
   </data>
   <data name="NotifyRunProblemsCheckBox.Content" xml:space="preserve">
     <value>Bir yedekleme ya da başka bir çalıştırma başarısız olduğunda, uyarılarla tamamlandığında ya da yarıda kesildiğinde</value>

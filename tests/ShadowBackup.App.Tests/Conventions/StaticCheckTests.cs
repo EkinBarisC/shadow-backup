@@ -77,6 +77,35 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void No_control_in_the_app_shows_WinUIs_built_in_English_text()
+    {
+        AssertNone(file => XamlChecks.BuiltInEnglishText(File.ReadAllText(file), English), "Controls showing WinUI's own English text (set it through x:Uid)");
+    }
+
+    [Fact]
+    public void The_built_in_text_check_wants_toggle_switches_and_date_pickers_to_say_their_text_in_the_apps_language()
+    {
+        var resources = new Dictionary<string, string>
+        {
+            ["Startup.Header"] = "Start at sign-in",
+            ["Startup.OnContent"] = "On",
+            ["Startup.OffContent"] = "Off",
+            ["From.Header"] = "From",
+            ["To.PlaceholderText"] = "Select a date",
+        };
+        const string Xaml = """
+            <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ToggleSwitch x:Uid="Startup" />
+              <ToggleSwitch Header="{x:Bind Label}" OnContent="{x:Bind On}" />
+              <CalendarDatePicker x:Uid="From" />
+              <CalendarDatePicker x:Uid="To" />
+            </StackPanel>
+            """;
+
+        Assert.Equal(["line 3: <ToggleSwitch>.OffContent", "line 4: <CalendarDatePicker>.PlaceholderText"], XamlChecks.BuiltInEnglishText(Xaml, resources));
+    }
+
+    [Fact]
     public void No_state_in_the_app_is_shown_by_colour_alone()
     {
         AssertNone(file => XamlChecks.ColourOnlyState(File.ReadAllText(file)), "State shown by colour alone (add text or an accessible name)");

@@ -441,6 +441,12 @@
   <data name="RestoreOriginalSwitch.Header" xml:space="preserve">
     <value>Restore to the original location</value>
   </data>
+  <data name="RestoreOriginalSwitch.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="RestoreOriginalSwitch.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
   <data name="RestoreTargetBox.Header" xml:space="preserve">
     <value>Or restore into this folder</value>
   </data>
@@ -452,6 +458,12 @@
   </data>
   <data name="RestorePermissionsSwitch.Header" xml:space="preserve">
     <value>Restore permissions (owner and access rules)</value>
+  </data>
+  <data name="RestorePermissionsSwitch.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="RestorePermissionsSwitch.OffContent" xml:space="preserve">
+    <value>Off</value>
   </data>
   <data name="RestoreButton.Content" xml:space="preserve">
     <value>Restore selected</value>
@@ -615,8 +627,14 @@
   <data name="RestoreSearchFromPicker.Header" xml:space="preserve">
     <value>From</value>
   </data>
+  <data name="RestoreSearchFromPicker.PlaceholderText" xml:space="preserve">
+    <value>Select a date</value>
+  </data>
   <data name="RestoreSearchToPicker.Header" xml:space="preserve">
     <value>To</value>
+  </data>
+  <data name="RestoreSearchToPicker.PlaceholderText" xml:space="preserve">
+    <value>Select a date</value>
   </data>
   <data name="RestoreSearchIndexBuilding.Text" xml:space="preserve">
     <value>Some snapshots are still being indexed, so the search is slower.</value>
@@ -871,8 +889,14 @@
   <data name="ActivityFromDate.Header" xml:space="preserve">
     <value>From</value>
   </data>
+  <data name="ActivityFromDate.PlaceholderText" xml:space="preserve">
+    <value>Select a date</value>
+  </data>
   <data name="ActivityToDate.Header" xml:space="preserve">
     <value>To</value>
+  </data>
+  <data name="ActivityToDate.PlaceholderText" xml:space="preserve">
+    <value>Select a date</value>
   </data>
   <data name="ActivityClearFiltersButton.Content" xml:space="preserve">
     <value>Clear filters</value>
@@ -1622,6 +1646,12 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="StartAtSignInSwitch.Header" xml:space="preserve">
     <value>Start Shadow Backup in the notification area when I sign in</value>
+  </data>
+  <data name="StartAtSignInSwitch.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="StartAtSignInSwitch.OffContent" xml:space="preserve">
+    <value>Off</value>
   </data>
   <data name="NotifyRunProblemsCheckBox.Content" xml:space="preserve">
     <value>When a backup or other run fails, completes with warnings or is interrupted</value>

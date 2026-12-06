@@ -172,6 +172,43 @@ internal static class XamlChecks
         }
     }
 
+    /// <summary>
+    /// The properties whose default WinUI fills with its own English text (a toggle switch's "On" and "Off", a date
+    /// picker's "select a date"), so the app sets them from its resources.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> BuiltInTextProperties = new(StringComparer.Ordinal)
+    {
+        ["ToggleSwitch"] = ["OnContent", "OffContent"],
+        ["CalendarDatePicker"] = ["PlaceholderText"],
+        ["DatePicker"] = ["PlaceholderText"],
+    };
+
+    /// <summary>
+    /// Controls that would show WinUI's built-in English text, as "line: element.Property": every toggle switch sets
+    /// <c>OnContent</c> and <c>OffContent</c>, every date picker <c>PlaceholderText</c>, directly or through its
+    /// <c>x:Uid</c>'s resources.
+    /// </summary>
+    public static IEnumerable<string> BuiltInEnglishText(string xaml, IReadOnlyDictionary<string, string> resources)
+    {
+        foreach (var element in Parse(xaml).Descendants())
+        {
+            if (!BuiltInTextProperties.TryGetValue(element.Name.LocalName, out var properties))
+            {
+                continue;
+            }
+
+            var uid = (string?)element.Attribute(Xaml + "Uid");
+            foreach (var property in properties)
+            {
+                var set = element.Attribute(property) is not null || (uid is not null && resources.ContainsKey($"{uid}.{property}"));
+                if (!set)
+                {
+                    yield return $"{Describe(element)}.{property}";
+                }
+            }
+        }
+    }
+
     /// <summary>The <c>local:Live.Region</c> attribute of <paramref name="element"/>, if any.</summary>
     private static XAttribute? LiveRegion(XElement element) =>
         element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Live.Region" && attribute.Name.NamespaceName == AppViewsNamespace);

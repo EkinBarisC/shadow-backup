@@ -19,21 +19,23 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <TextBlock x:Uid="SettingsVersionLabel" Grid.Row="0" Grid.Column="0" />
                 <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.ServiceVersion, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsStatusLabel" Grid.Row="1" Grid.Column="0" />
-                <TextBlock local:Live.Region="Polite" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
-                <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceGuidance, Mode=OneWay}" />
+                <!-- The status, and what to do about it below (only when there is something to do). -->
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
+                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceGuidance, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasServiceGuidance, Mode=OneWay}" />
+                </StackPanel>
 
-                <TextBlock x:Uid="SettingsActivityLabel" Grid.Row="3" Grid.Column="0" />
-                <TextBlock local:Live.Region="Polite" Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.ActivitySummary, Mode=OneWay}" />
+                <TextBlock x:Uid="SettingsActivityLabel" Grid.Row="2" Grid.Column="0" />
+                <TextBlock local:Live.Region="Polite" Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.ActivitySummary, Mode=OneWay}" />
 
-                <TextBlock x:Uid="SettingsRoleLabel" Grid.Row="4" Grid.Column="0" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
+                <TextBlock x:Uid="SettingsRoleLabel" Grid.Row="3" Grid.Column="0" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
 
             <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />

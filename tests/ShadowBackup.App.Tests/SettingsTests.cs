@@ -17,6 +17,7 @@ public sealed class SettingsTests
         Assert.Equal("0.1.0", await app.OnUi(() => app.Settings.ServiceVersion));
         Assert.Equal("Connected", await app.OnUi(() => app.Settings.ServiceStatus));
         Assert.Equal("Nothing is running", await app.OnUi(() => app.Settings.ActivitySummary));
+        Assert.False(await app.OnUi(() => app.Settings.HasServiceGuidance), "Connected: no guidance, so its row takes no room.");
 
         // Each CI leg asserts its own role: elevated, the caller is an administrator to the service; standard, it is not.
         Assert.Equal(Elevation.IsElevated, await app.OnUi(() => app.Settings.IsAdministrator));
@@ -38,6 +39,7 @@ public sealed class SettingsTests
         Assert.Equal("Unknown", await app.OnUi(() => app.Settings.ServiceVersion));
         Assert.Equal("The Shadow Backup service is not running", await app.OnUi(() => app.Settings.ServiceStatus));
         Assert.Null(await app.OnUi(() => app.Settings.IsAdministrator));
+        Assert.True(await app.OnUi(() => app.Settings.HasServiceGuidance));
     }
 
     [Fact]

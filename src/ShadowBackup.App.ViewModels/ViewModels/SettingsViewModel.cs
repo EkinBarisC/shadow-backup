@@ -184,7 +184,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>What to do about the connection's state; empty when connected.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasServiceGuidance))]
     public partial string ServiceGuidance { get; private set; } = string.Empty;
+
+    /// <summary>Whether there is guidance to show (its row takes no room otherwise).</summary>
+    public bool HasServiceGuidance => ServiceGuidance.Length > 0;
 
     /// <summary>How many of this user's runs (all runs, for an administrator) are in progress, in words.</summary>
     [ObservableProperty]

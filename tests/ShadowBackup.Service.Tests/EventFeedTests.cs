@@ -101,7 +101,9 @@ public sealed class EventFeedTests : IDisposable
         using var feed = EventFeed.Watch(service.CreateChannel());
         await feed.NextAsync();
 
-        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        // Held for writing, as the other locked-file tests do: an elevated run reads a file that is only held for
+        // reading, even with no sharing.
+        using (File.Open(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var result = await service.Cli().RunAsync("plan", "run", "Docs");
             Assert.Equal(ExitCode.CompletedWithWarnings, result.ExitCode);

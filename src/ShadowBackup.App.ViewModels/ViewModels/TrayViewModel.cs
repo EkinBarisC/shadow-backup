@@ -14,7 +14,7 @@ namespace ShadowBackup.App.ViewModels;
 /// whether a run is in progress; the menu backs up all of the user's plans now, pauses all of them for an hour or until
 /// tomorrow and resumes them, opens the window, and shows the last backup's outcome. "Pause all" is remembered in the
 /// app's settings, so the plans resume on time even when the app restarted meanwhile (and at its next start when it was
-/// not running then).
+/// not running then). Its text follows a language switch at once.
 /// </summary>
 /// <remarks>Only the tray app has one: an elevated instance runs window-only.</remarks>
 public sealed class TrayViewModel : IDisposable
@@ -25,12 +25,13 @@ public sealed class TrayViewModel : IDisposable
     private readonly HomeViewModel _home;
     private readonly IAppSettingsStore _settings;
     private readonly TimeProvider _time;
+    private readonly ILanguageSwitch _language;
     private readonly SynchronizationContext? _ui;
     private ITimer? _resumeTimer;
     private string? _shown;
     private Task _pausing = Task.CompletedTask;
 
-    public TrayViewModel(ServiceSession session, IStrings strings, ITrayShell tray, HomeViewModel home, IAppSettingsStore settings, TimeProvider time)
+    public TrayViewModel(ServiceSession session, IStrings strings, ITrayShell tray, HomeViewModel home, IAppSettingsStore settings, TimeProvider time, ILanguageSwitch language)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
@@ -38,16 +39,19 @@ public sealed class TrayViewModel : IDisposable
         ArgumentNullException.ThrowIfNull(home);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(language);
         _session = session;
         _strings = strings;
         _tray = tray;
         _home = home;
         _settings = settings;
         _time = time;
+        _language = language;
         _ui = SynchronizationContext.Current;
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnChanged;
         _home.PropertyChanged += OnChanged;
+        _language.Switched += OnLanguageSwitched;
         ScheduleResume();
         Refresh();
     }
@@ -66,6 +70,7 @@ public sealed class TrayViewModel : IDisposable
         _session.Live.Changed -= OnLiveChanged;
         _session.PropertyChanged -= OnChanged;
         _home.PropertyChanged -= OnChanged;
+        _language.Switched -= OnLanguageSwitched;
         _resumeTimer?.Dispose();
     }
 
@@ -221,6 +226,8 @@ public sealed class TrayViewModel : IDisposable
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
+
+    private void OnLanguageSwitched(object? sender, EventArgs e) => Refresh();
 
     private List<PlanInfo> MyPlans() => [.. _session.Live.Plans.Values.Where(plan => CurrentUser.Owns(plan.OwnerSid))];
 

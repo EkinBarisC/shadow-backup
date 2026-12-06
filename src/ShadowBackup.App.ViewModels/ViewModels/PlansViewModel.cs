@@ -18,7 +18,7 @@ namespace ShadowBackup.App.ViewModels;
 /// The list follows the service's event feed (<see cref="ServiceSession.Live"/>): plans created, changed, paused or
 /// deleted elsewhere, and each plan's backups starting and ending, show without a refresh.
 /// </summary>
-public sealed partial class PlansViewModel : ObservableObject
+public sealed partial class PlansViewModel : ObservableObject, IDisposable
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
@@ -40,6 +40,13 @@ public sealed partial class PlansViewModel : ObservableObject
         _confirmations = confirmations;
         _session.PropertyChanged += OnSessionChanged;
         _session.Live.Changed += OnLiveChanged;
+    }
+
+    /// <summary>Stops following the session: the window that showed this ViewModel was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.PropertyChanged -= OnSessionChanged;
+        _session.Live.Changed -= OnLiveChanged;
     }
 
     /// <summary>The plans the user may see, by name.</summary>

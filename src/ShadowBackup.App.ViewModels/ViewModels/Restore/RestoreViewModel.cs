@@ -17,7 +17,7 @@ namespace ShadowBackup.App.ViewModels;
 /// flattened tree and restore what is checked there. The service decides what the caller may see:
 /// a standard user's timeline holds only their own snapshots (ADR 0008).
 /// </summary>
-public sealed partial class RestoreViewModel : ObservableObject
+public sealed partial class RestoreViewModel : ObservableObject, IDisposable
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
@@ -57,6 +57,13 @@ public sealed partial class RestoreViewModel : ObservableObject
         {
             RefreshCommand.Execute(null);
         }
+    }
+
+    /// <summary>Stops following the session: the window that showed this ViewModel was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.PropertyChanged -= OnSessionChanged;
+        _session.Live.Changed -= OnLiveChanged;
     }
 
     /// <summary>The selected snapshot, as a flattened tree; what is checked there is what a restore restores.</summary>

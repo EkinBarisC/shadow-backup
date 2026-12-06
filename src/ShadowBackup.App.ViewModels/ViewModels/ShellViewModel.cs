@@ -15,10 +15,11 @@ public sealed record NavigationItem(PageKind Page, string Title);
 /// The window's shell: the navigation between screens, the connection banner (what is wrong with the connection to the
 /// service and what to do about it), and toast activations, which open the screen a toast is about.
 /// </summary>
-public sealed partial class ShellViewModel : ObservableObject
+public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
+    private readonly INotifications _notifications;
     private readonly ActivityViewModel? _activity;
 
     public ShellViewModel(ServiceSession session, IStrings strings, INotifications notifications, SettingsViewModel settings, ActivityViewModel? activity = null)
@@ -28,12 +29,20 @@ public sealed partial class ShellViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(notifications);
         _session = session;
         _strings = strings;
+        _notifications = notifications;
         _activity = activity;
         Settings = settings;
         Pages = [.. Enum.GetValues<PageKind>().Select(page => new NavigationItem(page, strings.Text($"Navigation_{page}")))];
         _session.PropertyChanged += OnSessionChanged;
-        notifications.Activated += (_, e) => Activate(e.Activation);
+        _notifications.Activated += OnToastActivated;
         Refresh();
+    }
+
+    /// <summary>Stops following the session and toast clicks: the window was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.PropertyChanged -= OnSessionChanged;
+        _notifications.Activated -= OnToastActivated;
     }
 
     public SettingsViewModel Settings { get; }
@@ -83,6 +92,8 @@ public sealed partial class ShellViewModel : ObservableObject
             _ = _activity.OpenRunAsync(runId);
         }
     }
+
+    private void OnToastActivated(object? sender, ToastActivatedEventArgs e) => Activate(e.Activation);
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
 

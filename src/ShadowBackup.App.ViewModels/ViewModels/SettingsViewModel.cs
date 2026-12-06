@@ -14,26 +14,28 @@ namespace ShadowBackup.App.ViewModels;
 /// language, which toasts the user wants, starting at sign-in, and a test toast that proves a click on a notification
 /// reaches the app.
 /// </summary>
-public sealed partial class SettingsViewModel : ObservableObject
+public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly INotifications _notifications;
     private readonly IAppSettingsStore _settings;
     private readonly IStartAtSignIn _startAtSignIn;
-    private readonly string? _startLanguage;
+    private readonly ILanguageSwitch _language;
     private bool _loading;
 
-    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, IStartAtSignIn startAtSignIn)
+    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, IStartAtSignIn startAtSignIn, ILanguageSwitch language)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(startAtSignIn);
+        ArgumentNullException.ThrowIfNull(language);
         _session = session;
         _strings = strings;
         _notifications = notifications;
         _settings = settings;
         _startAtSignIn = startAtSignIn;
+        _language = language;
         _session.PropertyChanged += OnSessionChanged;
         LanguageChoices =
         [
@@ -41,31 +43,42 @@ public sealed partial class SettingsViewModel : ObservableObject
             new Choice<string?>(AppLanguage.English, strings.Text("Settings_Language_English")),
             new Choice<string?>(AppLanguage.Turkish, strings.Text("Settings_Language_Turkish")),
         ];
-        _startLanguage = AppLanguage.Supported(settings.Load().Language);
-        SelectedLanguage = LanguageChoices.Single(choice => choice.Value == _startLanguage);
+        var saved = AppLanguage.Supported(settings.Load().Language);
+        SelectedLanguage = LanguageChoices.Single(choice => choice.Value == saved);
         AddSignInEntryOnFirstRun();
         Refresh();
         LoadPreferences();
     }
 
+    /// <summary>Stops following the session: the window that showed this ViewModel was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.PropertyChanged -= OnSessionChanged;
+    }
+
     /// <summary>The languages the app can show: Windows' own (the default), English and Turkish.</summary>
     public IReadOnlyList<Choice<string?>> LanguageChoices { get; }
 
-    /// <summary>The language the user chose; it applies from the app's next start (<see cref="AppLanguage"/>).</summary>
+    /// <summary>
+    /// The language the user chose. A new choice applies at once (<see cref="ILanguageSwitch"/>) and is kept for the
+    /// app's next start (<see cref="AppLanguage"/>).
+    /// </summary>
     [ObservableProperty]
     public partial Choice<string?> SelectedLanguage { get; set; }
-
-    /// <summary>Says to restart the app when the chosen language is not the one it runs in; empty otherwise.</summary>
-    [ObservableProperty]
-    public partial string LanguageNote { get; private set; } = string.Empty;
 
     partial void OnSelectedLanguageChanged(Choice<string?> value)
     {
         var language = value?.Value;
-        LanguageNote = language == _startLanguage ? string.Empty : _strings.Text("Settings_Language_RestartNote");
-        if (_settings.Load().Language != language)
+        var saved = _settings.Load().Language;
+        if (saved == language)
         {
-            _settings.Save(_settings.Load() with { Language = language });
+            return;
+        }
+
+        _settings.Save(_settings.Load() with { Language = language });
+        if (AppLanguage.Supported(saved) != language)
+        {
+            _language.Switch(language);
         }
     }
 

@@ -21,7 +21,7 @@ public sealed record Choice<T>(T Value, string Title);
 /// loaded, the list follows the service's event feed: a run that starts and matches the filters shows as Running, and a
 /// run that ends replaces its row (or shows, when it matches).
 /// </summary>
-public sealed partial class ActivityViewModel : ObservableObject
+public sealed partial class ActivityViewModel : ObservableObject, IDisposable
 {
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
@@ -62,6 +62,13 @@ public sealed partial class ActivityViewModel : ObservableObject
         SelectedOutcome = OutcomeChoices[0];
         _suspendReload = false;
         _session.Live.Changed += OnLiveChanged;
+    }
+
+    /// <summary>Stops following the session: the window that showed this ViewModel was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.Live.Changed -= OnLiveChanged;
+        CloseDetails();
     }
 
     /// <summary>The runs loaded so far, newest first.</summary>

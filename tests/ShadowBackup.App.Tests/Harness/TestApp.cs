@@ -31,6 +31,9 @@ internal sealed class TestApp : IAsyncDisposable
 
     public RecordingClipboard Clipboard { get; private init; } = new();
 
+    /// <summary>The language the app shows (its resources), and the switches the app asked for.</summary>
+    public TestLanguage Language { get; private init; } = null!;
+
     /// <summary>Plans: the list, the create/edit form and the plan actions.</summary>
     public PlansViewModel Plans { get; private set; } = null!;
 
@@ -150,14 +153,14 @@ internal sealed class TestApp : IAsyncDisposable
             var started = await ui.InvokeAsync(() =>
             {
                 var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
-                var strings = new ReswStrings(language);
+                var strings = new TestLanguage(language);
                 var pickers = new ScriptedPickers();
                 var activity = new ActivityViewModel(session, strings, clipboard, pickers);
-                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup), activity);
-                var home = new HomeViewModel(session, strings, TimeProvider.System);
+                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup, strings), activity);
+                var home = new HomeViewModel(session, strings, TimeProvider.System, strings);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 var trayIcon = new RecordingTray();
-                var tray = new TrayViewModel(session, strings, trayIcon, home, settingsStore, appClock);
+                var tray = new TrayViewModel(session, strings, trayIcon, home, settingsStore, appClock, strings);
                 var idleReporter = input is null ? null : new IdleReporter(session, input, appClock);
                 session.Start();
                 var app = new TestApp(ui, session, notifications, shell, home)
@@ -170,6 +173,7 @@ internal sealed class TestApp : IAsyncDisposable
                     TrayIcon = trayIcon,
                     Tray = tray,
                     IdleReporter = idleReporter,
+                    Language = strings,
                 };
                 app.Setup = new SetupWizardViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Volumes, app.KnownFolders);
                 app.Diagnostics = new DiagnosticsViewModel(
@@ -225,6 +229,13 @@ internal sealed class TestApp : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await Ui.InvokeAsync(() =>
+        {
+            foreach (IDisposable window in new IDisposable[] { Shell, Settings, Plans, Repositories, Restore, Activity, Setup })
+            {
+                window.Dispose();
+            }
+        });
         await Ui.InvokeAsync(Toasts.Dispose);
         await Ui.InvokeAsync(Tray.Dispose);
         if (IdleReporter is { } idleReporter)

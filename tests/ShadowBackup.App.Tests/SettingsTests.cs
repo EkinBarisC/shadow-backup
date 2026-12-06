@@ -1,3 +1,4 @@
+using ShadowBackup.App.Shell;
 using ShadowBackup.App.Tests.Harness;
 using ShadowBackup.Contracts;
 
@@ -40,30 +41,30 @@ public sealed class SettingsTests
     }
 
     [Fact]
-    public async Task The_language_follows_Windows_until_the_user_picks_English_or_Turkish_which_applies_at_the_next_start()
+    public async Task Choosing_a_language_switches_the_app_to_it_at_once_and_keeps_it_for_the_next_start()
     {
         var settings = new MemorySettingsStore();
         await using (var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings))
         {
             Assert.Equal(["Windows default", "English", "Türkçe"], await app.OnUi(() => app.Settings.LanguageChoices.Select(choice => choice.Title).ToList()));
             Assert.Null(await app.OnUi(() => app.Settings.SelectedLanguage.Value));
-            Assert.Equal(string.Empty, await app.OnUi(() => app.Settings.LanguageNote));
 
             await app.OnUi(() => app.Settings.SelectedLanguage = app.Settings.LanguageChoices.Single(choice => choice.Value == "tr-TR"));
 
             Assert.Equal("tr-TR", settings.Load().Language);
-            Assert.Equal("Restart Shadow Backup to use the new language.", await app.OnUi(() => app.Settings.LanguageNote));
+            Assert.Equal(["tr-TR"], app.Language.Switches);
         }
 
-        // The next start reads the choice; the app applies it before any window opens (AppLanguage).
-        await using (var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings))
+        // The next start reads the choice (the app applies it before any window opens) and switches nothing.
+        await using (var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings, language: AppLanguage.Turkish))
         {
             Assert.Equal("tr-TR", await app.OnUi(() => app.Settings.SelectedLanguage.Value));
-            Assert.Equal(string.Empty, await app.OnUi(() => app.Settings.LanguageNote));
+            Assert.Empty(app.Language.Switches);
 
             await app.OnUi(() => app.Settings.SelectedLanguage = app.Settings.LanguageChoices[0]);
 
             Assert.Null(settings.Load().Language);
+            Assert.Equal([null], app.Language.Switches);
         }
     }
 

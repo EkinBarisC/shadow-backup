@@ -48,7 +48,8 @@ public sealed record AttentionItem(AttentionKind Kind, string SubjectId, string 
 /// waits for, the runs in progress with live progress and cancel, "Back up now" per plan, and what needs attention. It
 /// follows <see cref="ServiceSession.Live"/>, so it stays current with the service's event feed and starts again from
 /// the feed's snapshot after the service restarts. An administrator sees every account's plans and runs, each marked
-/// with its owner.
+/// with its owner. It lives as long as the app (the tray shows its status), so it builds its text again when the user
+/// switches the language.
 /// </summary>
 public sealed partial class HomeViewModel : ObservableObject
 {
@@ -56,16 +57,18 @@ public sealed partial class HomeViewModel : ObservableObject
     private readonly IStrings _strings;
     private readonly TimeProvider _time;
 
-    public HomeViewModel(ServiceSession session, IStrings strings, TimeProvider time)
+    public HomeViewModel(ServiceSession session, IStrings strings, TimeProvider time, ILanguageSwitch language)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(language);
         _session = session;
         _strings = strings;
         _time = time;
         _session.Live.Changed += (_, _) => Refresh();
         _session.PropertyChanged += OnSessionChanged;
+        language.Switched += (_, _) => Refresh();
         Refresh();
     }
 

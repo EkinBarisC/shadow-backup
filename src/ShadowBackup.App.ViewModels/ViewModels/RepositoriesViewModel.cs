@@ -19,7 +19,7 @@ namespace ShadowBackup.App.ViewModels;
 /// password, removing a registration and editing maintenance need an administrator, so for anyone else they are
 /// disabled with "Restart as administrator" (an elevated, window-only instance).
 /// </summary>
-public sealed partial class RepositoriesViewModel : ObservableObject
+public sealed partial class RepositoriesViewModel : ObservableObject, IDisposable
 {
     /// <summary>The share of packs an on-demand data verify reads, as the default maintenance schedule does.</summary>
     public const double DataSampleShare = 0.05;
@@ -53,6 +53,13 @@ public sealed partial class RepositoriesViewModel : ObservableObject
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnSessionChanged;
         Sync();
+    }
+
+    /// <summary>Stops following the session: the window that showed this ViewModel was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.Live.Changed -= OnLiveChanged;
+        _session.PropertyChanged -= OnSessionChanged;
     }
 
     /// <summary>The registered repositories, by name.</summary>

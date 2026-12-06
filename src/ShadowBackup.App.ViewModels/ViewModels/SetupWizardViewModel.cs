@@ -20,7 +20,7 @@ namespace ShadowBackup.App.ViewModels;
 /// and starts the plan (<c>Plans.Run</c>); closing it does not stop that backup. Going back keeps what was entered;
 /// once a new repository's recovery key is shown, the wizard does not go back past it.
 /// </summary>
-public sealed partial class SetupWizardViewModel : ObservableObject
+public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 {
     /// <summary>The folder the wizard creates the repository in, on the drive the user picks.</summary>
     public const string DestinationFolderName = "ShadowBackup";
@@ -85,6 +85,13 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         session.Live.Changed += OnLiveChanged;
         session.PropertyChanged += OnSessionChanged;
         ShowSetupProblem();
+    }
+
+    /// <summary>Stops following the session: the window that showed this ViewModel was replaced (a language switch) or closed.</summary>
+    public void Dispose()
+    {
+        _session.Live.Changed -= OnLiveChanged;
+        _session.PropertyChanged -= OnSessionChanged;
     }
 
     /// <summary>Whether the wizard is shown.</summary>

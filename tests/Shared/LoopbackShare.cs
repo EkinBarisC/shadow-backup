@@ -64,6 +64,36 @@ internal static class LoopbackShare
 
     public static void DeleteShare(string name) => Net("share", name, "/DELETE", "/Y");
 
+    /// <summary>
+    /// Ends this PC's SMB server sessions of <paramref name="userName"/> (elevated only). A client keeps a session after
+    /// its connections are gone and reuses it with no new sign-in; with the session ended, the next connection signs in.
+    /// </summary>
+    public static void CloseSessionsOf(string userName)
+    {
+        var start = new ProcessStartInfo("powershell.exe")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in new[]
+        {
+            "-NoProfile", "-NonInteractive", "-Command",
+            $"Get-SmbSession | Where-Object {{ $_.ClientUserName -like '*\\{userName}' }} | Close-SmbSession -Force",
+        })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        _ = process.StandardOutput.ReadToEnd();
+        _ = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+    }
+
     private static (string?, string) Find()
     {
         Directory.CreateDirectory(TempRoot);

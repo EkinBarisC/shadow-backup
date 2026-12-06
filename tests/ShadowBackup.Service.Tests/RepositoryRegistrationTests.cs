@@ -293,9 +293,11 @@ public sealed class RepositoryRegistrationTests
             // The stored account can no longer sign in: an unlock that gives no share credential must still use it, and
             // so be refused, rather than connect as the service's own account.
             // Windows keeps a connection made before the account was disabled (the service holds the repository
-            // open): a restart closes it, so the unlock has to sign in again.
+            // open), and even after it is closed reuses the signed-in session: a restart closes the connections and
+            // ending the account's sessions on the share's side makes the unlock sign in again.
             account.Disable();
             await service.RestartAsync();
+            LoopbackShare.CloseSessionsOf(account.Name);
             var refused = await Assert.ThrowsAsync<RpcException>(async () => await service.RepositoriesClient().AddAsync(
                 new AddRepositoryRequest { Path = path, Name = "nas", Password = Password }, cancellationToken: Ct));
 

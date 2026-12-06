@@ -43,8 +43,6 @@ public sealed partial class RestorePage : Page
 
     public static int Level(int depth) => depth + 1;
 
-    public static bool HasText(string text) => !string.IsNullOrEmpty(text);
-
     public static bool Not(bool value) => !value;
 
     public static Visibility HiddenIf(bool value) => value ? Visibility.Collapsed : Visibility.Visible;

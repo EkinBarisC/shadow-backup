@@ -29,9 +29,6 @@ public sealed partial class FileHistoryPanel : UserControl
 
     public RestoreViewModel ViewModel { get; }
 
-    /// <summary>Size and how many snapshots hold the version, on one line.</summary>
-    public static string Details(string size, string snapshots) => $"{size} · {snapshots}";
-
     private void OnHistoryChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(FileHistory.SelectedVersion))

@@ -94,6 +94,69 @@ public sealed class StaticCheckTests
         Assert.All(keys, key => Assert.True(English.ContainsKey(key), $"No resource '{key}' in {AppSources.EnglishResources}."));
     }
 
+    [Fact]
+    public void No_function_binding_in_the_app_takes_an_argument_that_can_be_null()
+    {
+        AssertNone(
+            file => FunctionBindingChecks.NullableArguments(File.ReadAllText(file), AppSources.CodeBehindOf, AppSources.ResolveType),
+            "x:Bind function arguments that can be null (the generated code then stops calling the function, and its target keeps a stale value)");
+    }
+
+    [Fact]
+    public void The_function_binding_check_catches_arguments_that_can_be_null()
+    {
+        const string CodeBehind = """
+            public sealed partial class SamplePage
+            {
+                public static Visibility Shown(object? pane) => default;
+                public static bool HasText(string text) => false;
+                public static bool Not(bool value) => !value;
+                public static Visibility ShownFor(SidePanel panel) => default;
+                public static double Value(PasswordStrength strength) => 0;
+                public static bool Maybe(bool? value) => false;
+            }
+            """;
+        const string Xaml = """
+            <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Sample">
+              <Grid Visibility="{x:Bind local:SamplePage.Shown(ViewModel.Editor), Mode=OneWay}" />
+              <InfoBar IsOpen="{x:Bind local:SamplePage.HasText(ViewModel.Error), Mode=OneWay}" />
+              <Button IsEnabled="{x:Bind local:SamplePage.Not(ViewModel.Editor.IsSaving), Mode=OneWay}" />
+              <Button IsEnabled="{x:Bind local:SamplePage.Not(ViewModel.Editor.IsSaving), Mode=OneWay, FallbackValue=False}" />
+              <Button IsEnabled="{x:Bind local:SamplePage.Not(ViewModel.IsBusy), Mode=OneWay}" />
+              <Grid Visibility="{x:Bind local:SamplePage.ShownFor(ViewModel.SidePanel), Mode=OneWay}" />
+              <ProgressBar Value="{x:Bind local:SamplePage.Value(ViewModel.Strength), Mode=OneWay}" />
+              <CheckBox IsEnabled="{x:Bind local:SamplePage.Maybe(ViewModel.Choice), Mode=OneWay}" />
+              <TextBlock Text="{x:Bind local:Elsewhere.Format(Size)}" />
+              <TextBlock Text="{x:Bind ViewModel.Format(Size)}" />
+              <ListView><ListView.ItemTemplate><DataTemplate>
+                <Button Visibility="{x:Bind local:SamplePage.Not(IsPaused)}" IsEnabled="{x:Bind local:SamplePage.Not(Actions.IsBusy)}" />
+              </DataTemplate></ListView.ItemTemplate></ListView>
+            </StackPanel>
+            """;
+        var types = new Dictionary<string, Type>
+        {
+            ["SidePanel"] = typeof(DayOfWeek),
+            ["PasswordStrength"] = typeof(PasswordStrength),
+        };
+
+        var offences = FunctionBindingChecks.NullableArguments(
+            Xaml,
+            name => name == "SamplePage" ? CodeBehind : null,
+            name => types.GetValueOrDefault(name));
+
+        Assert.Equal(
+            [
+                "line 2: <Grid>.Visibility: SamplePage.Shown's parameter pane (object?) can be null; bind a non-null value type (a bool, an enum)",
+                "line 3: <InfoBar>.IsOpen: SamplePage.HasText's parameter text (string) can be null; bind a non-null value type (a bool, an enum)",
+                "line 4: <Button>.IsEnabled: ViewModel.Editor.IsSaving goes through an object that can be null; give the binding a FallbackValue",
+                "line 9: <CheckBox>.IsEnabled: SamplePage.Maybe's parameter value (bool?) can be null; bind a non-null value type (a bool, an enum)",
+                "line 10: <TextBlock>.Text: no code-behind for Elsewhere",
+                "line 11: <TextBlock>.Text: a function binding that is not a static local: function",
+                "line 13: <Button>.IsEnabled: Actions.IsBusy goes through an object that can be null; give the binding a FallbackValue",
+            ],
+            offences);
+    }
+
     private static void AssertNone(Func<string, IEnumerable<string>> check, string what)
     {
         var offences = AppSources.XamlFiles.SelectMany(file => check(file).Select(offence => $"{Path.GetFileName(file)} {offence}")).ToList();

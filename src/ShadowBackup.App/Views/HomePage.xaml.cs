@@ -22,6 +22,4 @@ public sealed partial class HomePage : Page
         ProtectionStatus.NeedsAttention => InfoBarSeverity.Warning,
         _ => InfoBarSeverity.Error,
     };
-
-    public static bool HasText(string text) => !string.IsNullOrEmpty(text);
 }

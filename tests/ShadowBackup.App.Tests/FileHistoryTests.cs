@@ -50,6 +50,7 @@ public sealed class FileHistoryTests : IDisposable
                 ("20 bytes", new[] { second, third }),
             ],
             versions.Select(v => (v.SizeText, v.Snapshots.Select(s => s.Id).ToArray())));
+        Assert.Equal(["11 bytes · In 1 snapshot", "20 bytes · In 2 snapshots"], versions.Select(v => v.DetailsText));
         Assert.Equal(string.Empty, await app.OnUi(() => history.Error));
 
         var target = _temp.Combine("restored");

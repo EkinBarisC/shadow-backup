@@ -21,7 +21,7 @@
             <InfoBar
                 IsClosable="False"
                 Severity="Error"
-                IsOpen="{x:Bind local:HomePage.HasText(ViewModel.ErrorMessage), Mode=OneWay}"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
             <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasAttention, Mode=OneWay}">

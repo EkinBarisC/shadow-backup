@@ -41,7 +41,7 @@
             Grid.ColumnSpan="2"
             IsClosable="False"
             Severity="Error"
-            IsOpen="{x:Bind local:RestorePage.HasText(ViewModel.Error), Mode=OneWay}"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
             Message="{x:Bind ViewModel.Error, Mode=OneWay}" />
 
         <!-- Where and when: repository, plan, and the timeline of snapshots grouped by day. -->

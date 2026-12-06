@@ -122,10 +122,14 @@ public sealed class HomeTests : IDisposable
             await db.SaveChangesAsync(Ct);
         }
 
+        var hadError = await app.OnUi(() => app.Home.HasError);
+
         await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
         await app.UntilAsync(() => app.Home.ErrorMessage.Length > 0, "Home shows why the backup did not start");
 
         Assert.Contains("is no longer registered with the service", await app.OnUi(() => app.Home.ErrorMessage), StringComparison.Ordinal);
+        Assert.False(hadError);
+        Assert.True(await app.OnUi(() => app.Home.HasError));
     }
 
     [Fact]

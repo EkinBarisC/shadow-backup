@@ -22,14 +22,12 @@ public sealed partial class PlansPage : Page
 
     public static bool Not(bool value) => !value;
 
-    public static Visibility EditorShown(PlanEditorViewModel? editor) => editor is null ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility EditorShown(PlansSidePanel side) => side == PlansSidePanel.Editor ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>The recent runs show while no form is open (the form wins).</summary>
-    public static Visibility RecentRunsShown(PlanEditorViewModel? editor, PlanItem? plan) =>
-        editor is null && plan is not null ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The recent runs show while no form is open (the form wins: <see cref="PlansViewModel.SidePanel"/>).</summary>
+    public static Visibility RecentRunsShown(PlansSidePanel side) => side == PlansSidePanel.RecentRuns ? Visibility.Visible : Visibility.Collapsed;
 
-    public static GridLength SideWidth(PlanEditorViewModel? editor, PlanItem? plan) =>
-        editor is null && plan is null ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+    public static GridLength SideWidth(PlansSidePanel side) => side == PlansSidePanel.None ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

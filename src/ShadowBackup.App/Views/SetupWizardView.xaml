@@ -88,7 +88,7 @@
                         <PasswordBox
                             x:Uid="AddRepositoryPassword"
                             Password="{x:Bind ViewModel.Repository.Password, Mode=TwoWay}"
-                            Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay}" />
+                            Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}">
                             <TextBlock x:Uid="SetupPasswordStrengthLabel" />
                             <ProgressBar x:Uid="SetupPasswordStrengthBar" Width="160" VerticalAlignment="Center" Maximum="3" Value="{x:Bind local:SetupWizardView.StrengthValue(ViewModel.PasswordStrength), Mode=OneWay}" />
@@ -102,7 +102,7 @@
                             x:Uid="AddRepositoryRecoveryKey"
                             FontFamily="Consolas"
                             Text="{x:Bind ViewModel.Repository.RecoveryKey, Mode=TwoWay}"
-                            Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay}" />
+                            Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
                         <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Text="{x:Bind ViewModel.Repository.PasswordError, Mode=OneWay}" />
                         <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ErrorMessage, Mode=OneWay}" />
                     </StackPanel>

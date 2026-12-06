@@ -357,6 +357,38 @@ public sealed class PlansTests : IDisposable
     }
 
     [Fact]
+    public async Task The_side_panel_shows_the_form_over_recent_runs_and_closes_when_both_are_closed()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        await CreatePlanAsync(app, "Docs", CreateSource("Documents"));
+        var changes = new List<PlansSidePanel>();
+        await app.OnUi(() => app.Plans.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlansViewModel.SidePanel))
+            {
+                changes.Add(app.Plans.SidePanel);
+            }
+        });
+        var initial = await app.OnUi(() => app.Plans.SidePanel);
+
+        await app.OnUi(() => app.Plans.NewPlanAsync());
+        await app.OnUi(() => app.Plans.ShowRecentRunsAsync(app.Plans.Plans.Single()));
+        var withBoth = await app.OnUi(() => app.Plans.SidePanel);
+        await app.OnUi(() => app.Plans.CloseEditor());
+        var afterCancel = await app.OnUi(() => app.Plans.SidePanel);
+        await app.OnUi(() => app.Plans.CloseRecentRuns());
+        var afterClose = await app.OnUi(() => app.Plans.SidePanel);
+
+        Assert.Equal(PlansSidePanel.None, initial);
+        Assert.Equal(PlansSidePanel.Editor, withBoth);
+        Assert.Equal(PlansSidePanel.RecentRuns, afterCancel);
+        Assert.Equal(PlansSidePanel.None, afterClose);
+        Assert.Equal([PlansSidePanel.Editor, PlansSidePanel.RecentRuns, PlansSidePanel.None], changes.Distinct());
+    }
+
+    [Fact]
     public async Task Plans_created_paused_run_and_deleted_elsewhere_show_in_the_list_without_a_refresh()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);

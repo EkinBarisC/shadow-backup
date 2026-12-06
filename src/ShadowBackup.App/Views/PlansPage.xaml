@@ -9,7 +9,7 @@
     <Grid Padding="24" ColumnSpacing="24" RowSpacing="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="{x:Bind local:PlansPage.SideWidth(ViewModel.Editor, ViewModel.RecentRunsPlan), Mode=OneWay}" />
+            <ColumnDefinition Width="{x:Bind local:PlansPage.SideWidth(ViewModel.SidePanel), Mode=OneWay}" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -76,7 +76,7 @@
             Grid.RowSpan="4"
             Grid.Column="1"
             RowSpacing="8"
-            Visibility="{x:Bind local:PlansPage.RecentRunsShown(ViewModel.Editor, ViewModel.RecentRunsPlan), Mode=OneWay}">
+            Visibility="{x:Bind local:PlansPage.RecentRunsShown(ViewModel.SidePanel), Mode=OneWay}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -116,7 +116,7 @@
             Grid.Row="0"
             Grid.RowSpan="4"
             Grid.Column="1"
-            Visibility="{x:Bind local:PlansPage.EditorShown(ViewModel.Editor), Mode=OneWay}">
+            Visibility="{x:Bind local:PlansPage.EditorShown(ViewModel.SidePanel), Mode=OneWay}">
             <StackPanel Padding="0,0,16,24" Spacing="16">
                 <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Editor.Title, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock

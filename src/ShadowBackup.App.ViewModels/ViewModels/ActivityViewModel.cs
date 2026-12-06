@@ -131,7 +131,11 @@ public sealed partial class ActivityViewModel : ObservableObject, IDisposable
 
     /// <summary>The run whose details are open; <see langword="null"/> when none is.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDetailsOpen))]
     public partial RunDetailsViewModel? Details { get; private set; }
+
+    /// <summary>Whether a run's details show: their panel takes room only then.</summary>
+    public bool IsDetailsOpen => Details is not null;
 
     /// <summary>Opens the details of run <paramref name="runId"/> (an ID, or the start of one), from the list or a notification.</summary>
     public async Task OpenRunAsync(string runId)

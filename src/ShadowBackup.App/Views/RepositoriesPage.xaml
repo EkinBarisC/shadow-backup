@@ -13,7 +13,7 @@
     <Grid Padding="24" ColumnSpacing="24" RowSpacing="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="{x:Bind local:RepositoriesPage.SideWidth(ViewModel.Add, ViewModel.RecoveryKey, ViewModel.PendingUnlock, ViewModel.PendingChangePassword, ViewModel.Maintenance), Mode=OneWay}" />
+            <ColumnDefinition Width="{x:Bind local:RepositoriesPage.SideWidth(ViewModel.IsSidePanelOpen), Mode=OneWay}" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -104,7 +104,7 @@
             <StackPanel Spacing="12">
 
                 <!-- Add: create new or attach existing. -->
-                <StackPanel Spacing="12" Visibility="{x:Bind local:RepositoriesPage.Shown(ViewModel.Add), Mode=OneWay}">
+                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsAddOpen, Mode=OneWay}">
                     <TextBlock x:Uid="AddRepositoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <RadioButtons x:Uid="AddRepositoryMode" SelectedIndex="{x:Bind local:RepositoriesPage.ModeIndex(ViewModel.Add.CreateNew), Mode=OneWay, FallbackValue=0}" SelectionChanged="OnModeChanged">
                         <RadioButton x:Uid="AddRepositoryCreateNew" />
@@ -152,7 +152,7 @@
                 </StackPanel>
 
                 <!-- A recovery key, shown once. -->
-                <StackPanel Spacing="12" Visibility="{x:Bind local:RepositoriesPage.Shown(ViewModel.RecoveryKey), Mode=OneWay}">
+                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsRecoveryKeyOpen, Mode=OneWay}">
                     <TextBlock x:Uid="RecoveryKeyTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Explanation, Mode=OneWay, FallbackValue=''}" />
                     <TextBlock
@@ -171,7 +171,7 @@
                 </StackPanel>
 
                 <!-- Unlock with the password. -->
-                <StackPanel Spacing="12" Visibility="{x:Bind local:RepositoriesPage.Shown(ViewModel.PendingUnlock), Mode=OneWay}">
+                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsUnlockOpen, Mode=OneWay}">
                     <TextBlock x:Uid="UnlockTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock Text="{x:Bind ViewModel.PendingUnlock.Name, Mode=OneWay, FallbackValue=''}" />
                     <PasswordBox x:Uid="UnlockPassword" Password="{x:Bind ViewModel.UnlockPassword, Mode=TwoWay}" />
@@ -183,7 +183,7 @@
                 </StackPanel>
 
                 <!-- Change password (administrators). -->
-                <StackPanel Spacing="12" Visibility="{x:Bind local:RepositoriesPage.Shown(ViewModel.PendingChangePassword), Mode=OneWay}">
+                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsChangePasswordOpen, Mode=OneWay}">
                     <TextBlock x:Uid="ChangePasswordTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock Text="{x:Bind ViewModel.PendingChangePassword.Name, Mode=OneWay, FallbackValue=''}" />
                     <PasswordBox x:Uid="ChangePasswordNew" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
@@ -196,7 +196,7 @@
                 </StackPanel>
 
                 <!-- Maintenance schedule (administrators). -->
-                <StackPanel Spacing="12" Visibility="{x:Bind local:RepositoriesPage.Shown(ViewModel.Maintenance), Mode=OneWay}">
+                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsMaintenanceOpen, Mode=OneWay}">
                     <TextBlock x:Uid="MaintenanceTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock Text="{x:Bind ViewModel.Maintenance.Repository.Name, Mode=OneWay, FallbackValue=''}" />
                     <TextBlock x:Uid="MaintenanceHint" TextWrapping="Wrap" />

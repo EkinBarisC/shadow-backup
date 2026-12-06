@@ -38,6 +38,9 @@ public sealed record FileVersionItem(
     /// <summary>The newest snapshot that holds it: the one a restore or "open" reads it from.</summary>
     public HistorySnapshot Newest => Snapshots[^1];
 
+    /// <summary>Its size and how many snapshots hold it, on one line.</summary>
+    public string DetailsText => string.Join(" · ", new[] { SizeText, SnapshotsText }.Where(part => part.Length > 0));
+
     /// <summary>What a screen reader says for it: when it was last modified, its size and how many snapshots hold it.</summary>
     public string Description => string.Join(", ", new[] { ModifiedText, SizeText, SnapshotsText }.Where(part => part.Length > 0));
 }

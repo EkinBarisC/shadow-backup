@@ -86,7 +86,11 @@ public sealed partial class HomeViewModel : ObservableObject
 
     /// <summary>Why the last "Back up now" or cancel did not happen, as the service said; empty otherwise.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string ErrorMessage { get; private set; } = string.Empty;
+
+    /// <summary>Whether there is an error to show.</summary>
+    public bool HasError => ErrorMessage.Length > 0;
 
     /// <summary>Whether any run is in progress.</summary>
     [ObservableProperty]

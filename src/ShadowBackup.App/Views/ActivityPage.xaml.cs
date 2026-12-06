@@ -21,9 +21,7 @@ public sealed partial class ActivityPage : Page
 
     public ActivityViewModel ViewModel { get; }
 
-    public static Visibility ShownWhen(RunDetailsViewModel? details) => details is null ? Visibility.Collapsed : Visibility.Visible;
-
-    public static GridLength DetailsWidth(RunDetailsViewModel? details) => details is null ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+    public static GridLength DetailsWidth(bool open) => open ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

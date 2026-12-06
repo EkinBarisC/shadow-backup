@@ -18,8 +18,6 @@ public sealed partial class RepositoriesPage : Page
 
     public RepositoriesViewModel ViewModel { get; }
 
-    public static Visibility Shown(object? pane) => pane is null ? Visibility.Collapsed : Visibility.Visible;
-
     public static bool Not(bool value) => !value;
 
     public static int ModeIndex(bool createNew) => createNew ? 0 : 1;
@@ -29,10 +27,7 @@ public sealed partial class RepositoriesPage : Page
 
     public static Visibility RecoveryKeyShown(bool createNew, bool useRecoveryKey) => !createNew && useRecoveryKey ? Visibility.Visible : Visibility.Collapsed;
 
-    public static GridLength SideWidth(object? add, object? recoveryKey, object? unlock, object? changePassword, object? maintenance) =>
-        add is null && recoveryKey is null && unlock is null && changePassword is null && maintenance is null
-            ? new GridLength(0)
-            : new GridLength(2, GridUnitType.Star);
+    public static GridLength SideWidth(bool open) => open ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

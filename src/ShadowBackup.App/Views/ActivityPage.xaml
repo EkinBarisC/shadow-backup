@@ -9,7 +9,7 @@
     <Grid Padding="24" ColumnSpacing="24" RowSpacing="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="{x:Bind local:ActivityPage.DetailsWidth(ViewModel.Details), Mode=OneWay}" />
+            <ColumnDefinition Width="{x:Bind local:ActivityPage.DetailsWidth(ViewModel.IsDetailsOpen), Mode=OneWay}" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -102,7 +102,7 @@
             Grid.RowSpan="4"
             Grid.Column="1"
             RowSpacing="8"
-            Visibility="{x:Bind local:ActivityPage.ShownWhen(ViewModel.Details), Mode=OneWay}">
+            Visibility="{x:Bind ViewModel.IsDetailsOpen, Mode=OneWay}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />

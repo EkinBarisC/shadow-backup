@@ -64,6 +64,7 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
 
     /// <summary>The create/edit form when open; <see langword="null"/> otherwise.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidePanel))]
     public partial PlanEditorViewModel? Editor { get; private set; }
 
     /// <summary>The plan whose deletion waits for the user's confirmation; <see langword="null"/> when none does.</summary>
@@ -76,7 +77,12 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
 
     /// <summary>The plan whose recent runs are shown; <see langword="null"/> when none is.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidePanel))]
     public partial PlanItem? RecentRunsPlan { get; private set; }
+
+    /// <summary>What the side panel shows: the form while it is open, else the recent runs while a plan's are shown.</summary>
+    public PlansSidePanel SidePanel =>
+        Editor is not null ? PlansSidePanel.Editor : RecentRunsPlan is not null ? PlansSidePanel.RecentRuns : PlansSidePanel.None;
 
     /// <summary>The recent runs of <see cref="RecentRunsPlan"/>, newest first.</summary>
     public ObservableCollection<RunRow> RecentRuns { get; } = [];
@@ -419,4 +425,17 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     private Contracts.Plans.PlansClient PlansClient() => new(_session.Channel);
 
     private Contracts.Runs.RunsClient RunsClient() => new(_session.Channel);
+}
+
+/// <summary>What the Plans screen's side panel shows (<see cref="PlansViewModel.SidePanel"/>).</summary>
+public enum PlansSidePanel
+{
+    /// <summary>Nothing: the list takes the whole width.</summary>
+    None,
+
+    /// <summary>The create/edit form.</summary>
+    Editor,
+
+    /// <summary>A plan's recent runs.</summary>
+    RecentRuns,
 }

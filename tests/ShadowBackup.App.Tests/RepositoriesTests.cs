@@ -216,6 +216,41 @@ public sealed class RepositoriesTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_side_pane_says_whether_it_is_open_and_the_side_panel_closes_with_the_last_one()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+        var changed = new HashSet<string>();
+        await app.OnUi(() => app.Repositories.PropertyChanged += (_, e) => changed.Add(e.PropertyName!));
+        (bool Add, bool Unlock, bool Any) Panes() =>
+            (app.Repositories.IsAddOpen, app.Repositories.IsUnlockOpen, app.Repositories.IsSidePanelOpen);
+
+        var initial = await app.OnUi(Panes);
+        await app.OnUi(() => app.Repositories.StartAdd());
+        await app.OnUi(() => app.Repositories.StartUnlock(item));
+        var both = await app.OnUi(Panes);
+        await app.OnUi(() => app.Repositories.CloseAdd());
+        var unlockOnly = await app.OnUi(Panes);
+        await app.OnUi(() => app.Repositories.CancelUnlock());
+        var none = await app.OnUi(Panes);
+
+        Assert.Equal((false, false, false), initial);
+        Assert.Equal((true, true, true), both);
+        Assert.Equal((false, true, true), unlockOnly);
+        Assert.Equal((false, false, false), none);
+        Assert.Equal((false, false, false, false), await app.OnUi(() =>
+            (app.Repositories.IsRecoveryKeyOpen, app.Repositories.IsChangePasswordOpen, app.Repositories.IsMaintenanceOpen, app.Repositories.IsSidePanelOpen)));
+        Assert.Superset(
+            new HashSet<string>
+            {
+                nameof(RepositoriesViewModel.IsAddOpen), nameof(RepositoriesViewModel.IsUnlockOpen), nameof(RepositoriesViewModel.IsSidePanelOpen),
+            },
+            changed);
+    }
+
+    [Fact]
     public async Task A_new_recovery_key_replaces_the_old_one_and_is_shown_once()
     {
         await using var service = await ServiceTestHost.StartAsync();

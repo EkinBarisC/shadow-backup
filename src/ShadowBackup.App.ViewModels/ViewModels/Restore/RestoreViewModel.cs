@@ -107,7 +107,11 @@ public sealed partial class RestoreViewModel : ObservableObject, IDisposable
 
     /// <summary>Why the repositories or the timeline could not be read; empty when they could.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string Error { get; private set; } = string.Empty;
+
+    /// <summary>Whether there is an error to show.</summary>
+    public bool HasError => Error.Length > 0;
 
     /// <summary>Reads the repositories, the plans and the timeline again, keeping what is selected where it still exists.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]

@@ -29,6 +29,23 @@ internal static class AppSources
         XDocument.Load(path).Root!.Elements("data")
             .ToDictionary(data => (string)data.Attribute("name")!, data => (string?)data.Element("value") ?? string.Empty, StringComparer.Ordinal);
 
+    /// <summary>The C# code-behind of the app's XAML type named <paramref name="className"/> (its <c>x:Class</c>); <see langword="null"/> when there is none.</summary>
+    public static string? CodeBehindOf(string className) =>
+        XamlFiles
+            .Where(file => File.Exists(file + ".cs"))
+            .Where(file => ((string?)XDocument.Load(file).Root!.Attribute(XName.Get("Class", "http://schemas.microsoft.com/winfx/2006/xaml")))?.Split('.')[^1] == className)
+            .Select(file => File.ReadAllText(file + ".cs"))
+            .FirstOrDefault();
+
+    /// <summary>
+    /// A type the app's code-behind can name by its simple name: the ViewModels', the service contracts' or the
+    /// runtime's (<c>DateTimeOffset</c>, <c>TimeSpan</c>); <see langword="null"/> for any other (WinUI's).
+    /// </summary>
+    public static Type? ResolveType(string simpleName) =>
+        new[] { typeof(ViewModels.PlansViewModel).Assembly, typeof(Contracts.RunKind).Assembly, typeof(object).Assembly }
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .FirstOrDefault(type => type.Name == simpleName && type.Namespace is "System" or "ShadowBackup.App.ViewModels" or "ShadowBackup.Contracts");
+
     private static IEnumerable<string> SourceFiles(string directory, string pattern) =>
         Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories)
             .Where(path => !IsBuildOutput(Path.GetRelativePath(directory, path)));

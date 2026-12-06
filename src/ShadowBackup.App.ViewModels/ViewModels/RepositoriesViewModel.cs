@@ -86,10 +86,14 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
     /// <summary>The "add repository" form when open.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAddOpen))]
+    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
     public partial AddRepositoryViewModel? Add { get; private set; }
 
     /// <summary>A recovery key being shown, once; <see langword="null"/> otherwise.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRecoveryKeyOpen))]
+    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
     public partial RecoveryKeyViewModel? RecoveryKey { get; private set; }
 
     [ObservableProperty]
@@ -101,6 +105,8 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
     /// <summary>The repository being unlocked with its password.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUnlockOpen))]
+    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
     public partial RepositoryItem? PendingUnlock { get; private set; }
 
     [ObservableProperty]
@@ -111,6 +117,8 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
     /// <summary>The repository whose password is being changed (administrators).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChangePasswordOpen))]
+    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
     public partial RepositoryItem? PendingChangePassword { get; private set; }
 
     [ObservableProperty]
@@ -131,7 +139,27 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
     /// <summary>The maintenance schedule form when open (administrators).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMaintenanceOpen))]
+    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
     public partial MaintenanceEditorViewModel? Maintenance { get; private set; }
+
+    /// <summary>Whether the add form shows.</summary>
+    public bool IsAddOpen => Add is not null;
+
+    /// <summary>Whether a recovery key shows.</summary>
+    public bool IsRecoveryKeyOpen => RecoveryKey is not null;
+
+    /// <summary>Whether the unlock form shows.</summary>
+    public bool IsUnlockOpen => PendingUnlock is not null;
+
+    /// <summary>Whether the change password form shows.</summary>
+    public bool IsChangePasswordOpen => PendingChangePassword is not null;
+
+    /// <summary>Whether the maintenance form shows.</summary>
+    public bool IsMaintenanceOpen => Maintenance is not null;
+
+    /// <summary>Whether any side pane shows: the side panel takes room only then.</summary>
+    public bool IsSidePanelOpen => IsAddOpen || IsRecoveryKeyOpen || IsUnlockOpen || IsChangePasswordOpen || IsMaintenanceOpen;
 
     /// <summary>Reads each repository's maintenance schedule again (the list itself follows the event feed).</summary>
     [RelayCommand]

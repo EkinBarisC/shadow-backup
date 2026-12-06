@@ -111,6 +111,33 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task The_details_panel_says_it_is_open_until_it_is_closed()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var run = Run(Monday, status: RunStatusValue.Succeeded);
+        await PlantAsync(service, run);
+        await using var app = await TestApp.StartAsync(service);
+        var changes = new List<bool>();
+        await app.OnUi(() => app.Activity.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ActivityViewModel.IsDetailsOpen))
+            {
+                changes.Add(app.Activity.IsDetailsOpen);
+            }
+        });
+
+        var before = await app.OnUi(() => app.Activity.IsDetailsOpen);
+        await app.OnUi(() => app.Activity.OpenRunAsync(run.Id.ToString()));
+        var opened = await app.OnUi(() => app.Activity.IsDetailsOpen);
+        await app.OnUi(() => app.Activity.CloseDetails());
+
+        Assert.False(before);
+        Assert.True(opened);
+        Assert.False(await app.OnUi(() => app.Activity.IsDetailsOpen));
+        Assert.False(changes[^1]);
+    }
+
+    [Fact]
     public async Task Copy_puts_every_matching_warning_on_the_clipboard_and_export_saves_them_all_as_CSV()
     {
         using var temp = new TempDirectory();

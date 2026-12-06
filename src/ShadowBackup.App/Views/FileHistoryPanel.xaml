@@ -29,7 +29,7 @@
                 <DataTemplate x:DataType="vm:FileVersionItem">
                     <StackPanel Padding="0,4" AutomationProperties.Name="{x:Bind Description}">
                         <TextBlock Text="{x:Bind ModifiedText}" />
-                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind local:FileHistoryPanel.Details(SizeText, SnapshotsText)}" />
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind DetailsText}" />
                     </StackPanel>
                 </DataTemplate>
             </ListView.ItemTemplate>

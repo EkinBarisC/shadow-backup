@@ -27,7 +27,7 @@
             x:Uid="Navigation"
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
-            IsEnabled="{x:Bind local:ShellView.Not(Wizard.ViewModel.IsOpen), Mode=OneWay}"
+            IsEnabled="{x:Bind local:ShellView.Not(Wizard.ViewModel.IsOpen), Mode=OneWay, FallbackValue=True}"
             IsSettingsVisible="False"
             MenuItemsSource="{x:Bind ViewModel.Pages}"
             SelectionChanged="OnSelectionChanged">

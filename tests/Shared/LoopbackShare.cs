@@ -50,12 +50,14 @@ internal static class LoopbackShare
     /// A loopback address of its own for a test that connects a share with a test account's credentials. Windows lets a
     /// logon session reach one server with one set of credentials only (error 1219), and every test process runs in
     /// the same logon session: tests that would otherwise share <c>127.0.0.1</c> each reach the PC by another name.
+    /// Not <c>localhost</c> (the shared loopback share, as the current account), nor 127.0.0.2 and up: the SMB client
+    /// reaches the PC on 127.0.0.1 alone.
     /// </summary>
     public static class Servers
     {
-        public const string AppRepositories = "127.0.0.2";
-        public const string AppSetupWizard = "127.0.0.3";
-        public const string ServiceRegistration = "127.0.0.4";
+        public const string AppRepositories = "127.0.0.1";
+        public const string AppSetupWizard = "0--1.ipv6-literal.net";
+        public static string ServiceRegistration => Environment.MachineName;
     }
 
     /// <summary>Shares <paramref name="localPath"/> as <paramref name="name"/> (elevated only); returns false when it cannot.</summary>

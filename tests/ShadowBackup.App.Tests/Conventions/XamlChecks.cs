@@ -139,7 +139,7 @@ internal static class XamlChecks
 
     /// <summary>
     /// Text blocks bound to status, progress or error text (a property ending in Error, Status, Progress, Summary,
-    /// Result, ...) that can change (a one-way binding) with no <c>AutomationProperties.LiveSetting</c> on them or around
+    /// Result, ...) that can change (a one-way binding) with no live setting (<c>local:Live.Region</c>) on them or around
     /// them, as "line: element": Narrator would not announce the change. A one-time <c>{x:Bind}</c> in a list item never
     /// changes, so it is not a live region.
     /// </summary>
@@ -147,8 +147,36 @@ internal static class XamlChecks
         Parse(xaml).Descendants()
             .Where(element => element.Name.LocalName == "TextBlock" && (string?)element.Attribute("Text") is { } text
                 && CanChange(text) && BoundPath(text) is { } path && StatusPath.IsMatch(path))
-            .Where(element => !element.AncestorsAndSelf().Any(e => (string?)e.Attribute("AutomationProperties.LiveSetting") is { } live && live != "Off"))
+            .Where(element => !element.AncestorsAndSelf().Any(e => ((string?)e.Attribute("AutomationProperties.LiveSetting") ?? (string?)LiveRegion(e)) is { } live && live != "Off"))
             .Select(Describe);
+
+    /// <summary>
+    /// Live regions Narrator would never hear, as "line: element: reason". WinUI announces a live region only when the
+    /// app raises <c>LiveRegionChanged</c> on it, which <c>local:Live.Region</c> does (and sets the
+    /// <c>AutomationProperties.LiveSetting</c> too); a bare <c>AutomationProperties.LiveSetting</c> raises nothing.
+    /// <c>Live.Region</c> watches a text block's text and an info bar's title, message and opening, so it goes on those only.
+    /// </summary>
+    public static IEnumerable<string> UnannouncedLiveRegions(string xaml)
+    {
+        foreach (var element in Parse(xaml).Descendants())
+        {
+            if (element.Attribute("AutomationProperties.LiveSetting") is not null)
+            {
+                yield return $"{Describe(element)}: AutomationProperties.LiveSetting without local:Live.Region";
+            }
+
+            if (LiveRegion(element) is not null && element.Name.LocalName is not ("TextBlock" or "InfoBar"))
+            {
+                yield return $"{Describe(element)}: local:Live.Region on an element it cannot watch (a TextBlock or an InfoBar)";
+            }
+        }
+    }
+
+    /// <summary>The <c>local:Live.Region</c> attribute of <paramref name="element"/>, if any.</summary>
+    private static XAttribute? LiveRegion(XElement element) =>
+        element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Live.Region" && attribute.Name.NamespaceName == AppViewsNamespace);
+
+    private const string AppViewsNamespace = "using:ShadowBackup.App.Views";
 
     /// <summary>
     /// Shapes and icons coloured by a state brush (or a bound one) with no name and no text beside them, as

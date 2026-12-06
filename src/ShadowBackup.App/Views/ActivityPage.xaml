@@ -64,7 +64,7 @@
             Grid.Row="2"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             TextWrapping="Wrap"
-            AutomationProperties.LiveSetting="Assertive"
+            local:Live.Region="Assertive"
             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
         <!-- History, newest first; reaching its end loads older runs. -->
@@ -117,9 +117,9 @@
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Details.Run.Outcome, Mode=OneWay, FallbackValue=''}" />
                     <Button x:Uid="RunDetailsCloseButton" Click="OnCloseDetails" />
                 </StackPanel>
-                <TextBlock AutomationProperties.LiveSetting="Polite" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock local:Live.Region="Polite" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.Run.Explanation, Mode=OneWay, FallbackValue=''}" />
-                <TextBlock AutomationProperties.LiveSetting="Assertive"
+                <TextBlock local:Live.Region="Assertive"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                     IsTextSelectionEnabled="True"
                     TextWrapping="Wrap"
@@ -129,7 +129,7 @@
             <!-- Live progress of a run in progress. -->
             <StackPanel Grid.Row="1" Spacing="4" Visibility="{x:Bind ViewModel.Details.IsRunning, Mode=OneWay, FallbackValue=Collapsed}">
                 <ProgressBar x:Uid="RunDetailsProgressBar" IsIndeterminate="True" />
-                <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.Details.Progress, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.Details.Progress, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" />
             </StackPanel>
 
@@ -141,7 +141,7 @@
 
             <StackPanel Grid.Row="3" Spacing="4">
                 <TextBox x:Uid="RunDetailsSearch" Text="{x:Bind ViewModel.Details.WarningSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}" />
-                <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.ExportResult, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.ExportResult, Mode=OneWay, FallbackValue=''}" />
             </StackPanel>
 
             <ListView

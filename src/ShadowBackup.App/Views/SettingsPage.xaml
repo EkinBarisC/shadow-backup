@@ -2,7 +2,8 @@
 <Page
     x:Class="ShadowBackup.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ShadowBackup.App.Views">
     <ScrollViewer>
         <StackPanel Padding="24" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
             <TextBlock x:Uid="SettingsTitle" Style="{StaticResource TitleTextBlockStyle}" />
@@ -25,11 +26,11 @@
                 <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.ServiceVersion, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsStatusLabel" Grid.Row="1" Grid.Column="0" />
-                <TextBlock AutomationProperties.LiveSetting="Polite" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
+                <TextBlock local:Live.Region="Polite" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
                 <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceGuidance, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsActivityLabel" Grid.Row="3" Grid.Column="0" />
-                <TextBlock AutomationProperties.LiveSetting="Polite" Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.ActivitySummary, Mode=OneWay}" />
+                <TextBlock local:Live.Region="Polite" Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.ActivitySummary, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsRoleLabel" Grid.Row="4" Grid.Column="0" />
                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
@@ -62,7 +63,7 @@
                 IsEnabled="{x:Bind ViewModel.NotifyStaleProtection, Mode=OneWay}"
                 Value="{x:Bind ViewModel.StaleProtectionDays, Mode=TwoWay}" />
             <Button x:Uid="SendTestNotificationButton" Command="{x:Bind ViewModel.SendTestNotificationCommand}" />
-            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
 
             <TextBlock x:Uid="SettingsDiagnosticsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <TextBlock x:Uid="SettingsDiagnosticsDescription" TextWrapping="Wrap" />
@@ -70,7 +71,7 @@
                 <Button x:Uid="CreateDiagnosticsBundleButton" Command="{x:Bind Diagnostics.CreateCommand}" />
                 <Button x:Uid="SaveDiagnosticsBundleButton" Command="{x:Bind Diagnostics.SaveCommand}" />
             </StackPanel>
-            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
             <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320" />
         </StackPanel>
     </ScrollViewer>

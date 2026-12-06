@@ -110,7 +110,7 @@
                 </Button>
                 <ProgressRing x:Uid="RestoreTreeLoadingRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
                 <TextBlock x:Uid="RestoreIndexBuilding" Visibility="{x:Bind ViewModel.Tree.IndexBuilding, Mode=OneWay}" />
-                <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />
+                <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />
             </StackPanel>
             <ItemsView
                 x:Name="TreeItems"
@@ -188,8 +188,8 @@
                 <Button x:Uid="RestoreOpenFolderButton" Command="{x:Bind ViewModel.OpenRestoredFolderCommand}" />
             </StackPanel>
             <ProgressBar x:Uid="RestoreProgressBar" Maximum="1" Value="{x:Bind ViewModel.Progress, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsRestoring, Mode=OneWay}" />
-            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
-            <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
         </StackPanel>
     </Grid>
 </Page>

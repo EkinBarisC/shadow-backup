@@ -46,7 +46,7 @@
             Grid.Row="3"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             TextWrapping="Wrap"
-            AutomationProperties.LiveSetting="Assertive"
+            local:Live.Region="Assertive"
             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
         <!-- The repositories, by name. -->
@@ -86,7 +86,7 @@
                             <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
                         </StackPanel>
                         <ProgressBar x:Uid="RepositoryVerifyProgressBar" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
-                        <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind VerifyResult, Mode=OneWay}" />
+                        <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind VerifyResult, Mode=OneWay}" />
                         <ItemsControl ItemsSource="{x:Bind VerifyProblems}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="x:String">
@@ -118,7 +118,7 @@
                         <TextBox x:Uid="AddRepositoryPath" Text="{x:Bind ViewModel.Add.Path, Mode=TwoWay, FallbackValue='', UpdateSourceTrigger=PropertyChanged}" />
                         <Button x:Uid="AddRepositoryBrowseButton" Grid.Column="1" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.Add.BrowseCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                     </Grid>
-                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PathError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PathError, Mode=OneWay, FallbackValue=''}" />
                     <TextBox x:Uid="AddRepositoryName" Text="{x:Bind ViewModel.Add.Name, Mode=TwoWay, FallbackValue=''}" />
                     <CheckBox
                         x:Uid="AddRepositoryUseRecoveryKey"
@@ -137,14 +137,14 @@
                         FontFamily="Consolas"
                         Text="{x:Bind ViewModel.Add.RecoveryKey, Mode=TwoWay, FallbackValue=''}"
                         Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Add.CreateNew, ViewModel.Add.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
-                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PasswordError, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PasswordError, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Add.IsShare, Mode=OneWay, FallbackValue=Collapsed}">
                         <TextBlock x:Uid="AddRepositoryShareHint" TextWrapping="Wrap" />
                         <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Add.ShareUserName, Mode=TwoWay, FallbackValue=''}" />
                         <PasswordBox x:Uid="AddRepositorySharePassword" Password="{x:Bind ViewModel.Add.SharePassword, Mode=TwoWay, FallbackValue=''}" />
-                        <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ShareError, Mode=OneWay, FallbackValue=''}" />
+                        <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ShareError, Mode=OneWay, FallbackValue=''}" />
                     </StackPanel>
-                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Uid="AddRepositorySaveButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.SaveAddCommand}" IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
                         <Button x:Uid="AddRepositoryCancelButton" Command="{x:Bind ViewModel.CloseAddCommand}" />
@@ -166,7 +166,7 @@
                         <Button x:Uid="RecoveryKeySaveButton" Command="{x:Bind ViewModel.RecoveryKey.SaveCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                         <Button x:Uid="RecoveryKeyPrintButton" Command="{x:Bind ViewModel.RecoveryKey.PrintCommand, Mode=OneWay, FallbackValue={x:Null}}" />
                     </StackPanel>
-                    <TextBlock AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Status, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Status, Mode=OneWay, FallbackValue=''}" />
                     <Button x:Uid="RecoveryKeyDoneButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.CloseRecoveryKeyCommand}" />
                 </StackPanel>
 
@@ -175,7 +175,7 @@
                     <TextBlock x:Uid="UnlockTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock Text="{x:Bind ViewModel.PendingUnlock.Name, Mode=OneWay, FallbackValue=''}" />
                     <PasswordBox x:Uid="UnlockPassword" Password="{x:Bind ViewModel.UnlockPassword, Mode=TwoWay}" />
-                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.UnlockError, Mode=OneWay}" />
+                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.UnlockError, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Uid="UnlockButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmUnlockCommand}" />
                         <Button x:Uid="UnlockCancelButton" Command="{x:Bind ViewModel.CancelUnlockCommand}" />
@@ -188,7 +188,7 @@
                     <TextBlock Text="{x:Bind ViewModel.PendingChangePassword.Name, Mode=OneWay, FallbackValue=''}" />
                     <PasswordBox x:Uid="ChangePasswordNew" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
                     <PasswordBox x:Uid="ChangePasswordConfirm" Password="{x:Bind ViewModel.ConfirmNewPassword, Mode=TwoWay}" />
-                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
+                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Uid="ChangePasswordButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmChangePasswordCommand}" />
                         <Button x:Uid="ChangePasswordCancelButton" Command="{x:Bind ViewModel.CancelChangePasswordCommand}" />
@@ -205,7 +205,7 @@
                     <NumberBox x:Uid="MaintenanceDataVerifyDays" Minimum="0" Maximum="3650" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.Maintenance.DataVerifyEveryDays, Mode=TwoWay, FallbackValue=0}" />
                     <NumberBox x:Uid="MaintenanceDataVerifyPercent" Minimum="1" Maximum="100" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.Maintenance.DataVerifyPercent, Mode=TwoWay, FallbackValue=5}" />
                     <CheckBox x:Uid="MaintenanceNotOnBattery" IsChecked="{x:Bind ViewModel.Maintenance.NotOnBattery, Mode=TwoWay, FallbackValue=False}" />
-                    <TextBlock AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Maintenance.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Maintenance.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Uid="MaintenanceSaveButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.SaveMaintenanceCommand}" />
                         <Button x:Uid="MaintenanceCancelButton" Command="{x:Bind ViewModel.CloseMaintenanceCommand}" />

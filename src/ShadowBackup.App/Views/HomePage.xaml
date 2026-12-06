@@ -13,7 +13,7 @@
             <InfoBar
                 IsClosable="False"
                 IsOpen="True"
-                AutomationProperties.LiveSetting="Polite"
+                local:Live.Region="Polite"
                 Severity="{x:Bind local:HomePage.SeverityOf(ViewModel.Status), Mode=OneWay}"
                 Title="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                 Message="{x:Bind ViewModel.StatusDetail, Mode=OneWay}" />
@@ -48,8 +48,8 @@
                                 <StackPanel Spacing="2">
                                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title, Mode=OneWay}" />
                                     <TextBlock Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.LiveSetting="Polite">
-                                        <TextBlock Text="{x:Bind FilesText, Mode=OneWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <TextBlock local:Live.Region="Polite" Text="{x:Bind FilesText, Mode=OneWay}" />
                                         <TextBlock Text="{x:Bind BytesText, Mode=OneWay}" />
                                         <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" />
                                     </StackPanel>
@@ -82,7 +82,7 @@
                                 <TextBlock Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind LastSuccess, Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind NextRun, Mode=OneWay}" />
-                                <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind Waiting, Mode=OneWay}" Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
+                                <TextBlock local:Live.Region="Polite" Text="{x:Bind Waiting, Mode=OneWay}" Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
                             </StackPanel>
                             <Button
                                 x:Uid="BackUpNowButton"

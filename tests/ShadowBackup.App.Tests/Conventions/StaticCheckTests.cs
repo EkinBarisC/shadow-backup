@@ -46,7 +46,34 @@ public sealed class StaticCheckTests
     [Fact]
     public void Status_progress_and_error_text_in_the_app_is_a_live_region()
     {
-        AssertNone(file => XamlChecks.SilentStatusText(File.ReadAllText(file)), "Status, progress or error text Narrator does not announce (set AutomationProperties.LiveSetting)");
+        AssertNone(file => XamlChecks.SilentStatusText(File.ReadAllText(file)), "Status, progress or error text Narrator does not announce (set local:Live.Region)");
+    }
+
+    [Fact]
+    public void Every_live_region_in_the_app_is_announced()
+    {
+        AssertNone(file => XamlChecks.UnannouncedLiveRegions(File.ReadAllText(file)), "Live regions Narrator never hears (use local:Live.Region, which raises LiveRegionChanged)");
+    }
+
+    [Fact]
+    public void The_live_region_check_wants_Live_Region_on_a_text_block_or_an_info_bar()
+    {
+        const string Xaml = """
+            <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:ShadowBackup.App.Views">
+              <TextBlock AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
+              <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
+              <InfoBar local:Live.Region="Assertive" Message="{x:Bind ViewModel.Error, Mode=OneWay}" />
+              <StackPanel local:Live.Region="Polite"><TextBlock Text="{x:Bind ViewModel.Files, Mode=OneWay}" /></StackPanel>
+            </StackPanel>
+            """;
+
+        Assert.Equal(
+            [
+                "line 2: <TextBlock>: AutomationProperties.LiveSetting without local:Live.Region",
+                "line 5: <StackPanel>: local:Live.Region on an element it cannot watch (a TextBlock or an InfoBar)",
+            ],
+            XamlChecks.UnannouncedLiveRegions(Xaml));
+        Assert.Empty(XamlChecks.SilentStatusText(Xaml));
     }
 
     [Fact]

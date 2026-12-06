@@ -27,7 +27,10 @@ Shipped December 2026. The repository format stays v1: the new descriptive prope
   - DPAPI key store.
 - The CLI talks to the service (`repo`, `plan`, `runs`, `service status`), and keeps an offline mode for disaster recovery.
 
-## M3: WinUI app
+## M3: WinUI app — done
+
+Shipped December 2026.
+
 - Setup wizard, Home, Plans, Repositories, Restore (timeline, flattened virtual tree, search, file history), Activity, Settings.
 - Tray app, toasts, English and Turkish localization, accessibility pass.
 

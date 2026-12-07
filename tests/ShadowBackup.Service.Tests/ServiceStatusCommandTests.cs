@@ -23,6 +23,78 @@ public sealed class ServiceStatusCommandTests
     }
 
     [Fact]
+    public async Task Service_status_says_when_an_update_is_available()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+        await new Contracts.Updates.UpdatesClient(service.CreateChannel()).CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: TestContext.Current.CancellationToken);
+
+        var result = await service.Cli().RunAsync("service", "status");
+
+        Assert.Equal(ExitCode.Success, result.ExitCode);
+        Assert.Contains("Version:   0.1.0 (update available: 0.2.0)", result.Output, StringComparison.Ordinal);
+        Assert.Contains($"Updates:   checked daily; release notes of 0.2.0: {FakeGitHubReleases.ReleasePageUrl("v0.2.0")}", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Service_status_says_why_the_last_update_check_failed()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.FailWith(System.Net.HttpStatusCode.TooManyRequests);
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+        await new Contracts.Updates.UpdatesClient(service.CreateChannel()).CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: TestContext.Current.CancellationToken);
+
+        var result = await service.Cli().RunAsync("service", "status");
+
+        Assert.Equal(ExitCode.Success, result.ExitCode);
+        Assert.DoesNotContain("update available", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Updates:   checked daily; the last check failed: GitHub refused the update check for now (HTTP 429", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_administrator_turns_the_update_check_off_and_on_from_the_cli()
+    {
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+
+        var off = await service.Cli().RunAsync("service", "update-check", "off");
+        var status = await service.Cli().RunAsync("service", "status");
+        var on = await service.Cli().RunAsync("service", "update-check", "on");
+
+        Assert.Equal(ExitCode.Success, off.ExitCode);
+        Assert.Contains("The update check is off: the service makes no requests to GitHub.", off.Output, StringComparison.Ordinal);
+        Assert.Contains("Updates:   off", status.Output, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Success, on.ExitCode);
+        Assert.Contains("The update check is on: the service checks GitHub for a newer release once a day.", on.Output, StringComparison.Ordinal);
+        Assert.Empty(feed.Requests);
+    }
+
+    [Fact]
+    public async Task A_standard_user_may_not_turn_the_update_check_off_from_the_cli()
+    {
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
+        await using var service = await ServiceTestHost.StartAsync();
+
+        var result = await service.Cli().RunAsync("service", "update-check", "off");
+
+        Assert.Equal(ExitCode.Failure, result.ExitCode);
+        Assert.Contains("Turning the update check on or off requires an administrator", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Updates:   checked daily", (await service.Cli().RunAsync("service", "status")).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Service_update_check_accepts_only_on_or_off()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+
+        var result = await service.Cli().RunAsync("service", "update-check", "maybe");
+
+        Assert.NotEqual(ExitCode.Success, result.ExitCode);
+    }
+
+    [Fact]
     public async Task Service_status_says_when_the_service_is_not_installed()
     {
         var result = await UnservedPipeCli().WithInstalledService(InstalledServiceState.NotInstalled).RunAsync("service", "status");

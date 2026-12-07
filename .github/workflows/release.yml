@@ -154,17 +154,22 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: git tag --delete "$TAG"
 
+      # The action creates the folder of OUTPUT (an --output argument's folder it does not).
       - name: Release notes
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        env:
+          OUTPUT: ${{ runner.temp }}/release-notes/notes.md
         with:
           config: cliff.toml
-          args: --unreleased --tag ${{ needs.prepare.outputs.tag }} --strip all --output=${{ runner.temp }}/release-notes/notes.md
+          args: --unreleased --tag ${{ needs.prepare.outputs.tag }} --strip all
 
       - name: CHANGELOG.md
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        env:
+          OUTPUT: ${{ runner.temp }}/release-notes/CHANGELOG.md
         with:
           config: cliff.toml
-          args: --tag ${{ needs.prepare.outputs.tag }} --output=${{ runner.temp }}/release-notes/CHANGELOG.md
+          args: --tag ${{ needs.prepare.outputs.tag }}
 
       - name: Notes in the summary
         shell: pwsh

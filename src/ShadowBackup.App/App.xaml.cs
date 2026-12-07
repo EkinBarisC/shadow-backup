@@ -73,6 +73,8 @@ public partial class App : Application
             _window.Closed += async (_, _) => await ShutDownAsync();
         }
 
+        // A toast clicked while the app runs: the shell opens what it is about, and the window (hidden in the tray) shows it.
+        services.GetRequiredService<INotifications>().Activated += (_, _) => ShowWindow();
         Program.Redirected.Attach(OnRedirected);
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
         if (_launch.ShowsWindowAtStart || activation.Kind == ExtendedActivationKind.AppNotification)

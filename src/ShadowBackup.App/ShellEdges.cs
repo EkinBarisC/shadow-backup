@@ -1,5 +1,6 @@
 using System.Diagnostics;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
@@ -15,15 +16,17 @@ namespace ShadowBackup.App;
 /// registers an AUMID and a COM activator for the exe under the user's registry hive, so a click reaches a running app
 /// (<see cref="AppNotificationManager.NotificationInvoked"/>) or launches it with the toast's arguments.
 /// </summary>
-internal sealed class AppNotifications : INotifications, IDisposable
+internal sealed partial class AppNotifications : INotifications, IDisposable
 {
     /// <summary>The toast argument that carries <see cref="Toast.Activation"/>.</summary>
     public const string ActivationArgument = "activation";
 
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly ILogger<AppNotifications> _logger;
 
-    public AppNotifications()
+    public AppNotifications(ILogger<AppNotifications> logger)
     {
+        _logger = logger;
         // The handler must be in place before Register, or a click that launched the app is lost.
         AppNotificationManager.Default.NotificationInvoked += OnNotificationInvoked;
         AppNotificationManager.Default.Register();
@@ -63,11 +66,16 @@ internal sealed class AppNotifications : INotifications, IDisposable
     private void OnNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
     {
         // Raised on a background thread; ViewModels live on the UI thread.
-        if (ActivationOf(args) is { } activation)
+        var activation = ActivationOf(args);
+        LogInvoked(_logger, activation);
+        if (activation is not null)
         {
             _dispatcher.TryEnqueue(() => Activated?.Invoke(this, new ToastActivatedEventArgs(activation)));
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A toast was clicked (activation {Activation})")]
+    private static partial void LogInvoked(ILogger logger, string? activation);
 }
 
 /// <summary>The Windows clipboard.</summary>

@@ -61,6 +61,8 @@ jobs:
   # asserts its own role's behaviour, so the standard-user side of the authorization rules runs here.
   standard-user:
     name: ci (${{ matrix.arch }}, standard user)
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:

@@ -53,7 +53,9 @@ Some behaviour depends on who runs it, so the tests run in **two legs**:
 A role-dependent test skips itself in the other leg with a message saying which leg it runs in (`Elevation.Required`,
 `Elevation.MustNotBe` in `tests/Shared`), so one local run never fails for the wrong role; run both legs before a
 change that touches authorization. In CI each leg fails if a test meant for it skipped
-([scripts/ci/Assert-TestLeg.ps1](scripts/ci/Assert-TestLeg.ps1)).
+([scripts/ci/Assert-TestLeg.ps1](scripts/ci/Assert-TestLeg.ps1)). The CI non-elevated leg runs its test host as a
+local standard user created for that run on the runner ([scripts/ci/Invoke-AsStandardUser.ps1](scripts/ci/Invoke-AsStandardUser.ps1));
+never run that script on your own PC. A failed run uploads its test results, coverage and service logs as an artifact.
 
 The installer tests install the MSI on the machine they run on: they run only in CI and skip locally unless you opt in
 explicitly. Do not opt in on a PC you care about.
@@ -105,7 +107,7 @@ Every pull request runs:
 
 | Workflow | Check | What it proves |
 | --- | --- | --- |
-| ci | `ci (x64)`, `ci (arm64)` and the non-elevated leg's jobs | Build, format, all tests, both legs, both architectures |
+| ci | `ci (x64)`, `ci (arm64)`, `ci (x64, standard user)`, `ci (arm64, standard user)` | Build, format, all tests, both legs, both architectures; coverage in the job summary |
 | codeql | `codeql (csharp)`, and the `CodeQL` code scanning result | No new security alert in C# |
 | lint | `commit-lint` | Every commit follows Conventional Commits |
 | lint | `workflow-lint` | Workflows and actions are pinned and least-privileged |
@@ -115,8 +117,8 @@ ruleset targeting the default branch); it is not configured from this repository
 
 - **Require a pull request before merging** (no direct pushes to `main`).
 - **Require status checks to pass**, and require branches to be up to date before merging. Required checks:
-  - both CI legs on both architectures: `ci (x64)` and `ci (arm64)` (the elevated leg), and the non-elevated leg's
-    job on x64 and on ARM64, under the names they show on a pull request;
+  - both CI legs on both architectures: `ci (x64)` and `ci (arm64)` (the elevated leg), `ci (x64, standard user)` and
+    `ci (arm64, standard user)` (the non-elevated leg);
   - `codeql (csharp)`;
   - `commit-lint`;
   - `workflow-lint`.

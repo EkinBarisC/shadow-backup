@@ -15,7 +15,7 @@
     <IsPackable>true</IsPackable>
     <PackageId>Vss.Net</PackageId>
     <Product>Vss.Net</Product>
-    <Version>0.1.0</Version>
+    <VersionPrefix>0.1.0</VersionPrefix>
     <Authors>Ekin Barış Çakır</Authors>
     <Description>Volume Shadow Copy (VSS) snapshots from managed code: create a shadow copy set for some volumes, read files through it, delete it on dispose. Source-generated COM interop, no C++/CLI, x64 and ARM64, trim- and AOT-friendly.</Description>
     <PackageTags>vss;volume-shadow-copy;shadow-copy;snapshot;backup;windows</PackageTags>

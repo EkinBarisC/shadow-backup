@@ -63,6 +63,7 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private SynchronizationContext? _context;
     private Task _loop = Task.CompletedTask;
+    private int _disposed;
     private ServiceConnectionState _state = ServiceConnectionState.Connecting;
     private ServiceStatus? _status;
 
@@ -114,8 +115,14 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
         _loop = Task.Run(() => RunAsync(_stopping.Token));
     }
 
+    /// <summary>Stops the session. A second call does nothing: the app ends it, then its host disposes it again.</summary>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await _stopping.CancelAsync().ConfigureAwait(false);
         try
         {

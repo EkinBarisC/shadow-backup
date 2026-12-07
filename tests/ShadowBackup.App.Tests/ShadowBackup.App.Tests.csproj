@@ -8,6 +8,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>ShadowBackup.App.Tests</RootNamespace>
+    <!-- The Restart Manager through source-generated P/Invokes. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

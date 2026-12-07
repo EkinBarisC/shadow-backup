@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The installed MSI (seam 3): installs the MSI that SHADOWBACKUP_INSTALLER_TESTS_MSI names and checks the machine
+    through msiexec, the installed shadow-backup.exe and Windows queries. It changes the machine, so it runs only in CI's
+    elevated leg against the MSI built in the same job (or locally with that variable set, deliberately). No reference
+    to the product's projects: what is tested is what the MSI installed.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.Installer.Tests</RootNamespace>
+    <!-- NetLocalGroupGetMembers through a source-generated P/Invoke. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+  </ItemGroup>
+
+</Project>

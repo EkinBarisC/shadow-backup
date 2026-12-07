@@ -34,7 +34,8 @@ jobs:
           - arch: arm64
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # The tests take up to ~25 minutes, the MSI build and the installer tests another ~15.
+    timeout-minutes: 90
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,6 +57,37 @@ jobs:
         with:
           leg: elevated
           required-classes: ShadowBackup.Tests.CrashConsistencyTests, Vss.Net.Tests.SnapshotSetTests
+
+      - name: Build the MSI
+        id: msi
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/msi
+        with:
+          platform: ${{ matrix.arch }}
+
+      # Installs, uses and uninstalls the MSI just built on this (elevated, throwaway) runner: seam 3 of the M4 spec.
+      - name: Installer tests
+        if: ${{ !cancelled() && steps.msi.outcome == 'success' }}
+        shell: pwsh
+        env:
+          SHADOWBACKUP_INSTALLER_TESTS_MSI: ${{ steps.msi.outputs.msi }}
+          SHADOWBACKUP_INSTALLER_TESTS_LOGS: ${{ runner.temp }}/installer-logs
+        run: |
+          $results = Join-Path $env:RUNNER_TEMP InstallerTestResults
+          dotnet test --project tests/ShadowBackup.Installer.Tests --configuration Release --no-build `
+            --results-directory $results --report-xunit-trx --report-xunit-xml
+          $failed = $LASTEXITCODE
+          & ./scripts/ci/Assert-TestLeg.ps1 -ResultsDirectory $results -Leg elevated -RequiredClass `
+            ShadowBackup.Installer.Tests.InstallTests, ShadowBackup.Installer.Tests.UninstallTests, ShadowBackup.Installer.Tests.CoexistenceTests
+          if ($failed) { "::error title=Installer tests::An installer test failed (msiexec logs are in the installer-logs artifact)."; exit $failed }
+
+      - name: Upload the MSI logs
+        if: ${{ failure() && steps.msi.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-logs-${{ matrix.arch }}
+          path: ${{ runner.temp }}/installer-logs
+          if-no-files-found: ignore
 
   # The same test projects again, as a freshly created local standard user (no Administrators in its token): each test
   # asserts its own role's behaviour, so the standard-user side of the authorization rules runs here.

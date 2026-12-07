@@ -15,6 +15,9 @@
     With -Uninstall it stops and removes the service and the event source, and removes the app's sign-in entry. The
     group is kept, since other accounts may be members; remove it with Remove-LocalGroup if wanted.
 
+    It refuses to run while Shadow Backup is installed from its MSI: both would own the same ShadowBackup service.
+    Uninstall that in Settings > Apps first (the MSI likewise refuses while this script's service exists).
+
     The service can also run without being installed, as a console app:
         dotnet run --project src\ShadowBackup.Service
     It then listens on the same pipe under your own account (use --ShadowBackup:PipeName=<name> for another pipe,
@@ -46,6 +49,15 @@ $runValue = 'ShadowBackup'
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run this script from an elevated PowerShell.'
+}
+
+# The MSI's install (Settings > Apps) owns the ShadowBackup service: never replace or remove it from here.
+$msiInstall = @(Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq $displayName -and
+            $_.PSObject.Properties['WindowsInstaller'] -and $_.WindowsInstaller -eq 1 })
+if ($msiInstall.Count -gt 0) {
+    throw "Shadow Backup $($msiInstall[0].DisplayVersion) is installed from its MSI, which owns the $serviceName service. " +
+        'Uninstall it in Settings > Apps first: this script would replace or remove that service.'
 }
 
 function Remove-ShadowBackupService {

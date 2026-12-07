@@ -83,13 +83,15 @@ jobs:
           $release = Get-ReleaseVersion -Tag $tag
           "tag=$($release.Tag)", "version=$($release.Version)", "core=$($release.Core)",
             "prerelease=$($release.IsPreRelease.ToString().ToLowerInvariant())", "dry-run=$($dryRun.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          $onMain = if ($refusal) { "no ($refusal)" } else { 'yes' }
+          $assets = (@(Get-ReleaseAssetName -Version $release.Version) + 'SHA256SUMS' | ForEach-Object { '`' + $_ + '`' }) -join ', '
           @(
             "## Release $($release.Tag)$(if ($dryRun) { ' (dry run: nothing is published)' })"
             ''
             "- Version: ``$($release.Version)`` (binaries and the MSI's ProductVersion: ``$($release.Core)``)"
             "- Pre-release: $($release.IsPreRelease)"
-            "- Commit: ``$env:COMMIT``, on main: $(if ($refusal) { "no ($refusal)" } else { 'yes' })"
-            "- Assets: $((Get-ReleaseAssetName -Version $release.Version) + 'SHA256SUMS' | ForEach-Object { "``$_``" } | Join-String -Separator ', ')"
+            "- Commit: ``$env:COMMIT``, on main: $onMain"
+            "- Assets: $assets"
           ) >> $env:GITHUB_STEP_SUMMARY
 
   build:

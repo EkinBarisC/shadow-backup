@@ -139,6 +139,11 @@ Describe 'Get-ReleaseRefusal' {
         Get-ReleaseRefusal -Tag 'v1.0.0' -Commit $offMain -MainRef main -Repository $repository | Should -Match 'not on main'
     }
 
+    It "leaves no failing exit code behind for the workflow step that asked" {
+        $null = Get-ReleaseRefusal -Tag 'v1.0.0' -Commit $offMain -MainRef main -Repository $repository
+        $LASTEXITCODE | Should -Be 0
+    }
+
     It 'refuses a tag that is not a release tag' {
         Get-ReleaseRefusal -Tag 'v1.0' -Commit $onMain -MainRef main -Repository $repository | Should -Match 'not a release tag'
     }

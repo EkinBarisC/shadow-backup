@@ -148,7 +148,10 @@ function Get-ReleaseRefusal {
     catch { return $_.Exception.Message }
 
     & git -C $Repository merge-base --is-ancestor $Commit $MainRef 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    $reachable = $LASTEXITCODE -eq 0
+    # The answer is the return value: git's exit code must not fail the caller's step (Actions exits with it).
+    $global:LASTEXITCODE = 0
+    if (-not $reachable) {
         return "$Tag points at $Commit, which is not on ${MainRef}: only commits reachable from main are released."
     }
 }

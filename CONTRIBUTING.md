@@ -146,8 +146,14 @@ A release is a `vX.Y.Z` tag on a commit of `main` (ADR 0017). Pushing the tag st
    `shadow-backup-cli-<version>-win-arm64.zip`, and generates the release notes and `CHANGELOG.md` with
    [git-cliff](cliff.toml) from the Conventional Commits since the previous release, grouped by type. Pre-release tags
    do not start a section: their commits count towards the next release.
-4. **attest** makes a build provenance attestation for each of the five files.
-5. **publish** waits for the maintainer's approval in the `release` environment. It then creates the GitHub Release
+4. **winget** writes the multi-file [winget](https://learn.microsoft.com/windows/package-manager/) manifest of the
+   release ([scripts/ci/Winget.psm1](scripts/ci/Winget.psm1)): package `EkinBarisC.ShadowBackup`, one installer per
+   architecture with the release's MSI URL, its SHA-256 and its `ProductCode` (each MSI build has its own),
+   `InstallerType: wix`, `Scope: machine`, `UpgradeBehavior: install`, `ElevationRequirement: elevatesSelf`, MIT
+   license and the release notes URL. It checks it with `winget validate` and uploads it as the `winget-manifest`
+   artifact. Submitting it to `microsoft/winget-pkgs` is a manual step of the checklist below.
+5. **attest** makes a build provenance attestation for each of the five files.
+6. **publish** waits for the maintainer's approval in the `release` environment. It then creates the GitHub Release
    as a draft (a pre-release when the tag has a pre-release suffix), downloads its assets back and re-verifies
    `SHA256SUMS` and the x64 MSI's attestation (`gh attestation verify`), publishes it, and opens a pull request
    updating `CHANGELOG.md`.
@@ -170,8 +176,8 @@ These are repository settings, not files, so the maintainer makes them:
 A pull request that changes the release workflow or its scripts runs the workflow as a dry run, and so does a manual
 run (Actions, release, Run workflow; it needs the workflow on `main`). A dry run makes up the version
 `<VersionPrefix>-dryrun.<run number>`, reports in a notice whether the commit would be refused, and runs prepare,
-build and assets: the version, the refusal check, the asset names, the portable CLI check, `SHA256SUMS` and the notes
-are all in the run's summary and artifacts. It never attests, publishes or opens a pull request.
+build, assets and winget: the version, the refusal check, the asset names, the portable CLI check, `SHA256SUMS`, the
+notes and the validated winget manifest are all in the run's summary and artifacts. It never attests, publishes or opens a pull request.
 
 ### Release checklist
 
@@ -202,6 +208,41 @@ are all in the run's summary and artifacts. It never attests, publishes or opens
    request (or push to its branch) to run its checks, then merge it. For a test pre-release you may close it instead:
    the next release regenerates the whole file.
 7. Tag the release itself (`v1.0.0`) on the same or a later `main` commit and repeat steps 3 to 6.
-8. A tag that was refused, or a run that failed before publish, published nothing: delete the tag
+8. Submit the release to winget (final releases only: a pre-release is never submitted). Its manifest points at the
+   published release's MSIs, so submit after step 7's release is public. Once, beforehand: fork
+   [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) and, in an elevated terminal, run
+   `winget settings --enable LocalManifestFiles` on the test PC.
+
+   ```powershell
+   # The release run's winget-manifest artifact (Actions, release, the v1.0.0 run).
+   gh run download <run id> --repo EkinBarisC/shadow-backup --name winget-manifest --dir winget
+   $manifest = 'winget\manifests\e\EkinBarisC\ShadowBackup\1.0.0'
+   winget validate --manifest $manifest
+   ```
+
+   On a test PC or VM of each architecture without Shadow Backup (Windows Sandbox will not do: it cannot run the
+   service's VSS backups), as a standard user: `winget install --manifest $manifest` asks for elevation once,
+   installs that architecture's MSI machine-wide (Settings, Apps shows Shadow Backup with the release's version; the
+   service runs), and `winget list EkinBarisC.ShadowBackup` finds it. For an upgrade, install the previous release
+   the same way first: `winget upgrade --manifest $manifest` upgrades it in place, keeping its plans, repositories
+   and settings, exactly like running the newer MSI.
+
+   Then, in your fork of winget-pkgs:
+
+   ```powershell
+   git switch -c EkinBarisC.ShadowBackup-1.0.0 origin/master
+   New-Item -ItemType Directory -Force manifests\e\EkinBarisC\ShadowBackup
+   Copy-Item -Recurse <path to>\winget\manifests\e\EkinBarisC\ShadowBackup\1.0.0 manifests\e\EkinBarisC\ShadowBackup\
+   git add manifests/e/EkinBarisC/ShadowBackup/1.0.0
+   git commit -m "New version: EkinBarisC.ShadowBackup version 1.0.0"
+   git push -u origin EkinBarisC.ShadowBackup-1.0.0
+   ```
+
+   Open a pull request against `microsoft/winget-pkgs` `master`, tick its template's checklist, and wait for its
+   validation pipeline and a moderator (the first version of a package is reviewed by hand; later versions usually
+   merge automatically). If the pipeline reports a problem, fix the manifest's rules in `Winget.psm1` for the next
+   release and correct this version's files in the pull request by hand. A day or so after the merge,
+   `winget search EkinBarisC.ShadowBackup` finds the new version.
+9. A tag that was refused, or a run that failed before publish, published nothing: delete the tag
    (`git push origin :refs/tags/vX.Y.Z`, `git tag -d vX.Y.Z`), fix `main`, and tag again. Delete a test pre-release you
    no longer need on the Releases page.

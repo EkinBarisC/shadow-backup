@@ -95,7 +95,7 @@ internal static class AppHost
         return builder.Build();
     }
 
-    /// <summary>The app's product version without the source-revision suffix.</summary>
+    /// <summary>The app's product version: the SemVer core, without a CI pre-release suffix or the source revision.</summary>
     public static string ProductVersion { get; } =
-        typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+        typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', '-')[0] ?? "0.0.0";
 }

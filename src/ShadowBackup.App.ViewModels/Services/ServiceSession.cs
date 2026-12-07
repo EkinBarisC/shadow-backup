@@ -7,8 +7,8 @@ using Grpc.Net.Client;
 
 using Microsoft.Extensions.Logging;
 
-using ShadowBackup.Contracts;
 using ShadowBackup.Client;
+using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.Services;
 

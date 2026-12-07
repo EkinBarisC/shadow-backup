@@ -5,10 +5,9 @@ using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.State;
 using ShadowBackup.Windows;
-
-using ShadowBackup.Service.Rpc;
 
 namespace ShadowBackup.Service.Plans;
 

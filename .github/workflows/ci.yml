@@ -1,0 +1,56 @@
+# Every pull request and every push to main: build, format check and all tests on x64 and ARM64 (ADR 0018).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels its superseded run; runs on main all finish.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  ci:
+    name: ci (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # SourceLink and the informational version name the commit.
+          fetch-depth: 1
+
+      - name: Build
+        id: build
+        uses: ./.github/actions/build
+        with:
+          # PR and main builds carry a pre-release suffix; only tags (the release workflow) build release versions.
+          version-suffix: ci.${{ github.run_number }}
+
+      # The runner's default account is an administrator: the elevated leg.
+      - name: Test
+        uses: ./.github/actions/test
+        with:
+          leg: elevated
+          required-classes: ShadowBackup.Tests.CrashConsistencyTests, Vss.Net.Tests.SnapshotSetTests

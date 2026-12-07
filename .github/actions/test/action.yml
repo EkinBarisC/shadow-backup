@@ -1,0 +1,53 @@
+name: Test
+description: >
+  Runs every test project of the solution (already built in Release by the build action) as the job's own account,
+  then checks that the tests meant for this leg's role ran rather than skipped. Shared by the ci and release workflows.
+
+inputs:
+  leg:
+    description: >
+      The role this leg asserts: "elevated" (the runner's default administrator account) or "non-elevated". A test that
+      skips saying it "runs in the <leg> CI leg" fails the leg.
+    required: false
+    default: elevated
+  required-classes:
+    description: Comma-separated test classes that must run at least one test in this leg.
+    required: false
+    default: ''
+  results-directory:
+    description: Where the TRX and xUnit XML reports go. Empty means TestResults in the runner's temp folder.
+    required: false
+    default: ''
+
+outputs:
+  results-directory:
+    description: Where the TRX and xUnit XML reports went.
+    value: ${{ steps.test.outputs.results-directory }}
+
+runs:
+  using: composite
+  steps:
+    - name: Test (${{ inputs.leg }})
+      id: test
+      shell: pwsh
+      env:
+        RESULTS: ${{ inputs.results-directory }}
+      run: |
+        $results = if ($env:RESULTS) { $env:RESULTS } else { Join-Path $env:RUNNER_TEMP TestResults }
+        "results-directory=$results" >> $env:GITHUB_OUTPUT
+        # One test project at a time: each already runs its classes in parallel, and the hosted runners have 4 cores,
+        # so several at once starve the timing-sensitive service tests (scheduler patience, host shutdown).
+        dotnet test --solution ShadowBackup.slnx --configuration Release --no-build --max-parallel-test-modules 1 `
+          --results-directory $results --report-xunit-trx --report-xunit-xml
+        if ($LASTEXITCODE) { "::error title=Test (${{ inputs.leg }})::A test failed (or a test project did not run)."; exit $LASTEXITCODE }
+
+    - name: Check the ${{ inputs.leg }} leg's tests ran
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      env:
+        RESULTS: ${{ steps.test.outputs.results-directory }}
+        LEG: ${{ inputs.leg }}
+        REQUIRED: ${{ inputs.required-classes }}
+      run: |
+        $required = @($env:REQUIRED -split ',' | ForEach-Object Trim | Where-Object { $_ })
+        & "$env:GITHUB_WORKSPACE/scripts/ci/Assert-TestLeg.ps1" -ResultsDirectory $env:RESULTS -Leg $env:LEG -RequiredClass $required

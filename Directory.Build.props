@@ -11,7 +11,9 @@
     <!-- CS1591: public members without XML docs are allowed; docs are written where they add meaning. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <Deterministic>true</Deterministic>
+    <!-- CI restores with locked mode: every project's packages.lock.json pins the full graph. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Product>Shadow Backup</Product>
-    <Version>0.1.0</Version>
+    <VersionPrefix>0.1.0</VersionPrefix>
   </PropertyGroup>
 </Project>

@@ -3,6 +3,7 @@ using Grpc.Net.Client;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 using ShadowBackup.Contracts;
 
@@ -147,7 +148,12 @@ internal sealed class ServiceTestHost : IAsyncDisposable
 
     private async Task StartAppAsync()
     {
-        _app = ServiceApplication.Create(_args, _configureServices);
+        _app = ServiceApplication.Create(_args, services =>
+        {
+            // The host's default 30 s to stop every service is too little on a CI runner's slow disk.
+            services.Configure<HostOptions>(options => options.ShutdownTimeout = TestPatience.ServiceShutdown);
+            _configureServices?.Invoke(services);
+        });
         await _app.StartAsync(TestContext.Current.CancellationToken);
     }
 

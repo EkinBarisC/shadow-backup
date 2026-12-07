@@ -13,12 +13,21 @@ using ShadowBackup.Storage;
 
 namespace ShadowBackup.Service.Tests;
 
+/// <summary>The index cache tests run with no other test of this assembly at the same time.</summary>
+[CollectionDefinition(DisableParallelization = true)]
+public sealed class IndexCacheRunsAlone;
+
 /// <summary>
 /// The index cache behind <c>Snapshots.Browse</c> (ADR 0012): a browse equals reading the repository directly, whether
 /// it is served from the cache or (while a snapshot is not indexed yet) from the repository, after backups, forget,
 /// prune, reattaching and a lost or damaged cache; it never widens what a caller may see; it pages; and it flags the
 /// files that changed since the previous snapshot.
+/// <para>
+/// Runs alone: indexing a folder of 100,000 entries competes for the disk with every other service test, and on the CI
+/// runners' slow disks it then misses its patience.
+/// </para>
 /// </summary>
+[Collection(typeof(IndexCacheRunsAlone))]
 public sealed partial class IndexCacheTests : IDisposable
 {
     private const string Password = "correct horse battery staple";

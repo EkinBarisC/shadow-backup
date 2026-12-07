@@ -77,7 +77,11 @@ public sealed partial class UpgradeTests
             await ServiceVersionAsync();
             await SucceedsAsync(cli, "repo", "add", temp.Combine("repo"), "--name", name, "--init");
             await SucceedsAsync(cli, "plan", "create", name, source, "--repo", name);
+            // Read the newer MSI once beforehand (the antivirus scans it, the file cache holds it), so the upgrade reaches
+            // the service stop sooner once the backup runs.
+            _ = await File.ReadAllBytesAsync(newer, Ct);
             var backup = cli.RunAsync(Ct, "plan", "run", name);
+            var backupStarted = DateTime.Now;
             // Under way: the backup has stored some of its data (the run history lists runs once they end).
             var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
             while (Size(temp.Combine("repo")) < 256L * 1024 * 1024)
@@ -87,12 +91,15 @@ public sealed partial class UpgradeTests
                 await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
             }
 
+            var upgradeStarted = DateTime.Now;
             var upgrade = InstallerUnderTest.Install(newer);
             var followed = await backup;
 
             upgrade.AssertSucceeded();
             Assert.Equal(ProductVersion.Core, await ServiceVersionAsync());
-            Assert.True(followed.ExitCode != 0, $"The backup finished before the upgrade stopped the service (make the source larger): {followed}");
+            Assert.True(
+                followed.ExitCode != 0,
+                $"The backup (started {backupStarted:HH:mm:ss}) finished before the upgrade (started {upgradeStarted:HH:mm:ss}) stopped the service: {followed}{Environment.NewLine}{ActionTimes(upgrade)}");
             Assert.Equal(["interrupted"], await BackupStatusesAsync(name));
             await SucceedsAsync(InstalledProduct.Cli(), "plan", "run", name);
             Assert.Equal(["succeeded", "interrupted"], await BackupStatusesAsync(name));
@@ -124,6 +131,10 @@ public sealed partial class UpgradeTests
             InstallerUnderTest.UninstallAny(newer, older);
         }
     }
+
+    /// <summary>When msiexec started each action of <paramref name="result"/> (its log's "Action start" lines).</summary>
+    private static string ActionTimes(MsiexecResult result) =>
+        string.Join(Environment.NewLine, result.Log.Split('\n').Where(line => line.StartsWith("Action start", StringComparison.Ordinal)).Select(line => line.TrimEnd()));
 
     /// <summary>The bytes in the files under <paramref name="folder"/> (0 before it exists).</summary>
     private static long Size(string folder) => Directory.Exists(folder)

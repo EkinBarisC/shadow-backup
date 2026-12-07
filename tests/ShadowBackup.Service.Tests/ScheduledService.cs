@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
+using ShadowBackup.Service.Updates;
 using ShadowBackup.Windows;
 
 namespace ShadowBackup.Service.Tests;
@@ -57,8 +58,9 @@ internal sealed class ScheduledService : IAsyncDisposable
 
     /// <summary>
     /// Moves time forward by <paramref name="by"/>, letting the scheduler act at every point it wakes up on the way. Runs
-    /// take no time: before each move it waits until no run is in progress, so a run started on the way ends before the
-    /// next due time comes (otherwise that due time would coalesce into a follow-up starting whenever the run ends).
+    /// and Update checks take no time: before each move it waits until none is in progress, so one started on the way ends
+    /// before the next due time comes (otherwise that due time would coalesce into a follow-up starting whenever the run
+    /// ends, and a check would be stamped with a later time than its slot).
     /// </summary>
     public Task AdvanceAsync(TimeSpan by) => AdvanceAsync(by, runsTakeNoTime: true);
 
@@ -196,8 +198,9 @@ internal sealed class ScheduledService : IAsyncDisposable
         var runner = Host.Services.GetRequiredService<PlanRunner>();
         var maintenance = Host.Services.GetRequiredService<MaintenanceScheduler>();
         var coordinator = Host.Services.GetRequiredService<RunCoordinator>();
+        var updates = Host.Services.GetRequiredService<UpdateChecker>();
         using var timeout = new CancellationTokenSource(Patience);
-        while (runner.AnyRunning || maintenance.AnyRunning || coordinator.Active.Count > 0)
+        while (runner.AnyRunning || maintenance.AnyRunning || coordinator.Active.Count > 0 || updates.AnyRunning)
         {
             await Task.Delay(5, timeout.Token);
         }

@@ -63,6 +63,18 @@ internal sealed partial class UpdateChecker(
     /// <summary>How many checks ended (with or without a request); tests wait for it to move.</summary>
     internal long ChecksEnded => Interlocked.Read(ref _checksEnded);
 
+    /// <summary>Whether a check is in progress; tests wait for it to end before moving the clock on.</summary>
+    internal bool AnyRunning
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _inFlight is not null;
+            }
+        }
+    }
+
     /// <summary>
     /// Starts the scheduled check when its slot came, unless checking is off; returns when the next slot is. The first
     /// slot is a few minutes (at random) after the first call, then one every <see cref="Interval"/>.

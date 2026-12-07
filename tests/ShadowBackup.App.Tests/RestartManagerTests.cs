@@ -11,6 +11,7 @@ namespace ShadowBackup.App.Tests;
 /// The built tray app under Windows' Restart Manager, as an MSI upgrade drives it when the app's files are in use: the
 /// app is restartable, closes cleanly when asked, and starts again in the tray afterwards.
 /// </summary>
+[Collection(BuiltApp.Collection)]
 public sealed partial class RestartManagerTests
 {
     [Fact]
@@ -26,10 +27,13 @@ public sealed partial class RestartManagerTests
             Assert.True(await BuiltApp.UntilAsync(() => BuiltApp.HasLoaded(app, "Microsoft.ui.xaml.dll")), "The app did not start XAML.");
             session.Register(app);
 
-            // Once started, the app has windows the Restart Manager can ask to close, and it is registered for restart.
+            // Once started, the app has windows the Restart Manager can ask to close, and the tray app is registered for
+            // restart. Elevated (the elevated CI leg), the launch is a window-only instance, which is not: it would not
+            // come back elevated.
+            var tray = !Elevation.IsElevated;
             Assert.True(
-                await BuiltApp.UntilAsync(() => session.Affected().Any(p => p.ProcessId == app.Id && p.Restartable && p.ClosesByWindowMessage)),
-                $"The Restart Manager cannot close and restart the app: {string.Join(", ", session.Affected())}");
+                await BuiltApp.UntilAsync(() => session.Affected().Any(p => p.ProcessId == app.Id && p.Restartable == tray && p.ClosesByWindowMessage)),
+                $"The Restart Manager cannot close the app, or {(tray ? "cannot" : "would")} restart it: {string.Join(", ", session.Affected())}");
 
             var shutDown = session.Shutdown();
             var ended = await BuiltApp.WaitForExitAsync(app);
@@ -37,6 +41,10 @@ public sealed partial class RestartManagerTests
             Assert.Equal(0, shutDown);
             Assert.True(ended, "The app did not end when the Restart Manager asked.");
             Assert.Equal(0, app.ExitCode);
+            if (!tray)
+            {
+                return;
+            }
 
             Assert.Equal(0, session.Restart());
             Assert.True(

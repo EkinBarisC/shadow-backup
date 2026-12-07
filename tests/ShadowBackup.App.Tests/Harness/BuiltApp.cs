@@ -3,9 +3,16 @@ using System.Reflection;
 
 namespace ShadowBackup.App.Tests.Harness;
 
+/// <summary>The tests that launch the built app: one at a time, since every launch in a session hands over to the first.</summary>
+[CollectionDefinition(BuiltApp.Collection, DisableParallelization = true)]
+public sealed class OneBuiltAppAtATime;
+
 /// <summary>The built app (ShadowBackup.exe), launched for real as a separate process.</summary>
 internal static class BuiltApp
 {
+    /// <summary>The collection of the tests that launch the built app.</summary>
+    public const string Collection = "The built app";
+
     public static TimeSpan Patience { get; } = TimeSpan.FromSeconds(20);
 
     /// <summary>The built app, or <see langword="null"/> when it is not built.</summary>

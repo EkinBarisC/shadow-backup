@@ -78,8 +78,9 @@ public sealed partial class UpgradeTests
             await SucceedsAsync(cli, "repo", "add", temp.Combine("repo"), "--name", name, "--init");
             await SucceedsAsync(cli, "plan", "create", name, source, "--repo", name);
             var backup = cli.RunAsync(Ct, "plan", "run", name);
+            // Under way: the backup has stored some of its data (the run history lists runs once they end).
             var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
-            while (!(await BackupStatusesAsync(name)).Contains("running"))
+            while (Size(temp.Combine("repo")) < 256L * 1024 * 1024)
             {
                 Assert.False(backup.IsCompleted, $"The backup ended before the upgrade: {await backup}");
                 Assert.True(DateTime.UtcNow < deadline, "The backup did not start.");
@@ -124,15 +125,30 @@ public sealed partial class UpgradeTests
         }
     }
 
+    /// <summary>The bytes in the files under <paramref name="folder"/> (0 before it exists).</summary>
+    private static long Size(string folder) => Directory.Exists(folder)
+        ? new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(file =>
+        {
+            try
+            {
+                return file.Length;
+            }
+            catch (FileNotFoundException)
+            {
+                return 0;
+            }
+        })
+        : 0;
+
     /// <summary>
-    /// A source large enough that its first backup is still running when the upgrade stops the service: 3 GiB of data
-    /// that neither compresses nor deduplicates.
+    /// A source large enough that its first backup is still running when the upgrade stops the service: 8 GiB of data
+    /// that neither compresses nor deduplicates (the CI runners back up 3 GiB in 20 to 30 seconds).
     /// </summary>
     private static async Task WriteLargeSourceAsync(string folder)
     {
         Directory.CreateDirectory(folder);
         var buffer = new byte[64 * 1024 * 1024];
-        for (var i = 0; i < 48; i++)
+        for (var i = 0; i < 128; i++)
         {
             new Random(i).NextBytes(buffer);
             await File.WriteAllBytesAsync(Path.Combine(folder, $"part{i:D2}.bin"), buffer, Ct);

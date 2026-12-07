@@ -7,6 +7,7 @@ namespace ShadowBackup.App.Tests;
 /// One app instance per session: the built app, launched for real. The tray app starts hidden with <c>--tray</c>; a
 /// second launch hands over to it (it shows its window) and exits. Also how a launch is read (tray or window-only).
 /// </summary>
+[Collection(BuiltApp.Collection)]
 public sealed class SingleInstanceTests
 {
     [Fact]

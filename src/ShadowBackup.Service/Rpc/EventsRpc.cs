@@ -8,6 +8,7 @@ using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Updates;
 using ShadowBackup.Service.Usage;
 
 namespace ShadowBackup.Service.Rpc;
@@ -20,6 +21,7 @@ internal sealed partial class EventsRpc(
     RunCoordinator coordinator,
     ServiceEvents events,
     RepositoryUsageMonitor usage,
+    UpdateChecker updates,
     IHostApplicationLifetime lifetime,
     ILogger<EventsRpc> logger) : Contracts.Events.EventsBase
 {
@@ -56,7 +58,10 @@ internal sealed partial class EventsRpc(
         }
     }
 
-    /// <summary>What the caller may see now: their runs in progress with their latest progress, their plans, every repository.</summary>
+    /// <summary>
+    /// What the caller may see now: their runs in progress with their latest progress, their plans, every repository, the
+    /// update status.
+    /// </summary>
     private async Task<EventState> InitialStateAsync(Caller caller, CancellationToken cancellationToken)
     {
         var initial = new EventState();
@@ -78,6 +83,7 @@ internal sealed partial class EventsRpc(
         var repositories = await db.Repositories.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         initial.Repositories.AddRange(repositories.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(RepositoriesRpc.ToInfo));
         initial.RepositoryUsage.AddRange(usage.Measured(caller.OwnerFilter));
+        initial.UpdateStatus = await updates.StatusAsync(cancellationToken).ConfigureAwait(false);
         return initial;
     }
 

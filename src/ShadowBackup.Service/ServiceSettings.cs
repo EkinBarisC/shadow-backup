@@ -22,6 +22,12 @@ internal sealed class ServiceSettings
     public string VssStateDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Vss.Net");
 
+    /// <summary>
+    /// The GitHub Releases API of this repository, which the Update check asks for the latest release (ADR 0017). Only
+    /// HTTPS is used, except to this PC's loopback, where tests serve a fake feed.
+    /// </summary>
+    public string ReleaseFeedUrl { get; set; } = "https://api.github.com/repos/EkinBarisC/shadow-backup/";
+
     /// <summary>Where the rolling log files go: <c>logs</c> under <see cref="DataDirectory"/>.</summary>
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
 

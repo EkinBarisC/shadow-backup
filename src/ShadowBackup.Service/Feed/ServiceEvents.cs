@@ -13,7 +13,7 @@ namespace ShadowBackup.Service.Feed;
 /// <summary>
 /// The service-wide event feed (<c>Events.Watch</c>): every change to runs, plans and repositories is published here
 /// with the account it belongs to, and fanned out to each watching client that may see it (ADR 0008): a standard user
-/// gets their own runs' and plans' events, everyone gets repository events, administrators get everything.
+/// gets their own runs' and plans' events, everyone gets repository and update events, administrators get everything.
 /// </summary>
 /// <remarks>
 /// Each watcher has a bounded backlog. A watcher that falls that far behind is dropped (its subscription faults with
@@ -168,6 +168,12 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
     /// <summary>A repository's index cache started being brought up to date (<paramref name="building"/>) or is complete again.</summary>
     public void SnapshotIndexChanged(Guid repositoryId, bool building) =>
         Publish(new ServiceEvent { SnapshotIndexChanged = new SnapshotIndexChangedEvent { RepositoryId = repositoryId.ToString("D"), Building = building } }, ownerSid: null);
+
+    /// <summary>The update check found a newer release than any it told about before; everyone may see it.</summary>
+    public void UpdateAvailable(AvailableRelease release) => Publish(new ServiceEvent { UpdateAvailable = release }, ownerSid: null);
+
+    /// <summary>The update check's status changed; everyone may see it.</summary>
+    public void UpdateStatusChanged(UpdateStatus status) => Publish(new ServiceEvent { UpdateStatusChanged = status }, ownerSid: null);
 
     /// <summary>A run's progress (a Core <see cref="CoreBackupProgress"/> or <see cref="CoreRestoreProgress"/>) as the feed carries it.</summary>
     internal static RunProgressEvent ProgressOf(Guid runId, object progress)

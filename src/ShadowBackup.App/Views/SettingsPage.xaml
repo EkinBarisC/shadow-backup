@@ -38,6 +38,45 @@
                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
 
+            <TextBlock x:Uid="SettingsUpdatesHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock x:Uid="SettingsUpdatesDescription" TextWrapping="Wrap" />
+            <Grid ColumnSpacing="24" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Uid="SettingsInstalledVersionLabel" Grid.Row="0" Grid.Column="0" />
+                <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.InstalledVersion, Mode=OneWay}" />
+
+                <TextBlock x:Uid="SettingsLastCheckLabel" Grid.Row="1" Grid.Column="0" />
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.LastCheck, Mode=OneWay}" />
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateError, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasUpdateError, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+            <InfoBar
+                IsClosable="False"
+                Severity="Informational"
+                local:Live.Region="Polite"
+                IsOpen="{x:Bind ViewModel.HasAvailableUpdate, Mode=OneWay}"
+                Title="{x:Bind ViewModel.AvailableUpdate, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <HyperlinkButton x:Uid="SettingsReleaseNotesLink" NavigateUri="{x:Bind ViewModel.ReleaseNotesUrl, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <Button x:Uid="CheckNowButton" Command="{x:Bind ViewModel.CheckNowCommand}" IsEnabled="{x:Bind ViewModel.UpdateCheckEnabled, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.CheckNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasCheckNowError, Mode=OneWay}" />
+            <ToggleSwitch
+                x:Uid="UpdateCheckSwitch"
+                IsEnabled="{x:Bind ViewModel.CanChangeUpdateCheck, Mode=OneWay}"
+                IsOn="{x:Bind ViewModel.UpdateCheckEnabled, Mode=TwoWay}" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateCheckAdministratorNote, Mode=OneWay}" />
+
             <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ComboBox
                 x:Name="LanguageBox"
@@ -55,6 +94,7 @@
             <CheckBox x:Uid="NotifyRunProblemsCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunProblems, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyRunSucceededCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunSucceeded, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyDriveBackupsCheckBox" IsChecked="{x:Bind ViewModel.NotifyDriveBackups, Mode=TwoWay}" />
+            <CheckBox x:Uid="NotifyUpdateAvailableCheckBox" IsChecked="{x:Bind ViewModel.NotifyUpdateAvailable, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyStaleProtectionCheckBox" IsChecked="{x:Bind ViewModel.NotifyStaleProtection, Mode=TwoWay}" />
             <NumberBox
                 x:Uid="StaleProtectionDaysBox"

@@ -1,4 +1,5 @@
 # Every pull request and every push to main: build, format check and all tests on x64 and ARM64 (ADR 0018).
+# The release workflow calls it too, so a release is built and tested exactly like CI, with the tag's version.
 name: ci
 
 on:
@@ -6,13 +7,28 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version-prefix:
+        description: The version core to build (e.g. "1.2.3" from the tag v1.2.3-rc.1). Empty builds a CI version.
+        type: string
+        required: false
+        default: ''
+      release-version:
+        description: >
+          The release's version (e.g. "1.2.3-rc.1"). When set, each architecture also packages and checks its release
+          assets (the MSI and the portable CLI zip under their release names) and uploads them as an artifact.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  # A new push to a pull request cancels its superseded run; runs on main all finish.
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A new push to a pull request cancels its superseded run; runs on main all finish. Called by the release
+  # workflow, github.workflow is "release", so a release dry run on a pull request does not cancel that PR's CI.
+  group: ${{ github.workflow }}-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -49,7 +65,8 @@ jobs:
         uses: ./.github/actions/build
         with:
           # PR and main builds carry a pre-release suffix; only tags (the release workflow) build release versions.
-          version-suffix: ci.${{ github.run_number }}
+          version-prefix: ${{ inputs.version-prefix }}
+          version-suffix: ${{ inputs.version-prefix == '' && format('ci.{0}', github.run_number) || '' }}
 
       # The runner's default account is an administrator: the elevated leg.
       - name: Test
@@ -85,6 +102,26 @@ jobs:
         uses: ./.github/actions/msi
         with:
           platform: ${{ matrix.arch }}
+          version-prefix: ${{ inputs.version-prefix }}
+
+      # A release build only: the MSI and the portable CLI (the MSI's own CLI publish, zipped) under their release
+      # names, and the CLI checked where nothing is installed yet (before the installer tests install the MSI).
+      - name: Release assets
+        id: assets
+        if: ${{ inputs.release-version != '' }}
+        shell: pwsh
+        env:
+          PLATFORM: ${{ matrix.arch }}
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          VERSION_CORE: ${{ inputs.version-prefix }}
+          MSI: ${{ steps.msi.outputs.msi }}
+        run: |
+          $assets = Join-Path $env:RUNNER_TEMP release-assets
+          & ./scripts/ci/New-ReleaseAssets.ps1 -Platform $env:PLATFORM -Version $env:RELEASE_VERSION -Msi $env:MSI `
+            -CliPayload "src/ShadowBackup.Installer/obj/payload/Release/$env:PLATFORM/cli" -OutputDirectory $assets >> $env:GITHUB_STEP_SUMMARY
+          "directory=$assets" >> $env:GITHUB_OUTPUT
+          $zip = Get-ChildItem $assets -Filter '*.zip' | Select-Object -First 1
+          & ./scripts/ci/Test-PortableCli.ps1 -Zip $zip.FullName -Version $env:VERSION_CORE
 
       # Installs, uses and uninstalls the MSI just built on this (elevated, throwaway) runner: seam 3 of the M4 spec.
       - name: Installer tests
@@ -112,6 +149,15 @@ jobs:
           path: ${{ runner.temp }}/installer-logs
           if-no-files-found: ignore
 
+      - name: Upload the release assets
+        if: ${{ success() && inputs.release-version != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-${{ matrix.arch }}
+          path: ${{ steps.assets.outputs.directory }}
+          if-no-files-found: error
+          retention-days: 7
+
   # The same test projects again, as a freshly created local standard user (no Administrators in its token): each test
   # asserts its own role's behaviour, so the standard-user side of the authorization rules runs here.
   standard-user:
@@ -138,7 +184,8 @@ jobs:
       - name: Build
         uses: ./.github/actions/build
         with:
-          version-suffix: ci.${{ github.run_number }}
+          version-prefix: ${{ inputs.version-prefix }}
+          version-suffix: ${{ inputs.version-prefix == '' && format('ci.{0}', github.run_number) || '' }}
 
       - name: Test
         uses: ./.github/actions/test

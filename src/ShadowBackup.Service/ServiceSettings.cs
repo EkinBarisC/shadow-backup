@@ -28,8 +28,20 @@ internal sealed class ServiceSettings
     /// </summary>
     public string ReleaseFeedUrl { get; set; } = "https://api.github.com/repos/EkinBarisC/shadow-backup/";
 
+    /// <summary>
+    /// The registry key where the MSI leaves its install-time choices for the service to apply at its next start
+    /// (<see cref="Updates.InstallerOptions"/>): <c>UPDATECHECK=0</c> on a first install. Tests point it at a key of their own.
+    /// </summary>
+    public string InstallerOptionsKey { get; set; } = @"HKEY_LOCAL_MACHINE\SOFTWARE\Shadow Backup";
+
     /// <summary>Where the rolling log files go: <c>logs</c> under <see cref="DataDirectory"/>.</summary>
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
+
+    /// <summary>
+    /// Where "Update now" downloads the MSI and msiexec writes its log: <c>Updates</c> under <see cref="DataDirectory"/>,
+    /// which standard users may read but not change (<see cref="StateFolder.SecureUpdates"/>).
+    /// </summary>
+    public string UpdatesDirectory => Path.Combine(DataDirectory, StateFolder.UpdatesFolderName);
 
     /// <summary>The state database (ADR 0012): <c>state.db</c> under <see cref="DataDirectory"/>.</summary>
     public string DatabasePath => Path.Combine(DataDirectory, "state.db");

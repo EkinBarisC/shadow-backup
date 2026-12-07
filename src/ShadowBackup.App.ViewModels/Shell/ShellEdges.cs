@@ -102,3 +102,17 @@ public interface ILauncher
 {
     void OpenWithDefaultApp(string path);
 }
+
+/// <summary>
+/// Starts the Windows Installer upgrade of "Update now": <c>msiexec /i &lt;MSI&gt; /l*v &lt;log&gt;</c>, elevated (one UAC
+/// prompt, which a standard user's administrator can approve), with the MSI's normal UI. The app does not wait for it:
+/// the MSI's Restart Manager closes the app and starts it again.
+/// </summary>
+public interface IInstallerLauncher
+{
+    /// <summary>
+    /// Starts msiexec for <paramref name="msiPath"/>, logging verbosely to <paramref name="logPath"/>; <see langword="false"/>
+    /// when the user cancelled the UAC prompt, so nothing started.
+    /// </summary>
+    bool StartElevated(string msiPath, string logPath);
+}

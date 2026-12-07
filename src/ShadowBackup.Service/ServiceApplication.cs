@@ -58,6 +58,7 @@ internal static partial class ServiceApplication
 
         // Nothing in these folders is trusted until only SYSTEM and Administrators can write there (ADR 0012).
         IReadOnlyList<string> untrusted = [.. StateFolder.Secure(settings.DataDirectory), .. StateFolder.Secure(settings.VssStateDirectory)];
+        StateFolder.SecureUpdates(settings.UpdatesDirectory);
         ConfigureLogging(builder.Logging, settings);
 
         builder.WebHost.UseNamedPipes(options =>
@@ -100,6 +101,7 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton(RunningRelease.Current);
         builder.Services.AddSingleton<IReleaseFeed, GitHubReleaseFeed>();
         builder.Services.AddSingleton<UpdateChecker>();
+        builder.Services.AddSingleton<UpdateDownloader>();
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
 
@@ -119,6 +121,9 @@ internal static partial class ServiceApplication
 
         var app = builder.Build();
         MigrateState(app.Services);
+
+        // What the MSI was told at install time (UPDATECHECK=0), before the update check can first run.
+        InstallerOptions.Apply(app.Services);
 
         // Checked (and rebuilt if damaged) before any call can read it.
         app.Services.GetRequiredService<IndexStore>();

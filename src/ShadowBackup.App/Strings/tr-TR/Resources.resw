@@ -2020,4 +2020,43 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="OpenNoticesButton.Content" xml:space="preserve">
     <value>Üçüncü taraf bildirimlerini görüntüle</value>
   </data>
+  <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
+    <value>Bir çalışma sürerken güncellensin mi?</value>
+  </data>
+  <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
+    <value>1 çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır. Bitmesini bekleyip sonra güncelleyebilirsiniz.</value>
+  </data>
+  <data name="Settings_UpdateNow_Runs" xml:space="preserve">
+    <value>{0} çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışmalar Kesildi olarak biter; sonraki yedeklemeler önceden depoladıklarını yeniden kullanır. Bitmelerini bekleyip sonra güncelleyebilirsiniz.</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
+    <value>Şimdi güncelle</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
+    <value>Bekle</value>
+  </data>
+  <data name="Settings_UpdateNow_Progress" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Settings_UpdateNow_Installing" xml:space="preserve">
+    <value>{0} sürümü yükleniyor. Güncelleme bitince Shadow Backup kapanır ve yeniden başlar.</value>
+  </data>
+  <data name="Service_UpdateNotAvailable" xml:space="preserve">
+    <value>Shadow Backup için daha yeni bir sürüm sunulmuyor. Önce güncellemeleri denetleyin.</value>
+  </data>
+  <data name="Service_UpdateChecksumMismatch" xml:space="preserve">
+    <value>İndirilen {0}, sürümünün yayımladığı sağlama toplamıyla eşleşmiyor, bu yüzden silindi. Hiçbir şey yüklenmedi.</value>
+  </data>
+  <data name="Service_UpdateDownloadFailed" xml:space="preserve">
+    <value>Güncelleme indirilemedi: {0}</value>
+  </data>
+  <data name="UpdateNowButton.Content" xml:space="preserve">
+    <value>Şimdi güncelle</value>
+  </data>
+  <data name="CancelUpdateButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="UpdateDownloadProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Güncelleme indirmesi</value>
+  </data>
 </root>

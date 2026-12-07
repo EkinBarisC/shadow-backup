@@ -22,6 +22,28 @@ service Updates {
   // Turns the update check on or off for the whole PC. Off: the service makes no requests at all and forgets the last
   // result. Administrators only.
   rpc SetEnabled(SetUpdateCheckEnabledRequest) returns (UpdateStatus);
+
+  // "Update now", its first half: downloads the available release's MSI into the Updates folder of the service's state
+  // folder (only SYSTEM and Administrators may write there; Users may read), verifies its SHA-256 against the release's
+  // SHA256SUMS and keeps only that verified file. Streams progress, then a last message with the verified file's path,
+  // which the app hands to an elevated msiexec. A mismatch deletes the file and fails the call (FailedPrecondition, code
+  // UpdateChecksumMismatch); a feed failure fails it with Unavailable (code UpdateDownloadFailed). A second caller joins
+  // the download in progress; the download stops once every caller has cancelled. Refused (FailedPrecondition, code
+  // UpdateNotAvailable) when no update is on offer. Any member may call it.
+  rpc Download(DownloadUpdateRequest) returns (stream UpdateDownloadProgress);
+}
+
+message DownloadUpdateRequest {}
+
+// How far "Update now"'s download is; the last message carries the verified file's path.
+message UpdateDownloadProgress {
+  // The release being downloaded, for example "1.2.0".
+  string version = 1;
+  int64 bytes_received = 2;
+  // The MSI's size in bytes.
+  int64 total_bytes = 3;
+  // The downloaded and verified MSI; set on the last message only.
+  string verified_path = 4;
 }
 
 message GetUpdateStatusRequest {}
@@ -49,6 +71,8 @@ message UpdateStatus {
   AvailableRelease available = 7;
   // Whether a check is in progress right now.
   bool checking = 8;
+  // The available release's MSI, downloaded and verified by "Update now"; empty while it is not.
+  string downloaded_path = 9;
 }
 
 // A stable release newer than the running version, with an MSI for the service's architecture.

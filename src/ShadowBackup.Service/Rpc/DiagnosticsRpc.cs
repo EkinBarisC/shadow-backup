@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Updates;
 
 namespace ShadowBackup.Service.Rpc;
 
@@ -20,7 +21,7 @@ namespace ShadowBackup.Service.Rpc;
 /// contents is ever read into it. A standard user's bundle is limited to their own runs and leaves the service's logs
 /// out, as those name every account's runs and paths.
 /// </summary>
-internal sealed partial class DiagnosticsRpc(StateDbContext db, ServiceSettings settings, TimeProvider time, ILogger<DiagnosticsRpc> logger)
+internal sealed partial class DiagnosticsRpc(StateDbContext db, ServiceSettings settings, UpdateChecker updates, TimeProvider time, ILogger<DiagnosticsRpc> logger)
     : Contracts.Diagnostics.DiagnosticsBase
 {
     /// <summary>The most runs a bundle holds, newest first: enough history to diagnose, a bounded size.</summary>
@@ -46,6 +47,9 @@ internal sealed partial class DiagnosticsRpc(StateDbContext db, ServiceSettings 
             if (caller.IsAdministrator)
             {
                 await AddLogsAsync(archive, cancellationToken).ConfigureAwait(false);
+                await WriteJsonAsync(archive, "updates.json", UpdatesOf(await updates.StatusAsync(cancellationToken).ConfigureAwait(false)), cancellationToken)
+                    .ConfigureAwait(false);
+                await AddNewestInstallLogAsync(archive, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -159,6 +163,43 @@ internal sealed partial class DiagnosticsRpc(StateDbContext db, ServiceSettings 
         });
     }
 
+    /// <summary>The update status (<c>Updates.GetStatus</c>), field by field.</summary>
+    private static object UpdatesOf(UpdateStatus status) => new
+    {
+        status.RunningVersion,
+        status.Enabled,
+        LastCheckedAt = status.LastCheckedAt?.ToDateTimeOffset(),
+        status.LastError,
+        status.LastErrorCode,
+        status.Checking,
+        Available = status.Available is { } available
+            ? new
+            {
+                available.Version,
+                PublishedAt = available.PublishedAt?.ToDateTimeOffset(),
+                available.ReleaseNotesUrl,
+                available.AssetName,
+                available.AssetSize,
+            }
+            : null,
+        status.DownloadedPath,
+    };
+
+    /// <summary>
+    /// The newest msiexec log of an app-started update (the Updates folder's newest <c>*.log</c>), as
+    /// <c>updates/&lt;name&gt;</c>.
+    /// </summary>
+    private async Task AddNewestInstallLogAsync(ZipArchive archive, CancellationToken cancellationToken)
+    {
+        var newest = Directory.Exists(settings.UpdatesDirectory)
+            ? new DirectoryInfo(settings.UpdatesDirectory).EnumerateFiles("*.log").MaxBy(file => file.LastWriteTimeUtc)
+            : null;
+        if (newest is not null)
+        {
+            await AddFileAsync(archive, newest.FullName, $"updates/{newest.Name}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>The service's rolling log files, as <c>logs/&lt;name&gt;</c>; read while the logger still writes the newest.</summary>
     private async Task AddLogsAsync(ZipArchive archive, CancellationToken cancellationToken)
     {
@@ -169,24 +210,30 @@ internal sealed partial class DiagnosticsRpc(StateDbContext db, ServiceSettings 
 
         foreach (var path in Directory.EnumerateFiles(settings.LogDirectory, "*.log").Order(StringComparer.OrdinalIgnoreCase))
         {
-            try
+            await AddFileAsync(archive, path, $"logs/{Path.GetFileName(path)}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Copies <paramref name="path"/> into the bundle as <paramref name="name"/>; read while it may still be written.</summary>
+    private async Task AddFileAsync(ZipArchive archive, string path, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            await using (source.ConfigureAwait(false))
             {
-                var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                await using (source.ConfigureAwait(false))
+                var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
+                var target = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await using (target.ConfigureAwait(false))
                 {
-                    var entry = archive.CreateEntry($"logs/{Path.GetFileName(path)}", CompressionLevel.Optimal);
-                    var target = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
-                    await using (target.ConfigureAwait(false))
-                    {
-                        await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
-                    }
+                    await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Rolled away (deleted by retention) while the bundle was made.
-                LogLogUnreadable(logger, path, ex.Message);
-            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Rolled away (deleted by retention) while the bundle was made.
+            LogLogUnreadable(logger, path, ex.Message);
         }
     }
 

@@ -107,6 +107,15 @@ public static class ServiceMessageCodes
     /// <summary>"Check now" was refused: the last one was less than a minute ago.</summary>
     public const string UpdateCheckTooSoon = "UpdateCheckTooSoon";
 
+    /// <summary>"Update now" was refused: no newer release is on offer.</summary>
+    public const string UpdateNotAvailable = "UpdateNotAvailable";
+
+    /// <summary>The downloaded update did not match the release's SHA256SUMS and was deleted. Args: the MSI's name.</summary>
+    public const string UpdateChecksumMismatch = "UpdateChecksumMismatch";
+
+    /// <summary>The update could not be downloaded. Args: the error.</summary>
+    public const string UpdateDownloadFailed = "UpdateDownloadFailed";
+
     /// <summary>Args: the repository name given.</summary>
     public const string RepositoryNotRegistered = "RepositoryNotRegistered";
 

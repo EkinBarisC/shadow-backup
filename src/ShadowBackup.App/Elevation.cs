@@ -42,6 +42,31 @@ internal sealed class WindowsElevation : IElevation
     }
 }
 
+/// <summary>
+/// "Update now"'s installer: <c>msiexec /i &lt;MSI&gt; /l*v &lt;log&gt;</c> through <c>ShellExecute</c> with the <c>runas</c>
+/// verb, so Windows asks for consent (or an administrator's credentials) once and msiexec shows the MSI's normal UI.
+/// </summary>
+internal sealed class ElevatedInstallerLauncher : IInstallerLauncher
+{
+    private const int ErrorCancelled = 1223;
+
+    public bool StartElevated(string msiPath, string logPath)
+    {
+        var msiexec = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");
+        try
+        {
+            using var installer = Process.Start(new ProcessStartInfo(msiexec, $"/i \"{msiPath}\" /l*v \"{logPath}\"") { UseShellExecute = true, Verb = "runas" });
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
+        {
+            // The user declined the UAC prompt: nothing started, nothing changed.
+            return false;
+        }
+
+        return true;
+    }
+}
+
 /// <summary>An elevated instance shows no toasts (an elevated process cannot); it shows its state in the window only.</summary>
 internal sealed class WindowOnlyNotifications : INotifications
 {

@@ -240,6 +240,9 @@ internal sealed class InstalledCli(string exe)
         var start = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
+            // A console of its own: an upgrade's Restart Manager closes a CLI still running from the installed files
+            // with Ctrl+C to its console, which must not reach the test run's.
+            CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

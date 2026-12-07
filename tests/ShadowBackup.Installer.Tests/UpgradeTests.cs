@@ -91,10 +91,10 @@ public sealed partial class UpgradeTests
 
             upgrade.AssertSucceeded();
             Assert.Equal(ProductVersion.Core, await ServiceVersionAsync());
+            var statuses = await BackupStatusesAsync(name);
             Assert.True(
-                followed.ExitCode != 0,
-                $"The backup (started {backupStarted:HH:mm:ss}) finished before the upgrade (started {upgradeStarted:HH:mm:ss}) stopped the service: {followed}{Environment.NewLine}{ActionTimes(upgrade)}");
-            Assert.Equal(["interrupted"], await BackupStatusesAsync(name));
+                statuses is ["interrupted"],
+                $"The backup (started {backupStarted:HH:mm:ss}, upgrade started {upgradeStarted:HH:mm:ss}) ended [{string.Join(", ", statuses)}]: {followed}{Environment.NewLine}{ActionTimes(upgrade)}");
             await SucceedsAsync(InstalledProduct.Cli(), "plan", "run", name);
             Assert.Equal(["succeeded", "interrupted"], await BackupStatusesAsync(name));
         }

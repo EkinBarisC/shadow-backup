@@ -10,11 +10,14 @@ using Serilog.Formatting.Compact;
 using ShadowBackup.Contracts;
 using ShadowBackup.FileSystem;
 using ShadowBackup.Service.Authorization;
+using ShadowBackup.Service.Feed;
+using ShadowBackup.Service.Index;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Usage;
 using ShadowBackup.Windows;
 
 using Vss.Net;
@@ -70,6 +73,11 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<KeyProtector>();
         builder.Services.AddScoped<RegisteredRepositories>();
         builder.Services.AddScoped<SavedPlans>();
+        builder.Services.AddScoped<PlanInfos>();
+        builder.Services.AddSingleton<PlanWaitingReasons>();
+
+        // Every change to runs, plans and repositories, for the clients watching (Events.Watch).
+        builder.Services.AddSingleton<ServiceEvents>();
 
         // Runs read sources with backup semantics, through one shadow copy set per run (ADR 0010, ADR 0014). One
         // requester per process: a second one under the same name would take this one's live sets for orphans.
@@ -82,9 +90,23 @@ internal static partial class ServiceApplication
         // Plans run on their triggers (ADR 0015). Registered after the coordinator, so it stops first on shutdown.
         builder.Services.AddSingleton<ISystemEvents>(_ => new WindowsSystemEvents());
         builder.Services.AddSingleton<PlanRunner>();
+
+        // The tray apps' idle reports, for the wait-for-idle condition (ADR 0020).
+        builder.Services.AddSingleton<IdleReports>();
+        builder.Services.AddSingleton<IIdleSource>(services => services.GetRequiredService<IdleReports>());
         builder.Services.AddSingleton<MaintenanceScheduler>();
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
+
+        // The index cache behind Browse (ADR 0012), kept up to date in the background.
+        builder.Services.AddSingleton(services => IndexStore.Open(settings.IndexPath, services.GetRequiredService<ILoggerFactory>().CreateLogger<IndexStore>()));
+        builder.Services.AddSingleton<IndexingGate>();
+        builder.Services.AddSingleton<SnapshotIndexer>();
+
+        // Repository usage (Repositories.GetUsage), measured after each reconcile of the index cache.
+        builder.Services.AddSingleton<IDestinationSpace, WindowsDestinationSpace>();
+        builder.Services.AddSingleton<RepositoryUsageMonitor>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<SnapshotIndexer>());
 
         // Every call goes through the authorization layer; each handler declares what its caller must be (ADR 0008).
         builder.Services.AddGrpc(options => options.Interceptors.Add<AuthorizationInterceptor>());
@@ -93,6 +115,9 @@ internal static partial class ServiceApplication
         var app = builder.Build();
         MigrateState(app.Services);
 
+        // Checked (and rebuilt if damaged) before any call can read it.
+        app.Services.GetRequiredService<IndexStore>();
+
         // Before any client can start a run: runs still "running" were cut off by a crash.
         app.Services.GetRequiredService<RunCoordinator>().RecoverInterruptedRuns();
         app.MapGrpcService<ServiceInfoRpc>();
@@ -100,6 +125,9 @@ internal static partial class ServiceApplication
         app.MapGrpcService<RunsRpc>();
         app.MapGrpcService<SnapshotsRpc>();
         app.MapGrpcService<PlansRpc>();
+        app.MapGrpcService<EventsRpc>();
+        app.MapGrpcService<DiagnosticsRpc>();
+        app.MapGrpcService<PresenceRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         foreach (var path in untrusted)

@@ -49,7 +49,7 @@ public sealed class SnapshotSetTests : IDisposable
         Assert.NotEqual(Guid.Empty, set.Id);
         Assert.StartsWith(@"\\?\Volume{", snapshot.VolumeName, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(@"\\?\GLOBALROOT\Device\", snapshot.DeviceObject, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(snapshot.DeviceObject + file[volumeRoot.Length..], set.MapPath(file), ignoreCase: true);
+        Assert.Equal(snapshot.DeviceObject + @"\" + file[volumeRoot.Length..], set.MapPath(file), ignoreCase: true);
         Assert.True(set.TryMapPath(file, out var mapped));
         Assert.Equal(set.MapPath(file), mapped);
     }
@@ -64,6 +64,29 @@ public sealed class SnapshotSetTests : IDisposable
             [file, Path.GetDirectoryName(file)!, Path.GetPathRoot(file)!], TestContext.Current.CancellationToken);
 
         Assert.Single(set.Snapshots);
+    }
+
+    [Fact]
+    public async Task Sets_requested_at_the_same_time_are_all_taken_one_after_another()
+    {
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
+        var file = WriteSourceFile();
+        var requesters = Enumerable.Range(0, 3).Select(_ => NewRequester()).ToList();
+
+        var sets = await Task.WhenAll(requesters.Select(requester =>
+            requester.CreateSnapshotSetAsync([file], TestContext.Current.CancellationToken)));
+
+        try
+        {
+            Assert.All(sets, set => Assert.Equal(Content, File.ReadAllBytes(set.MapPath(file))));
+        }
+        finally
+        {
+            foreach (var set in sets)
+            {
+                await set.DisposeAsync();
+            }
+        }
     }
 
     [Fact]

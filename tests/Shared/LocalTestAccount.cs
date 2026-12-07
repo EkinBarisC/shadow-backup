@@ -12,10 +12,11 @@ namespace ShadowBackup.Testing;
 [SupportedOSPlatform("windows")]
 internal sealed class LocalTestAccount : IDisposable
 {
-    private LocalTestAccount(string name, SecurityIdentifier sid)
+    private LocalTestAccount(string name, SecurityIdentifier sid, string password)
     {
         Name = name;
         Sid = sid;
+        Password = password;
     }
 
     /// <summary>The account name (no domain), at most 20 characters.</summary>
@@ -23,16 +24,20 @@ internal sealed class LocalTestAccount : IDisposable
 
     public SecurityIdentifier Sid { get; }
 
-    /// <summary>Creates the account (member of Users only) with a random password nobody keeps.</summary>
+    /// <summary>The account's random password, for a test that connects as it (a share credential).</summary>
+    public string Password { get; }
+
+    /// <summary>Creates the account (member of Users only) with a random password kept only by this object.</summary>
     public static LocalTestAccount Create()
     {
         var name = $"sbtest{RandomNumberGenerator.GetHexString(8, lowercase: true)}";
-        var password = $"Aa1!{RandomNumberGenerator.GetHexString(24)}";
+        // 14 characters at most: for a longer password "net user" asks a yes/no question, in the language of Windows.
+        var password = $"Aa1!{RandomNumberGenerator.GetHexString(10)}";
         Net("user", name, password, "/add", "/comment:Shadow Backup test account (safe to delete)");
         try
         {
             var sid = (SecurityIdentifier)new NTAccount(Environment.MachineName, name).Translate(typeof(SecurityIdentifier));
-            return new LocalTestAccount(name, sid);
+            return new LocalTestAccount(name, sid, password);
         }
         catch
         {
@@ -48,13 +53,23 @@ internal sealed class LocalTestAccount : IDisposable
 
     private static void Net(params string[] arguments)
     {
-        var start = new ProcessStartInfo("net.exe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo("net.exe")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
         using var process = Process.Start(start)!;
+
+        // Never the console's input: a question from net would wait on it for good; with no input it fails instead.
+        process.StandardInput.Close();
         var error = process.StandardError.ReadToEnd();
         process.StandardOutput.ReadToEnd();
         process.WaitForExit();

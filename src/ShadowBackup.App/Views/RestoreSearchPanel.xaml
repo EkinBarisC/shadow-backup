@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Search across snapshots (RestoreSearch): the query and its filters, the results as they stream in (one per path, with
+  the snapshots that hold it), and opening a result in the Restore screen's browser. The Restore page shows it in a flyout.
+-->
+<UserControl
+    x:Class="ShadowBackup.App.Views.RestoreSearchPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ShadowBackup.App.Views"
+    xmlns:vm="using:ShadowBackup.App.ViewModels">
+
+    <!--
+      Sized to its content up to MaxWidth: the filters wrap onto more lines when they do not fit (a long translation, a
+      large text size), and the flyout scrolls vertically.
+    -->
+    <Grid MinWidth="360" MaxWidth="720" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="QueryBox"
+                x:Uid="RestoreSearchQueryBox"
+                Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                KeyDown="OnQueryKeyDown" />
+            <Button
+                x:Uid="RestoreSearchButton"
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                Style="{StaticResource AccentButtonStyle}"
+                Command="{x:Bind ViewModel.SearchCommand}" />
+            <Button
+                x:Uid="RestoreSearchCancelButton"
+                Grid.Column="2"
+                VerticalAlignment="Bottom"
+                Visibility="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
+                Command="{x:Bind ViewModel.CancelCommand}" />
+        </Grid>
+
+        <local:WrapPanel Grid.Row="1" HorizontalSpacing="8" VerticalSpacing="8">
+            <ComboBox
+                x:Name="RepositoryBox"
+                x:Uid="RestoreSearchRepositoryBox"
+                MinWidth="200"
+                ItemsSource="{x:Bind ViewModel.RepositoryChoices}"
+                SelectionChanged="OnRepositoryChanged" />
+            <ComboBox
+                x:Name="PlanBox"
+                x:Uid="RestoreSearchPlanBox"
+                MinWidth="200"
+                ItemsSource="{x:Bind ViewModel.PlanChoices}"
+                SelectionChanged="OnPlanChanged" />
+            <ComboBox
+                x:Name="TypeBox"
+                x:Uid="RestoreSearchTypeBox"
+                MinWidth="200"
+                ItemsSource="{x:Bind ViewModel.TypeChoices}"
+                SelectionChanged="OnTypeChanged" />
+            <TextBox x:Uid="RestoreSearchFolderBox" MinWidth="240" Text="{x:Bind ViewModel.Folder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <CalendarDatePicker x:Uid="RestoreSearchFromPicker" DateChanged="OnFromChanged" />
+            <CalendarDatePicker x:Uid="RestoreSearchToPicker" DateChanged="OnToChanged" />
+        </local:WrapPanel>
+
+        <StackPanel Grid.Row="2" Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing x:Uid="RestoreSearchProgressRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+                    <TextBlock x:Uid="RestoreSearchIndexBuilding" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.IndexBuilding, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Unavailable, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Assertive" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
+        </StackPanel>
+
+        <ListView
+            x:Uid="RestoreSearchResults"
+            Grid.Row="3"
+            MaxHeight="400"
+            ItemsSource="{x:Bind ViewModel.Results}"
+            SelectionMode="None"
+            IsItemClickEnabled="True"
+            ItemClick="OnResultClick">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:SearchResult">
+                    <Grid Padding="0,6" ColumnSpacing="8" AutomationProperties.Name="{x:Bind Path}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" />
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Folder}" />
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind SnapshotsText}" />
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind RepositoryName}" />
+                        </StackPanel>
+                        <DropDownButton x:Uid="RestoreSearchVersionsButton" Grid.Column="1" VerticalAlignment="Center">
+                            <DropDownButton.Flyout>
+                                <Flyout>
+                                    <ListView
+                                        x:Uid="RestoreSearchVersionsList"
+                                        MaxHeight="320"
+                                        ItemsSource="{x:Bind Snapshots}"
+                                        SelectionMode="None"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="OnSnapshotClick" />
+                                </Flyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</UserControl>

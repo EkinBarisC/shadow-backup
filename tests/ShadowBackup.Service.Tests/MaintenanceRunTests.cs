@@ -57,6 +57,9 @@ public sealed partial class MaintenanceRunTests : IDisposable
         var run = Assert.Single(await RunsAsync(service), r => r.GetProperty("kind").GetString() == "verify");
         Assert.Equal("failed", run.GetProperty("status").GetString());
         Assert.Equal("Verify found 1 problem.", run.GetProperty("error").GetString());
+        var info = Assert.Single((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs, r => r.Kind == RunKind.Verify);
+        Assert.Equal(ServiceMessageCodes.VerifyFoundProblems, info.ErrorCode);
+        Assert.Equal(["1"], info.ErrorArgs);
     }
 
     [Fact]

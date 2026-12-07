@@ -160,7 +160,7 @@ public sealed class SourceViewTests : IDisposable
                     }
 
                     return entry.Path.EndsWith("secret.txt", StringComparison.Ordinal) || entry.Path.EndsWith("sub", StringComparison.Ordinal)
-                        ? "You may not read this."
+                        ? new RunWarning(null, "You may not read this.")
                         : null;
                 },
             },

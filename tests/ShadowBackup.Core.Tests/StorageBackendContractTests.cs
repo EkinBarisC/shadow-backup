@@ -53,6 +53,54 @@ public sealed class StorageBackendContractTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Backends))]
+    public async Task An_object_another_reader_is_reading_can_be_deleted(string kind)
+    {
+        // Prune deletes index files and packs while the service may be reading them (the index cache, a restore): the
+        // delete must not fail because a reader has the object open.
+        var backend = Create(kind);
+        var names = Enumerable.Range(0, 100).Select(i => $"index/{i:x4}").ToList();
+        foreach (var name in names)
+        {
+            await backend.PutIfAbsentAsync(name, TestData.Random(256 * 1024, names.IndexOf(name)), Ct);
+        }
+
+        using var stopReading = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            while (!stopReading.IsCancellationRequested)
+            {
+                foreach (var name in names)
+                {
+                    try
+                    {
+                        await backend.GetAsync(name, Ct);
+                    }
+                    catch (StorageObjectNotFoundException)
+                    {
+                        // Deleted meanwhile.
+                    }
+                }
+            }
+        })).ToList();
+
+        try
+        {
+            foreach (var name in names)
+            {
+                await backend.DeleteAsync(name, Ct);
+            }
+        }
+        finally
+        {
+            await stopReading.CancelAsync();
+            await Task.WhenAll(readers);
+        }
+
+        Assert.Empty(await backend.ListAsync("index/", Ct).ToListAsync(Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
     public async Task Reading_a_missing_object_throws_not_found(string kind)
     {
         var backend = Create(kind);
@@ -111,6 +159,40 @@ public sealed class StorageBackendContractTests : IDisposable
 
         Assert.Equal([_temp.Combine("data", "ab", "abc")], Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories));
         Assert.Equal("content"u8.ToArray(), await new LocalFileSystemBackend(_temp.Path).GetAsync("data/ab/abc", Ct));
+    }
+
+    [Fact]
+    public async Task The_local_backend_deletes_a_read_only_object_without_leaving_a_temporary_file()
+    {
+        var backend = new LocalFileSystemBackend(_temp.Path);
+        await backend.PutIfAbsentAsync("data/ab/abc", "content"u8.ToArray(), Ct);
+        File.SetAttributes(_temp.Combine("data", "ab", "abc"), FileAttributes.ReadOnly);
+
+        await backend.DeleteAsync("data/ab/abc", Ct);
+
+        Assert.Empty(Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Listing_the_local_backend_removes_what_an_interrupted_delete_or_write_left_behind()
+    {
+        var backend = new LocalFileSystemBackend(_temp.Path);
+        await backend.PutIfAbsentAsync("data/ab/abc", "content"u8.ToArray(), Ct);
+        // A delete renamed its object away but could not delete it (something held it); a crashed write left its
+        // temporary file a day ago; a write running now has its temporary file open.
+        var deleted = _temp.Combine("data", "ab", $"abd.{Guid.NewGuid():N}.sb-deleted");
+        var crashed = _temp.Combine("data", "ab", $"abe.{Guid.NewGuid():N}.sb-tmp");
+        var writing = _temp.Combine("data", "ab", $"abf.{Guid.NewGuid():N}.sb-tmp");
+        File.WriteAllText(deleted, "old");
+        File.WriteAllText(crashed, "half");
+        File.SetLastWriteTimeUtc(crashed, DateTime.UtcNow.AddDays(-2));
+        File.WriteAllText(writing, "half");
+
+        Assert.Equal(["data/ab/abc"], await backend.ListAsync("", Ct).ToListAsync(Ct));
+
+        Assert.Equal(
+            [_temp.Combine("data", "ab", "abc"), writing],
+            Directory.GetFiles(_temp.Path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
     }
 
     [Fact]

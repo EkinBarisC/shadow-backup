@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window's content. A language switch replaces it with a new one, built in the new language. -->
+<UserControl
+    x:Class="ShadowBackup.App.Views.ShellView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ShadowBackup.App.Views"
+    xmlns:vm="using:ShadowBackup.App.ViewModels">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- What is wrong with the connection to the service, and what to do about it. -->
+        <InfoBar
+            Grid.Row="0"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.ShowsConnectionBanner, Mode=OneWay}"
+            Severity="{x:Bind local:ShellView.SeverityOf(ViewModel.IsConnectionProblem), Mode=OneWay}"
+            Title="{x:Bind ViewModel.ConnectionTitle, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ConnectionGuidance, Mode=OneWay}" />
+
+        <NavigationView
+            x:Name="Navigation"
+            x:Uid="Navigation"
+            Grid.Row="1"
+            IsBackButtonVisible="Collapsed"
+            IsEnabled="{x:Bind local:ShellView.Not(Wizard.ViewModel.IsOpen), Mode=OneWay, FallbackValue=True}"
+            IsSettingsVisible="False"
+            MenuItemsSource="{x:Bind ViewModel.Pages}"
+            SelectionChanged="OnSelectionChanged">
+            <NavigationView.MenuItemTemplate>
+                <DataTemplate x:DataType="vm:NavigationItem">
+                    <NavigationViewItem Content="{x:Bind Title}" Tag="{x:Bind Page}" />
+                </DataTemplate>
+            </NavigationView.MenuItemTemplate>
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
+
+        <!-- The setup wizard, over everything, while it is open (a first start without plans); the pages behind it are
+             disabled meanwhile, so Tab cannot reach controls the wizard covers. -->
+        <local:SetupWizardView x:Name="Wizard" Grid.Row="0" Grid.RowSpan="2" />
+    </Grid>
+</UserControl>

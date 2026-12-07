@@ -1,4 +1,5 @@
 using ShadowBackup.Contracts;
+using ShadowBackup.Client;
 
 using Vss.Net;
 

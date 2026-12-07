@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 using ShadowBackup.Service.State;
 
@@ -22,6 +24,33 @@ public sealed class StateMigrationTests
         Assert.Empty(await context.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken));
         Assert.False(context.Database.HasPendingModelChanges(), "The model has changes no migration describes; add a migration.");
         Assert.Empty(await context.Repositories.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Plans_saved_before_wait_for_idle_existed_do_not_wait_and_get_the_default_idle_time_and_longest_wait()
+    {
+        using var folder = new TempDirectory();
+        var options = new DbContextOptionsBuilder<StateDbContext>()
+            .UseSqlite($"Data Source={folder.Combine("state.db")};Pooling=False")
+            .Options;
+        await using var context = new StateDbContext(options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261206004100_Maintenance", TestContext.Current.CancellationToken);
+        var id = Guid.NewGuid();
+        await context.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO Plans (Id, OwnerSid, Name, RepositoryId, Sources, Excludes, NotOnBattery, NotOnMeteredConnection, IncludeCloudOnlyFiles, Paused, CreatedAt)
+            VALUES ({id}, 'S-1-5-21-1', 'Docs', {Guid.NewGuid()}, '[]', '[]', 1, 0, 0, 0, 0)
+            """,
+            TestContext.Current.CancellationToken);
+
+        await context.Database.MigrateAsync(TestContext.Current.CancellationToken);
+
+        var plan = await context.Plans.AsNoTracking().SingleAsync(p => p.Id == id, TestContext.Current.CancellationToken);
+        Assert.False(plan.WaitForIdle);
+        Assert.Equal(10, plan.IdleMinutes);
+        Assert.Equal(240, plan.IdleMaxWaitMinutes);
+        Assert.True(plan.NotOnBattery);
     }
 
     [Fact]

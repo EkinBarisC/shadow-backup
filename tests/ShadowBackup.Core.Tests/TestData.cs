@@ -27,6 +27,10 @@ internal static class TestData
     /// Asserts that every entry below and including the roots has the same created and modified times and attributes.
     /// Links are compared as links (never followed).
     /// </summary>
+    /// <remarks>
+    /// Every entry is re-read from itself: enumeration returns the copy of a folder's times kept in its parent's
+    /// directory index, which NTFS does not update when a child is created, so it can lag the folder's real modified time.
+    /// </remarks>
     public static void AssertSameMetadata(string expectedRoot, string actualRoot)
     {
         Assert.Equal(Metadata(expectedRoot), Metadata(actualRoot));
@@ -37,6 +41,11 @@ internal static class TestData
         var rootInfo = new DirectoryInfo(root);
         return [.. Walk(root)
             .Prepend(rootInfo)
+            .Select(info =>
+            {
+                info.Refresh();
+                return info;
+            })
             .Select(info => $"{Path.GetRelativePath(root, info.FullName)} attributes={info.Attributes} " +
                 $"btime={info.CreationTimeUtc:O} mtime={info.LastWriteTimeUtc:O} link={info.LinkTarget}")
             .Order(StringComparer.Ordinal)];

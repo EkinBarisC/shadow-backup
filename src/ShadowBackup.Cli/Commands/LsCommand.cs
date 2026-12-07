@@ -69,34 +69,53 @@ internal static class LsCommand
         return command;
     }
 
+    /// <summary>Entries per <c>Browse</c> page: well inside gRPC's message limit however long the paths are.</summary>
+    private const uint PageSize = 5000;
+
+    /// <summary>The listing through the service, a page at a time, so a folder of any size fits the message limit.</summary>
     private static async Task<TreeListing> BrowseInServiceAsync(
         CommandContext context, string repository, TreeListRequest request, CancellationToken cancellationToken)
     {
         using var channel = context.CreateServiceChannel();
-        var reply = await new Contracts.Snapshots.SnapshotsClient(channel).BrowseAsync(
-            new BrowseSnapshotRequest
-            {
-                Repository = repository,
-                Snapshot = request.SnapshotId,
-                Path = request.Path ?? string.Empty,
-                Recursive = request.Recursive,
-            },
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        return new TreeListing(reply.SnapshotId, [.. reply.Entries.Select(entry => new TreeEntry(
-            entry.Path,
-            entry.Type switch
-            {
-                SnapshotEntryType.Dir => TreeEntryType.Dir,
-                SnapshotEntryType.Symlink => TreeEntryType.Symlink,
-                SnapshotEntryType.Junction => TreeEntryType.Junction,
-                _ => TreeEntryType.File,
-            },
-            entry.HasSize ? entry.Size : null,
-            entry.Mtime?.ToDateTimeOffset())
+        var client = new Contracts.Snapshots.SnapshotsClient(channel);
+        var entries = new List<TreeEntry>();
+        var snapshotId = request.SnapshotId;
+        var cursor = string.Empty;
+        do
         {
-            LinkTarget = entry.LinkTarget.Length > 0 ? entry.LinkTarget : null,
-        })]);
+            var reply = await client.BrowseAsync(
+                new BrowseSnapshotRequest
+                {
+                    Repository = repository,
+                    Snapshot = snapshotId,
+                    Path = request.Path ?? string.Empty,
+                    Recursive = request.Recursive,
+                    PageSize = PageSize,
+                    Cursor = cursor,
+                },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            // Later pages name the snapshot by its full ID, so they continue the same listing.
+            snapshotId = reply.SnapshotId;
+            cursor = reply.NextCursor;
+            entries.AddRange(reply.Entries.Select(entry => new TreeEntry(
+                entry.Path,
+                entry.Type switch
+                {
+                    SnapshotEntryType.Dir => TreeEntryType.Dir,
+                    SnapshotEntryType.Symlink => TreeEntryType.Symlink,
+                    SnapshotEntryType.Junction => TreeEntryType.Junction,
+                    _ => TreeEntryType.File,
+                },
+                entry.HasSize ? entry.Size : null,
+                entry.Mtime?.ToDateTimeOffset())
+            {
+                LinkTarget = entry.LinkTarget.Length > 0 ? entry.LinkTarget : null,
+            }));
+        }
+        while (cursor.Length > 0);
+
+        return new TreeListing(snapshotId, entries);
     }
 
     /// <summary>

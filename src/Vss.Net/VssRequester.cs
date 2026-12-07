@@ -46,6 +46,9 @@ public sealed class VssRequester
     /// <exception cref="ArgumentException">No paths, or a path that is not fully qualified.</exception>
     /// <exception cref="IOException">A path is not on a mounted local volume.</exception>
     /// <exception cref="VssException">VSS failed; a subclass says why when it is a common cause.</exception>
+    /// <exception cref="VssSnapshotInProgressException">
+    /// Another shadow copy was still being created after <see cref="VssRequesterOptions.SnapshotInProgressWait"/>.
+    /// </exception>
     public async Task<VssSnapshotSet> CreateSnapshotSetAsync(IEnumerable<string> paths, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -69,8 +72,23 @@ public sealed class VssRequester
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // VSS calls block and the COM object lives in the MTA: run the flow on the thread pool.
-        return await Task.Run(() => CreateAsync(volumeNames, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+        // VSS takes one shadow copy at a time: while another program (or another run) is taking one, wait and retry,
+        // with growing, jittered waits so that requesters which collided do not retry in step.
+        var deadline = DateTime.UtcNow + _options.SnapshotInProgressWait;
+        var delay = TimeSpan.FromMilliseconds(500);
+        while (true)
+        {
+            try
+            {
+                // VSS calls block and the COM object lives in the MTA: run the flow on the thread pool.
+                return await Task.Run(() => CreateAsync(volumeNames, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (VssSnapshotInProgressException) when (DateTime.UtcNow + delay < deadline)
+            {
+                await Task.Delay(delay * (0.5 + Random.Shared.NextDouble()), cancellationToken).ConfigureAwait(false);
+                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, TimeSpan.FromSeconds(8).Ticks));
+            }
+        }
     }
 
     /// <summary>The sets recorded under this requester's name that still exist and are not held by this instance.</summary>

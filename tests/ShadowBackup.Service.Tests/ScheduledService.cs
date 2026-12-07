@@ -126,6 +126,23 @@ internal sealed class ScheduledService : IAsyncDisposable
         return result;
     }
 
+    /// <summary>A stand-in for the tray app of session <paramref name="sessionId"/>; nothing is reported until <see cref="ReportIdleAsync"/>.</summary>
+    public FakeIdleReporter IdleReporter(uint sessionId) => new(Host.CreateChannel(), sessionId);
+
+    /// <summary>Sends an idle report and waits for the scheduler's pass after it (every report wakes the scheduler).</summary>
+    public Task ReportIdleAsync(FakeIdleReporter reporter, TimeSpan idle)
+    {
+        ArgumentNullException.ThrowIfNull(reporter);
+        return ActAsync(() => reporter.ReportAsync(idle));
+    }
+
+    /// <summary>Closes the reporter's stream (the tray app exits) and waits for the scheduler's pass after it.</summary>
+    public Task CloseReporterAsync(FakeIdleReporter reporter)
+    {
+        ArgumentNullException.ThrowIfNull(reporter);
+        return ActAsync(reporter.CloseAsync);
+    }
+
     /// <summary>The service stops, the PC is off for <paramref name="offFor"/>, and the service starts again.</summary>
     public async Task RebootAsync(TimeSpan offFor)
     {

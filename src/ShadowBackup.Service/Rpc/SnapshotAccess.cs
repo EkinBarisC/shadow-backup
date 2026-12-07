@@ -1,5 +1,6 @@
 using Grpc.Core;
 
+using ShadowBackup.Contracts;
 using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
@@ -16,8 +17,7 @@ internal static class SnapshotAccess
     private const int FullIdLength = 64;
 
     /// <summary>Whether <paramref name="caller"/> may see <paramref name="snapshot"/>.</summary>
-    public static bool CanSee(Caller caller, SnapshotInfo snapshot) =>
-        caller.IsAdministrator || (snapshot.OwnerSid is { } owner && string.Equals(owner, caller.Sid.Value, StringComparison.OrdinalIgnoreCase));
+    public static bool CanSee(Caller caller, SnapshotInfo snapshot) => caller.MaySee(snapshot.OwnerSid);
 
     /// <summary>
     /// The snapshot a full ID or a unique prefix names. A prefix is matched only among the snapshots the caller may see,
@@ -27,13 +27,24 @@ internal static class SnapshotAccess
     /// <exception cref="RpcException">NotFound with the M1 message, or PermissionDenied.</exception>
     public static async Task<SnapshotInfo> ResolveAsync(Repository repository, string idOrPrefix, Caller caller, CancellationToken cancellationToken)
     {
-        var text = idOrPrefix.Trim().ToLowerInvariant();
-        if (text.Length == 0 || !text.All(char.IsAsciiHexDigit))
+        if (!IsIdText(idOrPrefix))
         {
             throw NotFound($"'{idOrPrefix}' is not a snapshot ID.");
         }
 
-        var snapshots = await repository.ListSnapshotsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        return Resolve(await repository.ListSnapshotsAsync(cancellationToken: cancellationToken).ConfigureAwait(false), idOrPrefix, caller);
+    }
+
+    /// <summary><see cref="ResolveAsync"/> among <paramref name="snapshots"/>, every snapshot of the repository.</summary>
+    /// <exception cref="RpcException">NotFound with the M1 message, or PermissionDenied.</exception>
+    public static SnapshotInfo Resolve(IReadOnlyList<SnapshotInfo> snapshots, string idOrPrefix, Caller caller)
+    {
+        var text = idOrPrefix.Trim().ToLowerInvariant();
+        if (!IsIdText(idOrPrefix))
+        {
+            throw NotFound($"'{idOrPrefix}' is not a snapshot ID.");
+        }
+
         if (text.Length == FullIdLength && snapshots.FirstOrDefault(snapshot => snapshot.Id == text) is { } exact)
         {
             Demand(caller, exact);
@@ -48,6 +59,8 @@ internal static class SnapshotAccess
             _ => throw NotFound($"'{idOrPrefix}' matches {matches.Count} snapshots; give more characters."),
         };
     }
+
+    private static bool IsIdText(string idOrPrefix) => idOrPrefix.Trim() is { Length: > 0 } text && text.All(char.IsAsciiHexDigit);
 
     /// <summary>Opens a registered repository for one call; dispose the result when the call ends.</summary>
     /// <exception cref="RpcException">FailedPrecondition saying why it cannot be opened (forgotten key, unreachable share, ...).</exception>
@@ -74,20 +87,22 @@ internal static class SnapshotAccess
     /// <exception cref="RpcException">NotFound.</exception>
     public static async Task<RepositoryRegistration> FindAsync(RegisteredRepositories registered, string nameOrId, CancellationToken cancellationToken) =>
         await registered.FindAsync(nameOrId, cancellationToken).ConfigureAwait(false)
-            ?? throw NotFound($"No repository named '{nameOrId}' is registered with the service.");
+            ?? throw Refusals.RepositoryNotRegistered(nameOrId);
 
     private static void Demand(Caller caller, SnapshotInfo snapshot)
     {
-        var resource = $"snapshot {snapshot.Id[..8]}";
+        var shortId = snapshot.Id[..8];
         if (snapshot.OwnerSid is { } owner)
         {
-            caller.DemandOwnerOrAdministrator(owner, resource);
+            caller.DemandOwnerOrAdministrator(owner, OwnedResource.Snapshot, shortId);
         }
         else if (!caller.IsAdministrator)
         {
-            throw new RpcException(new Status(
+            throw ErrorDetailTrailer.Refusal(
                 StatusCode.PermissionDenied,
-                $"Permission denied: {resource} has no owner (it was taken offline or before the service managed backups). Only an administrator may use it."));
+                ServiceMessageCodes.SnapshotWithoutOwner,
+                $"Permission denied: snapshot {shortId} has no owner (it was taken offline or before the service managed backups). Only an administrator may use it.",
+                shortId);
         }
     }
 

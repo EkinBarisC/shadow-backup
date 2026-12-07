@@ -24,6 +24,12 @@ public sealed class RepositoryException : Exception
     }
 
     public RepositoryError Error { get; }
+
+    /// <summary>The stable code of the message (<see cref="ErrorCodes"/>), for a client to show it in its user's language; <see langword="null"/> for none.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>The values the message names, for <see cref="Code"/>'s texts.</summary>
+    public IReadOnlyList<string> Args { get; init; } = [];
 }
 
 /// <summary>The expected ways a Repository operation can fail.</summary>

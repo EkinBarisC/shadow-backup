@@ -8,6 +8,8 @@ using ShadowBackup.Service.Authorization;
 using ShadowBackup.Service.State;
 using ShadowBackup.Windows;
 
+using ShadowBackup.Service.Rpc;
+
 namespace ShadowBackup.Service.Plans;
 
 /// <summary>
@@ -41,7 +43,7 @@ internal sealed class SavedPlans(StateDbContext db)
         if (Guid.TryParse(text, out var id))
         {
             var byId = await plans.SingleOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false) ?? throw NoSuchPlan(text);
-            caller.DemandOwnerOrAdministrator(byId.OwnerSid, $"plan '{byId.Name}'");
+            caller.DemandOwnerOrAdministrator(byId.OwnerSid, OwnedResource.Plan, byId.Name);
             return byId;
         }
 
@@ -123,7 +125,13 @@ internal sealed class SavedPlans(StateDbContext db)
             problems.Add($"No folder or file exists at {Join(missing)}.");
         }
 
-        throw Invalid($"The plan was not saved. {string.Join(' ', problems)}");
+        // Each source's own error too, for a client to show beside it.
+        var violations = unreadable
+            .Select(source => Rpc.Refusals.Violation(Contracts.PlanFields.Sources, $"Your account cannot read '{source}'.", Contracts.ServiceMessageCodes.SourceNotReadable, source, source))
+            .Concat(missing.Select(source =>
+                Rpc.Refusals.Violation(Contracts.PlanFields.Sources, $"No folder or file exists at '{source}'.", Contracts.ServiceMessageCodes.SourceMissing, source, source)));
+        throw Contracts.FieldViolationTrailer.Refusal(StatusCode.InvalidArgument, $"The plan was not saved. {string.Join(' ', problems)}", [.. violations])
+            .WithCode(Contracts.ServiceMessageCodes.PlanSourcesInvalid);
     }
 
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);

@@ -31,6 +31,7 @@ internal sealed class BackupRun(
     BackupPipelineOptions options,
     IFileSystemMetadata fileSystem)
 {
+    private const string CannotListFolder = "Cannot list folder";
     private const string CannotReadFile = "Cannot read file";
     private const string CannotReadLink = "Cannot read link";
     private const string CannotReadDescriptor = "Cannot read the security descriptor";
@@ -49,7 +50,7 @@ internal sealed class BackupRun(
     private long _bytesRead;
     private long _bytesReused;
     private ExcludeMatcher _excludes = new([]);
-    private Func<SourceEntry, string?>? _readGate;
+    private Func<SourceEntry, RunWarning?>? _readGate;
 
     /// <summary>The sources read somewhere else than where they are recorded (the source view), longest read path first.</summary>
     private Source[] _mapped = [];
@@ -211,7 +212,7 @@ internal sealed class BackupRun(
                 : full;
             FileSystemInfo info = Directory.Exists(read) ? new DirectoryInfo(read)
                 : File.Exists(read) ? new FileInfo(read)
-                : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.");
+                : throw new RepositoryException(RepositoryError.InvalidSource, $"Source '{path}' does not exist.") { Code = ErrorCodes.SourceMissing, Args = [path] };
             var name = Path.GetFileName(full);
             if (name.Length == 0)
             {
@@ -244,7 +245,7 @@ internal sealed class BackupRun(
         // Folders are never reused from the Parent snapshot, so their streams are read on every run; a folder whose
         // streams cannot be read is still backed up (with a warning), without them.
         var streams = await ReadStreamsAsync(directory.FullName, walk.Writer, walk.Token).ConfigureAwait(false);
-        if (!TryReadSource(directory.FullName, "Cannot list folder", () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
+        if (!TryReadSource(directory.FullName, CannotListFolder, () => directory.EnumerateFileSystemInfos().ToList(), out var entries))
         {
             entries = [];
         }
@@ -285,13 +286,13 @@ internal sealed class BackupRun(
                     // Opted in: reading it downloads it.
                     break;
                 case EntryKind.CloudPlaceholder:
-                    Warn(entry.FullName, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
+                    Warn(entry.FullName, WarningCodes.SkippedCloudFile, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
                     continue;
                 case EntryKind.Encrypted:
-                    Warn(entry.FullName, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
+                    Warn(entry.FullName, WarningCodes.SkippedEncryptedFile, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
                     continue;
                 default:
-                    Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+                    Warn(entry.FullName, WarningCodes.SkippedReparsePoint, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
                     continue;
             }
 
@@ -422,7 +423,7 @@ internal sealed class BackupRun(
         {
             if (!TreeCodec.IsSafeStreamName(name))
             {
-                Warn(path, $"Skipped the alternate data stream '{name}': its name cannot be stored.");
+                Warn(path, WarningCodes.SkippedStreamName, $"Skipped the alternate data stream '{name}': its name cannot be stored.", name);
                 continue;
             }
 
@@ -573,7 +574,7 @@ internal sealed class BackupRun(
 
         if (string.IsNullOrEmpty(target))
         {
-            Warn(entry.FullName, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+            Warn(entry.FullName, WarningCodes.SkippedReparsePoint, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
             return null;
         }
 
@@ -623,7 +624,7 @@ internal sealed class BackupRun(
 
         if (refusal is not null)
         {
-            Warn(path, refusal);
+            Warn(refusal with { Path = path });
             return false;
         }
 
@@ -694,15 +695,32 @@ internal sealed class BackupRun(
 
     private static bool IsSourceError(Exception ex) => ex is IOException or UnauthorizedAccessException;
 
-    private void WarnSourceError(string path, string what, Exception ex) => Warn(path, $"{what}: {RecordedMessage(ex.Message)}");
+    private void WarnSourceError(string path, string what, Exception ex)
+    {
+        var error = RecordedMessage(ex.Message);
+        Warn(path, SourceErrorCode(what), $"{what}: {error}", error);
+    }
+
+    private static string SourceErrorCode(string what) => what switch
+    {
+        CannotListFolder => WarningCodes.CannotListFolder,
+        CannotReadLink => WarningCodes.CannotReadLink,
+        CannotReadDescriptor => WarningCodes.CannotReadDescriptor,
+        CannotReadStreams => WarningCodes.CannotReadStreams,
+        _ => WarningCodes.CannotReadFile,
+    };
 
     /// <summary>Records a warning; <paramref name="path"/> may be a path the run reads, and is recorded as the original path.</summary>
-    private void Warn(string? path, string message)
+    private void Warn(string? path, string code, string message, params string[] args) =>
+        Warn(new RunWarning(path, code, message, args));
+
+    /// <summary>Records <paramref name="warning"/>, its path (one the run may read) recorded as the original path.</summary>
+    private void Warn(RunWarning warning)
     {
-        var recorded = path is null ? null : Recorded(path);
+        var recorded = warning with { Path = warning.Path is null ? null : Recorded(warning.Path) };
         lock (_lock)
         {
-            _warnings.Add(new RunWarning(recorded, message));
+            _warnings.Add(recorded);
         }
     }
 

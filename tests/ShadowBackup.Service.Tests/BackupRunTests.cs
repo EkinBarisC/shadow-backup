@@ -138,6 +138,8 @@ public sealed partial class BackupRunTests : IDisposable
         var run = Assert.Single((await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs);
         Assert.Equal(RunStatus.Failed, run.Status);
         Assert.Null(run.Summary);
+        Assert.Equal(ServiceMessageCodes.SourceMissing, run.ErrorCode);
+        Assert.Equal([missing], run.ErrorArgs);
     }
 
     [Fact]
@@ -247,6 +249,9 @@ public sealed partial class BackupRunTests : IDisposable
         var attacher = service.Cli().WithProgress();
         var attach = attacher.RunAsync("runs", "attach", started.Started.Id[..8]);
         var status = await service.Cli().RunAsync("service", "status");
+
+        // Released only once the attach follows the run: attaching after it ended replays only how it ended.
+        await UntilAttachedAsync(attacher, started.Started.Id);
         gate.Release();
         var attached = await attach;
         var events = await ReadToEndAsync(call.ResponseStream);
@@ -277,8 +282,9 @@ public sealed partial class BackupRunTests : IDisposable
         await gate.Reached.WaitAsync(Ct);
         using var ctrlC = new CancellationTokenSource();
 
-        var attach = service.Cli().WithInterrupt(ctrlC.Token).RunAsync("runs", "attach", id);
-        await Task.Delay(200, Ct);
+        var attacher = service.Cli().WithProgress().WithInterrupt(ctrlC.Token);
+        var attach = attacher.RunAsync("runs", "attach", id);
+        await UntilAttachedAsync(attacher, id);
         await ctrlC.CancelAsync();
         var detached = await attach;
         gate.Release();
@@ -287,6 +293,41 @@ public sealed partial class BackupRunTests : IDisposable
         Assert.Equal(ExitCode.Cancelled, detached.ExitCode);
         Assert.Contains($"Stopped watching run {id[..8]}; it goes on in the service.", detached.Error, StringComparison.Ordinal);
         Assert.Equal(RunStatus.Succeeded, events[^1].Ended.Status);
+    }
+
+    [Fact]
+    public async Task Ctrl_C_before_the_attach_reaches_the_run_stops_watching_and_does_not_say_cancelled()
+    {
+        var gate = GatedFileSystem.ForFileNamed("slow.bin");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        var source = CreateSource("Documents");
+        File.WriteAllBytes(Path.Combine(source, "slow.bin"), TestData.Random(100_000, 1));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        var id = (await NextAsync(call.ResponseStream)).Started.Id;
+        await gate.Reached.WaitAsync(Ct);
+        using var ctrlC = new CancellationTokenSource();
+        await ctrlC.CancelAsync();
+
+        var detached = await service.Cli().WithInterrupt(ctrlC.Token).RunAsync("runs", "attach", id);
+        gate.Release();
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        Assert.Equal(ExitCode.Cancelled, detached.ExitCode);
+        Assert.Contains($"Stopped watching run {id[..8]}; attaching does not cancel it.", detached.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Cancelled.", detached.Error, StringComparison.Ordinal);
+        Assert.Equal(RunStatus.Succeeded, events[^1].Ended.Status);
+    }
+
+    /// <summary>Waits until <paramref name="attacher"/>'s <c>runs attach</c> follows run <paramref name="id"/> (the service named it).</summary>
+    private static async Task UntilAttachedAsync(CliRunner attacher, string id)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        while (!attacher.ProgressText.Contains($"Run {id[..8]} in the service", StringComparison.Ordinal))
+        {
+            await Task.Delay(20, timeout.Token);
+        }
     }
 
     [Fact]

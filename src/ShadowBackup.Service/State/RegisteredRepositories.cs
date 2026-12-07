@@ -28,6 +28,10 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
         return await db.Repositories.SingleOrDefaultAsync(r => r.Name == trimmed, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Every registration, by name.</summary>
+    public async Task<List<RepositoryRegistration>> ListAsync(CancellationToken cancellationToken) =>
+        [.. (await db.Repositories.ToListAsync(cancellationToken).ConfigureAwait(false)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)];
+
     /// <summary>
     /// Opens a registered repository with its stored master key, connecting its share with the stored credential.
     /// Its storage is always reached as the service account (<see cref="ServiceAccountBackend"/>), even from code that
@@ -111,7 +115,20 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
     public static IStorageBackend ConnectBackend(string path, NetworkCredential? shareCredential) =>
         SmbStorageBackend.IsUncPath(path) ? SmbStorageBackend.Connect(path, shareCredential) : new LocalFileSystemBackend(path);
 
-    private NetworkCredential? ShareCredentialOf(RepositoryRegistration registration)
+    /// <summary>
+    /// Reaches a registered repository's destination folder without its key, connecting its share with the stored
+    /// credential (usage is measured this way). Dispose the result to disconnect the share.
+    /// </summary>
+    /// <exception cref="StorageConnectionException">The share cannot be reached or refuses the credential.</exception>
+    public DestinationConnection ConnectDestination(RepositoryRegistration registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        var path = CurrentPath(registration);
+        return new DestinationConnection(path, ConnectBackend(path, ShareCredentialOf(registration)) as IDisposable);
+    }
+
+    /// <summary>The share credential stored with <paramref name="registration"/>, if any.</summary>
+    public NetworkCredential? ShareCredentialOf(RepositoryRegistration registration)
     {
         if (registration.ProtectedShareCredential is null)
         {
@@ -133,6 +150,15 @@ internal sealed class OpenedRepository(Repository repository, IDisposable? conne
         Repository.Dispose();
         connection?.Dispose();
     }
+}
+
+/// <summary>A registered repository's destination folder, reachable until disposed (its share stays connected).</summary>
+internal sealed class DestinationConnection(string path, IDisposable? connection) : IDisposable
+{
+    /// <summary>The folder the repository is in, as reached now.</summary>
+    public string Path { get; } = path;
+
+    public void Dispose() => connection?.Dispose();
 }
 
 /// <summary>The service holds no key for a registered repository: it was forgotten.</summary>

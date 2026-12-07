@@ -2,24 +2,16 @@ using System.ServiceProcess;
 
 using ShadowBackup.Contracts;
 
-namespace ShadowBackup.Cli;
+namespace ShadowBackup.Client;
 
-/// <summary>What the service control manager knows about the Shadow Backup service.</summary>
-internal enum InstalledServiceState
+/// <summary>
+/// What the service control manager knows about the installed Shadow Backup service. Clients (the CLI and the app) ask it
+/// to explain a pipe nothing answers on (<see cref="ServiceConnection.StateAfter(Exception, Func{InstalledServiceState})"/>);
+/// it lives here, not in Contracts, so Contracts stays the wire types only (ADR 0009).
+/// </summary>
+public static class InstalledService
 {
-    NotInstalled,
-    Stopped,
-    Starting,
-    Running,
-    Stopping,
-
-    /// <summary>Paused, pausing or continuing.</summary>
-    Paused,
-}
-
-/// <summary>Asks the service control manager about the installed service. Used only to explain why the service cannot be reached.</summary>
-internal static class InstalledService
-{
+    /// <summary>Asks the service control manager about the installed service.</summary>
     public static InstalledServiceState Query()
     {
         try

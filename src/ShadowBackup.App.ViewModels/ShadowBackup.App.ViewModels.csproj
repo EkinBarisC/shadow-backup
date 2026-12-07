@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Every ViewModel of the app and the shell-edge interfaces it needs (notifications, tray shell, pickers, clipboard,
+    "open with default app", app settings storage, TimeProvider). No WinUI reference: ShadowBackup.App.Tests builds these
+    ViewModels for real against the real service, without a XAML runtime (ADR 0011).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>ShadowBackup.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShadowBackup.Client\ShadowBackup.Client.csproj" />
+    <ProjectReference Include="..\ShadowBackup.Contracts\ShadowBackup.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

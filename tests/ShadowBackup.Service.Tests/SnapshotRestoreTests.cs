@@ -212,6 +212,30 @@ public sealed partial class SnapshotRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_slow_restore_with_its_output_redirected_writes_no_progress_lines()
+    {
+        var gate = GatedFileSystem.ForFileNamed("marked.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = CreateSource("Documents");
+        var marked = Path.Combine(source, "marked.txt");
+        File.WriteAllText(marked, "downloaded");
+        File.WriteAllText(marked + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+        var id = await PlantSnapshotAsync(_temp.Combine("repo"), source, CurrentSid);
+
+        var restore = service.Cli().RunAsync("restore", id[..8], "--target", _temp.Combine("restored"), "--repo", "laptop");
+        await gate.Reached.WaitAsync(Ct);
+
+        // A terminal gets a progress line at most once a second: hold the restore longer than that.
+        await Task.Delay(TimeSpan.FromSeconds(1.5), Ct);
+        gate.Release();
+        var result = await restore;
+
+        Assert.Equal(ExitCode.Success, result.ExitCode);
+        Assert.Equal(string.Empty, result.Error);
+    }
+
+    [Fact]
     public async Task Ctrl_C_in_the_CLI_cancels_the_restore_in_the_service()
     {
         var gate = GatedFileSystem.ForFileNamed("marked.txt");

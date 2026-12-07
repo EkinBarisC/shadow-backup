@@ -46,11 +46,55 @@ internal static class LoopbackShare
             : Path.Join(root, relative);
     }
 
+    /// <summary>
+    /// A loopback address of its own for a test that connects a share with a test account's credentials. Windows lets a
+    /// logon session reach one server with one set of credentials only (error 1219), and every test process runs in
+    /// the same logon session: tests that would otherwise share <c>127.0.0.1</c> each reach the PC by another name.
+    /// Not <c>localhost</c> (the shared loopback share, as the current account), nor 127.0.0.2 and up: the SMB client
+    /// reaches the PC on 127.0.0.1 alone.
+    /// </summary>
+    public static class Servers
+    {
+        public const string AppRepositories = "127.0.0.1";
+        public const string AppSetupWizard = "0--1.ipv6-literal.net";
+        public static string ServiceRegistration => Environment.MachineName;
+    }
+
     /// <summary>Shares <paramref name="localPath"/> as <paramref name="name"/> (elevated only); returns false when it cannot.</summary>
     public static bool TryCreateShare(string name, string localPath) =>
         IsElevated && Net("share", $"{name}={localPath}", "/GRANT:Everyone,FULL") && Directory.Exists($@"\\localhost\{name}\");
 
     public static void DeleteShare(string name) => Net("share", name, "/DELETE", "/Y");
+
+    /// <summary>
+    /// Ends this PC's SMB server sessions of <paramref name="userName"/> (elevated only). A client keeps a session after
+    /// its connections are gone and reuses it with no new sign-in; with the session ended, the next connection signs in.
+    /// </summary>
+    public static void CloseSessionsOf(string userName)
+    {
+        var start = new ProcessStartInfo("powershell.exe")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in new[]
+        {
+            "-NoProfile", "-NonInteractive", "-Command",
+            $"Get-SmbSession | Where-Object {{ $_.ClientUserName -like '*\\{userName}' }} | Close-SmbSession -Force",
+        })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        _ = process.StandardOutput.ReadToEnd();
+        _ = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+    }
 
     private static (string?, string) Find()
     {
@@ -77,6 +121,8 @@ internal static class LoopbackShare
     {
         var start = new ProcessStartInfo("net.exe")
         {
+            // Never the console's input: a question from net would wait on it for good.
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -88,6 +134,7 @@ internal static class LoopbackShare
         }
 
         using var process = Process.Start(start)!;
+        process.StandardInput.Close();
         _ = process.StandardOutput.ReadToEnd();
         _ = process.StandardError.ReadToEnd();
         process.WaitForExit();

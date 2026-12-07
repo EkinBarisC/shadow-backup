@@ -4,15 +4,15 @@
     "native,Version=v0.0": {
       "WixToolset.UI.wixext": {
         "type": "Direct",
-        "requested": "[6.0.2, )",
-        "resolved": "6.0.2",
-        "contentHash": "1Hq+Kp4WTb9TLRLRpv/iGod6MnNadz1ZrmY1USS6SL/WVxFuiBvQVGGLXrcdQld9J7oVWCZ8k9eMFtaYJOJ5AQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "kylQIF5hIs+sQcdGdHABQ1Ums1c/oajFj1FgH3AF1x9KDPxZ+JuRJniECGsd4jCy0MrFpL5Qjv4T0Cs0DYkBQw=="
       },
       "WixToolset.Util.wixext": {
         "type": "Direct",
-        "requested": "[6.0.2, )",
-        "resolved": "6.0.2",
-        "contentHash": "plP64ub/0KjNbtLeaeiibVCPkKfr439WTKZmTwVSoQ4fznLHBZLsE0+wcyk6dA5cQuQsD5hlmnVGTKgPioiusQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "xJkQvpxQT6kcXnSbkUy6qQs741DxzIkzlgkVikHc9XzW9uo9dLwGeoO3VUXXX1EwYmraKi5rzb1QcYhl4CUFHg=="
       }
     }
   }

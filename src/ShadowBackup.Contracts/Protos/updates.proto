@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package shadowbackup.v1;
+
+option csharp_namespace = "ShadowBackup.Contracts";
+
+import "google/protobuf/timestamp.proto";
+
+// The Update check (ADR 0017): once a day the service asks this repository's GitHub Releases for the latest stable
+// release and offers it when it is newer than the running version and has an MSI for the service's architecture with a
+// SHA256SUMS line. It sends nothing about the user or the PC, and an administrator can turn it off for the whole PC.
+service Updates {
+  // What the service knows: the running version, whether checking is on, the last check and its error, and the
+  // available release, if any. Any member may call it.
+  rpc GetStatus(GetUpdateStatusRequest) returns (UpdateStatus);
+
+  // Checks now and returns the new status. At most one check runs at a time (a second caller waits for it) and at most
+  // one starts per minute (ResourceExhausted, code UpdateCheckTooSoon). Refused with FailedPrecondition (code
+  // UpdateCheckDisabled) while checking is off. Any member may call it.
+  rpc CheckNow(CheckForUpdatesRequest) returns (UpdateStatus);
+
+  // Turns the update check on or off for the whole PC. Off: the service makes no requests at all and forgets the last
+  // result. Administrators only.
+  rpc SetEnabled(SetUpdateCheckEnabledRequest) returns (UpdateStatus);
+}
+
+message GetUpdateStatusRequest {}
+
+message CheckForUpdatesRequest {}
+
+message SetUpdateCheckEnabledRequest {
+  bool enabled = 1;
+}
+
+message UpdateStatus {
+  // The service's product version, for example "1.0.0".
+  string running_version = 1;
+  // Whether the service checks (the update_check_enabled setting).
+  bool enabled = 2;
+  // When the last check ended, successful or not; unset before the first (and after checking was turned off).
+  google.protobuf.Timestamp last_checked_at = 3;
+  // Why the last check failed, in English; empty when it succeeded. A failed check keeps the release found before.
+  string last_error = 4;
+  // The stable code of last_error (ServiceMessageCodes in C#); empty for none.
+  string last_error_code = 5;
+  // The values last_error names, in the order the code's texts use them.
+  repeated string last_error_args = 6;
+  // The newer release on offer; unset when there is none. It stays until the running version reaches it.
+  AvailableRelease available = 7;
+  // Whether a check is in progress right now.
+  bool checking = 8;
+}
+
+// A stable release newer than the running version, with an MSI for the service's architecture.
+message AvailableRelease {
+  // Its SemVer, for example "1.2.0".
+  string version = 1;
+  google.protobuf.Timestamp published_at = 2;
+  // Its page on GitHub, with its release notes.
+  string release_notes_url = 3;
+  // The MSI for the service's architecture, for example "ShadowBackup-1.2.0-x64.msi".
+  string asset_name = 4;
+  // The MSI's size in bytes.
+  int64 asset_size = 5;
+}

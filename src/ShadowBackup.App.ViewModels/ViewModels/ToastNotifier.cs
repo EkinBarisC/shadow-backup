@@ -11,7 +11,8 @@ namespace ShadowBackup.App.ViewModels;
 /// and plans: a run that failed, completed with warnings or was interrupted (its button opens the run's details); a plan
 /// without a successful backup for a number of days (at most one reminder per plan per local day, checked on the app's
 /// clock); a backup that started because its drive was connected, and "safe to unplug" once nothing uses that
-/// repository any more. Routine successes are quiet unless the user asks for them. The user's
+/// repository any more; a newer version of Shadow Backup, once per version (its button opens Settings). Routine
+/// successes are quiet unless the user asks for them. The user's
 /// <see cref="NotificationPreferences"/> are read at each decision, so a change in Settings applies at once.
 /// </summary>
 /// <remarks>Only the tray app shows toasts: an elevated instance (which cannot) does not create one.</remarks>
@@ -80,6 +81,13 @@ public sealed class ToastNotifier : IDisposable
                 OnRunEnded(e.RunEnded);
                 break;
             case ServiceEvent.EventOneofCase.InitialState:
+                CheckStaleProtection();
+                CheckUpdate();
+                break;
+            case ServiceEvent.EventOneofCase.UpdateAvailable:
+            case ServiceEvent.EventOneofCase.UpdateStatusChanged:
+                CheckUpdate();
+                break;
             case ServiceEvent.EventOneofCase.PlanCreated:
             case ServiceEvent.EventOneofCase.PlanChanged:
                 CheckStaleProtection();
@@ -190,6 +198,30 @@ public sealed class ToastNotifier : IDisposable
                 _strings.Text("Toast_SafeToUnplug_Body"),
                 new AppActivation(PageKind.Home).ToString()));
         }
+    }
+
+    /// <summary>
+    /// One toast per newer version the service offers: the version told about is kept in the app's settings, so a version
+    /// found again (the next day, or after the app restarted) is not told twice.
+    /// </summary>
+    private void CheckUpdate()
+    {
+        var settings = _settings.Load();
+        if (!settings.Notifications.UpdateAvailable || UpdateInfo.Available(_session.Live.Update) is not { } release
+            || string.Equals(settings.UpdateToastShownFor, release.Version, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settings.Save(settings with { UpdateToastShownFor = release.Version });
+        var activation = new AppActivation(PageKind.Settings).ToString();
+        _notifications.Show(new Toast(
+            _strings.Format("Toast_UpdateAvailable_Title", release.Version),
+            _strings.Text("Toast_UpdateAvailable_Body"),
+            activation)
+        {
+            Buttons = [new ToastButton(_strings.Text("Toast_OpenSettings"), activation)],
+        });
     }
 
     /// <summary>Reminds of each of the user's plans without a successful backup for the set number of days, once a local day.</summary>

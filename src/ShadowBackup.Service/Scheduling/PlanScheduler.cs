@@ -8,6 +8,7 @@ using ShadowBackup.Service.Feed;
 using ShadowBackup.Service.Plans;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Updates;
 using ShadowBackup.Windows;
 
 namespace ShadowBackup.Service.Scheduling;
@@ -25,7 +26,8 @@ namespace ShadowBackup.Service.Scheduling;
 /// least every <see cref="MaxSleep"/>, so a clock change is noticed even though timers do not follow it.
 /// </para>
 /// <para>Scheduled runs use background priority; the time rule itself is <see cref="TriggerSchedule"/>.</para>
-/// <para>Each pass also starts the repositories' Maintenance runs that are due (<see cref="MaintenanceScheduler"/>).</para>
+/// <para>Each pass also starts the repositories' Maintenance runs that are due (<see cref="MaintenanceScheduler"/>), and
+/// the daily Update check when its slot came (<see cref="UpdateChecker"/>).</para>
 /// </remarks>
 internal sealed partial class PlanScheduler(
     IServiceScopeFactory scopes,
@@ -36,6 +38,7 @@ internal sealed partial class PlanScheduler(
     IIdleSource idle,
     PlanWaitingReasons waitingReasons,
     ServiceEvents events,
+    UpdateChecker updates,
     TimeProvider time,
     ILogger<PlanScheduler> logger) : IHostedService, IDisposable
 {
@@ -261,6 +264,11 @@ internal sealed partial class PlanScheduler(
         if (await maintenance.PassAsync(db, now, catchUp, cancellationToken).ConfigureAwait(false) is { } maintenanceDue && maintenanceDue < wakeAt)
         {
             wakeAt = maintenanceDue;
+        }
+
+        if (updates.StartIfDue(now) is var updateDue && updateDue < wakeAt)
+        {
+            wakeAt = updateDue;
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

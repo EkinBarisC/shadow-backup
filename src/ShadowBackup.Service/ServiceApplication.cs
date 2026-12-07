@@ -17,6 +17,7 @@ using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Updates;
 using ShadowBackup.Service.Usage;
 using ShadowBackup.Windows;
 
@@ -95,6 +96,10 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<IdleReports>();
         builder.Services.AddSingleton<IIdleSource>(services => services.GetRequiredService<IdleReports>());
         builder.Services.AddSingleton<MaintenanceScheduler>();
+        // The daily Update check against GitHub Releases (ADR 0017), started by the scheduler's passes.
+        builder.Services.AddSingleton(RunningRelease.Current);
+        builder.Services.AddSingleton<IReleaseFeed, GitHubReleaseFeed>();
+        builder.Services.AddSingleton<UpdateChecker>();
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
 
@@ -128,6 +133,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<EventsRpc>();
         app.MapGrpcService<DiagnosticsRpc>();
         app.MapGrpcService<PresenceRpc>();
+        app.MapGrpcService<UpdatesRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         foreach (var path in untrusted)

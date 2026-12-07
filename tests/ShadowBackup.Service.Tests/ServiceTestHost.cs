@@ -63,6 +63,9 @@ internal sealed class ServiceTestHost : IAsyncDisposable
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.PipeName)}={host.PipeName}",
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.DataDirectory)}={host.DataDirectory}",
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.VssStateDirectory)}={host.VssStateDirectory}",
+
+                // Never GitHub: a test that wants a release feed serves one (FakeGitHubReleases) and overrides this.
+                $"--{FakeGitHubReleases.UnreachableSetting()}",
                 .. settings.Select(setting => $"--{setting}"),
             ];
             await host.StartAppAsync();

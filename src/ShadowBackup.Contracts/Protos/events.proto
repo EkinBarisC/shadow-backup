@@ -7,9 +7,10 @@ option csharp_namespace = "ShadowBackup.Contracts";
 import "plans.proto";
 import "repositories.proto";
 import "runs.proto";
+import "updates.proto";
 
 // The service-wide event feed: what Home, Activity, the tray and toasts follow. A standard user receives events only
-// for their own runs and plans; repository events go to every member (registrations are shared, ADR 0008); an
+// for their own runs and plans; repository and update events go to every member (registrations are shared, ADR 0008); an
 // administrator receives every event.
 service Events {
   // The caller's feed. The first message is always ServiceEvent.initial_state, the current state, so a client that
@@ -57,6 +58,11 @@ message ServiceEvent {
     // The snapshot index cache of a repository started being brought up to date (building), or is up to date again:
     // Browse, Search and FileHistory answered with index_building can ask again for the faster, complete answer.
     SnapshotIndexChangedEvent snapshot_index_changed = 24;
+
+    // The update check found a newer release than any it offered before: once per newly found version.
+    AvailableRelease update_available = 30;
+    // The update status changed: a check started or ended, checking was turned on or off, or the offer was dropped.
+    UpdateStatus update_status_changed = 31;
   }
 }
 
@@ -76,6 +82,8 @@ message EventState {
   repeated RepositoryInfo repositories = 3;
   // The usage of each repository measured so far, with the caller's logical size.
   repeated RepositoryUsage repository_usage = 4;
+  // The update check's status, as Updates.GetStatus returns it.
+  UpdateStatus update_status = 5;
 }
 
 // A run in progress and its latest progress.

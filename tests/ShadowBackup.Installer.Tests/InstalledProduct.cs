@@ -75,8 +75,12 @@ internal static partial class InstalledProduct
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(folder => folder.TrimEnd('\\'))];
 
-    /// <summary>The Settings &gt; Apps entries named Shadow Backup (per-machine, so under HKLM).</summary>
-    public static IReadOnlyList<(string DisplayVersion, string Publisher, string? DisplayIcon, bool NoModify)> AppsEntries()
+    /// <summary>
+    /// The Settings &gt; Apps entries named Shadow Backup (per-machine, so under HKLM). Windows Installer writes no
+    /// DisplayIcon value for an MSI: Settings shows the product's registered icon (ARPPRODUCTICON), read here through
+    /// MsiGetProductInfo; it is null when the entry is not an MSI product or has no icon.
+    /// </summary>
+    public static IReadOnlyList<(string DisplayVersion, string Publisher, string? Icon, bool NoModify)> AppsEntries()
     {
         using var uninstall = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")!;
         var entries = new List<(string, string, string?, bool)>();
@@ -88,12 +92,21 @@ internal static partial class InstalledProduct
                 entries.Add((
                     entry.GetValue("DisplayVersion") as string ?? string.Empty,
                     entry.GetValue("Publisher") as string ?? string.Empty,
-                    entry.GetValue("DisplayIcon") as string,
+                    ProductIcon(name),
                     entry.GetValue("NoModify") is int noModify && noModify == 1));
             }
         }
 
         return entries;
+    }
+
+    private static string? ProductIcon(string productCode)
+    {
+        var buffer = new char[1024];
+        var length = buffer.Length;
+        return MsiGetProductInfo(productCode, "ProductIcon", buffer, ref length) == 0 && length > 0
+            ? new string(buffer, 0, length)
+            : null;
     }
 
     /// <summary>The local group's members, or null when the group does not exist.</summary>
@@ -146,6 +159,9 @@ internal static partial class InstalledProduct
 
     [LibraryImport("netapi32.dll")]
     private static partial int NetApiBufferFree(IntPtr buffer);
+
+    [LibraryImport("msi.dll", EntryPoint = "MsiGetProductInfoW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int MsiGetProductInfo(string product, string property, [Out] char[] value, ref int valueLength);
 }
 
 /// <summary>An installed <c>shadow-backup.exe</c> with an environment of its own (a password, say).</summary>

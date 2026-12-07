@@ -124,7 +124,7 @@ public sealed class InstallTests(ProductInstalled product) : IClassFixture<Produ
 
         Assert.Equal(ProductVersion.Core, entry.DisplayVersion);
         Assert.Equal("Ekin Barış Çakır", entry.Publisher);
-        Assert.False(string.IsNullOrEmpty(entry.DisplayIcon));
+        Assert.True(entry.Icon is not null && File.Exists(entry.Icon), $"Settings > Apps has no icon for Shadow Backup ({entry.Icon}).");
         Assert.True(entry.NoModify);
     }
 

@@ -34,8 +34,8 @@ jobs:
           - arch: arm64
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
-    # The tests take up to ~25 minutes, the MSI build and the installer tests another ~15.
-    timeout-minutes: 90
+    # The tests take up to ~25 minutes; the two MSI builds and the installer tests (upgrades included) another ~30.
+    timeout-minutes: 120
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,6 +58,27 @@ jobs:
           leg: elevated
           required-classes: ShadowBackup.Tests.CrashConsistencyTests, Vss.Net.Tests.SnapshotSetTests
 
+      # The upgrade tests' "previous version": an MSI from the same source with a lower version, built first and kept
+      # aside (the next MSI build replaces the build's output).
+      - name: Build the older MSI
+        id: older-msi
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/msi
+        with:
+          platform: ${{ matrix.arch }}
+          version-prefix: 0.0.1
+
+      - name: Keep the older MSI
+        id: older
+        if: ${{ !cancelled() && steps.older-msi.outcome == 'success' }}
+        shell: pwsh
+        env:
+          OLDER_MSI: ${{ steps.older-msi.outputs.msi }}
+        run: |
+          $folder = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP older-msi)
+          $kept = Move-Item $env:OLDER_MSI $folder -PassThru
+          "msi=$($kept.FullName)" >> $env:GITHUB_OUTPUT
+
       - name: Build the MSI
         id: msi
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -71,6 +92,7 @@ jobs:
         shell: pwsh
         env:
           SHADOWBACKUP_INSTALLER_TESTS_MSI: ${{ steps.msi.outputs.msi }}
+          SHADOWBACKUP_INSTALLER_TESTS_OLDER_MSI: ${{ steps.older.outputs.msi }}
           SHADOWBACKUP_INSTALLER_TESTS_LOGS: ${{ runner.temp }}/installer-logs
         run: |
           $results = Join-Path $env:RUNNER_TEMP InstallerTestResults
@@ -78,7 +100,8 @@ jobs:
             --results-directory $results --report-xunit-trx --report-xunit-xml
           $failed = $LASTEXITCODE
           & ./scripts/ci/Assert-TestLeg.ps1 -ResultsDirectory $results -Leg elevated -RequiredClass `
-            ShadowBackup.Installer.Tests.InstallTests, ShadowBackup.Installer.Tests.UninstallTests, ShadowBackup.Installer.Tests.CoexistenceTests
+            ShadowBackup.Installer.Tests.InstallTests, ShadowBackup.Installer.Tests.UninstallTests, ShadowBackup.Installer.Tests.CoexistenceTests, `
+            ShadowBackup.Installer.Tests.UpgradeTests, ShadowBackup.Installer.Tests.RepairTests
           if ($failed) { "::error title=Installer tests::An installer test failed (msiexec logs are in the installer-logs artifact)."; exit $failed }
 
       - name: Upload the MSI logs

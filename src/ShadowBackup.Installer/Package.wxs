@@ -32,6 +32,16 @@
     <SummaryInformation Description="Shadow Backup $(ProductVersion) ($(sys.BUILDARCH))" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
+    <!--
+      A newer MSI upgrades in place: the old version is uninstalled inside the same transaction, after InstallInitialize,
+      then this one is installed (a failure rolls back to the old version). What the user has is outside this package's
+      components (the state folder and logs, repositories, the group and its members, each user's StartupApproved
+      choice), so it survives. The same version is not an upgrade; an older one refuses.
+    -->
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="no"
+                  DowngradeErrorMessage="A newer version of Shadow Backup is already installed. To go back to this version, uninstall Shadow Backup in Settings &gt; Apps first: your plans, repositories and history are kept." />
+
     <!-- Launch conditions: refuse, in plain words, before anything is changed. -->
     <Property Id="WINDOWSBUILD">
       <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
@@ -45,11 +55,14 @@
     <Launch Condition="Installed OR NATIVEARCHITECTURE = &quot;$(NativeArchitecture)&quot;"
             Message="This is the $(sys.BUILDARCH) installer of Shadow Backup, and this PC is not $(sys.BUILDARCH). Download and run ShadowBackup-$(ProductVersion)-$(OtherInstaller).msi instead." />
 
-    <!-- A service of the same name that this product did not install: the development install (scripts\dev-setup.ps1). -->
+    <!--
+      A service of the same name that this product did not install: the development install (scripts\dev-setup.ps1).
+      An installed Shadow Backup, newer or older, has its own service: the upgrade or the downgrade message applies.
+    -->
     <Property Id="EXISTINGSERVICE">
       <RegistrySearch Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\$(ServiceName)" Name="ImagePath" Type="raw" Bitness="always64" />
     </Property>
-    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT EXISTINGSERVICE"
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR WIX_DOWNGRADE_DETECTED OR NOT EXISTINGSERVICE"
             Message="A Shadow Backup service that this installer did not install (a development install) is registered on this PC. Remove it first: in an elevated PowerShell in its source folder, run scripts\dev-setup.ps1 -Uninstall. Then run this installer again." />
 
     <!-- Settings > Apps: icon and links. Repair and uninstall only: WixUI_Minimal sets ARPNOMODIFY. -->

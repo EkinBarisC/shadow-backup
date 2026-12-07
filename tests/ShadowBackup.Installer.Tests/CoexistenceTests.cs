@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace ShadowBackup.Installer.Tests;
 
 /// <summary>The MSI never fights a development install (scripts\dev-setup.ps1) over the ShadowBackup service.</summary>
@@ -13,7 +11,7 @@ public sealed class CoexistenceTests
         Assert.False(InstalledProduct.ServiceExists, "A ShadowBackup service already exists before the test.");
 
         // A stand-in for the dev install's service: registered, never started.
-        Sc("create", InstalledProduct.ServiceName, "binPath=", Path.Combine(Environment.SystemDirectory, "svchost.exe"), "start=", "demand");
+        InstalledProduct.Sc("create", InstalledProduct.ServiceName, "binPath=", Path.Combine(Environment.SystemDirectory, "svchost.exe"), "start=", "demand");
         try
         {
             var install = InstallerUnderTest.Install(msi);
@@ -25,21 +23,7 @@ public sealed class CoexistenceTests
         }
         finally
         {
-            Sc("delete", InstalledProduct.ServiceName);
+            InstalledProduct.Sc("delete", InstalledProduct.ServiceName);
         }
-    }
-
-    private static void Sc(params string[] arguments)
-    {
-        var start = new ProcessStartInfo("sc.exe") { UseShellExecute = false, RedirectStandardOutput = true };
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, $"sc {string.Join(' ', arguments)} failed ({process.ExitCode}): {output}");
     }
 }

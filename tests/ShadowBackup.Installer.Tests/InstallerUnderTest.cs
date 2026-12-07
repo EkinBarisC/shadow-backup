@@ -19,6 +19,12 @@ internal static class InstallerUnderTest
     /// <summary>The MSI to test. Unset, every installer test skips.</summary>
     public const string MsiVariable = "SHADOWBACKUP_INSTALLER_TESTS_MSI";
 
+    /// <summary>
+    /// An older MSI of the same product (built from the same source with a lower version), for the upgrade tests. Unset,
+    /// they skip.
+    /// </summary>
+    public const string OlderMsiVariable = "SHADOWBACKUP_INSTALLER_TESTS_OLDER_MSI";
+
     /// <summary>Where the verbose <c>msiexec</c> logs go (CI uploads them on failure). Default: a folder under temp.</summary>
     public const string LogsVariable = "SHADOWBACKUP_INSTALLER_TESTS_LOGS";
 
@@ -41,6 +47,20 @@ internal static class InstallerUnderTest
         return Msi!;
     }
 
+    /// <summary>The older MSI's full path, or null when there is none.</summary>
+    public static string? OlderMsi { get; } = Environment.GetEnvironmentVariable(OlderMsiVariable) is { Length: > 0 } older ? Path.GetFullPath(older) : null;
+
+    /// <summary>
+    /// The MSI under test and the older one, skipping the calling test unless both are given and it is elevated.
+    /// </summary>
+    public static (string Newer, string Older) RequireOlderMsi()
+    {
+        var newer = RequireMsi();
+        Assert.SkipWhen(OlderMsi is null, $"Upgrades Shadow Backup on this machine: runs only when {OlderMsiVariable} names an older MSI (CI's installer step).");
+        Assert.True(File.Exists(OlderMsi), $"{OlderMsiVariable} names {OlderMsi}, which does not exist.");
+        return (newer, OlderMsi!);
+    }
+
     /// <summary>Whether the tests can change this machine (opted in and elevated): fixtures act only then.</summary>
     public static bool CanRun => Msi is not null && Elevation.IsElevated;
 
@@ -49,6 +69,25 @@ internal static class InstallerUnderTest
 
     /// <summary>Uninstalls the product of <paramref name="msi"/> silently.</summary>
     public static MsiexecResult Uninstall(string msi) => Run("uninstall", ["/x", msi]);
+
+    /// <summary>
+    /// Uninstalls whichever of <paramref name="msis"/>' products is installed (a test's cleanup, wherever it stopped).
+    /// </summary>
+    public static void UninstallAny(params string[] msis)
+    {
+        const int UnknownProduct = 1605;
+        foreach (var msi in msis)
+        {
+            var uninstall = Uninstall(msi);
+            Assert.True(uninstall.Succeeded || uninstall.ExitCode == UnknownProduct, uninstall.Describe());
+        }
+    }
+
+    /// <summary>
+    /// Repairs the product of <paramref name="msi"/> silently, as Settings &gt; Apps' "Repair" does: missing or older
+    /// files and the machine and user registration are put back (<c>REINSTALLMODE=omus</c>).
+    /// </summary>
+    public static MsiexecResult Repair(string msi) => Run("repair", ["/fomus", msi]);
 
     private static MsiexecResult Run(string what, string[] arguments)
     {

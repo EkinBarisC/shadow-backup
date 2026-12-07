@@ -80,6 +80,49 @@ internal static partial class InstalledProduct
         return key?.GetValue("ShadowBackup") as string;
     }
 
+    /// <summary>
+    /// The current user's sign-in choice for the machine-wide Run value: their StartupApproved value of the same name
+    /// (what the app's Settings, or Task Manager's Startup page, writes); null when they never chose. Setting null removes it.
+    /// </summary>
+    public static byte[]? UserSignInChoice
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(StartupApprovedKey);
+            return key?.GetValue("ShadowBackup") as byte[];
+        }
+
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(StartupApprovedKey);
+            if (value is null)
+            {
+                key.DeleteValue("ShadowBackup", throwOnMissingValue: false);
+            }
+            else
+            {
+                key.SetValue("ShadowBackup", value, RegistryValueKind.Binary);
+            }
+        }
+    }
+
+    private const string StartupApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    /// <summary>Runs <c>sc.exe</c> (the service control manager's own tool), failing the test if it fails.</summary>
+    public static void Sc(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("sc.exe") { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"sc {string.Join(' ', arguments)} failed ({process.ExitCode}): {output}");
+    }
+
     public static bool EventSourceExists()
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\EventLog\Application\{EventSource}");

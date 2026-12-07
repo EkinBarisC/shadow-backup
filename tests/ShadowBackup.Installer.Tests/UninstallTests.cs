@@ -29,6 +29,7 @@ public sealed class UninstallTests
         {
             var status = await InstalledProduct.WaitForServiceAsync(Ct);
             Assert.True(status.ExitCode == 0, status.ToString());
+            Assert.NotNull(InstalledProduct.MachineRunCommand());
             await SucceedsAsync(cli, "repo", "add", repository, "--name", name, "--init");
             await SucceedsAsync(cli, "plan", "create", name, source, "--repo", name);
             await SucceedsAsync(cli, "plan", "run", name);
@@ -39,6 +40,7 @@ public sealed class UninstallTests
             Assert.False(Directory.Exists(InstalledProduct.InstallFolder), $"{InstalledProduct.InstallFolder} is still there.");
             Assert.DoesNotContain(InstalledProduct.CliFolder, InstalledProduct.MachinePath(), StringComparer.OrdinalIgnoreCase);
             Assert.False(File.Exists(InstalledProduct.StartMenuShortcut), "The Start menu shortcut is still there.");
+            Assert.Null(InstalledProduct.MachineRunCommand());
             Assert.False(InstalledProduct.EventSourceExists(), "The event source is still registered.");
             Assert.Empty(InstalledProduct.AppsEntries());
 

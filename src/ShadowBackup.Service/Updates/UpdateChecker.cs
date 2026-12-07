@@ -71,7 +71,9 @@ internal sealed partial class UpdateChecker(
     {
         lock (_lock)
         {
-            _nextDueAt ??= now + FirstCheckEarliest + ((FirstCheckLatest - FirstCheckEarliest) * Random.Shared.NextDouble());
+            // A whole number of seconds, so the slot stays on the clock's second boundaries (timers round below that).
+            _nextDueAt ??= now + FirstCheckEarliest
+                + TimeSpan.FromSeconds(Random.Shared.Next((int)(FirstCheckLatest - FirstCheckEarliest).TotalSeconds + 1));
             if (now < _nextDueAt)
             {
                 return _nextDueAt.Value;

@@ -8,9 +8,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
-using ShadowBackup.Service.State;
-
 using ShadowBackup.Contracts;
+using ShadowBackup.Service.State;
 using ShadowBackup.Service.Updates;
 
 namespace ShadowBackup.Service.Tests;

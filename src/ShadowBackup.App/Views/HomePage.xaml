@@ -18,6 +18,18 @@
                 Title="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                 Message="{x:Bind ViewModel.StatusDetail, Mode=OneWay}" />
 
+            <!-- A newer version on offer: news, not a problem, so it does not change the status above. -->
+            <InfoBar
+                IsClosable="False"
+                Severity="Informational"
+                local:Live.Region="Polite"
+                IsOpen="{x:Bind ViewModel.HasUpdate, Mode=OneWay}"
+                Title="{x:Bind ViewModel.UpdateText, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <HyperlinkButton x:Uid="HomeReleaseNotesLink" NavigateUri="{x:Bind ViewModel.ReleaseNotesUrl, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
             <InfoBar
                 IsClosable="False"
                 Severity="Error"

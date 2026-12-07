@@ -26,11 +26,14 @@ public sealed record AppSettings
     /// <summary>The local day each plan's stale-protection reminder was last shown, by plan ID (at most one a day).</summary>
     public IReadOnlyDictionary<string, DateOnly> StaleRemindersShown { get; init; } = NoReminders;
 
+    /// <summary>The newest version an "update available" toast was shown for (one toast per version); <see langword="null"/> for none.</summary>
+    public string? UpdateToastShownFor { get; init; }
+
     // One shared empty value, so default settings compare equal.
     private static readonly IReadOnlyDictionary<string, DateOnly> NoReminders = new Dictionary<string, DateOnly>();
 }
 
-/// <summary>Which toasts the user wants. By default: problems, reminders and the backup drive, but no routine successes.</summary>
+/// <summary>Which toasts the user wants. By default: problems, reminders, the backup drive and new versions, but no routine successes.</summary>
 public sealed record NotificationPreferences
 {
     /// <summary>A run failed, completed with warnings or was interrupted.</summary>
@@ -47,6 +50,9 @@ public sealed record NotificationPreferences
 
     /// <summary>A backup started because its drive was connected, and the drive is safe to unplug after it.</summary>
     public bool DriveBackups { get; init; } = true;
+
+    /// <summary>A newer version of Shadow Backup is available (one toast per version).</summary>
+    public bool UpdateAvailable { get; init; } = true;
 }
 
 /// <summary>The plans "Pause all plans" paused (by plan ID), and when they resume.</summary>

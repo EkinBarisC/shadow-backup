@@ -32,6 +32,7 @@ Encrypted, deduplicating, versioned backup for Windows. Think of it as Time Mach
 - [Architecture decision records](docs/adr/README.md)
 - [Repository format v1 (normative)](docs/format.md)
 - [Roadmap](docs/roadmap.md)
+- [Contributing: build, tests, commit messages, checks](CONTRIBUTING.md)
 
 ## License
 

@@ -15,7 +15,7 @@ namespace ShadowBackup.Service.Tests;
 /// </summary>
 internal sealed class ScheduledService : IAsyncDisposable
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Patience = TestPatience.ServiceAction;
 
     private ScheduledService(ServiceTestHost host, FakeClock clock, FakeSystemEvents events)
     {

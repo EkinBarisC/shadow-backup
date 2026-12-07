@@ -99,7 +99,8 @@ internal static class IndexPrototype
         [@"C:\data"],
         [],
         RunOutcome.Succeeded,
-        new BackupSummary(0, 0, 0, 0, 0, TimeSpan.Zero)) { Tree = root };
+        new BackupSummary(0, 0, 0, 0, 0, TimeSpan.Zero))
+    { Tree = root };
 
     private static long Size(IndexStore store) => Length(store.Path) + Length(store.Path + "-wal");
 

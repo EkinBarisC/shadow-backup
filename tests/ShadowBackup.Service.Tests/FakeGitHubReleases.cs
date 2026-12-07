@@ -27,6 +27,8 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
     private FakeRelease? _latest;
     private HttpStatusCode? _failWith;
     private string? _malformedBody;
+    private TaskCompletionSource? _hold;
+    private int _holdAfter;
 
     private FakeGitHubReleases(WebApplication app) => _app = app;
 
@@ -114,8 +116,35 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
     /// <summary>The requests for the latest release received so far.</summary>
     public int LatestReleaseRequests => Requests.Count(r => r.Path.EndsWith("/releases/latest", StringComparison.Ordinal));
 
+    /// <summary>The requests for an MSI received so far.</summary>
+    public int MsiRequests => Requests.Count(r => r.Path.EndsWith(".msi", StringComparison.Ordinal));
+
+    /// <summary>
+    /// From now on an MSI is served up to <paramref name="bytes"/> and then held (a slow connection) until
+    /// <see cref="ReleaseDownloads"/>.
+    /// </summary>
+    public void HoldDownloadsAfter(int bytes)
+    {
+        lock (_lock)
+        {
+            _hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _holdAfter = bytes;
+        }
+    }
+
+    /// <summary>Serves the rest of the MSIs held, and every MSI whole from now on.</summary>
+    public void ReleaseDownloads()
+    {
+        lock (_lock)
+        {
+            _hold?.TrySetResult();
+            _hold = null;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
+        ReleaseDownloads();
         await _app.StopAsync(CancellationToken.None);
         await _app.DisposeAsync();
     }
@@ -170,10 +199,28 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
         if (latest is not null && path.StartsWith("/download/", StringComparison.Ordinal))
         {
             var parts = path["/download/".Length..].Split('/');
-            if (parts.Length == 2 && Uri.UnescapeDataString(parts[0]) == latest.Tag && latest.Content(Uri.UnescapeDataString(parts[1])) is { } bytes)
+            var name = parts.Length == 2 ? Uri.UnescapeDataString(parts[1]) : string.Empty;
+            if (parts.Length == 2 && Uri.UnescapeDataString(parts[0]) == latest.Tag && latest.Served(name) is { } bytes)
             {
                 context.Response.ContentType = "application/octet-stream";
                 context.Response.ContentLength = bytes.Length;
+                Task? hold;
+                int heldAfter;
+                lock (_lock)
+                {
+                    hold = name.EndsWith(".msi", StringComparison.Ordinal) ? _hold?.Task : null;
+                    heldAfter = Math.Min(_holdAfter, bytes.Length);
+                }
+
+                if (hold is not null)
+                {
+                    await context.Response.Body.WriteAsync(bytes.AsMemory(0, heldAfter), context.RequestAborted);
+                    await context.Response.Body.FlushAsync(context.RequestAborted);
+                    await hold.WaitAsync(context.RequestAborted);
+                    await context.Response.Body.WriteAsync(bytes.AsMemory(heldAfter), context.RequestAborted);
+                    return;
+                }
+
                 await context.Response.Body.WriteAsync(bytes);
                 return;
             }
@@ -263,6 +310,23 @@ internal sealed record FakeRelease(string Tag)
         }
 
         return _files.GetValueOrDefault(name);
+    }
+
+    /// <summary>Files served with one byte changed, so they no longer match what <c>SHA256SUMS</c> lists (a tampered download).</summary>
+    public IReadOnlySet<string> Corrupted { get; init; } = new HashSet<string>();
+
+    /// <summary>What a download of file <paramref name="name"/> gets: its <see cref="Content"/>, changed when it is <see cref="Corrupted"/>.</summary>
+    public byte[]? Served(string name)
+    {
+        var bytes = Content(name);
+        if (bytes is null || !Corrupted.Contains(name))
+        {
+            return bytes;
+        }
+
+        var changed = bytes.ToArray();
+        changed[changed.Length / 2] ^= 0xFF;
+        return changed;
     }
 
     /// <summary>The SHA-256 of file <paramref name="name"/>, in lowercase hex.</summary>

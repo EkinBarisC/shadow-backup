@@ -6,8 +6,11 @@ using ShadowBackup.Service.Updates;
 
 namespace ShadowBackup.Service.Rpc;
 
-/// <summary><c>Updates</c>: the Update check's status, "Check now", and turning it on or off for the PC (ADR 0017).</summary>
-internal sealed class UpdatesRpc(UpdateChecker updates) : Contracts.Updates.UpdatesBase
+/// <summary>
+/// <c>Updates</c>: the Update check's status, "Check now", turning it on or off for the PC, and "Update now"'s verified
+/// download (ADR 0017).
+/// </summary>
+internal sealed class UpdatesRpc(UpdateChecker updates, UpdateDownloader downloads) : Contracts.Updates.UpdatesBase
 {
     [AuthorizeCaller(CallerRequirement.AnyMember)]
     public override Task<UpdateStatus> GetStatus(GetUpdateStatusRequest request, ServerCallContext context)
@@ -29,5 +32,13 @@ internal sealed class UpdatesRpc(UpdateChecker updates) : Contracts.Updates.Upda
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         return updates.SetEnabledAsync(request.Enabled, context.CancellationToken);
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task Download(DownloadUpdateRequest request, IServerStreamWriter<UpdateDownloadProgress> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(responseStream);
+        ArgumentNullException.ThrowIfNull(context);
+        await downloads.DownloadAsync(progress => responseStream.WriteAsync(progress, context.CancellationToken), context.CancellationToken).ConfigureAwait(false);
     }
 }

@@ -32,6 +32,7 @@ internal sealed partial class UpdateChecker(
     IServiceScopeFactory scopes,
     IReleaseFeed feed,
     RunningRelease running,
+    ServiceSettings settings,
     ServiceEvents events,
     IHostApplicationLifetime lifetime,
     TimeProvider time,
@@ -244,9 +245,47 @@ internal sealed partial class UpdateChecker(
                 AssetName = record.AssetName ?? string.Empty,
                 AssetSize = record.AssetSize ?? 0,
             };
+            if (DownloadedPath(record) is { } downloaded)
+            {
+                status.DownloadedPath = downloaded;
+            }
         }
 
         return status;
+    }
+
+    /// <summary>
+    /// The release on offer, for "Update now" to download; <see langword="null"/> when none is (or checking is off).
+    /// </summary>
+    public async Task<OfferedDownload?> OfferAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+        if (!await IsEnabledAsync(db, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
+        return record is { AvailableVersion: { } version, AssetName: { } name, AssetUrl: { } url, AssetSha256: { } sha256, AssetSize: { } size }
+            && Uri.TryCreate(url, UriKind.Absolute, out var downloadUrl)
+            ? new OfferedDownload(version, name, size, downloadUrl, sha256, Path.Combine(settings.UpdatesDirectory, Path.GetFileName(name)))
+            : null;
+    }
+
+    /// <summary>
+    /// The offered MSI's path when "Update now" downloaded and verified it: only a verified download has its own name
+    /// in the Updates folder, which only the service and administrators can write to.
+    /// </summary>
+    private string? DownloadedPath(UpdateCheckRecord record)
+    {
+        if (record.AssetName is not { Length: > 0 } name)
+        {
+            return null;
+        }
+
+        var file = new FileInfo(Path.Combine(settings.UpdatesDirectory, Path.GetFileName(name)));
+        return file.Exists && file.Length == record.AssetSize ? file.FullName : null;
     }
 
     /// <summary>The saved outcome, with an offer the running version has reached (the update was installed) dropped.</summary>
@@ -494,6 +533,15 @@ internal sealed partial class UpdateChecker(
             $"GitHub's answer to the update check could not be read: {failure.Detail}", ServiceMessageCodes.UpdateFeedMalformed, [failure.Detail]),
         _ => ($"The update check could not reach GitHub: {failure.Detail}", ServiceMessageCodes.UpdateFeedUnreachable, [failure.Detail]),
     };
+
+    /// <summary>A release on offer as "Update now" downloads it.</summary>
+    /// <param name="Version">Its version.</param>
+    /// <param name="AssetName">Its MSI's name.</param>
+    /// <param name="Size">The MSI's size in bytes.</param>
+    /// <param name="Url">Where the feed serves the MSI.</param>
+    /// <param name="Sha256">The MSI's SHA-256 its <c>SHA256SUMS</c> lists, in lowercase hex.</param>
+    /// <param name="Path">Where the verified MSI is kept.</param>
+    internal sealed record OfferedDownload(string Version, string AssetName, long Size, Uri Url, string Sha256, string Path);
 
     /// <summary>A release to offer: its version, page and the MSI for this architecture with its SHA-256.</summary>
     private sealed record Offer(SemanticVersion Version, DateTimeOffset? PublishedAt, Uri? ReleaseNotesUrl, FeedAsset Asset, string Sha256);

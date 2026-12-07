@@ -31,6 +31,12 @@ internal sealed class ServiceSettings
     /// <summary>Where the rolling log files go: <c>logs</c> under <see cref="DataDirectory"/>.</summary>
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
 
+    /// <summary>
+    /// Where "Update now" downloads the MSI and msiexec writes its log: <c>Updates</c> under <see cref="DataDirectory"/>,
+    /// which standard users may read but not change (<see cref="StateFolder.SecureUpdates"/>).
+    /// </summary>
+    public string UpdatesDirectory => Path.Combine(DataDirectory, StateFolder.UpdatesFolderName);
+
     /// <summary>The state database (ADR 0012): <c>state.db</c> under <see cref="DataDirectory"/>.</summary>
     public string DatabasePath => Path.Combine(DataDirectory, "state.db");
 

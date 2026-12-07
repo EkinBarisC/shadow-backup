@@ -8,7 +8,7 @@ namespace ShadowBackup.Testing;
 internal static class TestPatience
 {
     /// <summary>Waiting for the scheduler, a run or an event.</summary>
-    public static TimeSpan ServiceAction { get; } = TimeSpan.FromMinutes(2);
+      public static TimeSpan ServiceAction { get; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Stopping the in-process service (all its hosted services together).</summary>
     public static TimeSpan ServiceShutdown { get; } = TimeSpan.FromMinutes(3);

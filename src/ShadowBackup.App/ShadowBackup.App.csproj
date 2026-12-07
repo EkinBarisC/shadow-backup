@@ -42,6 +42,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The license beside the exe, for Settings > About (the MSI installs it with the app's files). -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ShadowBackup.App.ViewModels\ShadowBackup.App.ViewModels.csproj" />
   </ItemGroup>
 

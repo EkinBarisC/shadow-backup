@@ -2002,4 +2002,22 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="NotifyUpdateAvailableCheckBox.Content" xml:space="preserve">
     <value>When a new version of Shadow Backup is available</value>
   </data>
+  <data name="Settings_About_Version" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Settings_About_License" xml:space="preserve">
+    <value>MIT License</value>
+  </data>
+  <data name="SettingsAboutHeader.Text" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="SettingsAboutDescription.Text" xml:space="preserve">
+    <value>Shadow Backup is free software under the MIT License. It includes third-party components under their own licenses, listed in the third-party notices.</value>
+  </data>
+  <data name="OpenLicenseButton.Content" xml:space="preserve">
+    <value>View license</value>
+  </data>
+  <data name="OpenNoticesButton.Content" xml:space="preserve">
+    <value>View third-party notices</value>
+  </data>
 </root>

@@ -2002,4 +2002,22 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="NotifyUpdateAvailableCheckBox.Content" xml:space="preserve">
     <value>Shadow Backup&apos;ın yeni bir sürümü yayımlandığında</value>
   </data>
+  <data name="Settings_About_Version" xml:space="preserve">
+    <value>Sürüm {0}</value>
+  </data>
+  <data name="Settings_About_License" xml:space="preserve">
+    <value>MIT Lisansı</value>
+  </data>
+  <data name="SettingsAboutHeader.Text" xml:space="preserve">
+    <value>Hakkında</value>
+  </data>
+  <data name="SettingsAboutDescription.Text" xml:space="preserve">
+    <value>Shadow Backup, MIT Lisansı altında özgür bir yazılımdır. Kendi lisansları altındaki üçüncü taraf bileşenler içerir; bunlar üçüncü taraf bildirimlerinde listelenir.</value>
+  </data>
+  <data name="OpenLicenseButton.Content" xml:space="preserve">
+    <value>Lisansı görüntüle</value>
+  </data>
+  <data name="OpenNoticesButton.Content" xml:space="preserve">
+    <value>Üçüncü taraf bildirimlerini görüntüle</value>
+  </data>
 </root>

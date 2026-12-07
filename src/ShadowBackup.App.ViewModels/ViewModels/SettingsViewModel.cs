@@ -15,7 +15,8 @@ namespace ShadowBackup.App.ViewModels;
 /// Settings: the service's version and status, whether the service treats this user as an administrator, the app's
 /// language, which toasts the user wants, starting at sign-in, a test toast that proves a click on a notification
 /// reaches the app, and Updates: the installed version, the last update check and its error, "Check now", the newer
-/// release on offer with its release notes, and the PC-wide update check switch (administrators only).
+/// release on offer with its release notes, and the PC-wide update check switch (administrators only); About: the
+/// app's version, its license and the third-party notices.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
@@ -23,22 +24,31 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IStrings _strings;
     private readonly INotifications _notifications;
     private readonly IAppSettingsStore _settings;
-    private readonly IStartAtSignIn _startAtSignIn;
+    private readonly ISignInStore _signIn;
     private readonly ILanguageSwitch _language;
+    private readonly AppAbout _about;
+    private readonly ILauncher _launcher;
     private bool _loading;
 
-    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, IStartAtSignIn startAtSignIn, ILanguageSwitch language)
+    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, ISignInStore signIn, ILanguageSwitch language, AppAbout about, ILauncher launcher)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(startAtSignIn);
+        ArgumentNullException.ThrowIfNull(signIn);
         ArgumentNullException.ThrowIfNull(language);
+        ArgumentNullException.ThrowIfNull(about);
+        ArgumentNullException.ThrowIfNull(launcher);
         _session = session;
         _strings = strings;
         _notifications = notifications;
         _settings = settings;
-        _startAtSignIn = startAtSignIn;
+        _signIn = signIn;
         _language = language;
+        _about = about;
+        _launcher = launcher;
+        AboutVersion = strings.Format("Settings_About_Version", about.Version);
+        AboutLicense = strings.Text("Settings_About_License");
         _session.PropertyChanged += OnSessionChanged;
         _session.Live.Changed += OnLiveChanged;
         LanguageChoices =
@@ -49,7 +59,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ];
         var saved = AppLanguage.Supported(settings.Load().Language);
         SelectedLanguage = LanguageChoices.Single(choice => choice.Value == saved);
-        AddSignInEntryOnFirstRun();
+        SetUpSignInEntry();
         Refresh();
         LoadPreferences();
     }
@@ -107,7 +117,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool NotifyDriveBackups { get; set; }
 
-    /// <summary>Whether the app starts in the tray when the user signs in to Windows.</summary>
+    /// <summary>
+    /// Whether the app starts in the tray when the user signs in to Windows: installed, the machine-wide entry as this
+    /// user approved it; a development build, the user's own Run value.
+    /// </summary>
     [ObservableProperty]
     public partial bool StartAtSignIn { get; set; }
 
@@ -129,22 +142,62 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     partial void OnStartAtSignInChanged(bool value)
     {
-        if (!_loading)
+        if (_loading)
         {
-            _startAtSignIn.IsEnabled = value;
+            return;
+        }
+
+        if (_signIn.RunsInstalled)
+        {
+            _signIn.MachineEntryApproved = value;
+        }
+        else
+        {
+            _signIn.UserRunEntry = value;
         }
     }
 
-    /// <summary>The app starts at sign-in from its first run on (the MSI takes this over in M4); only once, so "off" stays off.</summary>
-    private void AddSignInEntryOnFirstRun()
+    /// <summary>
+    /// Installed, the MSI's machine-wide entry starts the app, so a Run value of the user's own (a development install's)
+    /// is stale: it would start the app twice. A development build adds the user's Run value on its first run (only once,
+    /// so "off" stays off).
+    /// </summary>
+    private void SetUpSignInEntry()
     {
+        if (_signIn.RunsInstalled)
+        {
+            if (_signIn.UserRunEntry)
+            {
+                _signIn.UserRunEntry = false;
+            }
+
+            return;
+        }
+
         var settings = _settings.Load();
         if (!settings.SignInEntryAdded)
         {
-            _startAtSignIn.IsEnabled = true;
+            _signIn.UserRunEntry = true;
             _settings.Save(settings with { SignInEntryAdded = true });
         }
     }
+
+    /// <summary>"Version X.Y.Z": the version of this app.</summary>
+    public string AboutVersion { get; }
+
+    /// <summary>The app's license, by name.</summary>
+    public string AboutLicense { get; }
+
+    /// <summary>Whether third-party notices are installed beside the app (a development build has none).</summary>
+    public bool HasNotices => _about.NoticesPath is not null;
+
+    /// <summary>Opens the license with the app Windows associates with text files.</summary>
+    [RelayCommand]
+    private void OpenLicense() => _launcher.OpenWithDefaultApp(_about.LicensePath);
+
+    /// <summary>Opens the third-party notices with the app Windows associates with text files.</summary>
+    [RelayCommand(CanExecute = nameof(HasNotices))]
+    private void OpenNotices() => _launcher.OpenWithDefaultApp(_about.NoticesPath!);
 
     private void LoadPreferences()
     {
@@ -158,7 +211,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             StaleProtectionDays = preferences.StaleProtectionDays;
             NotifyDriveBackups = preferences.DriveBackups;
             NotifyUpdateAvailable = preferences.UpdateAvailable;
-            StartAtSignIn = _startAtSignIn.IsEnabled;
+            StartAtSignIn = _signIn.RunsInstalled ? _signIn.MachineEntryApproved : _signIn.UserRunEntry;
         }
         finally
         {

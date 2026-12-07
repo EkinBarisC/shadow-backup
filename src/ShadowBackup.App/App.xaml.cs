@@ -73,6 +73,9 @@ public partial class App : Application
             _window.Closed += async (_, _) => await ShutDownAsync();
         }
 
+        // Windows ends the app (the Restart Manager, for an upgrade or repair; or the session ends): it exits the tidy way.
+        RestartManager.OnEnding(_window, () => _dispatcher?.TryEnqueue(async () => await ExitAsync()));
+
         // A toast clicked while the app runs: the shell opens what it is about, and the window (hidden in the tray) shows it.
         services.GetRequiredService<INotifications>().Activated += (_, _) => ShowWindow();
         Program.Redirected.Attach(OnRedirected);

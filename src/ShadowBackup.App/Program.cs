@@ -46,6 +46,7 @@ internal static partial class Program
         // From now on a second launch is redirected here, possibly long before App.OnLaunched: listen right away so
         // none is lost while the app starts.
         AppInstance.GetCurrent().Activated += (_, activation) => Redirected.Add(activation);
+        RestartManager.RegisterForRestart(Launch);
         ApplyLanguage();
         XamlGeneratedProgram.XamlGeneratedMain();
         return 0;

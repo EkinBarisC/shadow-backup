@@ -25,6 +25,12 @@ internal static partial class InstalledProduct
 
     public static string AppExe { get; } = Path.Combine(InstallFolder, "App", "ShadowBackup.exe");
 
+    /// <summary>The app's license, beside it (Settings &gt; About opens it).</summary>
+    public static string AppLicense { get; } = Path.Combine(InstallFolder, "App", "LICENSE.txt");
+
+    /// <summary>The third-party notices, beside the app (Settings &gt; About opens them).</summary>
+    public static string AppNotices { get; } = Path.Combine(InstallFolder, "App", "THIRD-PARTY-NOTICES.txt");
+
     public static string CliFolder { get; } = Path.Combine(InstallFolder, "CLI");
 
     public static string CliExe { get; } = Path.Combine(CliFolder, "shadow-backup.exe");
@@ -61,6 +67,17 @@ internal static partial class InstalledProduct
             .Select(i => (BitConverter.ToInt32(data, 20 + (i * 8)), TimeSpan.FromMilliseconds(BitConverter.ToUInt32(data, 24 + (i * 8)))))
             .ToArray();
         return (reset, actions);
+    }
+
+    /// <summary>
+    /// The machine-wide Run value that starts the app at every user's sign-in (the app turns it off per user through
+    /// StartupApproved, by the same name); null when there is none.
+    /// </summary>
+    public static string? MachineRunCommand()
+    {
+        using var key = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)
+            .OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+        return key?.GetValue("ShadowBackup") as string;
     }
 
     public static bool EventSourceExists()

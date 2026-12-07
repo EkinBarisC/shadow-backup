@@ -55,6 +55,8 @@
     <MakeDir Directories="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)" />
     <MSBuild Projects="@(PayloadProject)" Targets="Restore" Properties="Configuration=$(Configuration);_PayloadRestore=true" RemoveProperties="Platform;OutputName;OutputType;DefineConstants" />
     <MSBuild Projects="@(PayloadProject)" Targets="Publish" Properties="$(_PayloadProperties);PublishDir=$(PayloadDirectory)%(PayloadProject.Folder)\" RemoveProperties="Platform;OutputName;OutputType;DefineConstants" />
+    <!-- The third-party notices, beside the app (Settings > About opens them); Harvest.ps1 then authors them with its files. -->
+    <Exec Command="powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Notices.ps1&quot; -PayloadRoot &quot;$(PayloadDirectory.TrimEnd('\'))&quot; -PackagesFolder &quot;$(NuGetPackageRoot.TrimEnd('\'))&quot; -LicensesFolder &quot;$(MSBuildProjectDirectory)\Licenses&quot; -Output &quot;$(PayloadDirectory)app\THIRD-PARTY-NOTICES.txt&quot;" />
     <Exec Command="powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Harvest.ps1&quot; -PayloadRoot &quot;$(PayloadDirectory.TrimEnd('\'))&quot; -OutputWxs &quot;$(_PayloadWxs)&quot; -License &quot;$(MSBuildProjectDirectory)\..\..\LICENSE&quot; -OutputRtf &quot;$(_LicenseRtf)&quot;" />
     <ItemGroup>
       <Compile Include="$(_PayloadWxs)" />

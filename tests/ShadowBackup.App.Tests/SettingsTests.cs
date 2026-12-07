@@ -70,5 +70,91 @@ public sealed class SettingsTests
         }
     }
 
+    [Fact]
+    public async Task Run_from_a_development_build_the_first_run_adds_the_users_Run_entry_and_the_switch_removes_and_adds_it()
+    {
+        var settings = new MemorySettingsStore();
+        var signIn = new MemorySignInStore { RunsInstalled = false };
+        bool initially, disabled, enabled;
+        await using (var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings, signIn: signIn))
+        {
+            initially = signIn.UserRunEntry && await app.OnUi(() => app.Settings.StartAtSignIn);
+
+            await app.OnUi(() => app.Settings.StartAtSignIn = false);
+            disabled = !signIn.UserRunEntry;
+            await app.OnUi(() => app.Settings.StartAtSignIn = true);
+            enabled = signIn.UserRunEntry;
+            await app.OnUi(() => app.Settings.StartAtSignIn = false);
+        }
+
+        // Only the first run adds it: a user who turned it off keeps it off.
+        await using var again = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings, signIn: signIn);
+
+        Assert.True(initially);
+        Assert.True(disabled);
+        Assert.True(enabled);
+        Assert.False(signIn.UserRunEntry);
+        Assert.False(await again.OnUi(() => again.Settings.StartAtSignIn));
+        Assert.True(signIn.MachineEntryApproved, "A development build leaves the installed app's approval alone.");
+    }
+
+    [Fact]
+    public async Task Installed_the_switch_turns_the_machine_entry_off_and_on_for_this_user_only_and_writes_no_Run_entry_of_its_own()
+    {
+        var settings = new MemorySettingsStore();
+        var signIn = new MemorySignInStore { RunsInstalled = true };
+        await using var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings, signIn: signIn);
+
+        var initially = await app.OnUi(() => app.Settings.StartAtSignIn);
+        await app.OnUi(() => app.Settings.StartAtSignIn = false);
+        var approvedWhenOff = signIn.MachineEntryApproved;
+        await app.OnUi(() => app.Settings.StartAtSignIn = true);
+
+        Assert.True(initially, "The MSI's machine-wide entry starts the app for every user unless they turned it off.");
+        Assert.False(approvedWhenOff);
+        Assert.True(signIn.MachineEntryApproved);
+        Assert.False(signIn.UserRunEntry);
+    }
+
+    [Fact]
+    public async Task Installed_the_switch_shows_that_the_user_turned_the_machine_entry_off()
+    {
+        var signIn = new MemorySignInStore { RunsInstalled = true, MachineEntryApproved = false };
+
+        await using var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), signIn: signIn);
+
+        Assert.False(await app.OnUi(() => app.Settings.StartAtSignIn));
+        Assert.False(signIn.MachineEntryApproved, "Opening Settings changes nothing the user chose.");
+    }
+
+    [Fact]
+    public async Task An_installed_app_removes_the_users_stale_Run_entry_left_by_a_development_install()
+    {
+        var settings = new MemorySettingsStore();
+        settings.Update(s => s with { SignInEntryAdded = true });
+        var signIn = new MemorySignInStore { RunsInstalled = true, UserRunEntry = true };
+
+        await using var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()), settings: settings, signIn: signIn);
+
+        Assert.False(signIn.UserRunEntry, "Left, the app would start twice at sign-in.");
+        Assert.True(signIn.MachineEntryApproved);
+        Assert.True(await app.OnUi(() => app.Settings.StartAtSignIn));
+    }
+
+    [Fact]
+    public async Task About_shows_the_running_version_and_the_license_and_opens_the_license_and_the_notices()
+    {
+        await using var app = await TestApp.StartAsync(TestApp.OptionsFor(UnservedPipe()));
+
+        Assert.Equal("Version 1.2.3", await app.OnUi(() => app.Settings.AboutVersion));
+        Assert.Equal("MIT License", await app.OnUi(() => app.Settings.AboutLicense));
+        Assert.True(await app.OnUi(() => app.Settings.HasNotices));
+
+        await app.OnUi(() => app.Settings.OpenLicenseCommand.Execute(null));
+        await app.OnUi(() => app.Settings.OpenNoticesCommand.Execute(null));
+
+        Assert.Equal([TestApp.About.LicensePath, TestApp.About.NoticesPath!], app.Launcher.Opened);
+    }
+
     private static string UnservedPipe() => $"ShadowBackup.Tests.{Guid.NewGuid():N}";
 }

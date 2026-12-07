@@ -99,6 +99,28 @@ public sealed class InstallTests(ProductInstalled product) : IClassFixture<Produ
     }
 
     [Fact]
+    public void Every_users_sign_in_starts_the_installed_app_in_the_tray_through_one_machine_wide_Run_value()
+    {
+        RequireInstalled();
+
+        Assert.Equal($"\"{InstalledProduct.AppExe}\" --tray", InstalledProduct.MachineRunCommand(), ignoreCase: true);
+    }
+
+    [Fact]
+    public void The_MIT_license_and_the_third_party_notices_are_installed_beside_the_app()
+    {
+        RequireInstalled();
+
+        Assert.StartsWith("MIT License", File.ReadAllText(InstalledProduct.AppLicense), StringComparison.Ordinal);
+        var notices = File.ReadAllText(InstalledProduct.AppNotices);
+        // A package of each payload (the service's, the CLI's, the app's), and the runtimes they carry.
+        foreach (var package in (string[])["Microsoft.EntityFrameworkCore ", "System.CommandLine ", "Microsoft.WindowsAppSDK ", "NSec.Cryptography ", "Microsoft.NETCore.App.Runtime.", "Microsoft.AspNetCore.App.Runtime."])
+        {
+            Assert.Contains(package, notices, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void The_service_app_and_CLI_each_carry_their_own_NET_runtime_and_the_app_its_Windows_App_SDK()
     {
         RequireInstalled();

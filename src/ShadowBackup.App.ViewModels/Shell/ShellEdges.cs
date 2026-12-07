@@ -41,11 +41,32 @@ public sealed record TrayMenuItem(string Text, Func<Task>? Invoke)
     public bool IsSeparator => Text.Length == 0;
 }
 
-/// <summary>Whether the app starts (in the tray) when the user signs in to Windows: a per-user Run entry with <c>--tray</c>.</summary>
-public interface IStartAtSignIn
+/// <summary>
+/// The registry entries that start the app (in the tray, <c>--tray</c>) when a user signs in to Windows. An installed app
+/// is started by the MSI's machine-wide Run value, which each user turns off or on for themselves through their own
+/// StartupApproved value (as Task Manager's Startup page does; no elevation). A development build has the user's own
+/// Run value (M3's).
+/// </summary>
+public interface ISignInStore
 {
-    bool IsEnabled { get; set; }
+    /// <summary>Whether this app runs from its installed location: the machine-wide Run value starts this exe.</summary>
+    bool RunsInstalled { get; }
+
+    /// <summary>The current user's own Run value starting this exe; setting it writes or removes it.</summary>
+    bool UserRunEntry { get; set; }
+
+    /// <summary>
+    /// Whether the current user's StartupApproved value lets the machine-wide Run value start the app for them (yes
+    /// when they never chose); setting it records their choice.
+    /// </summary>
+    bool MachineEntryApproved { get; set; }
 }
+
+/// <summary>What Settings &gt; About shows: the app's version, and its license and third-party notices files.</summary>
+/// <param name="Version">The app's product version (the SemVer core).</param>
+/// <param name="LicensePath">The license (MIT) beside the app.</param>
+/// <param name="NoticesPath">The third-party notices beside the app; <see langword="null"/> when there are none (a development build).</param>
+public sealed record AppAbout(string Version, string LicensePath, string? NoticesPath);
 
 /// <summary>Asks the user to confirm an action, in a dialog owned by the app's window.</summary>
 public interface IConfirmations

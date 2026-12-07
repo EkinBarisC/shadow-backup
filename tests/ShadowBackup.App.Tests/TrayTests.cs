@@ -122,33 +122,6 @@ public sealed class TrayTests : IDisposable
         Assert.Equal(["Music"], await PausedAsync(service));
         Assert.Null(settings.Load().PausedAll);
     }
-    [Fact]
-    public async Task The_first_run_adds_the_sign_in_entry_and_Settings_removes_and_adds_it()
-    {
-        await using var service = await ServiceTestHost.StartAsync();
-        var settings = new MemorySettingsStore();
-        bool initially, disabled, enabled;
-        await using (var app = await TestApp.StartAsync(service, settings: settings))
-        {
-            initially = app.Startup.IsEnabled && await app.OnUi(() => app.Settings.StartAtSignIn);
-
-            await app.OnUi(() => app.Settings.StartAtSignIn = false);
-            disabled = !app.Startup.IsEnabled;
-            await app.OnUi(() => app.Settings.StartAtSignIn = true);
-            enabled = app.Startup.IsEnabled;
-            await app.OnUi(() => app.Settings.StartAtSignIn = false);
-        }
-
-        // Only the first run adds it: a user who turned it off keeps it off.
-        await using var again = await TestApp.StartAsync(service, settings: settings);
-
-        Assert.True(initially);
-        Assert.True(disabled);
-        Assert.True(enabled);
-        Assert.False(again.Startup.IsEnabled);
-        Assert.False(await again.OnUi(() => again.Settings.StartAtSignIn));
-    }
-
     /// <summary>The names of the paused plans, as the service says, by name.</summary>
     private static async Task<List<string>> PausedAsync(ServiceTestHost service) =>
         [.. (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Where(p => p.Paused).Select(p => p.Definition.Name).Order(StringComparer.Ordinal)];

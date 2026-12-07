@@ -91,6 +91,7 @@
       <ComponentRef Id="Service" />
       <ComponentRef Id="Cli" />
       <ComponentRef Id="App" />
+      <ComponentRef Id="SignInEntry" />
       <ComponentRef Id="UsersGroup" />
     </Feature>
   </Package>
@@ -135,6 +136,15 @@
           <ShortcutProperty Key="System.AppUserModel.ID" Value="ShadowBackup.App" />
         </Shortcut>
       </File>
+    </Component>
+
+    <!--
+      Every user's sign-in starts the app in the tray: one machine-wide Run value, removed on uninstall. Each user turns
+      it off or on for themselves in the app (their own StartupApproved value of the same name, which this package never
+      touches, so their choice survives an upgrade). The value's name is the app's (StartAtSignIn.ValueName).
+    -->
+    <Component Id="SignInEntry" Directory="AppFolder">
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run" Name="ShadowBackup" Type="string" Value="&quot;[AppFolder]ShadowBackup.exe&quot; --tray" KeyPath="yes" />
     </Component>
 
     <!--

@@ -1,0 +1,60 @@
+# Weekly dependency updates (ADR 0018), grouped so that a week brings at most a few PRs. Commit messages follow
+# Conventional Commits so that the commit-lint check passes: build(deps) for packages and the SDK, ci(deps) for
+# actions.
+#
+# Lock files: the NuGet updater regenerates every affected packages.lock.json itself (it runs
+# "dotnet restore --force-evaluate" on each project it changes). CI restores in locked mode, so a Dependabot PR
+# with a stale lock file fails "Restore (locked)" instead of merging; CONTRIBUTING.md says how to fix one by hand.
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    # Central package management: Directory.Packages.props holds every version.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 10
+    groups:
+      # Minor and patch updates together in one PR; a major update gets its own PR.
+      nuget-minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: dotnet-sdk
+    # global.json pins the SDK feature band (rollForward: latestFeature).
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Etc/UTC
+    ignore:
+      # A new major SDK means a new target framework: a deliberate change, not a routine update.
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    # The workflows, and the composite actions they share. Updates keep the SHA pins and their version comments.
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Etc/UTC
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+      include: scope

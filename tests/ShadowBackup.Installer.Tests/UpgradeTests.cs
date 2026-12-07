@@ -77,14 +77,14 @@ public sealed partial class UpgradeTests
             await ServiceVersionAsync();
             await SucceedsAsync(cli, "repo", "add", temp.Combine("repo"), "--name", name, "--init");
             await SucceedsAsync(cli, "plan", "create", name, source, "--repo", name);
-            // Read the newer MSI once beforehand (the antivirus scans it, the file cache holds it), so the upgrade reaches
-            // the service stop sooner once the backup runs.
-            _ = await File.ReadAllBytesAsync(newer, Ct);
+            var repository = temp.Combine("repo");
+            var initialized = FileCount(repository);
             var backup = cli.RunAsync(Ct, "plan", "run", name);
             var backupStarted = DateTime.Now;
-            // Under way: the backup has stored some of its data (the run history lists runs once they end).
+            // Under way: the backup has stored a few files of its data (the run history lists runs once they end, and
+            // the sizes of files still being written lag behind).
             var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
-            while (Size(temp.Combine("repo")) < 256L * 1024 * 1024)
+            while (FileCount(repository) < initialized + 3)
             {
                 Assert.False(backup.IsCompleted, $"The backup ended before the upgrade: {await backup}");
                 Assert.True(DateTime.UtcNow < deadline, "The backup did not start.");
@@ -136,20 +136,8 @@ public sealed partial class UpgradeTests
     private static string ActionTimes(MsiexecResult result) =>
         string.Join(Environment.NewLine, result.Log.Split('\n').Where(line => line.StartsWith("Action start", StringComparison.Ordinal)).Select(line => line.TrimEnd()));
 
-    /// <summary>The bytes in the files under <paramref name="folder"/> (0 before it exists).</summary>
-    private static long Size(string folder) => Directory.Exists(folder)
-        ? new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(file =>
-        {
-            try
-            {
-                return file.Length;
-            }
-            catch (FileNotFoundException)
-            {
-                return 0;
-            }
-        })
-        : 0;
+    /// <summary>The number of files under <paramref name="folder"/>.</summary>
+    private static int FileCount(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count();
 
     /// <summary>
     /// A source large enough that its first backup is still running when the upgrade stops the service: 8 GiB of data

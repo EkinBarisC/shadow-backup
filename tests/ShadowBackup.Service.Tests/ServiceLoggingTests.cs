@@ -22,6 +22,19 @@ public sealed class ServiceLoggingTests
     }
 
     [Fact]
+    public async Task A_test_host_keeps_its_service_logs_in_the_log_archive_when_it_stops()
+    {
+        using var archive = new TempDirectory();
+        var service = await ServiceTestHost.StartAsync();
+        service.LogArchiveDirectory = archive.Path;
+
+        await service.DisposeAsync();
+
+        var kept = Assert.Single(Directory.GetFiles(archive.Path, "service-*.log", SearchOption.AllDirectories));
+        Assert.Contains(service.PipeName, File.ReadAllText(kept), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Critical_service_events_go_to_the_Windows_Event_Log()
     {
         Assert.SkipUnless(EventSourceExists(), $"The \"{ServiceApplication.EventLogSource}\" event source is not registered (scripts/dev-setup.ps1 registers it; creating it needs elevation).");

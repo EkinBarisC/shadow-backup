@@ -56,3 +56,37 @@ jobs:
         with:
           leg: elevated
           required-classes: ShadowBackup.Tests.CrashConsistencyTests, Vss.Net.Tests.SnapshotSetTests
+
+  # The same test projects again, as a freshly created local standard user (no Administrators in its token): each test
+  # asserts its own role's behaviour, so the standard-user side of the authorization rules runs here.
+  standard-user:
+    name: ci (${{ matrix.arch }}, standard user)
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Build
+        uses: ./.github/actions/build
+        with:
+          version-suffix: ci.${{ github.run_number }}
+
+      - name: Test
+        uses: ./.github/actions/test
+        with:
+          leg: non-elevated
+          required-classes: ShadowBackup.Service.Tests.AuthorizationTests, ShadowBackup.Service.Tests.OwnerEnforcementTests

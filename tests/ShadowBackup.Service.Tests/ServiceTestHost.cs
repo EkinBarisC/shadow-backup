@@ -43,6 +43,18 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     /// <summary>Where this instance's Vss.Net records its sets (<c>%ProgramData%\Vss.Net</c> in production).</summary>
     public string VssStateDirectory => Path.Combine(_dataDirectory.Path, "Vss.Net");
 
+    /// <summary>
+    /// The environment variable naming a folder where every test host keeps a copy of its service logs when it stops,
+    /// so CI can upload them after a failure (the data folder itself is deleted).
+    /// </summary>
+    public const string LogArchiveVariable = "SHADOWBACKUP_TEST_SERVICE_LOGS";
+
+    /// <summary>
+    /// Where this host copies its service logs (into a folder named after <see cref="PipeName"/>) when it is disposed;
+    /// <see langword="null"/> keeps none. Defaults to <see cref="LogArchiveVariable"/>.
+    /// </summary>
+    public string? LogArchiveDirectory { get; set; } = Environment.GetEnvironmentVariable(LogArchiveVariable) is { Length: > 0 } archive ? archive : null;
+
     /// <summary>The running service's container.</summary>
     public IServiceProvider Services => _app?.Services ?? throw new InvalidOperationException("The service is not running.");
 
@@ -143,7 +155,23 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopAppAsync();
+        ArchiveLogs();
         _dataDirectory.Dispose();
+    }
+
+    private void ArchiveLogs()
+    {
+        var logs = Path.Combine(DataDirectory, "logs");
+        if (LogArchiveDirectory is null || !Directory.Exists(logs))
+        {
+            return;
+        }
+
+        var target = Directory.CreateDirectory(Path.Combine(LogArchiveDirectory, PipeName));
+        foreach (var file in Directory.EnumerateFiles(logs))
+        {
+            File.Copy(file, Path.Combine(target.FullName, Path.GetFileName(file)), overwrite: true);
+        }
     }
 
     private async Task StartAppAsync()

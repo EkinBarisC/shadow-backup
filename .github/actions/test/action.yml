@@ -1,13 +1,17 @@
 name: Test
 description: >
-  Runs every test project of the solution (already built in Release by the build action) as the job's own account,
-  then checks that the tests meant for this leg's role ran rather than skipped. Shared by the ci and release workflows.
+  Runs every test project of the solution (already built in Release by the build action) with code coverage: as the
+  job's own administrator account in the elevated leg, as a freshly created local standard user in the non-elevated
+  leg. Then checks that the tests meant for this leg's role ran rather than skipped, summarizes coverage into the job
+  summary, and uploads the results, coverage and service logs when the job failed. Shared by the ci and release
+  workflows.
 
 inputs:
   leg:
     description: >
-      The role this leg asserts: "elevated" (the runner's default administrator account) or "non-elevated". A test that
-      skips saying it "runs in the <leg> CI leg" fails the leg.
+      The role this leg asserts: "elevated" (the runner's default administrator account) or "non-elevated" (a local
+      standard user created for the run; CI runners only). A test that skips saying it "runs in the <leg> CI leg" fails
+      the leg.
     required: false
     default: elevated
   required-classes:
@@ -32,13 +36,25 @@ runs:
       shell: pwsh
       env:
         RESULTS: ${{ inputs.results-directory }}
+        LEG: ${{ inputs.leg }}
       run: |
         $results = if ($env:RESULTS) { $env:RESULTS } else { Join-Path $env:RUNNER_TEMP TestResults }
         "results-directory=$results" >> $env:GITHUB_OUTPUT
-        # One test project at a time: each already runs its classes in parallel, and the hosted runners have 4 cores,
-        # so several at once starve the timing-sensitive service tests (scheduler patience, host shutdown).
-        dotnet test --solution ShadowBackup.slnx --configuration Release --no-build --max-parallel-test-modules 1 `
-          --results-directory $results --report-xunit-trx --report-xunit-xml
+        $tests = "$env:GITHUB_WORKSPACE/scripts/ci/Invoke-Tests.ps1"
+        if ($env:LEG -eq 'elevated') {
+          & $tests -ResultsDirectory $results -Leg $env:LEG
+        }
+        else {
+          # A test host started as a freshly created local standard account (member of Users only), as the role
+          # helpers (Elevation, RestrictedCaller) expect. It may change the workspace and the results, and read the
+          # packages the build's MSBuild imports come from.
+          New-Item -ItemType Directory -Force -Path $results | Out-Null
+          $packages = (dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', ''
+          & "$env:GITHUB_WORKSPACE/scripts/ci/Invoke-AsStandardUser.ps1" -FilePath $tests `
+            -ArgumentList '-ResultsDirectory', $results, '-Leg', $env:LEG -WorkingDirectory $env:GITHUB_WORKSPACE `
+            -ModifyAccess $env:GITHUB_WORKSPACE, $results -ReadAccess $packages.Trim().TrimEnd('\') `
+            -Variable PATH, DOTNET_ROOT, DOTNET_NOLOGO, DOTNET_CLI_TELEMETRY_OPTOUT, DOTNET_SKIP_FIRST_TIME_EXPERIENCE, CI, GITHUB_ACTIONS
+        }
         if ($LASTEXITCODE) { "::error title=Test (${{ inputs.leg }})::A test failed (or a test project did not run)."; exit $LASTEXITCODE }
 
     - name: Check the ${{ inputs.leg }} leg's tests ran
@@ -51,3 +67,21 @@ runs:
       run: |
         $required = @($env:REQUIRED -split ',' | ForEach-Object Trim | Where-Object { $_ })
         & "$env:GITHUB_WORKSPACE/scripts/ci/Assert-TestLeg.ps1" -ResultsDirectory $env:RESULTS -Leg $env:LEG -RequiredClass $required
+
+    - name: Coverage summary
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      env:
+        RESULTS: ${{ steps.test.outputs.results-directory }}
+        TITLE: Coverage (${{ inputs.leg }} leg, ${{ runner.arch }})
+      run: '& "$env:GITHUB_WORKSPACE/scripts/ci/Write-CoverageSummary.ps1" -ResultsDirectory $env:RESULTS -Title $env:TITLE'
+
+    # TRX and xUnit XML results, coverage and the service test hosts' logs, for a failed run.
+    - name: Upload test results and logs
+      if: ${{ failure() && steps.test.outputs.results-directory }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ inputs.leg }}-${{ runner.arch }}
+        path: ${{ steps.test.outputs.results-directory }}
+        if-no-files-found: ignore
+        retention-days: 14

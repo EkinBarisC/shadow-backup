@@ -40,6 +40,19 @@ function Get-Id([string] $prefix, [string] $text) {
     return $prefix + (-join ($hash[0..11] | ForEach-Object { $_.ToString('x2') }))
 }
 
+# Not Get-FileHash: started from PowerShell 7 (CI's pwsh), Windows PowerShell inherits a module path that hides it.
+function Get-ContentHash([string] $path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($path)
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($stream))
+    }
+    finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
 function Test-Payload([IO.FileInfo] $file, [string] $relative, [string[]] $authored) {
     if ($authored -contains $relative) { return $false }
     if ($file.Extension -eq '.pdb') { return $false }
@@ -72,7 +85,7 @@ try {
             $relative = $file.FullName.Substring($root.Length + 1)
             if (-not (Test-Payload $file $relative $folder.Authored)) { continue }
 
-            $key = "$($file.Length):$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)"
+            $key = "$($file.Length):$(Get-ContentHash $file.FullName)"
             if ($sources.ContainsKey($key)) { $source = $sources[$key]; $shared++ }
             else { $source = $file.FullName; $sources[$key] = $source; $stored++ }
 

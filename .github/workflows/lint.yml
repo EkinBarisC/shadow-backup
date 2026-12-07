@@ -1,0 +1,63 @@
+# Checks that need no build: Conventional Commits for every commit of a pull request, and the hardening rules of
+# every workflow and composite action together with the tests of those rules (CONTRIBUTING.md).
+name: lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  commit-lint:
+    name: commit-lint
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The PR's own commits, not the merge commit GitHub makes for it.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Every commit follows Conventional Commits
+        shell: pwsh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./scripts/ci/Assert-ConventionalCommits.ps1 -Base $env:BASE -Head $env:HEAD
+
+  workflow-lint:
+    name: workflow-lint
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the lint rules
+        shell: pwsh
+        run: |
+          Import-Module Pester -MinimumVersion 5.0
+          $result = Invoke-Pester -Path scripts/ci -Output Detailed -PassThru
+          if ($result.Result -ne 'Passed') { "::error title=Lint rule tests::$($result.FailedCount) test(s) failed."; exit 1 }
+
+      - name: Workflows and actions are pinned and least-privileged
+        shell: pwsh
+        run: ./scripts/ci/Assert-WorkflowHardening.ps1

@@ -59,6 +59,12 @@
           "Serilog": "4.2.0"
         }
       },
+      "System.Net.Http.WinHttpHandler": {
+        "type": "Direct",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "DovV81863cTXxSRSMsbb5ghGT4ABuKxMGmQ59eP1DxFN1+9OdPFL8oEQ6NhybKTcjIo/oHJ8NwjHrgsF0HyqBw=="
+      },
       "System.Security.Cryptography.ProtectedData": {
         "type": "Direct",
         "requested": "[10.0.15, )",

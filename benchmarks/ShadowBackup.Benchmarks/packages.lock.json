@@ -503,6 +503,7 @@
           "ShadowBackup.Contracts": "[0.1.0, )",
           "ShadowBackup.Core": "[0.1.0, )",
           "ShadowBackup.Windows": "[0.1.0, )",
+          "System.Net.Http.WinHttpHandler": "[10.0.15, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.15, )"
         }
       },
@@ -669,6 +670,12 @@
         "dependencies": {
           "Serilog": "4.2.0"
         }
+      },
+      "System.Net.Http.WinHttpHandler": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "DovV81863cTXxSRSMsbb5ghGT4ABuKxMGmQ59eP1DxFN1+9OdPFL8oEQ6NhybKTcjIo/oHJ8NwjHrgsF0HyqBw=="
       },
       "System.Security.Cryptography.ProtectedData": {
         "type": "CentralTransitive",

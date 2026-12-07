@@ -2020,4 +2020,43 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="OpenNoticesButton.Content" xml:space="preserve">
     <value>View third-party notices</value>
   </data>
+  <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
+    <value>Update while a run is in progress?</value>
+  </data>
+  <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
+    <value>1 run is in progress. Updating stops the service, so it ends as Interrupted; the next backup reuses what it already stored. You can wait until it ends and update then.</value>
+  </data>
+  <data name="Settings_UpdateNow_Runs" xml:space="preserve">
+    <value>{0} runs are in progress. Updating stops the service, so they end as Interrupted; the next backups reuse what they already stored. You can wait until they end and update then.</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
+    <value>Update now</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
+    <value>Wait</value>
+  </data>
+  <data name="Settings_UpdateNow_Progress" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Settings_UpdateNow_Installing" xml:space="preserve">
+    <value>Installing version {0}. Shadow Backup closes and starts again when the update is done.</value>
+  </data>
+  <data name="Service_UpdateNotAvailable" xml:space="preserve">
+    <value>No newer version of Shadow Backup is on offer. Check for updates first.</value>
+  </data>
+  <data name="Service_UpdateChecksumMismatch" xml:space="preserve">
+    <value>The downloaded {0} does not match the checksum its release publishes, so it was deleted. Nothing was installed.</value>
+  </data>
+  <data name="Service_UpdateDownloadFailed" xml:space="preserve">
+    <value>The update could not be downloaded: {0}</value>
+  </data>
+  <data name="UpdateNowButton.Content" xml:space="preserve">
+    <value>Update now</value>
+  </data>
+  <data name="CancelUpdateButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="UpdateDownloadProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Update download</value>
+  </data>
 </root>

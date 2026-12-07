@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,7 +16,7 @@ namespace ShadowBackup.App.ViewModels;
 /// Settings: the service's version and status, whether the service treats this user as an administrator, the app's
 /// language, which toasts the user wants, starting at sign-in, a test toast that proves a click on a notification
 /// reaches the app, and Updates: the installed version, the last update check and its error, "Check now", the newer
-/// release on offer with its release notes, and the PC-wide update check switch (administrators only); About: the
+/// release on offer with its release notes, "Update now", and the PC-wide update check switch (administrators only); About: the
 /// app's version, its license and the third-party notices.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
@@ -28,10 +29,27 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly ILanguageSwitch _language;
     private readonly AppAbout _about;
     private readonly ILauncher _launcher;
+    private readonly IConfirmations _confirmations;
+    private readonly IInstallerLauncher _installer;
+    private CancellationTokenSource? _download;
     private bool _loading;
 
-    public SettingsViewModel(ServiceSession session, IStrings strings, INotifications notifications, IAppSettingsStore settings, ISignInStore signIn, ILanguageSwitch language, AppAbout about, ILauncher launcher)
+    public SettingsViewModel(
+        ServiceSession session,
+        IStrings strings,
+        INotifications notifications,
+        IAppSettingsStore settings,
+        ISignInStore signIn,
+        ILanguageSwitch language,
+        AppAbout about,
+        ILauncher launcher,
+        IConfirmations confirmations,
+        IInstallerLauncher installer)
     {
+        ArgumentNullException.ThrowIfNull(confirmations);
+        ArgumentNullException.ThrowIfNull(installer);
+        _confirmations = confirmations;
+        _installer = installer;
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(settings);
@@ -69,6 +87,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         _session.PropertyChanged -= OnSessionChanged;
         _session.Live.Changed -= OnLiveChanged;
+        _download?.Cancel();
     }
 
     /// <summary>The languages the app can show: Windows' own (the default), English and Turkish.</summary>
@@ -304,6 +323,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>"Version X.Y.Z is available"; empty when no update is offered.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAvailableUpdate))]
+    [NotifyCanExecuteChangedFor(nameof(UpdateNowCommand))]
     public partial string AvailableUpdate { get; private set; } = string.Empty;
 
     public bool HasAvailableUpdate => AvailableUpdate.Length > 0;
@@ -340,6 +360,123 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             _ = SetUpdateCheckEnabledAsync(value);
         }
+    }
+
+    /// <summary>Whether "Update now" is downloading the update (its progress shows, and it can be cancelled).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UpdateNowCommand))]
+    public partial bool IsDownloading { get; private set; }
+
+    /// <summary>How much of the update is downloaded, 0 to 100.</summary>
+    [ObservableProperty]
+    public partial double DownloadPercent { get; private set; }
+
+    /// <summary>"768 KB of 80.5 MB"; empty while nothing is downloaded.</summary>
+    [ObservableProperty]
+    public partial string DownloadProgressText { get; private set; } = string.Empty;
+
+    /// <summary>Why "Update now" failed (the download, or its checksum); empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateNowError))]
+    public partial string UpdateNowError { get; private set; } = string.Empty;
+
+    public bool HasUpdateNowError => UpdateNowError.Length > 0;
+
+    /// <summary>That the installer runs, and that the app will close and start again; empty before.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateNowStatus))]
+    public partial string UpdateNowStatus { get; private set; } = string.Empty;
+
+    public bool HasUpdateNowStatus => UpdateNowStatus.Length > 0;
+
+    /// <summary>
+    /// "Update now": warns when runs are in progress (stopping the service ends them Interrupted), has the service
+    /// download and verify the MSI (with progress; <see cref="CancelUpdateCommand"/> stops it), then starts msiexec
+    /// elevated on the service's verified file, logging beside it. A cancelled UAC prompt changes nothing; the MSI's
+    /// Restart Manager closes this app and starts it again, and the session finds the new service.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanUpdateNow))]
+    private async Task UpdateNowAsync()
+    {
+        UpdateNowError = string.Empty;
+        UpdateNowStatus = string.Empty;
+        var running = _session.Live.ActiveRuns.Count;
+        if (running > 0 && !await _confirmations.ConfirmAsync(
+                _strings.Text("Settings_UpdateNow_RunsTitle"),
+                running == 1 ? _strings.Text("Settings_UpdateNow_OneRun") : _strings.Format("Settings_UpdateNow_Runs", running),
+                _strings.Text("Settings_UpdateNow_RunsConfirm"),
+                _strings.Text("Settings_UpdateNow_RunsCancel")))
+        {
+            return;
+        }
+
+        var (path, version) = await DownloadAsync();
+        if (path is null)
+        {
+            return;
+        }
+
+        var log = Path.Combine(
+            Path.GetDirectoryName(path) ?? string.Empty,
+            string.Create(CultureInfo.InvariantCulture, $"install-{version}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log"));
+        if (_installer.StartElevated(path, log))
+        {
+            UpdateNowStatus = _strings.Format("Settings_UpdateNow_Installing", version);
+        }
+    }
+
+    private bool CanUpdateNow() => HasAvailableUpdate && !IsDownloading;
+
+    /// <summary>Stops "Update now"'s download.</summary>
+    [RelayCommand]
+    private void CancelUpdate() => _download?.Cancel();
+
+    /// <summary>The service's verified MSI and its version; no path when the download failed or was cancelled.</summary>
+    private async Task<(string? Path, string Version)> DownloadAsync()
+    {
+        using var cancel = new CancellationTokenSource();
+        _download = cancel;
+        IsDownloading = true;
+        string? path = null;
+        var version = string.Empty;
+        try
+        {
+            using var call = new Updates.UpdatesClient(_session.Channel).Download(new DownloadUpdateRequest(), cancellationToken: cancel.Token);
+            while (await call.ResponseStream.MoveNext(cancel.Token))
+            {
+                var progress = call.ResponseStream.Current;
+                version = progress.Version;
+                if (progress.VerifiedPath.Length > 0)
+                {
+                    path = progress.VerifiedPath;
+                }
+                else if (progress.TotalBytes > 0)
+                {
+                    DownloadPercent = 100.0 * progress.BytesReceived / progress.TotalBytes;
+                    DownloadProgressText = _strings.Format(
+                        "Settings_UpdateNow_Progress", SizeText.Of(_strings, progress.BytesReceived), SizeText.Of(_strings, progress.TotalBytes));
+                }
+            }
+        }
+        catch (Exception ex) when (cancel.IsCancellationRequested && ex is RpcException or OperationCanceledException)
+        {
+            // The user cancelled: the update stays on offer.
+            path = null;
+        }
+        catch (RpcException ex)
+        {
+            UpdateNowError = ServiceText.Of(_strings, ex);
+            path = null;
+        }
+        finally
+        {
+            _download = null;
+            IsDownloading = false;
+            DownloadPercent = 0;
+            DownloadProgressText = string.Empty;
+        }
+
+        return (path, version);
     }
 
     /// <summary>Asks the service to check for updates now, and shows the result.</summary>

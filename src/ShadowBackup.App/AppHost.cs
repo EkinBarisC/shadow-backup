@@ -69,6 +69,7 @@ internal static class AppHost
         services.AddSingleton<IAppSettingsStore>(new JsonAppSettingsStore(AppDataFolder.SettingsFile));
         services.AddSingleton<IClipboard, WindowsClipboard>();
         services.AddSingleton<ILauncher, ShellLauncher>();
+        services.AddSingleton<IInstallerLauncher, ElevatedInstallerLauncher>();
         services.AddScoped<SettingsViewModel>();
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton(new AppLogs(AppDataFolder.LogsDirectory));

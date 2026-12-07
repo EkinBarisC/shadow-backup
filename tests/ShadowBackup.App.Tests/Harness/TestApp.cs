@@ -41,7 +41,10 @@ internal sealed class TestApp : IAsyncDisposable
     public ScriptedPickers Pickers { get; private init; } = new();
 
     /// <summary>The confirmation dialogs the user answers (yes, unless a test says otherwise).</summary>
-    public ScriptedConfirmations Confirmations { get; } = new();
+    public ScriptedConfirmations Confirmations { get; private init; } = new();
+
+    /// <summary>The elevated msiexec runs "Update now" asked for (and whether the user approves the UAC prompt).</summary>
+    public RecordingInstallerLauncher InstallerLauncher { get; private init; } = new();
 
     /// <summary>Activity: run history and run details.</summary>
     public ActivityViewModel Activity { get; private set; } = null!;
@@ -159,6 +162,8 @@ internal sealed class TestApp : IAsyncDisposable
             var settingsStore = settings ?? new MemorySettingsStore();
             var signInStore = signIn ?? new MemorySignInStore();
             var launcher = new RecordingLauncher();
+            var confirmations = new ScriptedConfirmations();
+            var installer = new RecordingInstallerLauncher();
             var appClock = clock ?? TimeProvider.System;
             var started = await ui.InvokeAsync(() =>
             {
@@ -166,7 +171,7 @@ internal sealed class TestApp : IAsyncDisposable
                 var strings = new TestLanguage(language);
                 var pickers = new ScriptedPickers();
                 var activity = new ActivityViewModel(session, strings, clipboard, pickers);
-                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, signInStore, strings, About, launcher), activity);
+                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, signInStore, strings, About, launcher, confirmations, installer), activity);
                 var home = new HomeViewModel(session, strings, TimeProvider.System, strings);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 var trayIcon = new RecordingTray();
@@ -180,6 +185,8 @@ internal sealed class TestApp : IAsyncDisposable
                     SettingsStore = settingsStore,
                     SignIn = signInStore,
                     Launcher = launcher,
+                    Confirmations = confirmations,
+                    InstallerLauncher = installer,
                     Toasts = toasts,
                     TrayIcon = trayIcon,
                     Tray = tray,

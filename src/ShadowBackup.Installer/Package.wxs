@@ -42,11 +42,14 @@
                   AllowSameVersionUpgrades="no"
                   DowngradeErrorMessage="A newer version of Shadow Backup is already installed. To go back to this version, uninstall Shadow Backup in Settings &gt; Apps first: your plans, repositories and history are kept." />
 
-    <!-- Launch conditions: refuse, in plain words, before anything is changed. -->
-    <Property Id="WINDOWSBUILD">
+    <!--
+      Launch conditions: refuse, in plain words, before anything is changed. Not WINDOWSBUILD: it differs from Windows
+      Installer's own WindowsBuild by case only (ICE46).
+    -->
+    <Property Id="CURRENTWINDOWSBUILD">
       <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
     </Property>
-    <Launch Condition="Installed OR WINDOWSBUILD &gt;= 19041"
+    <Launch Condition="Installed OR CURRENTWINDOWSBUILD &gt;= 19041"
             Message="Shadow Backup needs Windows 10 version 2004 (build 19041) or later, or Windows 11." />
 
     <Property Id="NATIVEARCHITECTURE">

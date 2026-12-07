@@ -77,14 +77,11 @@ public sealed partial class UpgradeTests
             await ServiceVersionAsync();
             await SucceedsAsync(cli, "repo", "add", temp.Combine("repo"), "--name", name, "--init");
             await SucceedsAsync(cli, "plan", "create", name, source, "--repo", name);
-            var repository = temp.Combine("repo");
-            var initialized = FileCount(repository);
             var backup = cli.RunAsync(Ct, "plan", "run", name);
             var backupStarted = DateTime.Now;
-            // Under way: the backup has stored a few files of its data (the run history lists runs once they end, and
-            // the sizes of files still being written lag behind).
+            // Under way: the service says it is running the plan's backup (the run history lists runs once they end).
             var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
-            while (FileCount(repository) < initialized + 3)
+            while (!(await InstalledProduct.Cli().RunAsync(Ct, "service", "status")).Output.Contains($"backup of plan {name} ", StringComparison.OrdinalIgnoreCase))
             {
                 Assert.False(backup.IsCompleted, $"The backup ended before the upgrade: {await backup}");
                 Assert.True(DateTime.UtcNow < deadline, "The backup did not start.");
@@ -135,9 +132,6 @@ public sealed partial class UpgradeTests
     /// <summary>When msiexec started each action of <paramref name="result"/> (its log's "Action start" lines).</summary>
     private static string ActionTimes(MsiexecResult result) =>
         string.Join(Environment.NewLine, result.Log.Split('\n').Where(line => line.StartsWith("Action start", StringComparison.Ordinal)).Select(line => line.TrimEnd()));
-
-    /// <summary>The number of files under <paramref name="folder"/>.</summary>
-    private static int FileCount(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count();
 
     /// <summary>
     /// A source large enough that its first backup is still running when the upgrade stops the service: 8 GiB of data

@@ -140,9 +140,11 @@
     <!--
       "Shadow Backup Users": created if missing, with the user who runs the install (LogonUser) added. Both are kept on
       uninstall: other accounts may be members, and a reinstall finds them as they were.
+      UpdateIfExists="yes" is required, not cosmetic: without it the util extension's CreateGroup (v6.0.2) returns the
+      ERROR_ALIAS_EXISTS from NetLocalGroupAdd as its own result, so installing over a kept group fails with 1603.
     -->
     <Component Id="UsersGroup" Directory="INSTALLFOLDER" Guid="5E0B7D1C-2F7A-4E52-9B0D-6C1C2B8F4A31" KeyPath="yes">
-      <util:Group Id="UsersGroup" Name="$(GroupName)" Comment="Accounts that may use the Shadow Backup service." CreateGroup="yes" FailIfExists="no" UpdateIfExists="no" RemoveOnUninstall="no" />
+      <util:Group Id="UsersGroup" Name="$(GroupName)" Comment="Accounts that may use the Shadow Backup service." CreateGroup="yes" FailIfExists="no" UpdateIfExists="yes" RemoveOnUninstall="no" />
       <util:User Id="InstallingUser" Name="[LogonUser]" CreateUser="no" UpdateIfExists="no" FailIfExists="no" RemoveOnUninstall="no">
         <util:GroupRef Id="UsersGroup" />
       </util:User>

@@ -4,12 +4,13 @@
 #   build     the ci workflow itself, both architectures, both legs, with the tag's version; uploads the MSIs and
 #             the portable CLI zips under their release names
 #   assets    SHA256SUMS over the four, and the release notes and CHANGELOG.md (git-cliff)
+#   winget    the winget manifest of the release (both MSIs), checked with winget validate; submitted by hand
 #   attest    a build provenance attestation for every asset
 #   publish   in the "release" environment (the maintainer approves): the GitHub Release, verified, and a PR with the
 #             updated CHANGELOG.md
 #
-# A dry run (a manual run, or a pull request that changes the release machinery) does everything up to the assets job
-# with a made-up pre-release version and publishes nothing: no attestation, no release, no PR. CONTRIBUTING.md has the
+# A dry run (a manual run, or a pull request that changes the release machinery) does everything up to the assets and
+# winget jobs with a made-up pre-release version and publishes nothing: no attestation, no release, no PR. CONTRIBUTING.md has the
 # release checklist.
 name: release
 
@@ -20,6 +21,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - scripts/ci/Release.psm1
+      - scripts/ci/Winget.psm1
+      - scripts/ci/New-WingetManifest.ps1
       - scripts/ci/New-ReleaseAssets.ps1
       - scripts/ci/Test-PortableCli.ps1
       - cliff.toml
@@ -190,6 +193,73 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The multi-file manifest for microsoft/winget-pkgs (Winget.psm1), from the MSIs the release publishes: their
+  # SHA-256 and ProductCode. winget validate needs Windows, and so does reading an MSI. Submitting it is a manual step
+  # of the release checklist (CONTRIBUTING.md).
+  winget:
+    name: release (winget)
+    needs: [prepare, build]
+    permissions:
+      contents: read
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+
+      - name: Manifest
+        id: manifest
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          ASSETS: ${{ runner.temp }}/release
+        run: |
+          $folder = & ./scripts/ci/New-WingetManifest.ps1 -Version $env:VERSION -Tag $env:TAG -AssetsDirectory $env:ASSETS `
+            -OutputDirectory (Join-Path $env:RUNNER_TEMP winget)
+          "folder=$folder" >> $env:GITHUB_OUTPUT
+
+      # The runner image may come without winget: then the Windows Package Manager's own module installs it.
+      - name: winget validate
+        shell: pwsh
+        env:
+          FOLDER: ${{ steps.manifest.outputs.folder }}
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            'winget is not on this runner; installing it with Microsoft.WinGet.Client (PowerShell Gallery).'
+            Install-PSResource -Name Microsoft.WinGet.Client -Version '[1.0,2.0)' -TrustRepository -Scope CurrentUser -Quiet
+            Import-Module Microsoft.WinGet.Client
+            Repair-WinGetPackageManager -AllUsers -Latest -Force
+          }
+          winget --version
+          winget validate --manifest $env:FOLDER --disable-interactivity
+          if ($LASTEXITCODE) { "::error title=winget validate::The winget manifest is not valid (exit code $LASTEXITCODE)."; exit 1 }
+          @(
+            '## winget manifest'
+            ''
+            "``winget validate`` passed. Artifact ``winget-manifest``: copy its ``manifests`` folder into a fork of microsoft/winget-pkgs (CONTRIBUTING.md, Release checklist)."
+            foreach ($file in Get-ChildItem -LiteralPath $env:FOLDER -File | Sort-Object Name) {
+              ''; "### $($file.Name)"; ''; '```yaml'; (Get-Content -Raw -LiteralPath $file.FullName).TrimEnd(); '```'
+            }
+          ) >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifest
+          path: ${{ runner.temp }}/winget/
+          if-no-files-found: error
+          retention-days: 30
+
   attest:
     name: release (attest)
     needs: [prepare, assets]
@@ -242,7 +312,8 @@ jobs:
 
   publish:
     name: release (publish)
-    needs: [prepare, assets, attest]
+    # A release whose winget manifest is not valid is not published.
+    needs: [prepare, assets, winget, attest]
     if: ${{ needs.prepare.outputs.dry-run == 'false' }}
     # The maintainer approves every release here (the environment's required reviewer, CONTRIBUTING.md).
     environment:

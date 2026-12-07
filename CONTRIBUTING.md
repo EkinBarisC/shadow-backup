@@ -128,3 +128,80 @@ ruleset targeting the default branch); it is not configured from this repository
 
 A check appears in the settings' list only after it has run once on the repository, so add a check there after its
 workflow has run on a pull request.
+
+## Releases
+
+A release is a `vX.Y.Z` tag on a commit of `main` (ADR 0017). Pushing the tag starts the **release** workflow
+([.github/workflows/release.yml](.github/workflows/release.yml), rules in [scripts/ci/Release.psm1](scripts/ci/Release.psm1)):
+
+1. **prepare** takes the version from the tag (`v1.2.3` is 1.2.3; `v1.2.3-rc.1` is the pre-release 1.2.3-rc.1) and
+   refuses, before anything is built, a tag that is not `vMAJOR.MINOR.PATCH[-pre-release]` or whose commit is not
+   reachable from `main`.
+2. **build** is the ci workflow itself (both architectures, both legs, the installer tests), built with the version
+   core: the binaries and the MSI's `ProductVersion` are `1.2.3` (an MSI cannot carry a pre-release). Each
+   architecture also names its assets after the full version and checks the portable CLI where nothing is installed:
+   `shadow-backup --version`, then `init`, `backup` and `restore` with `--offline`.
+3. **assets** writes `SHA256SUMS` (`sha256sum` format) over `ShadowBackup-<version>-x64.msi`,
+   `ShadowBackup-<version>-arm64.msi`, `shadow-backup-cli-<version>-win-x64.zip` and
+   `shadow-backup-cli-<version>-win-arm64.zip`, and generates the release notes and `CHANGELOG.md` with
+   [git-cliff](cliff.toml) from the Conventional Commits since the previous release, grouped by type. Pre-release tags
+   do not start a section: their commits count towards the next release.
+4. **attest** makes a build provenance attestation for each of the five files.
+5. **publish** waits for the maintainer's approval in the `release` environment. It then creates the GitHub Release
+   as a draft (a pre-release when the tag has a pre-release suffix), downloads its assets back and re-verifies
+   `SHA256SUMS` and the x64 MSI's attestation (`gh attestation verify`), publishes it, and opens a pull request
+   updating `CHANGELOG.md`.
+
+### One-time setup (maintainer)
+
+These are repository settings, not files, so the maintainer makes them:
+
+- **Settings, Environments, New environment `release`:** add yourself under **Required reviewers**, and leave
+  **Prevent self-review** off (you approve your own releases). Under **Deployment branches and tags**, choose
+  **Selected branches and tags** and add the tag rule `v*.*.*`, so no branch run can deploy to it. The environment
+  needs no secrets.
+- **Settings, Actions, General, Workflow permissions:** tick **Allow GitHub Actions to create and approve pull
+  requests**, or the publish job cannot open the `CHANGELOG.md` pull request.
+- Recommended: a **tag ruleset** (Settings, Rules, Rulesets, New tag ruleset) targeting `v*` that restricts creation,
+  update and deletion to the maintainer, so a release tag can be neither made by someone else nor moved.
+
+### Dry run
+
+A pull request that changes the release workflow or its scripts runs the workflow as a dry run, and so does a manual
+run (Actions, release, Run workflow; it needs the workflow on `main`). A dry run makes up the version
+`<VersionPrefix>-dryrun.<run number>`, reports in a notice whether the commit would be refused, and runs prepare,
+build and assets: the version, the refusal check, the asset names, the portable CLI check, `SHA256SUMS` and the notes
+are all in the run's summary and artifacts. It never attests, publishes or opens a pull request.
+
+### Release checklist
+
+1. `main` is green and holds everything for the release. Update your checkout: `git switch main; git pull`.
+2. Cut a **test pre-release** first, e.g. for 1.0.0:
+
+   ```powershell
+   git tag -a v1.0.0-rc.1 -m "v1.0.0-rc.1"
+   git push origin v1.0.0-rc.1
+   ```
+
+3. Watch the release run (about an hour: the full CI on both architectures). When it waits at **publish**, check the
+   summary (version, notes) and approve it under **Review deployments**.
+4. Check the pre-release: five assets (two MSIs, two CLI zips, `SHA256SUMS`), notes grouped by commit type, and the
+   `docs(changelog)` pull request. Download an asset and verify it:
+
+   ```powershell
+   gh release download v1.0.0-rc.1 --repo EkinBarisC/shadow-backup --dir rc
+   cd rc
+   gh attestation verify ShadowBackup-1.0.0-rc.1-x64.msi --repo EkinBarisC/shadow-backup
+   (Get-FileHash ShadowBackup-1.0.0-rc.1-x64.msi -Algorithm SHA256).Hash   # matches its line in SHA256SUMS
+   ```
+
+5. By hand, on both architectures (a test PC or VM, never one you care about): install the MSI and check its version
+   in Settings, Apps and the app's About; extract the CLI zip on a PC without Shadow Backup and run
+   `shadow-backup --version` and an `--offline` restore; walk through the MSI dialogs and the app's update UI.
+6. Pull requests opened with the workflow's token do not start other workflows, so close and reopen the changelog pull
+   request (or push to its branch) to run its checks, then merge it. For a test pre-release you may close it instead:
+   the next release regenerates the whole file.
+7. Tag the release itself (`v1.0.0`) on the same or a later `main` commit and repeat steps 3 to 6.
+8. A tag that was refused, or a run that failed before publish, published nothing: delete the tag
+   (`git push origin :refs/tags/vX.Y.Z`, `git tag -d vX.Y.Z`), fix `main`, and tag again. Delete a test pre-release you
+   no longer need on the Releases page.

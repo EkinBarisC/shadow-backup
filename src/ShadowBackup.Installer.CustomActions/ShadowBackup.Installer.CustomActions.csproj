@@ -7,6 +7,8 @@
     in it; packed into ShadowBackup.Installer.CustomActions.CA.dll (x86, so one package serves both MSIs).
   -->
   <PropertyGroup>
+    <!-- WiX v7 (DTF) requires accepting the Open Source Maintenance Fee EULA; the maintainer accepted it for this project. -->
+    <AcceptEula>wix7</AcceptEula>
     <TargetFramework>net472</TargetFramework>
     <RootNamespace>ShadowBackup.Installer.CustomActions</RootNamespace>
     <ImplicitUsings>disable</ImplicitUsings>

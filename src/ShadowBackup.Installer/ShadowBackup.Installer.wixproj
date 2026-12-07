@@ -8,6 +8,8 @@
     Not in ShadowBackup.slnx: it publishes three apps, which a solution build does not need.
   -->
   <PropertyGroup>
+    <!-- WiX v7 requires accepting the Open Source Maintenance Fee EULA; the maintainer accepted it for this project. -->
+    <AcceptEula>wix7</AcceptEula>
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</Platform>
     <Platform>$(Platform.ToLowerInvariant())</Platform>
     <OutputType>Package</OutputType>

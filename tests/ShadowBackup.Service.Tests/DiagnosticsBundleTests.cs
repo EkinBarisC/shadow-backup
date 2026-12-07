@@ -80,9 +80,49 @@ public sealed class DiagnosticsBundleTests : IDisposable
     }
 
     [Fact]
+    public async Task An_administrators_bundle_holds_the_update_status_and_the_newest_MSI_log()
+    {
+        Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+        await PrepareUpdateAsync(service);
+
+        using var bundle = await CreateBundleAsync(service);
+
+        using var updates = ReadJson(bundle, "updates.json");
+        Assert.Equal("0.1.0", updates.RootElement.GetProperty("runningVersion").GetString());
+        Assert.True(updates.RootElement.GetProperty("enabled").GetBoolean());
+        Assert.Equal("0.2.0", updates.RootElement.GetProperty("available").GetProperty("version").GetString());
+        Assert.EndsWith(".msi", updates.RootElement.GetProperty("downloadedPath").GetString(), StringComparison.Ordinal);
+        var log = Assert.Single(bundle.Entries, e => e.FullName.StartsWith("updates/", StringComparison.Ordinal));
+        Assert.Equal("updates/install-0.2.0-newer.log", log.FullName);
+        Assert.Contains("the newer msiexec log", ReadText(log), StringComparison.Ordinal);
+        Assert.DoesNotContain(bundle.Entries, e => e.FullName.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task A_standard_users_bundle_holds_no_update_status_or_MSI_log()
+    {
+        Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+        await PrepareUpdateAsync(service);
+
+        using var bundle = await CreateBundleAsync(service);
+
+        Assert.Null(bundle.GetEntry("updates.json"));
+        Assert.DoesNotContain(bundle.Entries, e => e.FullName.StartsWith("updates/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task No_password_recovery_key_share_credential_key_blob_or_file_content_appears_in_the_bundle()
     {
-        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive, feed.Setting);
+        await PrepareUpdateAsync(service);
         const string content = "file-content-that-must-stay-private-5b1e";
         var source = Directory.CreateDirectory(_temp.Combine("Documents")).FullName;
         File.WriteAllText(Path.Combine(source, "secret.txt"), content);
@@ -123,6 +163,28 @@ public sealed class DiagnosticsBundleTests : IDisposable
         Assert.DoesNotContain(Convert.ToBase64String(protectedKey), text, StringComparison.Ordinal);
         Assert.DoesNotContain(Convert.ToHexString(protectedKey), text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(bundle.Entries, e => e.FullName.EndsWith(".db", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".entropy", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// An update found, downloaded, and two msiexec logs in the Updates folder (an older install's and a newer one's), as
+    /// "Update now" leaves them.
+    /// </summary>
+    private static async Task PrepareUpdateAsync(ServiceTestHost service)
+    {
+        var updates = new Contracts.Updates.UpdatesClient(service.CreateChannel());
+        await updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
+        using (var download = updates.Download(new DownloadUpdateRequest(), cancellationToken: Ct))
+        {
+            while (await download.ResponseStream.MoveNext(Ct))
+            {
+            }
+        }
+
+        var folder = Path.Combine(service.DataDirectory, "Updates");
+        var older = Path.Combine(folder, "install-0.1.5-older.log");
+        await File.WriteAllTextAsync(older, "the older msiexec log", Encoding.Unicode, Ct);
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-1));
+        await File.WriteAllTextAsync(Path.Combine(folder, "install-0.2.0-newer.log"), "the newer msiexec log", Encoding.Unicode, Ct);
     }
 
     /// <summary>Calls <c>Diagnostics.CreateBundle</c> and opens the zip its chunks make up.</summary>

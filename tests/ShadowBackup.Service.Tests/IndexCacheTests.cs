@@ -273,7 +273,8 @@ public sealed partial class IndexCacheTests : IDisposable
         }
 
         var id = await BackUpAsync(service, source);
-        await IndexedBrowseAsync(service, id);
+        // On the ARM64 CI runner indexing 100,000 entries sometimes takes over 2 minutes (#77).
+        await IndexedBrowseAsync(service, id, patience: TimeSpan.FromMinutes(5));
 
         var paged = new List<string>();
         var cursor = string.Empty;
@@ -346,9 +347,10 @@ public sealed partial class IndexCacheTests : IDisposable
             cancellationToken: Ct);
 
     /// <summary>The browse once the snapshot is indexed: it is read again until the reply no longer says the index is building.</summary>
-    private static async Task<BrowseSnapshotReply> IndexedBrowseAsync(ServiceTestHost service, string snapshot, string path = "", bool recursive = false)
+    private static async Task<BrowseSnapshotReply> IndexedBrowseAsync(
+        ServiceTestHost service, string snapshot, string path = "", bool recursive = false, TimeSpan? patience = null)
     {
-        var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
+        var deadline = DateTime.UtcNow + (patience ?? TestPatience.ServiceAction);
         while (true)
         {
             var reply = await BrowseAsync(service, snapshot, path, recursive);

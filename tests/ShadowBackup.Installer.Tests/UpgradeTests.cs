@@ -79,14 +79,11 @@ public sealed partial class UpgradeTests
             await SucceedsAsync(cli, "plan", "create", name, source, "--repo", name);
             var backup = cli.RunAsync(Ct, "plan", "run", name);
             var backupStarted = DateTime.Now;
-            // Under way: the service says it is running the plan's backup (the run history lists runs once they end).
-            var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
-            while (!(await InstalledProduct.Cli().RunAsync(Ct, "service", "status")).Output.Contains($"backup of plan {name} ", StringComparison.OrdinalIgnoreCase))
-            {
-                Assert.False(backup.IsCompleted, $"The backup ended before the upgrade: {await backup}");
-                Assert.True(DateTime.UtcNow < deadline, "The backup did not start.");
-                await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
-            }
+            // Under way, well before its end: the CI runners take 50 to 80 seconds over this source, and msiexec reaches
+            // the service stop a few seconds after it starts. (Asking the service, or watching the repository, while the
+            // backup saturates the disk answered only once it was nearly done.)
+            await Task.Delay(TimeSpan.FromSeconds(10), Ct);
+            Assert.False(backup.IsCompleted, $"The backup ended before the upgrade: {(backup.IsCompleted ? await backup : null)}");
 
             var upgradeStarted = DateTime.Now;
             var upgrade = InstallerUnderTest.Install(newer);

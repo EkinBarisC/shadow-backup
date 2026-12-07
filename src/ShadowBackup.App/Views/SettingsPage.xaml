@@ -115,6 +115,15 @@
             </StackPanel>
             <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
             <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320" />
+
+            <TextBlock x:Uid="SettingsAboutHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.AboutVersion}" />
+            <TextBlock Text="{x:Bind ViewModel.AboutLicense}" />
+            <TextBlock x:Uid="SettingsAboutDescription" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Uid="OpenLicenseButton" Command="{x:Bind ViewModel.OpenLicenseCommand}" />
+                <Button x:Uid="OpenNoticesButton" Command="{x:Bind ViewModel.OpenNoticesCommand}" Visibility="{x:Bind ViewModel.HasNotices}" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

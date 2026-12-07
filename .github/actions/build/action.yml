@@ -50,14 +50,18 @@ runs:
 
     - name: Restore (locked)
       shell: pwsh
-      run: dotnet restore ShadowBackup.slnx --locked-mode
+      run: |
+        dotnet restore ShadowBackup.slnx --locked-mode
+        if ($LASTEXITCODE) { "::error title=Restore (locked)::The restore failed or a packages.lock.json is out of date (restore without --locked-mode and commit the lock files)."; exit $LASTEXITCODE }
 
     - name: Format check
       shell: pwsh
-      run: dotnet format ShadowBackup.slnx --verify-no-changes --no-restore
+      run: |
+        dotnet format ShadowBackup.slnx --verify-no-changes --no-restore
+        if ($LASTEXITCODE) { "::error title=Format check::dotnet format would change files (run dotnet format ShadowBackup.slnx)."; exit $LASTEXITCODE }
 
     - name: Build (Release, warnings as errors)
       shell: pwsh
-      run: >
-        dotnet build ShadowBackup.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true
-        ${{ steps.version.outputs.properties }}
+      run: |
+        dotnet build ShadowBackup.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true ${{ steps.version.outputs.properties }}
+        if ($LASTEXITCODE) { "::error title=Build (Release, warnings as errors)::The Release build failed (a warning fails it too)."; exit $LASTEXITCODE }

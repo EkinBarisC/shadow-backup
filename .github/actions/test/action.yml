@@ -37,6 +37,7 @@ runs:
         "results-directory=$results" >> $env:GITHUB_OUTPUT
         dotnet test --solution ShadowBackup.slnx --configuration Release --no-build `
           --results-directory $results --report-xunit-trx --report-xunit-xml
+        if ($LASTEXITCODE) { "::error title=Test (${{ inputs.leg }})::A test failed (or a test project did not run)."; exit $LASTEXITCODE }
 
     - name: Check the ${{ inputs.leg }} leg's tests ran
       if: ${{ !cancelled() }}

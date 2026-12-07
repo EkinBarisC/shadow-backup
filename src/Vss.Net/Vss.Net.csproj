@@ -9,6 +9,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Turns on the trim, AOT and single-file analyzers; their warnings fail the build. -->
     <IsAotCompatible>true</IsAotCompatible>
+    <!--
+      No lock file: this project references no packages, and the one its lock file would hold is the SDK's implicit
+      Microsoft.NET.ILLink.Tasks (from IsAotCompatible), whose version follows the installed SDK, so a locked restore
+      would fail on any machine with another SDK patch.
+    -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <PropertyGroup Label="Package">

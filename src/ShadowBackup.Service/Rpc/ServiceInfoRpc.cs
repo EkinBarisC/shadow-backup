@@ -37,8 +37,9 @@ internal sealed partial class ServiceInfoRpc(RunCoordinator coordinator, ILogger
     private static string ReadProductVersion()
     {
         var informational = typeof(ServiceInfoRpc).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
-        var plus = informational.IndexOf('+', StringComparison.Ordinal);
-        return plus < 0 ? informational : informational[..plus];
+        // The SemVer core: a CI build's pre-release suffix ("-ci.42") and the commit ("+sha") are not part of it.
+        var end = informational.IndexOfAny(['-', '+']);
+        return end < 0 ? informational : informational[..end];
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Client {ClientVersion} speaks protocol {ClientProtocol}; the service speaks {ServiceProtocol}")]

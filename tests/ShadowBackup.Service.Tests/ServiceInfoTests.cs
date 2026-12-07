@@ -13,7 +13,7 @@ public sealed class ServiceInfoTests
             new GetInfoRequest { ProtocolVersion = ServiceProtocol.Version, ClientVersion = "test" },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal("0.1.0", reply.Version);
+        Assert.Equal(ProductVersion.Core, reply.Version);
         Assert.Equal(ServiceProtocol.Version, reply.ProtocolVersion);
         Assert.Empty(reply.Running);
     }

@@ -14,7 +14,7 @@ public sealed class SettingsTests
 
         await app.UntilStateAsync(ServiceConnectionState.Connected);
 
-        Assert.Equal("0.1.0", await app.OnUi(() => app.Settings.ServiceVersion));
+        Assert.Equal(ProductVersion.Core, await app.OnUi(() => app.Settings.ServiceVersion));
         Assert.Equal("Connected", await app.OnUi(() => app.Settings.ServiceStatus));
         Assert.Equal("Nothing is running", await app.OnUi(() => app.Settings.ActivitySummary));
         Assert.False(await app.OnUi(() => app.Settings.HasServiceGuidance), "Connected: no guidance, so its row takes no room.");

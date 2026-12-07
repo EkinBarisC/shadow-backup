@@ -37,7 +37,7 @@ public sealed class DiagnosticsBundleTests : IDisposable
 
         using var environment = ReadJson(bundle, "environment.json");
         var root = environment.RootElement;
-        Assert.Equal("0.1.0", root.GetProperty("service").GetProperty("version").GetString());
+        Assert.Equal(ProductVersion.Core, root.GetProperty("service").GetProperty("version").GetString());
         Assert.Equal(ServiceProtocol.Version, root.GetProperty("service").GetProperty("protocolVersion").GetUInt32());
         Assert.Contains("Windows", root.GetProperty("os").GetProperty("description").GetString(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(Environment.OSVersion.Version.ToString(), root.GetProperty("os").GetProperty("version").GetString());

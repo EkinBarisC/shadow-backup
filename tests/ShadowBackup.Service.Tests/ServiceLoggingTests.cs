@@ -35,13 +35,6 @@ public sealed class ServiceLoggingTests
     }
 
     [Fact]
-    public async Task Temporary_failure_to_check_the_CI_failure_artifact()
-    {
-        await using var service = await ServiceTestHost.StartAsync();
-        Assert.Fail("Deliberate failure (M4-02): a failed run must upload its results, coverage and service logs.");
-    }
-
-    [Fact]
     public async Task Critical_service_events_go_to_the_Windows_Event_Log()
     {
         Assert.SkipUnless(EventSourceExists(), $"The \"{ServiceApplication.EventLogSource}\" event source is not registered (scripts/dev-setup.ps1 registers it; creating it needs elevation).");

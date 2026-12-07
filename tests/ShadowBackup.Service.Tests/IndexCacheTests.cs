@@ -339,7 +339,7 @@ public sealed partial class IndexCacheTests : IDisposable
     /// <summary>The browse once the snapshot is indexed: it is read again until the reply no longer says the index is building.</summary>
     private static async Task<BrowseSnapshotReply> IndexedBrowseAsync(ServiceTestHost service, string snapshot, string path = "", bool recursive = false)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        var deadline = DateTime.UtcNow + TestPatience.ServiceAction;
         while (true)
         {
             var reply = await BrowseAsync(service, snapshot, path, recursive);

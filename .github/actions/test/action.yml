@@ -35,7 +35,9 @@ runs:
       run: |
         $results = if ($env:RESULTS) { $env:RESULTS } else { Join-Path $env:RUNNER_TEMP TestResults }
         "results-directory=$results" >> $env:GITHUB_OUTPUT
-        dotnet test --solution ShadowBackup.slnx --configuration Release --no-build `
+        # One test project at a time: each already runs its classes in parallel, and the hosted runners have 4 cores,
+        # so several at once starve the timing-sensitive service tests (scheduler patience, host shutdown).
+        dotnet test --solution ShadowBackup.slnx --configuration Release --no-build --max-parallel-test-modules 1 `
           --results-directory $results --report-xunit-trx --report-xunit-xml
         if ($LASTEXITCODE) { "::error title=Test (${{ inputs.leg }})::A test failed (or a test project did not run)."; exit $LASTEXITCODE }
 

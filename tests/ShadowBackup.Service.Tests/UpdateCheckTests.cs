@@ -371,6 +371,45 @@ public sealed class UpdateCheckTests
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
     }
 
+    [Fact]
+    public async Task The_installers_UPDATECHECK_0_turns_checking_off_at_the_next_start_once()
+    {
+        var key = $@"Software\ShadowBackupTests\{Guid.NewGuid():N}";
+        using (var options = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key))
+        {
+            options.SetValue("UpdateCheck", 0, Microsoft.Win32.RegistryValueKind.DWord);
+        }
+
+        try
+        {
+            await using var feed = await FakeGitHubReleases.StartAsync();
+            var setting = $"{ServiceSettings.SectionName}:{nameof(ServiceSettings.InstallerOptionsKey)}=HKEY_CURRENT_USER\\{key}";
+            await using var service = await ServiceTestHost.StartAsync(feed.Setting, setting);
+            var updates = new Contracts.Updates.UpdatesClient(service.CreateChannel());
+            var installed = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+            using var left = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key);
+            var instruction = left?.GetValue("UpdateCheck");
+
+            // An administrator turns it on again: the next start keeps their choice.
+            await using (var db = StateDatabase.Open(service.DataDirectory))
+            {
+                (await db.Settings.FindAsync([SettingRecord.UpdateCheckEnabled], Ct))!.Value = "true";
+                await db.SaveChangesAsync(Ct);
+            }
+
+            await service.RestartAsync();
+            var restarted = await new Contracts.Updates.UpdatesClient(service.CreateChannel()).GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+
+            Assert.False(installed.Enabled);
+            Assert.Null(instruction);
+            Assert.True(restarted.Enabled);
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree($@"Software\ShadowBackupTests", throwOnMissingSubKey: false);
+        }
+    }
+
     /// <summary>The service on a fake clock at <see cref="June1"/>, pointed at <paramref name="feed"/>.</summary>
     private static Task<ScheduledService> StartAsync(FakeGitHubReleases feed, RunningRelease? running = null) =>
         ScheduledService.StartAsync(

@@ -122,6 +122,9 @@ internal static partial class ServiceApplication
         var app = builder.Build();
         MigrateState(app.Services);
 
+        // What the MSI was told at install time (UPDATECHECK=0), before the update check can first run.
+        InstallerOptions.Apply(app.Services);
+
         // Checked (and rebuilt if damaged) before any call can read it.
         app.Services.GetRequiredService<IndexStore>();
 

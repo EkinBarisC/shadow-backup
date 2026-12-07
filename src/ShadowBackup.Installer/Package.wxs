@@ -98,7 +98,18 @@
     <CustomAction Id="ConfigureServiceRecovery" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
     <InstallExecuteSequence>
       <Custom Action="ConfigureServiceRecovery" After="InstallServices" Condition="$Service = 3" />
+      <Custom Action="TurnUpdateCheckOff" Before="StartServices" Condition="UPDATECHECK = &quot;0&quot; AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     </InstallExecuteSequence>
+
+    <!--
+      UPDATECHECK=0 (a scripted install on a PC that must make no outbound requests): a first install leaves the service
+      an instruction that it applies, and deletes, as it starts (InstallerOptions): the update check is turned off in its
+      state, before it could first check. Not a component, so a repair never writes it again, and not on an upgrade,
+      which keeps whatever the PC had.
+    -->
+    <SetProperty Id="TurnUpdateCheckOff" Sequence="execute" Before="TurnUpdateCheckOff"
+                 Value="&quot;[System64Folder]reg.exe&quot; add &quot;HKLM\SOFTWARE\Shadow Backup&quot; /v UpdateCheck /t REG_DWORD /d 0 /f /reg:64" />
+    <CustomAction Id="TurnUpdateCheckOff" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
 
     <Feature Id="ShadowBackup" Title="Shadow Backup" AllowAbsent="no">
       <ComponentGroupRef Id="ServiceFiles" />
@@ -137,6 +148,8 @@
                       Vital="yes" />
       <ServiceControl Id="Service" Name="$(ServiceName)" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
       <util:EventSource Name="Shadow Backup" Log="Application" EventMessageFile="[ServiceFolder]System.Diagnostics.EventLog.Messages.dll" />
+      <!-- The key of the installer's instructions to the service (TurnUpdateCheckOff), gone with the product. -->
+      <RemoveRegistryKey Root="HKLM" Key="SOFTWARE\Shadow Backup" Action="removeOnUninstall" />
     </Component>
 
     <!-- The CLI, on the system PATH. -->

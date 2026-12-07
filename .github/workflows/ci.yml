@@ -138,7 +138,7 @@ jobs:
           $failed = $LASTEXITCODE
           & ./scripts/ci/Assert-TestLeg.ps1 -ResultsDirectory $results -Leg elevated -RequiredClass `
             ShadowBackup.Installer.Tests.InstallTests, ShadowBackup.Installer.Tests.UninstallTests, ShadowBackup.Installer.Tests.CoexistenceTests, `
-            ShadowBackup.Installer.Tests.UpgradeTests, ShadowBackup.Installer.Tests.RepairTests
+            ShadowBackup.Installer.Tests.UpgradeTests, ShadowBackup.Installer.Tests.RepairTests, ShadowBackup.Installer.Tests.UpdateCheckPropertyTests
           if ($failed) { "::error title=Installer tests::An installer test failed (msiexec logs are in the installer-logs artifact)."; exit $failed }
 
       - name: Upload the MSI logs

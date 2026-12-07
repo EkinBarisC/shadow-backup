@@ -107,11 +107,20 @@ New-Service -Name $serviceName -DisplayName $displayName -BinaryPathName "`"$bin
 Start-Service -Name $serviceName
 Write-Host "The $serviceName service is running as LocalSystem. Check it with: shadow-backup service status"
 
+# A running copy of the app (in the tray since sign-in) holds its files: close it, or the publish cannot replace them.
+$appExe = Join-Path $appDir 'ShadowBackup.exe'
+$running = Get-Process -Name 'ShadowBackup' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe }
+if ($running) {
+    $running | Stop-Process -Force
+    $running | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+    Write-Host 'Closed the running app so its files can be replaced; start it again when the script is done.'
+}
+
 Write-Host "Publishing ShadowBackup.App to $appDir ..."
 & dotnet publish (Join-Path $repoRoot 'src\ShadowBackup.App\ShadowBackup.App.csproj') -c $Configuration -o $appDir --nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish of the app failed.' }
 
-$app = Join-Path $appDir 'ShadowBackup.exe'
+$app = $appExe
 New-Item -Path $runKey -Force | Out-Null
 Set-ItemProperty -Path $runKey -Name $runValue -Value "`"$app`" --tray"
 Write-Host "Registered the app's sign-in entry: it starts in the tray when you sign in ($app)."

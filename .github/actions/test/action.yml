@@ -49,11 +49,13 @@ runs:
           # helpers (Elevation, RestrictedCaller) expect. It may change the workspace and the results, and read the
           # packages the build's MSBuild imports come from.
           New-Item -ItemType Directory -Force -Path $results | Out-Null
-          $packages = (dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', ''
+          # NuGet's global packages folder, which MSBuild's package imports (the test platform's among them) come
+          # from: the account's own default would be an empty folder in its profile.
+          $env:NUGET_PACKAGES = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim().TrimEnd('\')
           & "$env:GITHUB_WORKSPACE/scripts/ci/Invoke-AsStandardUser.ps1" -FilePath $tests `
             -ArgumentList '-ResultsDirectory', $results, '-Leg', $env:LEG -WorkingDirectory $env:GITHUB_WORKSPACE `
-            -ModifyAccess $env:GITHUB_WORKSPACE, $results -ReadAccess $packages.Trim().TrimEnd('\') `
-            -Variable PATH, DOTNET_ROOT, DOTNET_NOLOGO, DOTNET_CLI_TELEMETRY_OPTOUT, DOTNET_SKIP_FIRST_TIME_EXPERIENCE, CI, GITHUB_ACTIONS
+            -ModifyAccess $env:GITHUB_WORKSPACE, $results -ReadAccess $env:NUGET_PACKAGES `
+            -Variable PATH, NUGET_PACKAGES, DOTNET_ROOT, DOTNET_NOLOGO, DOTNET_CLI_TELEMETRY_OPTOUT, DOTNET_SKIP_FIRST_TIME_EXPERIENCE, CI, GITHUB_ACTIONS
         }
         if ($LASTEXITCODE) { "::error title=Test (${{ inputs.leg }})::A test failed (or a test project did not run)."; exit $LASTEXITCODE }
 

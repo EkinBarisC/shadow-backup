@@ -37,6 +37,11 @@ if ($Leg -eq 'non-elevated' -and ($isAdministrator -or $inToken)) {
     throw "The non-elevated leg runs as $($identity.Name), whose token has Administrators ($administrators)."
 }
 
+# TEMPORARY diagnostics (M4-02): what MSBuild sees for this account.
+dotnet msbuild tests/ShadowBackup.Core.Tests/ShadowBackup.Core.Tests.csproj -p:Configuration=Release `
+    -getProperty:NuGetPackageRoot -getProperty:IsTestingPlatformApplication -getProperty:UseMicrosoftTestingPlatformRunner
+Write-Host "NUGET_PACKAGES=$env:NUGET_PACKAGES exists: $(if ($env:NUGET_PACKAGES) { Test-Path $env:NUGET_PACKAGES })"
+
 # ServiceTestHost keeps each in-process service's logs here (its data folder is deleted with the test).
 $env:SHADOWBACKUP_TEST_SERVICE_LOGS = Join-Path $ResultsDirectory 'service-logs'
 

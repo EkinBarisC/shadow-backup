@@ -74,10 +74,14 @@ try {
     $arguments = ($ArgumentList | ForEach-Object { if ($_ -match '^-\w+$') { $_ } else { ConvertTo-Literal $_ } }) -join ' '
     [void] $command.AppendLine("& $(ConvertTo-Literal $FilePath) $arguments 2>&1 | ForEach-Object { `"`$_`" }")
     [void] $command.AppendLine('exit $LASTEXITCODE')
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command.ToString()))
+    # In a script file: CreateProcessWithLogonW takes a command line of 1024 characters at most.
+    $wrapper = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) "$name.ps1"
+    Set-Content -LiteralPath $wrapper -Value $command.ToString() -Encoding utf8
+    icacls.exe $wrapper /grant "${account}:RX" /Q | Out-Null
+    if ($LASTEXITCODE) { throw "Could not give $account read access to $wrapper." }
 
     $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
-    foreach ($argument in '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded) {
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $wrapper) {
         $start.ArgumentList.Add($argument)
     }
     $start.UserName = $name

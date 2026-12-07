@@ -385,6 +385,66 @@ namespace ShadowBackup.Service.State.Migrations
                     b.ToTable("RunWarnings", (string)null);
                 });
 
+            modelBuilder.Entity("ShadowBackup.Service.State.SettingRecord", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("Settings", (string)null);
+                });
+
+            modelBuilder.Entity("ShadowBackup.Service.State.UpdateCheckRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AnnouncedVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AssetName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AssetSha256")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("AssetSize")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AssetUrl")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("AvailablePublishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AvailableVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("LastCheckedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("LastErrorArgs")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseNotesUrl")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("UpdateCheck", (string)null);
+                });
+
             modelBuilder.Entity("ShadowBackup.Service.State.MaintenanceScheduleRecord", b =>
                 {
                     b.HasOne("ShadowBackup.Service.State.RepositoryRegistration", null)

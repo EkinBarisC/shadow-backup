@@ -24,6 +24,10 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
 
     public DbSet<MaintenanceScheduleRecord> MaintenanceSchedules => Set<MaintenanceScheduleRecord>();
 
+    public DbSet<SettingRecord> Settings => Set<SettingRecord>();
+
+    public DbSet<UpdateCheckRecord> UpdateCheck => Set<UpdateCheckRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var repository = modelBuilder.Entity<RepositoryRegistration>();
@@ -91,6 +95,18 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
         maintenance.Property(m => m.LastVerifyAt).HasConversion(new DateTimeOffsetToBinaryConverter());
         maintenance.Property(m => m.LastDataVerifyAt).HasConversion(new DateTimeOffsetToBinaryConverter());
         maintenance.Property(m => m.WaitingSince).HasConversion(new DateTimeOffsetToBinaryConverter());
+
+        var setting = modelBuilder.Entity<SettingRecord>();
+        setting.ToTable("Settings");
+        setting.HasKey(s => s.Key);
+        setting.Property(s => s.Value).IsRequired();
+
+        var update = modelBuilder.Entity<UpdateCheckRecord>();
+        update.ToTable("UpdateCheck");
+        update.HasKey(u => u.Id);
+        update.Property(u => u.Id).ValueGeneratedNever();
+        update.Property(u => u.LastCheckedAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        update.Property(u => u.AvailablePublishedAt).HasConversion(new DateTimeOffsetToBinaryConverter());
     }
 }
 
@@ -490,4 +506,63 @@ internal sealed class MaintenanceScheduleRecord
 
     /// <summary>Since when due maintenance waits for its conditions to clear; <see langword="null"/> when none waits.</summary>
     public DateTimeOffset? WaitingSince { get; set; }
+}
+
+/// <summary>
+/// One of the service's PC-wide settings, changed by administrators (ADR 0008): a value by key. A key without a row has
+/// its default.
+/// </summary>
+internal sealed class SettingRecord
+{
+    /// <summary>Whether the service checks for updates (ADR 0017): "true" or "false"; on by default.</summary>
+    public const string UpdateCheckEnabled = "update_check_enabled";
+
+    public required string Key { get; set; }
+
+    public required string Value { get; set; }
+}
+
+/// <summary>
+/// The outcome of the Update check (ADR 0017): when it last ran, its error, and the newer release on offer. One row
+/// (<see cref="SingleId"/>), created by the first check.
+/// </summary>
+internal sealed class UpdateCheckRecord
+{
+    public const int SingleId = 1;
+
+    public int Id { get; set; } = SingleId;
+
+    /// <summary>When the last check ended; <see langword="null"/> before the first (and after checking was turned off).</summary>
+    public DateTimeOffset? LastCheckedAt { get; set; }
+
+    /// <summary>Why the last check failed, in English; <see langword="null"/> when it succeeded.</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>The stable code of <see cref="LastError"/> (Contracts.ServiceMessageCodes).</summary>
+    public string? LastErrorCode { get; set; }
+
+    /// <summary>The values <see cref="LastError"/> names, for <see cref="LastErrorCode"/>'s texts.</summary>
+    public List<string>? LastErrorArgs { get; set; }
+
+    /// <summary>The release on offer (SemVer); <see langword="null"/> for none. It stays until the running version reaches it.</summary>
+    public string? AvailableVersion { get; set; }
+
+    public DateTimeOffset? AvailablePublishedAt { get; set; }
+
+    /// <summary>Its page, with its release notes.</summary>
+    public string? ReleaseNotesUrl { get; set; }
+
+    /// <summary>Its MSI for the service's architecture.</summary>
+    public string? AssetName { get; set; }
+
+    public long? AssetSize { get; set; }
+
+    /// <summary>Where the MSI is downloaded from.</summary>
+    public string? AssetUrl { get; set; }
+
+    /// <summary>The MSI's SHA-256 from the release's <c>SHA256SUMS</c>, in lowercase hex: what a download must match.</summary>
+    public string? AssetSha256 { get; set; }
+
+    /// <summary>The newest version clients were told is available (the feed's update_available event), so each is told once.</summary>
+    public string? AnnouncedVersion { get; set; }
 }

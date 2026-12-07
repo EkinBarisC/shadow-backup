@@ -15,9 +15,9 @@ public static class ServiceEndpoint
 
 /// <summary>
 /// The version of the gRPC protocol in <c>Protos/</c>. Bump it on any change a peer cannot ignore; M3 bumps it once for
-/// all its additions (version 2).
+/// all its additions (version 2), M4 for its own (version 3).
 /// </summary>
 public static class ServiceProtocol
 {
-    public const uint Version = 2;
+    public const uint Version = 3;
 }

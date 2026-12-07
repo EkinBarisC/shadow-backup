@@ -32,8 +32,12 @@ internal sealed class ScheduledService : IAsyncDisposable
 
     private PlanScheduler Scheduler => Host.Services.GetRequiredService<PlanScheduler>();
 
-    /// <summary>Starts the service at <paramref name="start"/> in <paramref name="zone"/>; <paramref name="configure"/> may replace more services.</summary>
-    public static async Task<ScheduledService> StartAsync(DateTimeOffset start, TimeZoneInfo zone, Action<IServiceCollection>? configure = null)
+    /// <summary>
+    /// Starts the service at <paramref name="start"/> in <paramref name="zone"/>; <paramref name="configure"/> may replace
+    /// more services, and <paramref name="settings"/> override configuration keys (as <see cref="ServiceTestHost.StartAsync(string[])"/>).
+    /// </summary>
+    public static async Task<ScheduledService> StartAsync(
+        DateTimeOffset start, TimeZoneInfo zone, Action<IServiceCollection>? configure = null, params string[] settings)
     {
         var clock = new FakeClock(start, zone);
         var events = new FakeSystemEvents();
@@ -45,7 +49,7 @@ internal sealed class ScheduledService : IAsyncDisposable
             services.RemoveAll<ISystemEvents>();
             services.AddSingleton<ISystemEvents>(events);
             configure?.Invoke(services);
-        });
+        }, settings);
         var service = new ScheduledService(host, clock, events);
         await service.SettledAsync(parkedBefore: 0);
         return service;

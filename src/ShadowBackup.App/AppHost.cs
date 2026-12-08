@@ -35,7 +35,7 @@ internal static class AppHost
                 .MinimumLevel.Override("Grpc", Serilog.Events.LogEventLevel.Warning)
                 .WriteTo.File(
                     new CompactJsonFormatter(),
-                    Path.Combine(AppDataFolder.LogsDirectory, "app-.log"),
+                    Path.Join(AppDataFolder.LogsDirectory, "app-.log"),
                     rollingInterval: RollingInterval.Day,
                     fileSizeLimitBytes: 16 * 1024 * 1024,
                     rollOnFileSizeLimit: true,
@@ -86,7 +86,7 @@ internal static class AppHost
         services.AddSingleton<IVolumes, WindowsVolumes>();
         services.AddSingleton<IKnownFolders, WindowsKnownFolders>();
         services.AddScoped<SetupWizardViewModel>();
-        services.AddSingleton<ISignInStore, StartAtSignIn>();
+        services.AddSingleton<ISignInStore, RegistrySignInStore>();
         services.AddSingleton(About);
         services.AddSingleton<TrayIcon>();
         services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());
@@ -105,8 +105,8 @@ internal static class AppHost
     {
         get
         {
-            var notices = Path.Combine(AppContext.BaseDirectory, NoticesFile);
-            return new AppAbout(ProductVersion, Path.Combine(AppContext.BaseDirectory, LicenseFile), File.Exists(notices) ? notices : null);
+            var notices = Path.Join(AppContext.BaseDirectory, NoticesFile);
+            return new AppAbout(ProductVersion, Path.Join(AppContext.BaseDirectory, LicenseFile), File.Exists(notices) ? notices : null);
         }
     }
 
@@ -117,6 +117,5 @@ internal static class AppHost
     public const string NoticesFile = "THIRD-PARTY-NOTICES.txt";
 
     /// <summary>The app's product version: the SemVer core, without a CI pre-release suffix or the source revision.</summary>
-    public static string ProductVersion { get; } =
-        typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', '-')[0] ?? "0.0.0";
+    public static string ProductVersion { get; } = Contracts.ProductVersionCore.Of(typeof(AppHost).Assembly);
 }

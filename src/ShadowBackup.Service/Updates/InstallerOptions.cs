@@ -30,16 +30,7 @@ internal static partial class InstallerOptions
         {
             using var scope = services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
-            var setting = db.Settings.Find(SettingRecord.UpdateCheckEnabled);
-            if (setting is null)
-            {
-                db.Settings.Add(new SettingRecord { Key = SettingRecord.UpdateCheckEnabled, Value = "false" });
-            }
-            else
-            {
-                setting.Value = "false";
-            }
-
+            SettingFlag.UpdateCheckEnabled.Set(db, false);
             db.SaveChanges();
             LogUpdateCheckTurnedOff(logger);
         }

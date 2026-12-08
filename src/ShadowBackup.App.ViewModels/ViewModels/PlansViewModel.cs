@@ -28,6 +28,10 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     // Each refresh starts a new generation; replies of older ones are dropped.
     private int _generation;
 
+    // Plans this window deleted whose plan_deleted the feed has not told yet: a change of the plan the feed sent before
+    // it (the end of its last backup) must not bring the row back.
+    private readonly HashSet<string> _deletedHere = new(StringComparer.Ordinal);
+
     public PlansViewModel(ServiceSession session, IStrings strings, IPickers pickers, IConfirmations confirmations)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -229,6 +233,7 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
         {
             await PlansClient().DeleteAsync(new DeletePlanRequest { Plan = plan.Id }).ResponseAsync.ConfigureAwait(true);
             ErrorMessage = string.Empty;
+            _deletedHere.Add(plan.Id);
             if (Plans.FirstOrDefault(p => p.Id == plan.Id) is { } shown)
             {
                 Plans.Remove(shown);
@@ -334,13 +339,14 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
             case ServiceEvent.EventOneofCase.PlanResumed:
             case ServiceEvent.EventOneofCase.PlanWaitingChanged:
                 var plan = _session.Live.Plans.GetValueOrDefault(PlanIdOf(change));
-                if (plan is not null)
+                if (plan is not null && !_deletedHere.Contains(plan.Id))
                 {
                     Upsert(Item(plan, LastBackupOf(plan)));
                 }
 
                 break;
             case ServiceEvent.EventOneofCase.PlanDeleted:
+                _deletedHere.Remove(change.PlanDeleted.PlanId);
                 if (Plans.FirstOrDefault(p => p.Id == change.PlanDeleted.PlanId) is { } deleted)
                 {
                     Plans.Remove(deleted);
@@ -369,6 +375,7 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
                 break;
             case ServiceEvent.EventOneofCase.InitialState when Plans.Count > 0:
                 // Connected again: the feed's initial state is the service's state now.
+                _deletedHere.Clear();
                 Plans.ReplaceWith([.. _session.Live.Plans.Values
                     .OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase)
                     .Select(p => Item(p, LastBackupOf(p)))]);

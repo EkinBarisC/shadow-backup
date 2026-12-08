@@ -36,7 +36,7 @@ internal static class InstallerUnderTest
 
     private static string Logs { get; } = Environment.GetEnvironmentVariable(LogsVariable) is { Length: > 0 } logs
         ? logs
-        : Path.Combine(Path.GetTempPath(), "shadow-backup-installer-logs");
+        : Path.Join(Path.GetTempPath(), "shadow-backup-installer-logs");
 
     /// <summary>Skips the calling test unless it is opted in and elevated (msiexec /qn cannot ask for elevation).</summary>
     public static string RequireMsi()
@@ -76,9 +76,8 @@ internal static class InstallerUnderTest
     public static void UninstallAny(params string[] msis)
     {
         const int UnknownProduct = 1605;
-        foreach (var msi in msis)
+        foreach (var uninstall in msis.Select(Uninstall))
         {
-            var uninstall = Uninstall(msi);
             Assert.True(uninstall.Succeeded || uninstall.ExitCode == UnknownProduct, uninstall.Describe());
         }
     }
@@ -92,14 +91,15 @@ internal static class InstallerUnderTest
     private static MsiexecResult Run(string what, string[] arguments)
     {
         Directory.CreateDirectory(Logs);
-        var log = Path.Combine(Logs, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}-{what}.log");
+        var log = Path.Join(Logs, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}-{what}.log");
         var start = new ProcessStartInfo("msiexec.exe") { UseShellExecute = false };
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
-        foreach (var argument in (string[])["/qn", "/norestart", "/l*v", log])
+        string[] logging = ["/qn", "/norestart", "/l*v", log];
+        foreach (var argument in logging)
         {
             start.ArgumentList.Add(argument);
         }

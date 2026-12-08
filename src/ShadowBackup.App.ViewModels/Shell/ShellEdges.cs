@@ -60,6 +60,27 @@ public interface ISignInStore
     /// when they never chose); setting it records their choice.
     /// </summary>
     bool MachineEntryApproved { get; set; }
+
+    /// <summary>
+    /// Whether the app starts in the tray when the current user signs in: installed, the machine-wide entry as this
+    /// user approved it (<see cref="MachineEntryApproved"/>); a development build, the user's own Run value
+    /// (<see cref="UserRunEntry"/>). Setting it changes that one.
+    /// </summary>
+    bool StartsAtSignIn
+    {
+        get => RunsInstalled ? MachineEntryApproved : UserRunEntry;
+        set
+        {
+            if (RunsInstalled)
+            {
+                MachineEntryApproved = value;
+            }
+            else
+            {
+                UserRunEntry = value;
+            }
+        }
+    }
 }
 
 /// <summary>What Settings &gt; About shows: the app's version, and its license and third-party notices files.</summary>

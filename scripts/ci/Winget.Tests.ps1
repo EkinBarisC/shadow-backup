@@ -215,3 +215,49 @@ Describe 'Get-MsiProperty' -Skip:(-not $IsWindows) {
         Move-Item -LiteralPath $moved -Destination $Msi
     }
 }
+
+Describe 'Install-WinGetIfMissing' {
+    BeforeAll {
+        # Stand-ins for the commands of the gallery modules, which the test machine need not have: the mocks replace them.
+        function global:Repair-WinGetPackageManager { param([switch] $AllUsers, [switch] $Force, [switch] $Latest, [string] $Version) }
+        if (-not (Get-Command Install-PSResource -ErrorAction SilentlyContinue)) {
+            function global:Install-PSResource {
+                param([string[]] $Name, [string] $Version, [string[]] $Repository, [switch] $TrustRepository, [string] $Scope, [switch] $Quiet)
+            }
+        }
+    }
+    AfterAll {
+        Remove-Item function:global:Repair-WinGetPackageManager -ErrorAction SilentlyContinue
+        Remove-Item function:global:Install-PSResource -ErrorAction SilentlyContinue
+    }
+
+    BeforeEach {
+        Mock -ModuleName Winget Install-PSResource { }
+        Mock -ModuleName Winget Import-Module { } -ParameterFilter { $Name -eq 'Microsoft.WinGet.Client' }
+        Mock -ModuleName Winget Repair-WinGetPackageManager { }
+    }
+
+    It 'installs nothing on a machine that has winget' {
+        Mock -ModuleName Winget Test-WinGet { $true }
+
+        Install-WinGetIfMissing | Should -BeFalse
+
+        Should -Invoke -ModuleName Winget Install-PSResource -Times 0 -Exactly
+        Should -Invoke -ModuleName Winget Repair-WinGetPackageManager -Times 0 -Exactly
+    }
+
+    It 'installs exactly one pinned version of Microsoft.WinGet.Client from the PowerShell Gallery, and its own winget' {
+        Mock -ModuleName Winget Test-WinGet { $false }
+
+        Install-WinGetIfMissing | Should -BeTrue
+
+        Should -Invoke -ModuleName Winget Install-PSResource -Times 1 -Exactly -ParameterFilter {
+            $Name -eq 'Microsoft.WinGet.Client' -and $Version -match '^\[\d+\.\d+\.\d+\]$' -and $Repository -eq 'PSGallery'
+        }
+        Should -Invoke -ModuleName Winget Import-Module -Times 1 -Exactly -ParameterFilter {
+            $Name -eq 'Microsoft.WinGet.Client' -and $RequiredVersion
+        }
+        # Without -Latest: the winget of the module's version, not whatever is newest.
+        Should -Invoke -ModuleName Winget Repair-WinGetPackageManager -Times 1 -Exactly -ParameterFilter { -not $Latest -and -not $Version }
+    }
+}

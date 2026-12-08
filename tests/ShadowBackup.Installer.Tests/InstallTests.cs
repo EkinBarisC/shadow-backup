@@ -114,7 +114,8 @@ public sealed class InstallTests(ProductInstalled product) : IClassFixture<Produ
         Assert.StartsWith("MIT License", File.ReadAllText(InstalledProduct.AppLicense), StringComparison.Ordinal);
         var notices = File.ReadAllText(InstalledProduct.AppNotices);
         // A package of each payload (the service's, the CLI's, the app's), and the runtimes they carry.
-        foreach (var package in (string[])["Microsoft.EntityFrameworkCore ", "System.CommandLine ", "Microsoft.WindowsAppSDK ", "NSec.Cryptography ", "Microsoft.NETCore.App.Runtime.", "Microsoft.AspNetCore.App.Runtime."])
+        string[] packages = ["Microsoft.EntityFrameworkCore ", "System.CommandLine ", "Microsoft.WindowsAppSDK ", "NSec.Cryptography ", "Microsoft.NETCore.App.Runtime.", "Microsoft.AspNetCore.App.Runtime."];
+        foreach (var package in packages)
         {
             Assert.Contains(package, notices, StringComparison.Ordinal);
         }
@@ -126,15 +127,16 @@ public sealed class InstallTests(ProductInstalled product) : IClassFixture<Produ
         RequireInstalled();
 
         // Self-contained: the runtime config lists the frameworks it includes rather than ones to find on the PC.
-        foreach (var exe in (string[])[InstalledProduct.ServiceExe, InstalledProduct.AppExe, InstalledProduct.CliExe])
+        string[] executables = [InstalledProduct.ServiceExe, InstalledProduct.AppExe, InstalledProduct.CliExe];
+        foreach (var exe in executables)
         {
             var folder = Path.GetDirectoryName(exe)!;
             var config = File.ReadAllText(Path.ChangeExtension(exe, ".runtimeconfig.json"));
             Assert.Contains("\"includedFrameworks\"", config, StringComparison.Ordinal);
-            Assert.True(File.Exists(Path.Combine(folder, "coreclr.dll")), $"{folder} has no coreclr.dll.");
+            Assert.True(File.Exists(Path.Join(folder, "coreclr.dll")), $"{folder} has no coreclr.dll.");
         }
 
-        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(InstalledProduct.AppExe)!, "Microsoft.WindowsAppRuntime.dll")));
+        Assert.True(File.Exists(Path.Join(Path.GetDirectoryName(InstalledProduct.AppExe)!, "Microsoft.WindowsAppRuntime.dll")));
     }
 
     [Fact]
@@ -156,11 +158,11 @@ public sealed class InstallTests(ProductInstalled product) : IClassFixture<Produ
         RequireInstalled();
         using var temp = new TempDirectory();
         var source = temp.Combine("Documents");
-        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        Directory.CreateDirectory(Path.Join(source, "sub"));
         var data = new byte[700_000];
         new Random(7).NextBytes(data);
-        await File.WriteAllBytesAsync(Path.Combine(source, "sub", "data.bin"), data, Ct);
-        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        await File.WriteAllBytesAsync(Path.Join(source, "sub", "data.bin"), data, Ct);
+        await File.WriteAllTextAsync(Path.Join(source, "a.txt"), "alpha", Ct);
         var name = $"smoke{Guid.NewGuid():N}"[..13];
         var cli = InstalledProduct.Cli().WithPassword("installer smoke test");
 

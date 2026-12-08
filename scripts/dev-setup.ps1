@@ -42,7 +42,7 @@ $eventSource = 'Shadow Backup'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $installDir = Join-Path $repoRoot 'artifacts\service'
 $appDir = Join-Path $repoRoot 'artifacts\app'
-# The app's sign-in entry: the same per-user Run value the app writes (StartAtSignIn.cs).
+# The app's sign-in entry: the same per-user Run value the app writes (RegistrySignInStore.cs).
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $runValue = 'ShadowBackup'
 

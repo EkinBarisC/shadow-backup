@@ -11,7 +11,7 @@ public sealed class CoexistenceTests
         Assert.False(InstalledProduct.ServiceExists, "A ShadowBackup service already exists before the test.");
 
         // A stand-in for the dev install's service: registered, never started.
-        InstalledProduct.Sc("create", InstalledProduct.ServiceName, "binPath=", Path.Combine(Environment.SystemDirectory, "svchost.exe"), "start=", "demand");
+        InstalledProduct.Sc("create", InstalledProduct.ServiceName, "binPath=", Path.Join(Environment.SystemDirectory, "svchost.exe"), "start=", "demand");
         try
         {
             var install = InstallerUnderTest.Install(msi);

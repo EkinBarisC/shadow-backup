@@ -41,7 +41,7 @@ internal static class StateFolder
 
         // Before the folder's ACL changes, which would hide what children inherited from the user-writable parent.
         var untrusted = new List<string>();
-        DeleteUntrusted(folder, allowed, untrusted, readableByOthers: false);
+        DeleteUntrusted(folder, allowed, untrusted, insideUpdates: false);
 
         folder.SetAccessControl(Security(serviceAccount, allowed, readableByUsers: false));
         return untrusted;
@@ -82,28 +82,27 @@ internal static class StateFolder
     }
 
     /// <summary>
-    /// Deletes what inside <paramref name="folder"/> is not trusted; recurses into the folders it keeps. With
-    /// <paramref name="readableByOthers"/> (inside the Updates folder), a file others may only read is trusted, whoever
-    /// owns it: only the allowed accounts can create one there (msiexec's log is written by the administrator who
-    /// approved the update).
+    /// Deletes what inside <paramref name="folder"/> is not trusted; recurses into the folders it keeps. Inside the
+    /// Updates folder (<paramref name="insideUpdates"/>), everything is held to <see cref="Trust.ReadableByOthers"/>.
     /// </summary>
-    private static void DeleteUntrusted(DirectoryInfo folder, HashSet<SecurityIdentifier> allowed, List<string> untrusted, bool readableByOthers)
+    private static void DeleteUntrusted(DirectoryInfo folder, HashSet<SecurityIdentifier> allowed, List<string> untrusted, bool insideUpdates)
     {
         foreach (var entry in folder.EnumerateFileSystemInfos())
         {
             if (entry is DirectoryInfo directory)
             {
-                var updates = !readableByOthers && string.Equals(directory.Name, UpdatesFolderName, StringComparison.OrdinalIgnoreCase);
-                if (IsTrusted(directory.GetAccessControl(), allowed, othersMayRead: updates || readableByOthers, ownerMatters: !readableByOthers))
+                var isUpdates = !insideUpdates && string.Equals(directory.Name, UpdatesFolderName, StringComparison.OrdinalIgnoreCase);
+                var trust = insideUpdates ? Trust.ReadableByOthers : isUpdates ? Trust.OwnedReadableByOthers : Trust.OwnedPrivate;
+                if (IsTrusted(directory.GetAccessControl(), allowed, trust))
                 {
-                    DeleteUntrusted(directory, allowed, untrusted, updates || readableByOthers);
+                    DeleteUntrusted(directory, allowed, untrusted, insideUpdates || isUpdates);
                     continue;
                 }
 
                 untrusted.Add(directory.FullName);
                 directory.Delete(recursive: true);
             }
-            else if (!IsTrusted(((FileInfo)entry).GetAccessControl(), allowed, othersMayRead: readableByOthers, ownerMatters: !readableByOthers))
+            else if (!IsTrusted(((FileInfo)entry).GetAccessControl(), allowed, insideUpdates ? Trust.ReadableByOthers : Trust.OwnedPrivate))
             {
                 untrusted.Add(entry.FullName);
                 entry.Attributes = FileAttributes.Normal;
@@ -112,17 +111,34 @@ internal static class StateFolder
         }
     }
 
-    /// <summary>
-    /// Owned by an allowed account (when <paramref name="ownerMatters"/>), and no access granted to anyone else (with
-    /// <paramref name="othersMayRead"/>: nothing more than reading).
-    /// </summary>
-    private static bool IsTrusted(FileSystemSecurity security, HashSet<SecurityIdentifier> allowed, bool othersMayRead, bool ownerMatters) =>
-        (!ownerMatters || (security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && allowed.Contains(owner)))
-        && security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>()
-            .All(rule => rule.AccessControlType == AccessControlType.Deny
-                || allowed.Contains((SecurityIdentifier)rule.IdentityReference)
-                || (othersMayRead && (rule.FileSystemRights & ~ReadRights) == 0));
+    /// <summary>Whether <paramref name="security"/> is what <paramref name="trust"/> asks of an entry.</summary>
+    private static bool IsTrusted(FileSystemSecurity security, HashSet<SecurityIdentifier> allowed, Trust trust)
+    {
+        var ownerMatters = trust is not Trust.ReadableByOthers;
+        var othersMayRead = trust is not Trust.OwnedPrivate;
+        return (!ownerMatters || (security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && allowed.Contains(owner)))
+            && security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .All(rule => rule.AccessControlType == AccessControlType.Deny
+                    || allowed.Contains((SecurityIdentifier)rule.IdentityReference)
+                    || (othersMayRead && (rule.FileSystemRights & ~ReadRights) == 0));
+    }
+
+    /// <summary>What an entry of the state folder must be to be kept.</summary>
+    private enum Trust
+    {
+        /// <summary>Owned by an allowed account, and no access for anyone else: everything outside the Updates folder.</summary>
+        OwnedPrivate,
+
+        /// <summary>Owned by an allowed account, and nothing more than reading for anyone else: the Updates folder itself.</summary>
+        OwnedReadableByOthers,
+
+        /// <summary>
+        /// Nothing more than reading for anyone else, whoever owns it: inside the Updates folder only the allowed
+        /// accounts can create anything (msiexec's log is owned by the administrator who approved the update).
+        /// </summary>
+        ReadableByOthers,
+    }
 
     private static IEnumerable<SecurityIdentifier> AllowedAccounts(SecurityIdentifier serviceAccount)
     {

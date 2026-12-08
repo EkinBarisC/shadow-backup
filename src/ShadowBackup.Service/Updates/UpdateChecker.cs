@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 
@@ -24,10 +25,12 @@ namespace ShadowBackup.Service.Updates;
 /// version, <c>update_status_changed</c> on every change.
 /// </summary>
 /// <remarks>
-/// While an administrator has turned checking off (<see cref="SettingRecord.UpdateCheckEnabled"/>), it makes no request at
+/// While an administrator has turned checking off (<see cref="SettingFlag.UpdateCheckEnabled"/>), it makes no request at
 /// all. Any member may ask for a check now: at most one runs at a time (a second caller joins it) and at most one
-/// starts a minute.
+/// starts a minute. Turning checking off ends a check in progress, and nothing of it is kept: a check saves its result
+/// only while no change of the switch is being saved.
 /// </remarks>
+#pragma warning disable CA1001 // _saving never hands out a wait handle (nothing to dispose); each check disposes its own token source.
 internal sealed partial class UpdateChecker(
     IServiceScopeFactory scopes,
     IReleaseFeed feed,
@@ -56,9 +59,14 @@ internal sealed partial class UpdateChecker(
     private const string ChecksumsName = "SHA256SUMS";
 
     private readonly Lock _lock = new();
+
+    /// <summary>Held while the switch changes, and while a check reads it a last time and saves its result.</summary>
+    private readonly SemaphoreSlim _saving = new(1, 1);
     private Task? _inFlight;
+    private CancellationTokenSource? _inFlightCancel;
     private long? _lastCheckNowAt;
     private DateTimeOffset? _nextDueAt;
+    private VerifiedFile? _verified;
     private long _checksEnded;
 
     /// <summary>How many checks ended (with or without a request); tests wait for it to move.</summary>
@@ -157,18 +165,52 @@ internal sealed partial class UpdateChecker(
     /// </summary>
     public async Task<UpdateStatus> SetEnabledAsync(bool enabled, CancellationToken cancellationToken)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
-        var setting = await db.Settings.FindAsync([SettingRecord.UpdateCheckEnabled], cancellationToken).ConfigureAwait(false);
-        if (setting is null)
+        Task? ending = null;
+        await _saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            db.Settings.Add(new SettingRecord { Key = SettingRecord.UpdateCheckEnabled, Value = Flag(enabled) });
+            await SaveEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
+            if (!enabled)
+            {
+                CancellationTokenSource? cancel;
+                lock (_lock)
+                {
+                    cancel = _inFlightCancel;
+                    ending = _inFlight;
+                }
+
+                try
+                {
+                    cancel?.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The check ended meanwhile.
+                }
+            }
         }
-        else
+        finally
         {
-            setting.Value = Flag(enabled);
+            _saving.Release();
         }
 
+        // The check that was turned off has ended (it saves nothing), so the status told is the one without it.
+        if (ending is not null)
+        {
+            await ending.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var status = await StatusAsync(scope.ServiceProvider.GetRequiredService<StateDbContext>(), cancellationToken).ConfigureAwait(false);
+        events.UpdateStatusChanged(status);
+        return status;
+    }
+
+    private async Task SaveEnabledAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
+        SettingFlag.UpdateCheckEnabled.Set(db, enabled);
         if (!enabled && await db.UpdateCheck.FindAsync([UpdateCheckRecord.SingleId], cancellationToken).ConfigureAwait(false) is { } record)
         {
             Forget(record);
@@ -176,37 +218,18 @@ internal sealed partial class UpdateChecker(
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         LogEnabledChanged(logger, enabled ? "on" : "off");
-        var status = await StatusAsync(db, cancellationToken).ConfigureAwait(false);
-        events.UpdateStatusChanged(status);
-        return status;
     }
-
-    private static string Flag(bool value) => value ? "true" : "false";
 
     /// <summary>The last result, forgotten; which version clients were told about is kept, so it is not told twice.</summary>
     private static void Forget(UpdateCheckRecord record)
     {
         record.LastCheckedAt = null;
-        record.LastError = null;
-        record.LastErrorCode = null;
-        record.LastErrorArgs = null;
-        ClearOffer(record);
+        record.Failure = null;
+        record.Offer = null;
     }
 
-    private static void ClearOffer(UpdateCheckRecord record)
-    {
-        record.AvailableVersion = null;
-        record.AvailablePublishedAt = null;
-        record.ReleaseNotesUrl = null;
-        record.AssetName = null;
-        record.AssetSize = null;
-        record.AssetUrl = null;
-        record.AssetSha256 = null;
-    }
-
-    private static async Task<bool> IsEnabledAsync(StateDbContext db, CancellationToken cancellationToken) =>
-        await db.Settings.AsNoTracking().Where(s => s.Key == SettingRecord.UpdateCheckEnabled).Select(s => s.Value).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
-            is not "false";
+    private static Task<bool> IsEnabledAsync(StateDbContext db, CancellationToken cancellationToken) =>
+        SettingFlag.UpdateCheckEnabled.ReadAsync(db, cancellationToken);
 
     private async Task<UpdateStatus> StatusAsync(StateDbContext db, CancellationToken cancellationToken)
     {
@@ -228,24 +251,24 @@ internal sealed partial class UpdateChecker(
             status.LastCheckedAt = Timestamp.FromDateTimeOffset(checkedAt);
         }
 
-        if (record.LastError is { } error)
+        if (record.Failure is { } failure)
         {
-            status.LastError = error;
-            status.LastErrorCode = record.LastErrorCode ?? string.Empty;
-            status.LastErrorArgs.AddRange(record.LastErrorArgs ?? []);
+            status.LastError = failure.Error;
+            status.LastErrorCode = failure.Code;
+            status.LastErrorArgs.AddRange(failure.Args);
         }
 
-        if (record.AvailableVersion is { } version)
+        if (record.Offer is { } offer)
         {
             status.Available = new AvailableRelease
             {
-                Version = version,
-                PublishedAt = record.AvailablePublishedAt is { } published ? Timestamp.FromDateTimeOffset(published) : null,
-                ReleaseNotesUrl = record.ReleaseNotesUrl ?? string.Empty,
-                AssetName = record.AssetName ?? string.Empty,
-                AssetSize = record.AssetSize ?? 0,
+                Version = offer.Version.ToString(),
+                PublishedAt = offer.PublishedAt is { } published ? Timestamp.FromDateTimeOffset(published) : null,
+                ReleaseNotesUrl = offer.ReleaseNotesUrl?.ToString() ?? string.Empty,
+                AssetName = offer.AssetName,
+                AssetSize = offer.AssetSize,
             };
-            if (DownloadedPath(record) is { } downloaded)
+            if (await DownloadedPathAsync(offer, cancellationToken).ConfigureAwait(false) is { } downloaded)
             {
                 status.DownloadedPath = downloaded;
             }
@@ -267,34 +290,69 @@ internal sealed partial class UpdateChecker(
         }
 
         var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
-        return record is { AvailableVersion: { } version, AssetName: { } name, AssetUrl: { } url, AssetSha256: { } sha256, AssetSize: { } size }
-            && Uri.TryCreate(url, UriKind.Absolute, out var downloadUrl)
-            ? new OfferedDownload(version, name, size, downloadUrl, sha256, Path.Combine(settings.UpdatesDirectory, Path.GetFileName(name)))
+        return record?.Offer is { } offer
+            ? new OfferedDownload(offer.Version.ToString(), offer.AssetName, offer.AssetSize, offer.AssetUrl, offer.AssetSha256, DownloadPath(offer.AssetName))
             : null;
     }
 
+    /// <summary>Where a verified download of the MSI <paramref name="assetName"/> is kept (its own name, in the Updates folder).</summary>
+    private string DownloadPath(string assetName) => Path.Join(settings.UpdatesDirectory, Path.GetFileName(assetName));
+
     /// <summary>
-    /// The offered MSI's path when "Update now" downloaded and verified it: only a verified download has its own name
-    /// in the Updates folder, which only the service and administrators can write to.
+    /// The offered MSI's path when "Update now" downloaded it and it still matches its SHA-256: only a verified download
+    /// has its own name in the Updates folder, which only the service and administrators can write to, and its hash is
+    /// checked again (once per change of the file) before it is reported.
     /// </summary>
-    private string? DownloadedPath(UpdateCheckRecord record)
+    private async Task<string?> DownloadedPathAsync(ReleaseOffer offer, CancellationToken cancellationToken)
     {
-        if (record.AssetName is not { Length: > 0 } name)
+        if (offer.AssetName.Length == 0)
         {
             return null;
         }
 
-        var file = new FileInfo(Path.Combine(settings.UpdatesDirectory, Path.GetFileName(name)));
-        return file.Exists && file.Length == record.AssetSize ? file.FullName : null;
+        var sha256 = offer.AssetSha256;
+        var file = new FileInfo(DownloadPath(offer.AssetName));
+        if (!file.Exists || file.Length != offer.AssetSize)
+        {
+            return null;
+        }
+
+        var seen = new VerifiedFile(file.FullName, file.Length, file.LastWriteTimeUtc, sha256);
+        lock (_lock)
+        {
+            if (seen == _verified)
+            {
+                return file.FullName;
+            }
+        }
+
+        try
+        {
+            if (await FileSha256.OfAsync(file.FullName, cancellationToken).ConfigureAwait(false) != sha256)
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        lock (_lock)
+        {
+            _verified = seen;
+        }
+
+        return file.FullName;
     }
 
     /// <summary>The saved outcome, with an offer the running version has reached (the update was installed) dropped.</summary>
     private async Task<UpdateCheckRecord?> RecordAsync(StateDbContext db, CancellationToken cancellationToken)
     {
         var record = await db.UpdateCheck.FindAsync([UpdateCheckRecord.SingleId], cancellationToken).ConfigureAwait(false);
-        if (record?.AvailableVersion is { } available && !(SemanticVersion.TryParse(available) > running.Version))
+        if (record?.AvailableVersion is not null && !(record.Offer?.Version > running.Version))
         {
-            ClearOffer(record);
+            record.Offer = null;
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -309,20 +367,29 @@ internal sealed partial class UpdateChecker(
             return current;
         }
 
-        var check = Task.Run(() => CheckAsync(background, lifetime.ApplicationStopping), CancellationToken.None);
+        var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+        var check = Task.Run(() => CheckAsync(background, cancel), CancellationToken.None);
         _inFlight = check;
+        _inFlightCancel = cancel;
         return check;
     }
 
-    private async Task CheckAsync(bool background, CancellationToken cancellationToken)
+    private async Task CheckAsync(bool background, CancellationTokenSource cancel)
     {
+        using (cancel)
+        {
+            await CheckOnceAsync(background, cancel).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CheckOnceAsync(bool background, CancellationTokenSource cancel)
+    {
+        var cancellationToken = cancel.Token;
         if (background)
         {
             BackgroundMode.EnterForCurrentFlow();
         }
 
-        string? announce = null;
-        UpdateStatus? status = null;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -333,7 +400,7 @@ internal sealed partial class UpdateChecker(
             }
 
             events.UpdateStatusChanged(await StatusAsync(db, cancellationToken).ConfigureAwait(false));
-            Offer? offer = null;
+            ReleaseOffer? offer = null;
             ReleaseFeedException? failure = null;
             try
             {
@@ -345,92 +412,98 @@ internal sealed partial class UpdateChecker(
                 LogCheckFailed(logger, ex.Failure, ex.Detail);
             }
 
-            // Turned off meanwhile: nothing of this check is kept.
-            if (!await IsEnabledAsync(db, cancellationToken).ConfigureAwait(false))
+            // Turned off meanwhile (or while it saves): nothing of this check is kept.
+            string? announce;
+            await _saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                return;
-            }
-
-            var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
-            if (record is null)
-            {
-                record = new UpdateCheckRecord();
-                db.UpdateCheck.Add(record);
-            }
-
-            record.LastCheckedAt = time.GetUtcNow();
-            if (failure is null)
-            {
-                record.LastError = null;
-                record.LastErrorCode = null;
-                record.LastErrorArgs = null;
-                if (offer is not null && !(SemanticVersion.TryParse(record.AvailableVersion) > offer.Version))
+                if (!await IsEnabledAsync(db, cancellationToken).ConfigureAwait(false))
                 {
-                    record.AvailableVersion = offer.Version.ToString();
-                    record.AvailablePublishedAt = offer.PublishedAt;
-                    record.ReleaseNotesUrl = offer.ReleaseNotesUrl?.ToString();
-                    record.AssetName = offer.Asset.Name;
-                    record.AssetSize = offer.Asset.Size;
-                    record.AssetUrl = offer.Asset.DownloadUrl.ToString();
-                    record.AssetSha256 = offer.Sha256;
+                    return;
                 }
+
+                announce = await SaveResultAsync(db, offer, failure, cancellationToken).ConfigureAwait(false);
             }
-            else
+            finally
             {
-                (record.LastError, record.LastErrorCode, record.LastErrorArgs) = Describe(failure);
+                _saving.Release();
             }
 
-            if (SemanticVersion.TryParse(record.AvailableVersion) is { } available && available > SemanticVersion.TryParse(record.AnnouncedVersion))
-            {
-                record.AnnouncedVersion = available.ToString();
-                announce = record.AnnouncedVersion;
-            }
-
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            lock (_lock)
-            {
-                _inFlight = null;
-            }
-
-            status = await StatusAsync(db, cancellationToken).ConfigureAwait(false);
+            var status = await StatusAsync(db, cancellationToken).ConfigureAwait(false);
+            status.Checking = false;
             if (announce is not null)
             {
                 LogUpdateAvailable(logger, announce, running.Version);
+                if (status.Available is { } release)
+                {
+                    events.UpdateAvailable(release);
+                }
             }
+
+            events.UpdateStatusChanged(status);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // The service stops; the next start checks again.
+            // The service stops (the next start checks again), or checking was turned off.
         }
-#pragma warning disable CA1031 // A check that fails unexpectedly must not take the service down; the next slot tries again.
-        catch (Exception ex)
-#pragma warning restore CA1031
+        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or HttpRequestException or IOException)
         {
+            // A check that fails unexpectedly must not take the service down; the next slot tries again.
             LogCheckCrashed(logger, ex);
         }
         finally
         {
             lock (_lock)
             {
-                _inFlight = null;
+                if (_inFlightCancel == cancel)
+                {
+                    _inFlight = null;
+                    _inFlightCancel = null;
+                }
             }
 
             Interlocked.Increment(ref _checksEnded);
         }
+    }
 
-        if (status is not null)
+    /// <summary>Saves what the check found; returns the version to tell clients about, if it is newly found.</summary>
+    private async Task<string?> SaveResultAsync(StateDbContext db, ReleaseOffer? offer, ReleaseFeedException? failure, CancellationToken cancellationToken)
+    {
+        string? announce = null;
+
+        var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
+        if (record is null)
         {
-            if (announce is not null && status.Available is { } release)
-            {
-                events.UpdateAvailable(release);
-            }
-
-            events.UpdateStatusChanged(status);
+            record = new UpdateCheckRecord();
+            db.UpdateCheck.Add(record);
         }
+
+        record.LastCheckedAt = time.GetUtcNow();
+        if (failure is null)
+        {
+            record.Failure = null;
+            if (offer is not null && !(record.Offer?.Version > offer.Version))
+            {
+                record.Offer = offer;
+            }
+        }
+        else
+        {
+            record.Failure = Describe(failure);
+        }
+
+        if (record.Offer?.Version is { } available && available > record.Announced)
+        {
+            record.Announced = available;
+            announce = available.ToString();
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return announce;
     }
 
     /// <summary>The latest release, if it is one to offer.</summary>
-    private async Task<Offer?> FindOfferAsync(CancellationToken cancellationToken)
+    private async Task<ReleaseOffer?> FindOfferAsync(CancellationToken cancellationToken)
     {
         var release = await feed.LatestReleaseAsync(cancellationToken).ConfigureAwait(false);
         if (release is null)
@@ -439,8 +512,7 @@ internal sealed partial class UpdateChecker(
             return null;
         }
 
-        var version = SemanticVersion.TryParse(release.Tag);
-        if (release.Draft || release.PreRelease || version is not { IsStable: true })
+        if (release.Draft || release.PreRelease || !SemanticVersion.TryParse(release.Tag, out var version) || !version.IsStable)
         {
             LogNotStable(logger, release.Tag);
             return null;
@@ -468,7 +540,7 @@ internal sealed partial class UpdateChecker(
             return null;
         }
 
-        return new Offer(version, release.PublishedAt, release.PageUrl, msi, hash);
+        return new ReleaseOffer(version, release.PublishedAt, release.PageUrl, msi.Name, msi.Size, msi.DownloadUrl, hash);
     }
 
     private async Task<string> ReadChecksumsAsync(FeedAsset sums, CancellationToken cancellationToken)
@@ -502,17 +574,11 @@ internal sealed partial class UpdateChecker(
     /// </summary>
     internal static string? ChecksumOf(string checksums, string fileName)
     {
-        foreach (var line in checksums.Split('\n'))
+        const int HashLength = 64;
+        foreach (var text in checksums.Split('\n').Select(line => line.Trim()).Where(text => text.IndexOfAny([' ', '\t']) == HashLength))
         {
-            var text = line.Trim();
-            var space = text.IndexOfAny([' ', '\t']);
-            if (space != 64)
-            {
-                continue;
-            }
-
-            var hash = text[..space];
-            var name = text[space..].TrimStart(' ', '\t').TrimStart('*');
+            var hash = text[..HashLength];
+            var name = text[HashLength..].TrimStart(' ', '\t').TrimStart('*');
             if (string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase) && hash.All(char.IsAsciiHexDigit))
             {
                 return hash.ToLowerInvariant();
@@ -522,16 +588,16 @@ internal sealed partial class UpdateChecker(
         return null;
     }
 
-    private static (string Error, string Code, List<string> Args) Describe(ReleaseFeedException failure) => failure.Failure switch
+    private static UpdateCheckFailure Describe(ReleaseFeedException failure) => failure.Failure switch
     {
-        ReleaseFeedFailure.RateLimited => (
+        ReleaseFeedFailure.RateLimited => new(
             $"GitHub refused the update check for now ({failure.Detail}, its rate limit). It is tried again tomorrow.",
             ServiceMessageCodes.UpdateFeedRateLimited,
             [failure.Detail]),
-        ReleaseFeedFailure.Refused => ($"GitHub refused the update check ({failure.Detail}).", ServiceMessageCodes.UpdateFeedRefused, [failure.Detail]),
-        ReleaseFeedFailure.Malformed => (
+        ReleaseFeedFailure.Refused => new($"GitHub refused the update check ({failure.Detail}).", ServiceMessageCodes.UpdateFeedRefused, [failure.Detail]),
+        ReleaseFeedFailure.Malformed => new(
             $"GitHub's answer to the update check could not be read: {failure.Detail}", ServiceMessageCodes.UpdateFeedMalformed, [failure.Detail]),
-        _ => ($"The update check could not reach GitHub: {failure.Detail}", ServiceMessageCodes.UpdateFeedUnreachable, [failure.Detail]),
+        _ => new($"The update check could not reach GitHub: {failure.Detail}", ServiceMessageCodes.UpdateFeedUnreachable, [failure.Detail]),
     };
 
     /// <summary>A release on offer as "Update now" downloads it.</summary>
@@ -543,8 +609,8 @@ internal sealed partial class UpdateChecker(
     /// <param name="Path">Where the verified MSI is kept.</param>
     internal sealed record OfferedDownload(string Version, string AssetName, long Size, Uri Url, string Sha256, string Path);
 
-    /// <summary>A release to offer: its version, page and the MSI for this architecture with its SHA-256.</summary>
-    private sealed record Offer(SemanticVersion Version, DateTimeOffset? PublishedAt, Uri? ReleaseNotesUrl, FeedAsset Asset, string Sha256);
+    /// <summary>A file in the Updates folder as it was when its hash matched <paramref name="Sha256"/>.</summary>
+    private sealed record VerifiedFile(string Path, long Length, DateTime LastWriteUtc, string Sha256);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Update check: version {Version} is available (running {RunningVersion})")]
     private static partial void LogUpdateAvailable(ILogger logger, string version, SemanticVersion runningVersion);
@@ -573,3 +639,4 @@ internal sealed partial class UpdateChecker(
     [LoggerMessage(Level = LogLevel.Information, Message = "The update check was turned {Enabled}")]
     private static partial void LogEnabledChanged(ILogger logger, string enabled);
 }
+#pragma warning restore CA1001

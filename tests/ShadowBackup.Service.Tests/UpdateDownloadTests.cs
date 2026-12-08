@@ -36,7 +36,7 @@ public sealed class UpdateDownloadTests
         var msi = FakeRelease.MsiName("0.2.0", Architecture);
         var size = release.Content(msi)!.Length;
         var last = messages[^1];
-        Assert.Equal(Path.Combine(service.DataDirectory, "Updates", msi), last.VerifiedPath);
+        Assert.Equal(Path.Join(service.DataDirectory, "Updates", msi), last.VerifiedPath);
         Assert.Equal(release.Content(msi), await File.ReadAllBytesAsync(last.VerifiedPath, Ct));
         Assert.All(messages, m => Assert.Equal("0.2.0", m.Version));
         Assert.All(messages, m => Assert.Equal(size, m.TotalBytes));
@@ -61,7 +61,7 @@ public sealed class UpdateDownloadTests
         Assert.Equal(StatusCode.FailedPrecondition, failed.StatusCode);
         Assert.Equal(ServiceMessageCodes.UpdateChecksumMismatch, ErrorDetailTrailer.Of(failed)?.Code);
         Assert.Equal([msi], ErrorDetailTrailer.Of(failed)?.Args);
-        Assert.Empty(Directory.GetFiles(Path.Combine(service.DataDirectory, "Updates")));
+        Assert.Empty(Directory.GetFiles(Path.Join(service.DataDirectory, "Updates")));
         Assert.Empty((await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct)).DownloadedPath);
     }
 
@@ -100,7 +100,7 @@ public sealed class UpdateDownloadTests
         }
 
         await UntilAsync(() => downloader.DownloadsEnded == 1);
-        var afterCancel = Directory.GetFiles(Path.Combine(service.DataDirectory, "Updates"));
+        var afterCancel = Directory.GetFiles(Path.Join(service.DataDirectory, "Updates"));
         var status = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
         feed.ReleaseDownloads();
         var again = await DownloadAsync(updates, Ct);
@@ -145,7 +145,7 @@ public sealed class UpdateDownloadTests
         var service = scheduled.Host;
         var updates = await OfferedAsync(service);
         var older = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
-        var log = Path.Combine(service.DataDirectory, "Updates", "install-0.2.0.log");
+        var log = Path.Join(service.DataDirectory, "Updates", "install-0.2.0.log");
         await File.WriteAllTextAsync(log, "msiexec's log", Ct);
 
         feed.Publish(FakeRelease.Stable("0.3.0"));
@@ -155,9 +155,33 @@ public sealed class UpdateDownloadTests
 
         Assert.Equal(
             [log, newer],
-            Directory.GetFiles(Path.Combine(service.DataDirectory, "Updates")).Order(StringComparer.OrdinalIgnoreCase));
+            Directory.GetFiles(Path.Join(service.DataDirectory, "Updates")).Order(StringComparer.OrdinalIgnoreCase));
         Assert.False(File.Exists(older));
         Assert.Equal(newer, (await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct)).DownloadedPath);
+    }
+
+    [Fact]
+    public async Task A_file_that_no_longer_matches_its_checksum_is_not_reported_as_a_verified_download()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+        var updates = await OfferedAsync(service);
+        var path = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
+        var verified = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+
+        // Same name and size, other bytes: what a damaged disk or an administrator's mistake leaves.
+        var bytes = await File.ReadAllBytesAsync(path, Ct);
+        bytes[^1] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, bytes, Ct);
+        var changed = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+        await service.RestartAsync();
+        updates = new Contracts.Updates.UpdatesClient(service.CreateChannel());
+        var restarted = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+
+        Assert.Equal(path, verified.DownloadedPath);
+        Assert.Empty(changed.DownloadedPath);
+        Assert.Empty(restarted.DownloadedPath);
     }
 
     [Fact]

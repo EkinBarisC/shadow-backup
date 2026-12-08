@@ -101,14 +101,15 @@ password (or recovery key):
   every user's sign-in. Each user can turn that off for themselves in the app's Settings, without affecting anyone
   else.
 
-The service creates its state folder, `C:\ProgramData\ShadowBackup` (the database, index cache, stored keys, logs and
-downloaded updates), when it first starts, readable only by SYSTEM and Administrators. Each user's app keeps its
-settings and logs in `%LocalAppData%\ShadowBackup`.
+The service creates its state folder, `C:\ProgramData\ShadowBackup` (the database, index cache, stored keys and
+logs), when it first starts, readable only by SYSTEM and Administrators. Its `Updates` folder, where Update now keeps
+the downloaded MSI and the installer's log, is the exception: users may read it, but only SYSTEM and Administrators
+can change it. Each user's app keeps its settings and logs in `%LocalAppData%\ShadowBackup`.
 
 **Upgrade** (a newer MSI, Update now in the app, or `winget upgrade`): in place. Your plans, repositories, stored keys
 (plans keep running without asking for the password), run history, group membership, update-check setting and
-start-at-sign-in choice are kept. A backup running at that moment ends as Interrupted, and the next one reuses what it
-already stored. An older MSI refuses to install over a newer version; to go back, uninstall first (your data is kept).
+start-at-sign-in choice are kept. A backup running at that moment ends as Interrupted, and the next backup runs as
+usual. An older MSI refuses to install over a newer version; to go back, uninstall first (your data is kept).
 **Repair** (Settings → Apps) puts back missing program files and the service registration.
 
 **Uninstall** (Settings → Apps) removes the program folder, the service, the event source, the `PATH` entry, the

@@ -5,9 +5,9 @@
 #             the portable CLI zips under their release names
 #   assets    SHA256SUMS over the four, and the release notes and CHANGELOG.md (git-cliff)
 #   winget    the winget manifest of the release (both MSIs), checked with winget validate; submitted by hand
-#   attest    a build provenance attestation for every asset
-#   publish   in the "release" environment (the maintainer approves): the GitHub Release, verified, and a PR with the
-#             updated CHANGELOG.md
+#   publish   in the "release" environment (the maintainer approves): a build provenance attestation for every asset
+#             (only once approved, so a build never released has none), the GitHub Release, verified, and a PR with
+#             the updated CHANGELOG.md
 #
 # A dry run (a manual run, or a pull request that changes the release machinery) does everything up to the assets and
 # winget jobs with a made-up pre-release version and publishes nothing: no attestation, no release, no PR. CONTRIBUTING.md has the
@@ -25,6 +25,7 @@ on:
       - scripts/ci/New-WingetManifest.ps1
       - scripts/ci/New-ReleaseAssets.ps1
       - scripts/ci/Test-PortableCli.ps1
+      - Directory.Build.props
       - cliff.toml
   workflow_dispatch:
 
@@ -228,18 +229,15 @@ jobs:
             -OutputDirectory (Join-Path $env:RUNNER_TEMP winget)
           "folder=$folder" >> $env:GITHUB_OUTPUT
 
-      # The runner image may come without winget: then the Windows Package Manager's own module installs it.
+      # The runner image may come without winget: then the Windows Package Manager's own module, at the version
+      # Winget.psm1 pins, installs it (Install-WinGetIfMissing, tested in Winget.Tests.ps1).
       - name: winget validate
         shell: pwsh
         env:
           FOLDER: ${{ steps.manifest.outputs.folder }}
         run: |
-          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-            'winget is not on this runner; installing it with Microsoft.WinGet.Client (PowerShell Gallery).'
-            Install-PSResource -Name Microsoft.WinGet.Client -Version '[1.0,2.0)' -TrustRepository -Scope CurrentUser -Quiet
-            Import-Module Microsoft.WinGet.Client
-            Repair-WinGetPackageManager -AllUsers -Latest -Force
-          }
+          Import-Module ./scripts/ci/Winget.psm1
+          if (Install-WinGetIfMissing) { 'winget was not on this runner; Microsoft.WinGet.Client (PowerShell Gallery) installed it.' }
           winget --version
           winget validate --manifest $env:FOLDER --disable-interactivity
           if ($LASTEXITCODE) { "::error title=winget validate::The winget manifest is not valid (exit code $LASTEXITCODE)."; exit 1 }
@@ -260,69 +258,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  attest:
-    name: release (attest)
-    needs: [prepare, assets]
-    if: ${{ needs.prepare.outputs.dry-run == 'false' }}
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Download the assets
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: release-assets-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/release
-
-      - name: Download SHA256SUMS
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-metadata
-          path: ${{ runner.temp }}/metadata
-
-      # One attestation per asset; each verifies with gh attestation verify.
-      - name: Build provenance (x64 MSI)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/release/ShadowBackup-${{ needs.prepare.outputs.version }}-x64.msi
-
-      - name: Build provenance (ARM64 MSI)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/release/ShadowBackup-${{ needs.prepare.outputs.version }}-arm64.msi
-
-      - name: Build provenance (x64 CLI)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/release/shadow-backup-cli-${{ needs.prepare.outputs.version }}-win-x64.zip
-
-      - name: Build provenance (ARM64 CLI)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/release/shadow-backup-cli-${{ needs.prepare.outputs.version }}-win-arm64.zip
-
-      - name: Build provenance (SHA256SUMS)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/metadata/release/SHA256SUMS
-
   publish:
     name: release (publish)
     # A release whose winget manifest is not valid is not published.
-    needs: [prepare, assets, winget, attest]
+    needs: [prepare, assets, winget]
     if: ${{ needs.prepare.outputs.dry-run == 'false' }}
-    # The maintainer approves every release here (the environment's required reviewer, CONTRIBUTING.md).
+    # The maintainer approves every release here (the environment's required reviewer, CONTRIBUTING.md): nothing below,
+    # the attestations included, runs for a build that is not approved.
     environment:
       name: release
       url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }}
     permissions:
       contents: write
       pull-requests: write
-      attestations: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -350,6 +300,44 @@ jobs:
         with:
           name: release-metadata
           path: ${{ runner.temp }}/metadata
+
+      # The assets' names, from the one rule (Release.psm1, Directory.Build.props), for the attestations.
+      - name: Asset names
+        id: names
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/ci/Release.psm1
+          foreach ($kind in 'Msi', 'Cli') {
+            foreach ($architecture in 'x64', 'arm64') {
+              "$($kind.ToLowerInvariant())-$architecture=$(Get-ReleaseAssetName -Version $env:VERSION -Kind $kind -Architecture $architecture)" >> $env:GITHUB_OUTPUT
+            }
+          }
+
+      # One attestation per asset; each verifies with gh attestation verify.
+      - name: Build provenance (x64 MSI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.msi-x64 }}
+
+      - name: Build provenance (ARM64 MSI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.msi-arm64 }}
+
+      - name: Build provenance (x64 CLI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.cli-x64 }}
+
+      - name: Build provenance (ARM64 CLI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.cli-arm64 }}
+
+      - name: Build provenance (SHA256SUMS)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/metadata/release/SHA256SUMS
 
       # A draft first: it goes public only after its assets, downloaded back from GitHub, pass the checks.
       - name: Create the release (draft)

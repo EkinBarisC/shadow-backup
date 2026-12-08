@@ -75,11 +75,46 @@ jobs:
           leg: elevated
           required-classes: ShadowBackup.Tests.CrashConsistencyTests, Vss.Net.Tests.SnapshotSetTests
 
-      # The upgrade tests' "previous version": an MSI from the same source with a lower version, built first and kept
-      # aside (the next MSI build replaces the build's output).
+      # The upgrade tests' "previous version": the latest published release's MSI once there is one older than this
+      # build (Get-UpgradeBaseline), checked against its SHA256SUMS. Until then (or when it cannot be downloaded), an
+      # MSI from the same source with a lower version, built first and kept aside (the next MSI build replaces the
+      # build's output).
+      - name: Download the latest release's MSI
+        id: release-msi
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ matrix.arch }}
+          VERSION_PREFIX: ${{ inputs.version-prefix }}
+        run: |
+          Import-Module ./scripts/ci/Release.psm1
+          $building = if ($env:VERSION_PREFIX) { $env:VERSION_PREFIX } else { ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.VersionPrefix }
+          # No release yet: gh fails, which is not this step's failure.
+          $latest = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName 2>$null
+          $global:LASTEXITCODE = 0
+          $baseline = Get-UpgradeBaseline -LatestTag "$latest" -Building $building
+          if (-not $baseline) { "No published release older than ${building}: the upgrade tests start from 0.0.1, built from this source."; exit 0 }
+          $folder = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP release-msi)
+          $name = Get-ReleaseAssetName -Version $baseline.Version -Kind Msi -Architecture $env:PLATFORM
+          gh release download $baseline.Tag --repo $env:GITHUB_REPOSITORY --dir $folder --pattern $name --pattern SHA256SUMS
+          if ($LASTEXITCODE) {
+            "::warning title=Upgrade baseline::Could not download $name of $($baseline.Tag); the upgrade tests start from 0.0.1 instead."
+            $global:LASTEXITCODE = 0
+            exit 0
+          }
+          $msi = Join-Path $folder $name
+          $listed = (Get-Content (Join-Path $folder SHA256SUMS) | Where-Object { $_ -match "^([0-9a-f]{64}) [ *]$([regex]::Escape($name))$" } | Select-Object -First 1) -replace ' .*$', ''
+          if ($listed -ne (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            "::error title=Upgrade baseline::$name of $($baseline.Tag) does not match its SHA256SUMS."
+            exit 1
+          }
+          "msi=$msi" >> $env:GITHUB_OUTPUT
+          "Upgrade tests start from $name ($($baseline.Tag))." >> $env:GITHUB_STEP_SUMMARY
+
       - name: Build the older MSI
         id: older-msi
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.release-msi.outputs.msi == '' }}
         uses: ./.github/actions/msi
         with:
           platform: ${{ matrix.arch }}
@@ -129,7 +164,7 @@ jobs:
         shell: pwsh
         env:
           SHADOWBACKUP_INSTALLER_TESTS_MSI: ${{ steps.msi.outputs.msi }}
-          SHADOWBACKUP_INSTALLER_TESTS_OLDER_MSI: ${{ steps.older.outputs.msi }}
+          SHADOWBACKUP_INSTALLER_TESTS_OLDER_MSI: ${{ steps.release-msi.outputs.msi || steps.older.outputs.msi }}
           SHADOWBACKUP_INSTALLER_TESTS_LOGS: ${{ runner.temp }}/installer-logs
         run: |
           $results = Join-Path $env:RUNNER_TEMP InstallerTestResults
@@ -139,14 +174,28 @@ jobs:
           & ./scripts/ci/Assert-TestLeg.ps1 -ResultsDirectory $results -Leg elevated -RequiredClass `
             ShadowBackup.Installer.Tests.InstallTests, ShadowBackup.Installer.Tests.UninstallTests, ShadowBackup.Installer.Tests.CoexistenceTests, `
             ShadowBackup.Installer.Tests.UpgradeTests, ShadowBackup.Installer.Tests.RepairTests, ShadowBackup.Installer.Tests.UpdateCheckPropertyTests
-          if ($failed) { "::error title=Installer tests::An installer test failed (msiexec logs are in the installer-logs artifact)."; exit $failed }
+          if ($failed) { "::error title=Installer tests::An installer test failed (results, msiexec's and the service's logs are in the installer-logs artifact)."; exit $failed }
 
-      - name: Upload the MSI logs
+      # The installed service's own logs, and msiexec's logs of an "Update now", from the state folder (an uninstall
+      # keeps it), beside the tests' msiexec logs.
+      - name: Collect the installed service's logs
+        if: ${{ failure() && steps.msi.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:ProgramData ShadowBackup
+          $target = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP installer-logs/service)
+          if (Test-Path (Join-Path $state logs)) { Copy-Item (Join-Path $state logs/*) $target -Recurse -Force }
+          if (Test-Path (Join-Path $state Updates)) { Copy-Item (Join-Path $state Updates/*.log) $target -Force }
+          Get-ChildItem $target -Recurse -File | ForEach-Object Name
+
+      - name: Upload the installer test results and logs
         if: ${{ failure() && steps.msi.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-logs-${{ matrix.arch }}
-          path: ${{ runner.temp }}/installer-logs
+          path: |
+            ${{ runner.temp }}/installer-logs
+            ${{ runner.temp }}/InstallerTestResults
           if-no-files-found: ignore
 
       - name: Upload the release assets

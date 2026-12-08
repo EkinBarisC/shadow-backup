@@ -32,17 +32,18 @@ public sealed class TrayTests : IDisposable
         File.WriteAllText(Path.Combine(source, "held.txt"), "held");
         var run = service.Cli().RunAsync("plan", "run", "Docs");
         await gate.Reached;
-        await app.UntilAsync(() => app.TrayIcon.Current is { RunInProgress: true }, "the tray shows the run");
-        var running = app.TrayIcon.Current!;
+        // Each state is taken as the condition saw it: the tray moves on (a plan's backup is followed by its prune).
+        TrayState? running = null;
+        await app.UntilAsync(() => (running = app.TrayIcon.Current) is { RunInProgress: true }, "the tray shows the run");
         gate.Release();
         Assert.Equal(ExitCode.Success, (await run).ExitCode);
-        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Protected, RunInProgress: false }, "the tray shows the plan is protected");
-        var after = app.TrayIcon.Current!;
+        TrayState? after = null;
+        await app.UntilAsync(() => (after = app.TrayIcon.Current) is { Status: TrayStatus.Protected, RunInProgress: false }, "the tray shows the plan is protected");
 
         Assert.Equal("Shadow Backup: Not protected", before.ToolTip);
         Assert.Contains(before.Menu, item => item.Text == "Last backup: never" && item.Invoke is null);
-        Assert.Equal("Shadow Backup: Backing up Docs", running.ToolTip);
-        Assert.Equal("Shadow Backup: You're protected", after.ToolTip);
+        Assert.Equal("Shadow Backup: Backing up Docs", running!.ToolTip);
+        Assert.Equal("Shadow Backup: You're protected", after!.ToolTip);
         Assert.Contains(after.Menu, item => item.Text.StartsWith("Last backup: Docs, Succeeded, ", StringComparison.Ordinal) && item.Invoke is null);
 
         await service.StopAsync();

@@ -151,12 +151,17 @@ A release is a `vX.Y.Z` tag on a commit of `main` (ADR 0017). Pushing the tag st
    architecture with the release's MSI URL, its SHA-256 and its `ProductCode` (each MSI build has its own),
    `InstallerType: wix`, `Scope: machine`, `UpgradeBehavior: install`, `ElevationRequirement: elevatesSelf`, MIT
    license, the privacy statement ([PRIVACY.md](PRIVACY.md)) and the release notes URL. It checks it with `winget validate` and uploads it as the `winget-manifest`
-   artifact. Submitting it to `microsoft/winget-pkgs` is a manual step of the checklist below.
-5. **attest** makes a build provenance attestation for each of the five files.
-6. **publish** waits for the maintainer's approval in the `release` environment. It then creates the GitHub Release
-   as a draft (a pre-release when the tag has a pre-release suffix), downloads its assets back and re-verifies
-   `SHA256SUMS` and the x64 MSI's attestation (`gh attestation verify`), publishes it, and opens a pull request
-   updating `CHANGELOG.md`.
+   artifact. Submitting it to `microsoft/winget-pkgs` is a manual step of the checklist below. A runner without
+   winget gets it from the Windows Package Manager's own module, `Microsoft.WinGet.Client`, at the one version
+   `Winget.psm1` pins (`Install-WinGetIfMissing`).
+5. **publish** waits for the maintainer's approval in the `release` environment. Only then does it make a build
+   provenance attestation for each of the five files (a build that is never approved has none), create the GitHub
+   Release as a draft (a pre-release when the tag has a pre-release suffix), download its assets back and re-verify
+   `SHA256SUMS` and the x64 MSI's attestation (`gh attestation verify`), publish it, and open a pull request updating
+   `CHANGELOG.md`.
+
+The MSIs' name is one rule, `ReleaseMsiName` in [Directory.Build.props](Directory.Build.props): the release names its
+MSIs by it, the winget manifest links to them by it, and the service's update check offers the MSI it names.
 
 ### One-time setup (maintainer)
 

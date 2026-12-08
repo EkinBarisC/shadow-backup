@@ -59,10 +59,11 @@ internal static unsafe partial class RestartManager
                 {
                     s_ending?.Invoke();
                 }
-#pragma warning disable CA1031 // An exception must not cross into Windows.
-                catch (Exception)
+#pragma warning disable CA1031 // An exception must not cross into Windows (it would end the process at once).
+                catch (Exception ex)
 #pragma warning restore CA1031
                 {
+                    System.Diagnostics.Trace.TraceError($"Ending the app at sign-out failed: {ex}");
                 }
 
                 return 0;

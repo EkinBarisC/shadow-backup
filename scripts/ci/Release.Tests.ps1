@@ -152,3 +152,25 @@ Describe 'Get-ReleaseRefusal' {
         Get-ReleaseRefusal -Tag 'v1.0.0' -Commit $onMain -MainRef nowhere -Repository $repository | Should -Match 'not on nowhere'
     }
 }
+
+Describe 'Get-UpgradeBaseline' {
+    It 'takes the latest release when it is older than the version being built' {
+        $baseline = Get-UpgradeBaseline -LatestTag 'v1.0.0' -Building '1.1.0'
+        $baseline.Tag | Should -BeExactly 'v1.0.0'
+        $baseline.Version | Should -BeExactly '1.0.0'
+    }
+
+    It 'takes none when <Case>' -ForEach @(
+        @{ Case = 'the repository has no release yet'; Latest = ''; Building = '1.0.0' }
+        @{ Case = 'the latest release is the version being built'; Latest = 'v1.1.0'; Building = '1.1.0' }
+        @{ Case = 'the latest release is newer than the version being built'; Latest = 'v2.0.0'; Building = '1.1.0' }
+        @{ Case = 'the latest release is a pre-release'; Latest = 'v1.0.0-rc.1'; Building = '1.1.0' }
+        @{ Case = 'the latest tag is not a release tag'; Latest = 'nightly'; Building = '1.1.0' }
+    ) {
+        Get-UpgradeBaseline -LatestTag $Latest -Building $Building | Should -BeNullOrEmpty
+    }
+
+    It 'compares versions as numbers, not as text' {
+        (Get-UpgradeBaseline -LatestTag 'v1.9.0' -Building '1.10.0').Version | Should -BeExactly '1.9.0'
+    }
+}

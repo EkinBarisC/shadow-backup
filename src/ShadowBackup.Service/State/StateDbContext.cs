@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
+using ShadowBackup.Service.Updates;
+
 namespace ShadowBackup.Service.State;
 
 /// <summary>
@@ -107,6 +109,9 @@ internal sealed class StateDbContext(DbContextOptions<StateDbContext> options) :
         update.Property(u => u.Id).ValueGeneratedNever();
         update.Property(u => u.LastCheckedAt).HasConversion(new DateTimeOffsetToBinaryConverter());
         update.Property(u => u.AvailablePublishedAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+        update.Ignore(u => u.Failure);
+        update.Ignore(u => u.Offer);
+        update.Ignore(u => u.Announced);
     }
 }
 
@@ -512,11 +517,9 @@ internal sealed class MaintenanceScheduleRecord
 /// One of the service's PC-wide settings, changed by administrators (ADR 0008): a value by key. A key without a row has
 /// its default.
 /// </summary>
+/// <remarks>The yes/no settings are <see cref="SettingFlag"/>s.</remarks>
 internal sealed class SettingRecord
 {
-    /// <summary>Whether the service checks for updates (ADR 0017): "true" or "false"; on by default.</summary>
-    public const string UpdateCheckEnabled = "update_check_enabled";
-
     public required string Key { get; set; }
 
     public required string Value { get; set; }
@@ -565,4 +568,58 @@ internal sealed class UpdateCheckRecord
 
     /// <summary>The newest version clients were told is available (the feed's update_available event), so each is told once.</summary>
     public string? AnnouncedVersion { get; set; }
+
+    /// <summary>
+    /// Why the last check failed (<see cref="LastError"/>, <see cref="LastErrorCode"/> and <see cref="LastErrorArgs"/>
+    /// together); <see langword="null"/> when it succeeded.
+    /// </summary>
+    public UpdateCheckFailure? Failure
+    {
+        get => LastError is { } error ? new UpdateCheckFailure(error, LastErrorCode ?? string.Empty, LastErrorArgs ?? []) : null;
+        set => (LastError, LastErrorCode, LastErrorArgs) = (value?.Error, value?.Code, value is null ? null : [.. value.Args]);
+    }
+
+    /// <summary>
+    /// The release on offer (the Available and Asset columns together); <see langword="null"/> for none. It stays until
+    /// the running version reaches it.
+    /// </summary>
+    public ReleaseOffer? Offer
+    {
+        get => SemanticVersion.TryParse(AvailableVersion, out var version)
+            && AssetName is { } name && AssetSize is { } size && AssetSha256 is { } sha256
+            && Uri.TryCreate(AssetUrl, UriKind.Absolute, out var url)
+            ? new ReleaseOffer(version, AvailablePublishedAt, Uri.TryCreate(ReleaseNotesUrl, UriKind.Absolute, out var notes) ? notes : null, name, size, url, sha256)
+            : null;
+        set
+        {
+            AvailableVersion = value?.Version.ToString();
+            AvailablePublishedAt = value?.PublishedAt;
+            ReleaseNotesUrl = value?.ReleaseNotesUrl?.ToString();
+            AssetName = value?.AssetName;
+            AssetSize = value?.AssetSize;
+            AssetUrl = value?.AssetUrl.ToString();
+            AssetSha256 = value?.AssetSha256;
+        }
+    }
+
+    /// <summary><see cref="AnnouncedVersion"/> as a version; <see langword="null"/> before the first is told.</summary>
+    public SemanticVersion? Announced
+    {
+        get => SemanticVersion.TryParse(AnnouncedVersion, out var version) ? version : null;
+        set => AnnouncedVersion = value?.ToString();
+    }
 }
+
+/// <summary>Why an update check failed: in English, its stable code (Contracts.ServiceMessageCodes) and the values it names.</summary>
+internal sealed record UpdateCheckFailure(string Error, string Code, IReadOnlyList<string> Args);
+
+/// <summary>A release on offer: its version, when it was published, its page, and its MSI for the service's architecture.</summary>
+/// <param name="Version">Its version.</param>
+/// <param name="PublishedAt">When it was published.</param>
+/// <param name="ReleaseNotesUrl">Its page, with its release notes.</param>
+/// <param name="AssetName">Its MSI's name.</param>
+/// <param name="AssetSize">The MSI's size in bytes.</param>
+/// <param name="AssetUrl">Where the MSI is downloaded from.</param>
+/// <param name="AssetSha256">The MSI's SHA-256 from the release's <c>SHA256SUMS</c>, in lowercase hex: what a download must match.</param>
+internal sealed record ReleaseOffer(
+    SemanticVersion Version, DateTimeOffset? PublishedAt, Uri? ReleaseNotesUrl, string AssetName, long AssetSize, Uri AssetUrl, string AssetSha256);

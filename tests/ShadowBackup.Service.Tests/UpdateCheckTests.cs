@@ -106,7 +106,7 @@ public sealed class UpdateCheckTests
         await using var feed = await FakeGitHubReleases.StartAsync();
         var release = FakeRelease.Stable("1.0.0", "x64", "arm64");
         feed.Publish(release);
-        await using var service = await StartAsync(feed, new RunningRelease(new SemanticVersion(0, 9, 0, string.Empty), architecture));
+        await using var service = await StartAsync(feed, new RunningRelease(new SemanticVersion(0, 9, 0, string.Empty), Of(architecture)));
 
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
         var available = (await StatusAsync(service)).Available;
@@ -250,7 +250,7 @@ public sealed class UpdateCheckTests
         await service.Host.StopAsync();
         await using (var db = StateDatabase.Open(service.Host.DataDirectory))
         {
-            db.Settings.Add(new SettingRecord { Key = SettingRecord.UpdateCheckEnabled, Value = "false" });
+            SettingFlag.UpdateCheckEnabled.Set(db, false);
             await db.SaveChangesAsync(Ct);
         }
 
@@ -291,6 +291,40 @@ public sealed class UpdateCheckTests
         Assert.False(told.UpdateStatusChanged.Enabled);
         Assert.Equal(requests, feed.Requests.Count);
         Assert.True(on.Enabled);
+    }
+
+    [Fact]
+    public async Task Turning_checking_off_during_a_check_ends_it_and_keeps_nothing_of_it()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await StartAsync(feed);
+        using var events = EventFeed.Watch(service.Host.CreateChannel());
+        await events.NextAsync();
+        var updates = new Contracts.Updates.UpdatesClient(service.Host.CreateChannel());
+        feed.HoldLatestRelease();
+        var checking = updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct).ResponseAsync;
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+        {
+            while (feed.LatestReleaseRequests == 0)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+
+        // The switch as Updates.SetEnabled turns it (an administrator's call; authorization is tested on its own).
+        var off = await service.Host.Services.GetRequiredService<UpdateChecker>().SetEnabledAsync(false, Ct);
+        var ended = await checking.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        feed.AnswerLatestRelease();
+        var status = await StatusAsync(service);
+
+        Assert.False(off.Enabled);
+        Assert.False(ended.Enabled);
+        Assert.False(ended.Checking);
+        Assert.False(status.Enabled);
+        Assert.Null(status.LastCheckedAt);
+        Assert.Null(status.Available);
+        Assert.DoesNotContain(events.Received, e => e.EventCase == ServiceEvent.EventOneofCase.UpdateAvailable);
     }
 
     [Fact]
@@ -337,7 +371,7 @@ public sealed class UpdateCheckTests
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
         feed.Publish(FakeRelease.Stable("0.2.0"));
-        var running = new RunningRelease(new SemanticVersion(0, 1, 0, string.Empty), Architecture);
+        var running = new RunningRelease(new SemanticVersion(0, 1, 0, string.Empty), Of(Architecture));
         await using var service = await ServiceTestHost.StartAsync(services => services.AddSingleton(_ => running), feed.Setting);
         var before = await new Contracts.Updates.UpdatesClient(service.CreateChannel()).CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
 
@@ -393,7 +427,7 @@ public sealed class UpdateCheckTests
             // An administrator turns it on again: the next start keeps their choice.
             await using (var db = StateDatabase.Open(service.DataDirectory))
             {
-                (await db.Settings.FindAsync([SettingRecord.UpdateCheckEnabled], Ct))!.Value = "true";
+                SettingFlag.UpdateCheckEnabled.Set(db, true);
                 await db.SaveChangesAsync(Ct);
             }
 
@@ -423,6 +457,9 @@ public sealed class UpdateCheckTests
                 }
             },
             feed.Setting);
+
+    /// <summary>The architecture an MSI's name gives (<c>x64</c>, <c>arm64</c>).</summary>
+    private static ReleaseArchitecture Of(string architecture) => architecture == "arm64" ? ReleaseArchitecture.Arm64 : ReleaseArchitecture.X64;
 
     /// <summary>Does <paramref name="act"/> and waits until the update check it starts has ended.</summary>
     private static async Task CheckedAsync(ScheduledService service, Func<Task> act)

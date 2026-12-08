@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace ShadowBackup.Service.Updates;
@@ -11,8 +12,15 @@ internal sealed record SemanticVersion(int Major, int Minor, int Patch, string P
     /// <summary>Whether it is a stable release (no pre-release suffix).</summary>
     public bool IsStable => PreRelease.Length == 0;
 
-    /// <summary><paramref name="text"/> as a version ("v1.2.3" is accepted, as release tags are written); <see langword="null"/> when it is none.</summary>
-    public static SemanticVersion? TryParse(string? text)
+    /// <summary>Reads <paramref name="text"/> as a version ("v1.2.3" is accepted, as release tags are written).</summary>
+    /// <returns>Whether it is one.</returns>
+    public static bool TryParse(string? text, [NotNullWhen(true)] out SemanticVersion? version)
+    {
+        version = Parse(text);
+        return version is not null;
+    }
+
+    private static SemanticVersion? Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {

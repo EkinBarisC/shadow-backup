@@ -6,6 +6,9 @@
 
 Set-StrictMode -Version Latest
 
+# The release's asset names (Get-ReleaseAssetName): one rule for the MSIs the release uploads and the manifest's URLs.
+Import-Module (Join-Path $PSScriptRoot 'Release.psm1')
+
 $script:PackageIdentifier = 'EkinBarisC.ShadowBackup'
 $script:Repository = 'https://github.com/EkinBarisC/shadow-backup'
 $script:ManifestVersion = '1.10.0'
@@ -14,6 +17,9 @@ $script:Locale = 'en-US'
 $script:Publisher = 'Ekin Barış Çakır'
 # In the installer manifest's order; the release builds exactly these (Release.psm1).
 $script:Architectures = @('x64', 'arm64')
+# The Windows Package Manager's own module, which installs winget on a runner that lacks it (Install-WinGetIfMissing):
+# exactly this version from the PowerShell Gallery, which installs the winget of the same version.
+$script:WinGetClientVersion = '1.29.380'
 $script:GuidPattern = '^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$'
 
 function Write-ManifestFile([string] $Path, [string] $Type, [string[]] $Lines) {
@@ -68,7 +74,7 @@ function New-WingetManifest {
     $installers = foreach ($architecture in $script:Architectures) {
         $msi = $Installer | Where-Object { $_.Architecture -eq $architecture }
         "- Architecture: $architecture"
-        "  InstallerUrl: $release/download/$Tag/ShadowBackup-$Version-$architecture.msi"
+        "  InstallerUrl: $release/download/$Tag/$(Get-ReleaseAssetName -Version $Version -Kind Msi -Architecture $architecture)"
         "  InstallerSha256: $($msi.Sha256.ToUpperInvariant())"
         "  ProductCode: '$($msi.ProductCode.ToUpperInvariant())'"
         '  AppsAndFeaturesEntries:'
@@ -148,4 +154,29 @@ function Get-MsiProperty {
     $value
 }
 
-Export-ModuleMember -Function New-WingetManifest, Get-MsiProperty
+function Test-WinGet {
+    # Whether winget is on this machine's PATH.
+    [bool] (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)
+}
+
+function Install-WinGetIfMissing {
+    <#
+    .SYNOPSIS
+        Makes sure winget is on this machine (for winget validate); returns whether it had to install it.
+    .DESCRIPTION
+        A runner image may come without winget. Then the Windows Package Manager's own module, Microsoft.WinGet.Client,
+        is installed at exactly the pinned version from the PowerShell Gallery, and installs the winget of that version
+        (Repair-WinGetPackageManager without -Latest). Needs an elevated session.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    if (Test-WinGet) { return $false }
+    Install-PSResource -Name Microsoft.WinGet.Client -Version "[$script:WinGetClientVersion]" -Repository PSGallery -TrustRepository -Scope CurrentUser -Quiet
+    Import-Module Microsoft.WinGet.Client -RequiredVersion $script:WinGetClientVersion
+    Repair-WinGetPackageManager -AllUsers -Force
+    $true
+}
+
+Export-ModuleMember -Function New-WingetManifest, Get-MsiProperty, Install-WinGetIfMissing

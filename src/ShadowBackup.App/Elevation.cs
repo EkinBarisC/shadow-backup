@@ -52,7 +52,7 @@ internal sealed class ElevatedInstallerLauncher : IInstallerLauncher
 
     public bool StartElevated(string msiPath, string logPath)
     {
-        var msiexec = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");
+        var msiexec = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");
         try
         {
             using var installer = Process.Start(new ProcessStartInfo(msiexec, $"/i \"{msiPath}\" /l*v \"{logPath}\"") { UseShellExecute = true, Verb = "runas" });
@@ -92,7 +92,7 @@ internal sealed class NotepadPrinter : IPrinter
     public async Task<bool> PrintAsync(string title, string text)
     {
         var folder = Directory.CreateTempSubdirectory("ShadowBackup-print-");
-        var file = Path.Combine(folder.FullName, string.Concat(title.Split(Path.GetInvalidFileNameChars())));
+        var file = Path.Join(folder.FullName, string.Concat(title.Split(Path.GetInvalidFileNameChars())));
         try
         {
             await File.WriteAllTextAsync(file, text).ConfigureAwait(true);

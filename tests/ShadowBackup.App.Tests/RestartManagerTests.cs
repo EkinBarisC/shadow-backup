@@ -61,8 +61,10 @@ public sealed partial class RestartManagerTests
 
             foreach (var process in Running(exe))
             {
-                process.Kill();
-                process.Dispose();
+                using (process)
+                {
+                    process.Kill();
+                }
             }
         }
     }
@@ -85,7 +87,8 @@ public sealed partial class RestartManagerTests
     private static string CommandLine(Process process)
     {
         var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, RedirectStandardOutput = true };
-        foreach (var argument in (string[])["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", $"(Get-CimInstance Win32_Process -Filter 'ProcessId = {process.Id}').CommandLine"])
+        string[] arguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", $"(Get-CimInstance Win32_Process -Filter 'ProcessId = {process.Id}').CommandLine"];
+        foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }

@@ -39,9 +39,9 @@ public sealed class UpdateNowTests : IDisposable
         feed.HoldDownloadsAfter(MsiSize * 3 / 4);
 
         var updating = Task.CompletedTask;
-        await app.OnUi(() => { updating = app.Settings.UpdateNowCommand.ExecuteAsync(null); });
-        await app.UntilAsync(() => app.Settings.DownloadPercent > 0, "the download shows its progress");
-        var downloading = await app.OnUi(() => (app.Settings.IsDownloading, app.Settings.DownloadPercent, app.Settings.DownloadProgressText, app.Settings.UpdateNowCommand.CanExecute(null)));
+        await app.OnUi(() => { updating = app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null); });
+        await app.UntilAsync(() => app.Settings.Updates.DownloadPercent > 0, "the download shows its progress");
+        var downloading = await app.OnUi(() => (app.Settings.Updates.IsDownloading, app.Settings.Updates.DownloadPercent, app.Settings.Updates.DownloadProgressText, app.Settings.Updates.UpdateNowCommand.CanExecute(null)));
         feed.ReleaseDownloads();
         await updating;
 
@@ -51,16 +51,16 @@ public sealed class UpdateNowTests : IDisposable
         Assert.False(downloading.Item4, "Update now runs once at a time.");
         var verified = (await new Updates.UpdatesClient(service.CreateChannel()).GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct)).DownloadedPath;
         var (msi, log) = Assert.Single(app.InstallerLauncher.Asked);
-        Assert.Equal(Path.Combine(service.DataDirectory, "Updates", Msi), verified);
+        Assert.Equal(Path.Join(service.DataDirectory, "Updates", Msi), verified);
         Assert.Equal(verified, msi);
         Assert.Equal(Path.GetDirectoryName(verified), Path.GetDirectoryName(log));
         Assert.Matches(@"^install-0\.2\.0-\d{8}-\d{6}\.log$", Path.GetFileName(log));
         Assert.Empty(app.Confirmations.Asked);
-        Assert.False(await app.OnUi(() => app.Settings.IsDownloading));
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowError));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowError));
         Assert.Equal(
             "Installing version 0.2.0. Shadow Backup closes and starts again when the update is done.",
-            await app.OnUi(() => app.Settings.UpdateNowStatus));
+            await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class UpdateNowTests : IDisposable
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         var source = Directory.CreateDirectory(_temp.Combine("Documents")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(source, "held.txt"), "held", Ct);
+        await File.WriteAllTextAsync(Path.Join(source, "held.txt"), "held", Ct);
         await using var app = await TestApp.StartAsync(service);
         await OfferedAsync(app);
         var backup = service.Cli().RunAsync("backup", source, "--repo", "laptop");
@@ -80,7 +80,7 @@ public sealed class UpdateNowTests : IDisposable
         await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 1, "the app sees the run");
         app.Confirmations.Answer = false;
 
-        await app.OnUi(() => app.Settings.UpdateNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
         gate.Release();
         await backup;
 
@@ -91,7 +91,7 @@ public sealed class UpdateNowTests : IDisposable
             text);
         Assert.Equal(0, feed.MsiRequests);
         Assert.Empty(app.InstallerLauncher.Asked);
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowStatus));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
     }
 
     [Fact]
@@ -105,16 +105,16 @@ public sealed class UpdateNowTests : IDisposable
         feed.HoldDownloadsAfter(MsiSize / 2);
 
         var updating = Task.CompletedTask;
-        await app.OnUi(() => { updating = app.Settings.UpdateNowCommand.ExecuteAsync(null); });
-        await app.UntilAsync(() => app.Settings.DownloadPercent > 0, "the download shows its progress");
-        await app.OnUi(() => app.Settings.CancelUpdateCommand.Execute(null));
+        await app.OnUi(() => { updating = app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null); });
+        await app.UntilAsync(() => app.Settings.Updates.DownloadPercent > 0, "the download shows its progress");
+        await app.OnUi(() => app.Settings.Updates.CancelUpdateCommand.Execute(null));
         await updating;
 
-        Assert.False(await app.OnUi(() => app.Settings.IsDownloading));
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowError));
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowStatus));
-        Assert.True(await app.OnUi(() => app.Settings.HasAvailableUpdate));
-        Assert.True(await app.OnUi(() => app.Settings.UpdateNowCommand.CanExecute(null)));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowError));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.HasAvailableUpdate));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.CanExecute(null)));
         Assert.Empty(app.InstallerLauncher.Asked);
     }
 
@@ -128,14 +128,14 @@ public sealed class UpdateNowTests : IDisposable
         await OfferedAsync(app);
         app.InstallerLauncher.DeclineUac = true;
 
-        await app.OnUi(() => app.Settings.UpdateNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
 
         Assert.Single(app.InstallerLauncher.Asked);
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowStatus));
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowError));
-        Assert.False(await app.OnUi(() => app.Settings.IsDownloading));
-        Assert.True(await app.OnUi(() => app.Settings.HasAvailableUpdate));
-        Assert.True(await app.OnUi(() => app.Settings.UpdateNowCommand.CanExecute(null)));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowError));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.HasAvailableUpdate));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.CanExecute(null)));
     }
 
     [Fact]
@@ -147,14 +147,14 @@ public sealed class UpdateNowTests : IDisposable
         await using var app = await TestApp.StartAsync(service);
         await OfferedAsync(app);
 
-        await app.OnUi(() => app.Settings.UpdateNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
 
         Assert.Equal(
             $"The downloaded {Msi} does not match the checksum its release publishes, so it was deleted. Nothing was installed.",
-            await app.OnUi(() => app.Settings.UpdateNowError));
+            await app.OnUi(() => app.Settings.Updates.UpdateNowError));
         Assert.Empty(app.InstallerLauncher.Asked);
-        Assert.False(await app.OnUi(() => app.Settings.IsDownloading));
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateNowStatus));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
     }
 
     /// <summary>Version 0.2.0 with an MSI of <see cref="MsiSize"/> bytes for this architecture.</summary>
@@ -164,7 +164,7 @@ public sealed class UpdateNowTests : IDisposable
     private static async Task OfferedAsync(TestApp app)
     {
         await app.UntilStateAsync(ServiceConnectionState.Connected);
-        await app.OnUi(() => app.Settings.CheckNowCommand.ExecuteAsync(null));
-        await app.UntilAsync(() => app.Settings.HasAvailableUpdate && app.Settings.UpdateNowCommand.CanExecute(null), "Settings offers the update");
+        await app.OnUi(() => app.Settings.Updates.CheckNowCommand.ExecuteAsync(null));
+        await app.UntilAsync(() => app.Settings.Updates.HasAvailableUpdate && app.Settings.Updates.UpdateNowCommand.CanExecute(null), "Settings offers the update");
     }
 }

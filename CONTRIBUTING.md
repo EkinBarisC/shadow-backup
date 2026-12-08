@@ -150,7 +150,7 @@ A release is a `vX.Y.Z` tag on a commit of `main` (ADR 0017). Pushing the tag st
    release ([scripts/ci/Winget.psm1](scripts/ci/Winget.psm1)): package `EkinBarisC.ShadowBackup`, one installer per
    architecture with the release's MSI URL, its SHA-256 and its `ProductCode` (each MSI build has its own),
    `InstallerType: wix`, `Scope: machine`, `UpgradeBehavior: install`, `ElevationRequirement: elevatesSelf`, MIT
-   license and the release notes URL. It checks it with `winget validate` and uploads it as the `winget-manifest`
+   license, the privacy statement ([PRIVACY.md](PRIVACY.md)) and the release notes URL. It checks it with `winget validate` and uploads it as the `winget-manifest`
    artifact. Submitting it to `microsoft/winget-pkgs` is a manual step of the checklist below.
 5. **attest** makes a build provenance attestation for each of the five files.
 6. **publish** waits for the maintainer's approval in the `release` environment. It then creates the GitHub Release
@@ -168,6 +168,8 @@ These are repository settings, not files, so the maintainer makes them:
   needs no secrets.
 - **Settings, Actions, General, Workflow permissions:** tick **Allow GitHub Actions to create and approve pull
   requests**, or the publish job cannot open the `CHANGELOG.md` pull request.
+- **Settings, Code security, Private vulnerability reporting:** enable it, so the reporting link in
+  [SECURITY.md](SECURITY.md) works.
 - Recommended: a **tag ruleset** (Settings, Rules, Rulesets, New tag ruleset) targeting `v*` that restricts creation,
   update and deletion to the maintainer, so a release tag can be neither made by someone else nor moved.
 

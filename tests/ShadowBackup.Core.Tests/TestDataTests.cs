@@ -23,24 +23,24 @@ public sealed class TestDataTests
         var fileTime = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
 
         // Well past one clock tick (15.6 ms at most), so the folder's modified time moves away from the indexed copy.
-        Directory.CreateDirectory(Path.Combine(stale, "folder"));
+        Directory.CreateDirectory(Path.Join(stale, "folder"));
         Thread.Sleep(50);
-        File.WriteAllBytes(Path.Combine(stale, "folder", "file"), [1]);
-        SetTimes(new FileInfo(Path.Combine(stale, "folder", "file")), fileTime, fileTime);
+        File.WriteAllBytes(Path.Join(stale, "folder", "file"), [1]);
+        SetTimes(new FileInfo(Path.Join(stale, "folder", "file")), fileTime, fileTime);
 
         // Read without touching the folder itself, which would refresh the index entry and hide the problem.
         var indexed = new DirectoryInfo(stale).EnumerateDirectories("folder").Single();
 
-        Directory.CreateDirectory(Path.Combine(fresh, "folder"));
-        File.WriteAllBytes(Path.Combine(fresh, "folder", "file"), [1]);
-        SetTimes(new FileInfo(Path.Combine(fresh, "folder", "file")), fileTime, fileTime);
-        SetTimes(new DirectoryInfo(Path.Combine(fresh, "folder")), indexed.CreationTimeUtc, indexed.LastWriteTimeUtc);
+        Directory.CreateDirectory(Path.Join(fresh, "folder"));
+        File.WriteAllBytes(Path.Join(fresh, "folder", "file"), [1]);
+        SetTimes(new FileInfo(Path.Join(fresh, "folder", "file")), fileTime, fileTime);
+        SetTimes(new DirectoryInfo(Path.Join(fresh, "folder")), indexed.CreationTimeUtc, indexed.LastWriteTimeUtc);
         SetTimes(new DirectoryInfo(fresh), new DirectoryInfo(stale).CreationTimeUtc, new DirectoryInfo(stale).LastWriteTimeUtc);
 
         Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => TestData.AssertSameMetadata(stale, fresh));
 
-        new DirectoryInfo(Path.Combine(fresh, "folder")).LastWriteTimeUtc =
-            new DirectoryInfo(Path.Combine(stale, "folder")).LastWriteTimeUtc;
+        new DirectoryInfo(Path.Join(fresh, "folder")).LastWriteTimeUtc =
+            new DirectoryInfo(Path.Join(stale, "folder")).LastWriteTimeUtc;
         TestData.AssertSameMetadata(stale, fresh);
     }
 

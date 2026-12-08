@@ -51,41 +51,41 @@
                 </Grid.RowDefinitions>
 
                 <TextBlock x:Uid="SettingsInstalledVersionLabel" Grid.Row="0" Grid.Column="0" />
-                <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.InstalledVersion, Mode=OneWay}" />
+                <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Updates.InstalledVersion, Mode=OneWay}" />
 
                 <TextBlock x:Uid="SettingsLastCheckLabel" Grid.Row="1" Grid.Column="0" />
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.LastCheck, Mode=OneWay}" />
-                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateError, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasUpdateError, Mode=OneWay}" />
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.LastCheck, Mode=OneWay}" />
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateError, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasUpdateError, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
             <InfoBar
                 IsClosable="False"
                 Severity="Informational"
                 local:Live.Region="Polite"
-                IsOpen="{x:Bind ViewModel.HasAvailableUpdate, Mode=OneWay}"
-                Title="{x:Bind ViewModel.AvailableUpdate, Mode=OneWay}">
+                IsOpen="{x:Bind ViewModel.Updates.HasAvailableUpdate, Mode=OneWay}"
+                Title="{x:Bind ViewModel.Updates.AvailableUpdate, Mode=OneWay}">
                 <InfoBar.ActionButton>
-                    <HyperlinkButton x:Uid="SettingsReleaseNotesLink" NavigateUri="{x:Bind ViewModel.ReleaseNotesUrl, Mode=OneWay}" />
+                    <HyperlinkButton x:Uid="SettingsReleaseNotesLink" NavigateUri="{x:Bind ViewModel.Updates.ReleaseNotesUrl, Mode=OneWay}" />
                 </InfoBar.ActionButton>
             </InfoBar>
-            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.HasAvailableUpdate, Mode=OneWay}">
-                <Button x:Uid="UpdateNowButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.UpdateNowCommand}" />
-                <Button x:Uid="CancelUpdateButton" Command="{x:Bind ViewModel.CancelUpdateCommand}" Visibility="{x:Bind ViewModel.IsDownloading, Mode=OneWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.Updates.HasAvailableUpdate, Mode=OneWay}">
+                <Button x:Uid="UpdateNowButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.Updates.UpdateNowCommand}" />
+                <Button x:Uid="CancelUpdateButton" Command="{x:Bind ViewModel.Updates.CancelUpdateCommand}" Visibility="{x:Bind ViewModel.Updates.IsDownloading, Mode=OneWay}" />
             </StackPanel>
-            <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsDownloading, Mode=OneWay}">
-                <ProgressBar x:Uid="UpdateDownloadProgress" Maximum="100" Value="{x:Bind ViewModel.DownloadPercent, Mode=OneWay}" />
-                <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.DownloadProgressText, Mode=OneWay}" />
+            <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.Updates.IsDownloading, Mode=OneWay}">
+                <ProgressBar x:Uid="UpdateDownloadProgress" Maximum="100" Value="{x:Bind ViewModel.Updates.DownloadPercent, Mode=OneWay}" />
+                <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.Updates.DownloadProgressText, Mode=OneWay}" />
             </StackPanel>
-            <TextBlock local:Live.Region="Assertive" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasUpdateNowError, Mode=OneWay}" />
-            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateNowStatus, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasUpdateNowStatus, Mode=OneWay}" />
-            <Button x:Uid="CheckNowButton" Command="{x:Bind ViewModel.CheckNowCommand}" IsEnabled="{x:Bind ViewModel.UpdateCheckEnabled, Mode=OneWay}" />
-            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.CheckNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasCheckNowError, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Assertive" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasUpdateNowError, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateNowStatus, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasUpdateNowStatus, Mode=OneWay}" />
+            <Button x:Uid="CheckNowButton" Command="{x:Bind ViewModel.Updates.CheckNowCommand}" IsEnabled="{x:Bind ViewModel.Updates.UpdateCheckEnabled, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.CheckNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasCheckNowError, Mode=OneWay}" />
             <ToggleSwitch
                 x:Uid="UpdateCheckSwitch"
-                IsEnabled="{x:Bind ViewModel.CanChangeUpdateCheck, Mode=OneWay}"
-                IsOn="{x:Bind ViewModel.UpdateCheckEnabled, Mode=TwoWay}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateCheckAdministratorNote, Mode=OneWay}" />
+                IsEnabled="{x:Bind ViewModel.Updates.CanChangeUpdateCheck, Mode=OneWay}"
+                IsOn="{x:Bind ViewModel.Updates.UpdateCheckEnabled, Mode=TwoWay}" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateCheckAdministratorNote, Mode=OneWay}" />
 
             <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ComboBox

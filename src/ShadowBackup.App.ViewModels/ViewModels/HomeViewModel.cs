@@ -202,10 +202,10 @@ public sealed partial class HomeViewModel : ObservableObject
         }
 
         HasAttention = Attention.Count > 0;
-        var update = UpdateInfo.Available(live.Update);
+        var update = UpdateInfo.Offer(live.Update, _strings);
         HasUpdate = update is not null;
-        UpdateText = update is null ? string.Empty : _strings.Format("Update_Available", update.Version);
-        ReleaseNotesUrl = UpdateInfo.ReleaseNotes(update);
+        UpdateText = update?.Text ?? string.Empty;
+        ReleaseNotesUrl = update?.ReleaseNotesUrl;
         (Status, StatusDetail) = plans switch
         {
             [] => (ProtectionStatus.NotProtected, _strings.Text("Home_StatusDetail_NoPlans")),

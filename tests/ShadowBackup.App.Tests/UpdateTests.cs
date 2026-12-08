@@ -26,7 +26,7 @@ public sealed class UpdateTests
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Session.Live.IsCurrent, "the app follows the feed");
-        var before = await app.OnUi(() => (app.Home.HasUpdate, app.Settings.HasAvailableUpdate, app.Settings.LastCheck));
+        var before = await app.OnUi(() => (app.Home.HasUpdate, app.Settings.Updates.HasAvailableUpdate, app.Settings.Updates.LastCheck));
 
         await new Updates.UpdatesClient(service.CreateChannel()).CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
         await app.UntilAsync(() => app.Home.HasUpdate, "Home shows the update");
@@ -34,13 +34,13 @@ public sealed class UpdateTests
         Assert.Equal((false, false, "Not checked yet"), before);
         Assert.Equal("Version 0.2.0 is available", await app.OnUi(() => app.Home.UpdateText));
         Assert.Equal(FakeGitHubReleases.ReleasePageUrl("v0.2.0"), (await app.OnUi(() => app.Home.ReleaseNotesUrl))?.ToString());
-        Assert.True(await app.OnUi(() => app.Settings.HasAvailableUpdate));
-        Assert.Equal("Version 0.2.0 is available", await app.OnUi(() => app.Settings.AvailableUpdate));
-        Assert.Equal(FakeGitHubReleases.ReleasePageUrl("v0.2.0"), (await app.OnUi(() => app.Settings.ReleaseNotesUrl))?.ToString());
-        Assert.Equal("0.1.0", await app.OnUi(() => app.Settings.InstalledVersion));
-        Assert.StartsWith("Last checked ", await app.OnUi(() => app.Settings.LastCheck), StringComparison.Ordinal);
-        Assert.False(await app.OnUi(() => app.Settings.HasUpdateError));
-        Assert.True(await app.OnUi(() => app.Settings.UpdateCheckEnabled));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.HasAvailableUpdate));
+        Assert.Equal("Version 0.2.0 is available", await app.OnUi(() => app.Settings.Updates.AvailableUpdate));
+        Assert.Equal(FakeGitHubReleases.ReleasePageUrl("v0.2.0"), (await app.OnUi(() => app.Settings.Updates.ReleaseNotesUrl))?.ToString());
+        Assert.Equal("0.1.0", await app.OnUi(() => app.Settings.Updates.InstalledVersion));
+        Assert.StartsWith("Last checked ", await app.OnUi(() => app.Settings.Updates.LastCheck), StringComparison.Ordinal);
+        Assert.False(await app.OnUi(() => app.Settings.Updates.HasUpdateError));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.UpdateCheckEnabled));
 
         // An update is news, not a problem: the protection status does not change for it.
         Assert.NotEqual(ProtectionStatus.NeedsAttention, await app.OnUi(() => app.Home.Status));
@@ -114,12 +114,12 @@ public sealed class UpdateTests
         await using var app = await TestApp.StartAsync(service);
         await app.UntilStateAsync(ServiceConnectionState.Connected);
 
-        await app.OnUi(() => app.Settings.CheckNowCommand.ExecuteAsync(null));
-        var checkedNow = await app.OnUi(() => (app.Settings.AvailableUpdate, app.Settings.CheckNowError, app.Settings.HasUpdateError));
-        await app.OnUi(() => app.Settings.CheckNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.CheckNowCommand.ExecuteAsync(null));
+        var checkedNow = await app.OnUi(() => (app.Settings.Updates.AvailableUpdate, app.Settings.Updates.CheckNowError, app.Settings.Updates.HasUpdateError));
+        await app.OnUi(() => app.Settings.Updates.CheckNowCommand.ExecuteAsync(null));
 
         Assert.Equal(("Version 0.2.0 is available", string.Empty, false), checkedNow);
-        Assert.Equal("The service checked for updates less than a minute ago. Try again in a minute.", await app.OnUi(() => app.Settings.CheckNowError));
+        Assert.Equal("The service checked for updates less than a minute ago. Try again in a minute.", await app.OnUi(() => app.Settings.Updates.CheckNowError));
         Assert.Equal(1, feed.LatestReleaseRequests);
     }
 
@@ -132,14 +132,14 @@ public sealed class UpdateTests
         await using var app = await TestApp.StartAsync(service);
         await app.UntilStateAsync(ServiceConnectionState.Connected);
 
-        await app.OnUi(() => app.Settings.CheckNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.CheckNowCommand.ExecuteAsync(null));
 
-        Assert.True(await app.OnUi(() => app.Settings.HasUpdateError));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.HasUpdateError));
         Assert.Equal(
             "GitHub refused the update check for now (HTTP 403, its rate limit). It is tried again tomorrow.",
-            await app.OnUi(() => app.Settings.UpdateError));
-        Assert.StartsWith("Last checked ", await app.OnUi(() => app.Settings.LastCheck), StringComparison.Ordinal);
-        Assert.False(await app.OnUi(() => app.Settings.HasAvailableUpdate));
+            await app.OnUi(() => app.Settings.Updates.UpdateError));
+        Assert.StartsWith("Last checked ", await app.OnUi(() => app.Settings.Updates.LastCheck), StringComparison.Ordinal);
+        Assert.False(await app.OnUi(() => app.Settings.Updates.HasAvailableUpdate));
     }
 
     [Fact]
@@ -151,9 +151,9 @@ public sealed class UpdateTests
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Session.Live.IsCurrent && app.Session.Status is not null, "the app knows the service");
 
-        Assert.True(await app.OnUi(() => app.Settings.UpdateCheckEnabled));
-        Assert.False(await app.OnUi(() => app.Settings.CanChangeUpdateCheck));
-        Assert.Equal("Only an administrator can turn the update check on or off.", await app.OnUi(() => app.Settings.UpdateCheckAdministratorNote));
+        Assert.True(await app.OnUi(() => app.Settings.Updates.UpdateCheckEnabled));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.CanChangeUpdateCheck));
+        Assert.Equal("Only an administrator can turn the update check on or off.", await app.OnUi(() => app.Settings.Updates.UpdateCheckAdministratorNote));
     }
 
     [Fact]
@@ -165,16 +165,16 @@ public sealed class UpdateTests
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Session.Live.IsCurrent && app.Session.Status is not null, "the app knows the service");
-        await app.OnUi(() => app.Settings.CheckNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.CheckNowCommand.ExecuteAsync(null));
 
-        Assert.True(await app.OnUi(() => app.Settings.CanChangeUpdateCheck));
-        Assert.Empty(await app.OnUi(() => app.Settings.UpdateCheckAdministratorNote));
-        await app.OnUi(() => app.Settings.UpdateCheckEnabled = false);
+        Assert.True(await app.OnUi(() => app.Settings.Updates.CanChangeUpdateCheck));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateCheckAdministratorNote));
+        await app.OnUi(() => app.Settings.Updates.UpdateCheckEnabled = false);
         await app.UntilAsync(() => app.Session.Live.Update?.Enabled == false, "the service turned checking off");
 
         Assert.False((await new Updates.UpdatesClient(service.CreateChannel()).GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct)).Enabled);
-        Assert.Equal("The update check is off", await app.OnUi(() => app.Settings.LastCheck));
-        Assert.False(await app.OnUi(() => app.Settings.HasAvailableUpdate));
+        Assert.Equal("The update check is off", await app.OnUi(() => app.Settings.Updates.LastCheck));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.HasAvailableUpdate));
         Assert.False(await app.OnUi(() => app.Home.HasUpdate));
     }
 }

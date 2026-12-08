@@ -70,6 +70,8 @@ internal static partial class ServiceApplication
         builder.WebHost.ConfigureKestrel(kestrel =>
             kestrel.ListenNamedPipe(settings.PipeName, listen => listen.Protocols = HttpProtocols.Http2));
 
+        // A connection that never closes must not use up the shutdown timeout the hosted services below need to stop.
+        DrainLimitedServer.Decorate(builder.Services, DrainLimitedServer.DefaultDrainLimit);
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContext<StateDbContext>(options => options.UseSqlite($"Data Source={settings.DatabasePath};Pooling=False"));

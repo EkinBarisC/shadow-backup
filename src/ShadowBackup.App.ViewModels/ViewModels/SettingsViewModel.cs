@@ -416,7 +416,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var log = Path.Combine(
+        var log = Path.Join(
             Path.GetDirectoryName(path) ?? string.Empty,
             string.Create(CultureInfo.InvariantCulture, $"install-{version}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log"));
         if (_installer.StartElevated(path, log))

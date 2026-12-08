@@ -111,14 +111,11 @@ internal sealed class GitHubReleaseFeed : IReleaseFeed, IDisposable
 
     private static FeedRelease ParseRelease(JsonElement release)
     {
-        var assets = new List<FeedAsset>();
-        foreach (var asset in release.GetProperty("assets").EnumerateArray())
-        {
-            assets.Add(new FeedAsset(
-                asset.GetProperty("name").GetString() ?? throw new FormatException("An asset has no name."),
-                asset.GetProperty("size").GetInt64(),
-                new Uri(asset.GetProperty("browser_download_url").GetString() ?? throw new FormatException("An asset has no download URL."), UriKind.Absolute)));
-        }
+        var assets = release.GetProperty("assets").EnumerateArray().Select(asset => new FeedAsset(
+            asset.GetProperty("name").GetString() ?? throw new FormatException("An asset has no name."),
+            asset.GetProperty("size").GetInt64(),
+            new Uri(asset.GetProperty("browser_download_url").GetString() ?? throw new FormatException("An asset has no download URL."), UriKind.Absolute)))
+            .ToList();
 
         return new FeedRelease(
             release.GetProperty("tag_name").GetString() ?? throw new FormatException("The release has no tag."),

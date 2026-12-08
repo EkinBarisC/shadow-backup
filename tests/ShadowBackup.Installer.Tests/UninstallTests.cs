@@ -18,7 +18,7 @@ public sealed class UninstallTests
         using var temp = new TempDirectory();
         var source = temp.Combine("Documents");
         Directory.CreateDirectory(source);
-        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        await File.WriteAllTextAsync(Path.Join(source, "a.txt"), "alpha", Ct);
         var repository = temp.Combine("repo");
         var name = $"keep{Guid.NewGuid():N}"[..12];
         var cli = InstalledProduct.Cli().WithPassword(Password);
@@ -44,8 +44,8 @@ public sealed class UninstallTests
             Assert.False(InstalledProduct.EventSourceExists(), "The event source is still registered.");
             Assert.Empty(InstalledProduct.AppsEntries());
 
-            Assert.True(File.Exists(Path.Combine(InstalledProduct.StateFolder, "state.db")), "The state database is gone.");
-            Assert.NotEmpty(Directory.EnumerateFiles(Path.Combine(InstalledProduct.StateFolder, "logs")));
+            Assert.True(File.Exists(Path.Join(InstalledProduct.StateFolder, "state.db")), "The state database is gone.");
+            Assert.NotEmpty(Directory.EnumerateFiles(Path.Join(InstalledProduct.StateFolder, "logs")));
             Assert.Contains(InstalledProduct.CurrentUser, InstalledProduct.GroupMembers() ?? []);
             Assert.NotEmpty(Directory.EnumerateFileSystemEntries(repository));
 

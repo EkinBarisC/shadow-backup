@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 
@@ -93,6 +94,14 @@ internal sealed partial class UpdateDownloader(
 
     private async Task<string> RunAsync(Download download)
     {
+        using (download)
+        {
+            return await RunOnceAsync(download).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<string> RunOnceAsync(Download download)
+    {
         var offer = download.Offer;
         var partial = offer.Path + PartialExtension;
         try
@@ -126,12 +135,7 @@ internal sealed partial class UpdateDownloader(
 
             if (hash != offer.Sha256)
             {
-                LogChecksumMismatch(logger, offer.AssetName, hash, offer.Sha256);
-                throw ErrorDetailTrailer.Refusal(
-                    StatusCode.FailedPrecondition,
-                    ServiceMessageCodes.UpdateChecksumMismatch,
-                    $"The downloaded {offer.AssetName} does not match the checksum its release publishes, so it was deleted. Nothing was installed.",
-                    offer.AssetName);
+                throw ChecksumMismatch(offer, $"SHA-256 {hash}");
             }
 
             File.Move(partial, offer.Path, overwrite: true);
@@ -151,13 +155,26 @@ internal sealed partial class UpdateDownloader(
             }
 
             download.Complete();
-            download.Dispose();
             Interlocked.Increment(ref _downloadsEnded);
             _ = TellStatusAsync();
         }
     }
 
-    /// <summary>Downloads the MSI to <paramref name="partial"/>, telling progress; returns its SHA-256 (lowercase hex).</summary>
+    /// <summary>The refusal for a download that is not the release's MSI (<paramref name="actual"/> says what it was instead).</summary>
+    private RpcException ChecksumMismatch(UpdateChecker.OfferedDownload offer, string actual)
+    {
+        LogChecksumMismatch(logger, offer.AssetName, actual, offer.Sha256);
+        return ErrorDetailTrailer.Refusal(
+            StatusCode.FailedPrecondition,
+            ServiceMessageCodes.UpdateChecksumMismatch,
+            $"The downloaded {offer.AssetName} does not match the checksum its release publishes, so it was deleted. Nothing was installed.",
+            offer.AssetName);
+    }
+
+    /// <summary>
+    /// Downloads the MSI to <paramref name="partial"/>, telling progress; returns its SHA-256 (lowercase hex).
+    /// </summary>
+    /// <exception cref="RpcException">The feed sent more than the release's size: not its MSI.</exception>
     private async Task<string> FetchAsync(Download download, string partial, CancellationToken cancellationToken)
     {
         var offer = download.Offer;
@@ -177,7 +194,7 @@ internal sealed partial class UpdateDownloader(
                 // More than the release says: not its MSI (and never a disk filled by a feed that does not stop).
                 if (received > offer.Size)
                 {
-                    return string.Empty;
+                    throw ChecksumMismatch(offer, $"more than {offer.Size} bytes");
                 }
 
                 sha256.AppendData(buffer, 0, read);
@@ -196,13 +213,12 @@ internal sealed partial class UpdateDownloader(
     /// <summary>Deletes every other MSI (older verified downloads, unfinished ones); msiexec's logs stay.</summary>
     private void DeleteOthers(string keep)
     {
-        foreach (var path in Directory.EnumerateFiles(settings.UpdatesDirectory))
+        var others = Directory.EnumerateFiles(settings.UpdatesDirectory).Where(path =>
+            !string.Equals(path, keep, StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) || path.EndsWith(PartialExtension, StringComparison.OrdinalIgnoreCase)));
+        foreach (var path in others)
         {
-            if (!string.Equals(path, keep, StringComparison.OrdinalIgnoreCase)
-                && (path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) || path.EndsWith(PartialExtension, StringComparison.OrdinalIgnoreCase)))
-            {
-                TryDelete(path);
-            }
+            TryDelete(path);
         }
     }
 
@@ -225,9 +241,9 @@ internal sealed partial class UpdateDownloader(
         {
             events.UpdateStatusChanged(await checker.StatusAsync(lifetime.ApplicationStopping).ConfigureAwait(false));
         }
-#pragma warning disable CA1031 // Only telling the clients; they read the status again when they need it.
-        catch (Exception ex)
-#pragma warning restore CA1031
+        // Only telling the clients (they read the status again when they need it), so the service stopping or the
+        // state database failing to answer is logged, not thrown.
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or DbException or InvalidOperationException)
         {
             LogStatusNotTold(logger, ex.Message);
         }
@@ -247,7 +263,11 @@ internal sealed partial class UpdateDownloader(
 
         public CancellationToken Cancelled => _cancel.Token;
 
-        /// <summary>A new caller (under the downloader's lock): its channel starts with the last progress told.</summary>
+        /// <summary>
+        /// A new caller: its channel starts with the last progress told. The downloader calls it under its own lock, so
+        /// that a download it just found is not replaced meanwhile; the callers' list has its own lock, as progress is
+        /// told from the download's task.
+        /// </summary>
         public Channel<UpdateDownloadProgress> Join()
         {
             var channel = Channel.CreateBounded<UpdateDownloadProgress>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -271,7 +291,7 @@ internal sealed partial class UpdateDownloader(
             return channel;
         }
 
-        /// <summary>A caller left (under the downloader's lock); the download stops when it was the last.</summary>
+        /// <summary>A caller left; the download stops when it was the last (the callers' list has its own lock, as in <see cref="Join"/>).</summary>
         public void Leave(Channel<UpdateDownloadProgress> channel)
         {
             lock (_callers)

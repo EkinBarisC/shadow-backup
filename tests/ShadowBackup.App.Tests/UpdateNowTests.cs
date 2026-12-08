@@ -51,7 +51,7 @@ public sealed class UpdateNowTests : IDisposable
         Assert.False(downloading.Item4, "Update now runs once at a time.");
         var verified = (await new Updates.UpdatesClient(service.CreateChannel()).GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct)).DownloadedPath;
         var (msi, log) = Assert.Single(app.InstallerLauncher.Asked);
-        Assert.Equal(Path.Combine(service.DataDirectory, "Updates", Msi), verified);
+        Assert.Equal(Path.Join(service.DataDirectory, "Updates", Msi), verified);
         Assert.Equal(verified, msi);
         Assert.Equal(Path.GetDirectoryName(verified), Path.GetDirectoryName(log));
         Assert.Matches(@"^install-0\.2\.0-\d{8}-\d{6}\.log$", Path.GetFileName(log));
@@ -72,7 +72,7 @@ public sealed class UpdateNowTests : IDisposable
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         var source = Directory.CreateDirectory(_temp.Combine("Documents")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(source, "held.txt"), "held", Ct);
+        await File.WriteAllTextAsync(Path.Join(source, "held.txt"), "held", Ct);
         await using var app = await TestApp.StartAsync(service);
         await OfferedAsync(app);
         var backup = service.Cli().RunAsync("backup", source, "--repo", "laptop");

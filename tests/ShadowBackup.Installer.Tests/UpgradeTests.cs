@@ -22,7 +22,7 @@ public sealed partial class UpgradeTests
         using var temp = new TempDirectory();
         var source = temp.Combine("Documents");
         Directory.CreateDirectory(source);
-        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "alpha", Ct);
+        await File.WriteAllTextAsync(Path.Join(source, "a.txt"), "alpha", Ct);
         var name = $"upg{Guid.NewGuid():N}"[..11];
         var cli = InstalledProduct.Cli().WithPassword(Password);
         var signInChoice = InstalledProduct.UserSignInChoice;
@@ -141,7 +141,7 @@ public sealed partial class UpgradeTests
         for (var i = 0; i < 128; i++)
         {
             new Random(i).NextBytes(buffer);
-            await File.WriteAllBytesAsync(Path.Combine(folder, $"part{i:D2}.bin"), buffer, Ct);
+            await File.WriteAllBytesAsync(Path.Join(folder, $"part{i:D2}.bin"), buffer, Ct);
         }
     }
 

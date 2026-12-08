@@ -601,17 +601,11 @@ internal sealed partial class UpdateChecker(
     /// </summary>
     internal static string? ChecksumOf(string checksums, string fileName)
     {
-        foreach (var line in checksums.Split('\n'))
+        const int HashLength = 64;
+        foreach (var text in checksums.Split('\n').Select(line => line.Trim()).Where(text => text.IndexOfAny([' ', '\t']) == HashLength))
         {
-            var text = line.Trim();
-            var space = text.IndexOfAny([' ', '\t']);
-            if (space != 64)
-            {
-                continue;
-            }
-
-            var hash = text[..space];
-            var name = text[space..].TrimStart(' ', '\t').TrimStart('*');
+            var hash = text[..HashLength];
+            var name = text[HashLength..].TrimStart(' ', '\t').TrimStart('*');
             if (string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase) && hash.All(char.IsAsciiHexDigit))
             {
                 return hash.ToLowerInvariant();

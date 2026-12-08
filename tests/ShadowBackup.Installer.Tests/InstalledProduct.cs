@@ -19,28 +19,28 @@ internal static partial class InstalledProduct
     public const string DisplayName = "Shadow Backup";
 
     public static string InstallFolder { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Shadow Backup");
+        Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Shadow Backup");
 
-    public static string ServiceExe { get; } = Path.Combine(InstallFolder, "Service", "ShadowBackup.Service.exe");
+    public static string ServiceExe { get; } = Path.Join(InstallFolder, "Service", "ShadowBackup.Service.exe");
 
-    public static string AppExe { get; } = Path.Combine(InstallFolder, "App", "ShadowBackup.exe");
+    public static string AppExe { get; } = Path.Join(InstallFolder, "App", "ShadowBackup.exe");
 
     /// <summary>The app's license, beside it (Settings &gt; About opens it).</summary>
-    public static string AppLicense { get; } = Path.Combine(InstallFolder, "App", "LICENSE.txt");
+    public static string AppLicense { get; } = Path.Join(InstallFolder, "App", "LICENSE.txt");
 
     /// <summary>The third-party notices, beside the app (Settings &gt; About opens them).</summary>
-    public static string AppNotices { get; } = Path.Combine(InstallFolder, "App", "THIRD-PARTY-NOTICES.txt");
+    public static string AppNotices { get; } = Path.Join(InstallFolder, "App", "THIRD-PARTY-NOTICES.txt");
 
-    public static string CliFolder { get; } = Path.Combine(InstallFolder, "CLI");
+    public static string CliFolder { get; } = Path.Join(InstallFolder, "CLI");
 
-    public static string CliExe { get; } = Path.Combine(CliFolder, "shadow-backup.exe");
+    public static string CliExe { get; } = Path.Join(CliFolder, "shadow-backup.exe");
 
     public static string StartMenuShortcut { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Shadow Backup.lnk");
+        Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Shadow Backup.lnk");
 
     /// <summary>The service's state folder (database, keys, logs): never removed by an uninstall.</summary>
     public static string StateFolder { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ShadowBackup");
+        Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ShadowBackup");
 
     public static SecurityIdentifier CurrentUser { get; } = WindowsIdentity.GetCurrent().User!;
 

@@ -125,7 +125,7 @@ public sealed class DiagnosticsBundleTests : IDisposable
         await PrepareUpdateAsync(service);
         const string content = "file-content-that-must-stay-private-5b1e";
         var source = Directory.CreateDirectory(_temp.Combine("Documents")).FullName;
-        File.WriteAllText(Path.Combine(source, "secret.txt"), content);
+        File.WriteAllText(Path.Join(source, "secret.txt"), content);
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
 
         // A run that hands out a recovery key, a backup of the file, and a share credential the service was given.
@@ -175,16 +175,14 @@ public sealed class DiagnosticsBundleTests : IDisposable
         await updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
         using (var download = updates.Download(new DownloadUpdateRequest(), cancellationToken: Ct))
         {
-            while (await download.ResponseStream.MoveNext(Ct))
-            {
-            }
+            Assert.NotEmpty((await download.ResponseStream.ReadAllAsync(Ct).LastAsync(Ct)).VerifiedPath);
         }
 
-        var folder = Path.Combine(service.DataDirectory, "Updates");
-        var older = Path.Combine(folder, "install-0.1.5-older.log");
+        var folder = Path.Join(service.DataDirectory, "Updates");
+        var older = Path.Join(folder, "install-0.1.5-older.log");
         await File.WriteAllTextAsync(older, "the older msiexec log", Encoding.Unicode, Ct);
         File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-1));
-        await File.WriteAllTextAsync(Path.Combine(folder, "install-0.2.0-newer.log"), "the newer msiexec log", Encoding.Unicode, Ct);
+        await File.WriteAllTextAsync(Path.Join(folder, "install-0.2.0-newer.log"), "the newer msiexec log", Encoding.Unicode, Ct);
     }
 
     /// <summary>Calls <c>Diagnostics.CreateBundle</c> and opens the zip its chunks make up.</summary>
@@ -206,7 +204,7 @@ public sealed class DiagnosticsBundleTests : IDisposable
     private async Task<string> BackUpAsync(ServiceTestHost service)
     {
         var source = Directory.CreateDirectory(_temp.Combine("Documents")).FullName;
-        File.WriteAllText(Path.Combine(source, "a.txt"), "alpha");
+        File.WriteAllText(Path.Join(source, "a.txt"), "alpha");
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         var result = await service.Cli().RunAsync("backup", source, "--repo", "laptop");
         Assert.Equal(ExitCode.Success, result.ExitCode);

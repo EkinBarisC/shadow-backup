@@ -27,6 +27,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Which MSI of a release the update check offers (Directory.Build.props). -->
+    <AssemblyMetadata Include="ReleaseMsiName" Value="$(ReleaseMsiName)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="ShadowBackup.Service.Tests" />
     <InternalsVisibleTo Include="ShadowBackup.Benchmarks" />
     <InternalsVisibleTo Include="ShadowBackup.App.Tests" />

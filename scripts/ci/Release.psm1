@@ -14,6 +14,10 @@ $script:TagPattern = "^v(?<core>$script:NumericIdentifier\.$script:NumericIdenti
 
 $script:Architectures = @('x64', 'arm64')
 
+# The MSI's name rule, with {version} and {architecture}: Directory.Build.props' ReleaseMsiName, which the service's
+# update check reads too (the MSI it offers is the one the release publishes).
+$script:MsiNameRule = ([xml](Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../Directory.Build.props'))).SelectSingleNode('/Project/PropertyGroup/ReleaseMsiName').InnerText
+
 function Get-ReleaseVersion {
     <#
     .SYNOPSIS
@@ -59,7 +63,8 @@ function Get-ReleaseAssetName {
     $architectures = if ($Architecture) { @($Architecture) } else { $script:Architectures }
     foreach ($k in $kinds) {
         foreach ($a in $architectures) {
-            if ($k -eq 'Msi') { "ShadowBackup-$Version-$a.msi" } else { "shadow-backup-cli-$Version-win-$a.zip" }
+            if ($k -eq 'Msi') { $script:MsiNameRule.Replace('{version}', $Version).Replace('{architecture}', $a) }
+            else { "shadow-backup-cli-$Version-win-$a.zip" }
         }
     }
 }

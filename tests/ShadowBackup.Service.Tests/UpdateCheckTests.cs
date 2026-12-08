@@ -106,7 +106,7 @@ public sealed class UpdateCheckTests
         await using var feed = await FakeGitHubReleases.StartAsync();
         var release = FakeRelease.Stable("1.0.0", "x64", "arm64");
         feed.Publish(release);
-        await using var service = await StartAsync(feed, new RunningRelease(new SemanticVersion(0, 9, 0, string.Empty), architecture));
+        await using var service = await StartAsync(feed, new RunningRelease(new SemanticVersion(0, 9, 0, string.Empty), Of(architecture)));
 
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
         var available = (await StatusAsync(service)).Available;
@@ -371,7 +371,7 @@ public sealed class UpdateCheckTests
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
         feed.Publish(FakeRelease.Stable("0.2.0"));
-        var running = new RunningRelease(new SemanticVersion(0, 1, 0, string.Empty), Architecture);
+        var running = new RunningRelease(new SemanticVersion(0, 1, 0, string.Empty), Of(Architecture));
         await using var service = await ServiceTestHost.StartAsync(services => services.AddSingleton(_ => running), feed.Setting);
         var before = await new Contracts.Updates.UpdatesClient(service.CreateChannel()).CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
 
@@ -457,6 +457,9 @@ public sealed class UpdateCheckTests
                 }
             },
             feed.Setting);
+
+    /// <summary>The architecture an MSI's name gives (<c>x64</c>, <c>arm64</c>).</summary>
+    private static ReleaseArchitecture Of(string architecture) => architecture == "arm64" ? ReleaseArchitecture.Arm64 : ReleaseArchitecture.X64;
 
     /// <summary>Does <paramref name="act"/> and waits until the update check it starts has ended.</summary>
     private static async Task CheckedAsync(ScheduledService service, Func<Task> act)

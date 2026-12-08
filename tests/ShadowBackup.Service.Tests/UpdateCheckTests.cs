@@ -294,6 +294,40 @@ public sealed class UpdateCheckTests
     }
 
     [Fact]
+    public async Task Turning_checking_off_during_a_check_ends_it_and_keeps_nothing_of_it()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await StartAsync(feed);
+        using var events = EventFeed.Watch(service.Host.CreateChannel());
+        await events.NextAsync();
+        var updates = new Contracts.Updates.UpdatesClient(service.Host.CreateChannel());
+        feed.HoldLatestRelease();
+        var checking = updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct).ResponseAsync;
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+        {
+            while (feed.LatestReleaseRequests == 0)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+
+        // The switch as Updates.SetEnabled turns it (an administrator's call; authorization is tested on its own).
+        var off = await service.Host.Services.GetRequiredService<UpdateChecker>().SetEnabledAsync(false, Ct);
+        var ended = await checking.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        feed.AnswerLatestRelease();
+        var status = await StatusAsync(service);
+
+        Assert.False(off.Enabled);
+        Assert.False(ended.Enabled);
+        Assert.False(ended.Checking);
+        Assert.False(status.Enabled);
+        Assert.Null(status.LastCheckedAt);
+        Assert.Null(status.Available);
+        Assert.DoesNotContain(events.Received, e => e.EventCase == ServiceEvent.EventOneofCase.UpdateAvailable);
+    }
+
+    [Fact]
     public async Task A_standard_user_may_not_turn_checking_off()
     {
         Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);

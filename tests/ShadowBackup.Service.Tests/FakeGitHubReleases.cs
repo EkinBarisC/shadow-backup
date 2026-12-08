@@ -29,6 +29,7 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
     private string? _malformedBody;
     private TaskCompletionSource? _hold;
     private int _holdAfter;
+    private TaskCompletionSource? _holdLatest;
 
     private FakeGitHubReleases(WebApplication app) => _app = app;
 
@@ -132,6 +133,28 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// From now on the latest-release request is received (and counted) but not answered until
+    /// <see cref="AnswerLatestRelease"/>, or until the caller gives up.
+    /// </summary>
+    public void HoldLatestRelease()
+    {
+        lock (_lock)
+        {
+            _holdLatest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    /// <summary>Answers the latest-release requests held, and every one at once from now on.</summary>
+    public void AnswerLatestRelease()
+    {
+        lock (_lock)
+        {
+            _holdLatest?.TrySetResult();
+            _holdLatest = null;
+        }
+    }
+
     /// <summary>Serves the rest of the MSIs held, and every MSI whole from now on.</summary>
     public void ReleaseDownloads()
     {
@@ -145,6 +168,7 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         ReleaseDownloads();
+        AnswerLatestRelease();
         await _app.StopAsync(CancellationToken.None);
         await _app.DisposeAsync();
     }
@@ -158,6 +182,7 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
         FakeRelease? latest;
         HttpStatusCode? failWith;
         string? malformed;
+        Task? holdLatest;
         lock (_lock)
         {
             _requests.Add(new RecordedRequest(
@@ -167,11 +192,17 @@ internal sealed class FakeGitHubReleases : IAsyncDisposable
             latest = _latest;
             failWith = _failWith;
             malformed = _malformedBody;
+            holdLatest = _holdLatest?.Task;
         }
 
         var path = request.Path.Value ?? string.Empty;
         if (path == RepositoryPath + "releases/latest")
         {
+            if (holdLatest is not null)
+            {
+                await holdLatest.WaitAsync(context.RequestAborted);
+            }
+
             if (failWith is { } status)
             {
                 context.Response.StatusCode = (int)status;

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 
@@ -26,8 +27,10 @@ namespace ShadowBackup.Service.Updates;
 /// <remarks>
 /// While an administrator has turned checking off (<see cref="SettingRecord.UpdateCheckEnabled"/>), it makes no request at
 /// all. Any member may ask for a check now: at most one runs at a time (a second caller joins it) and at most one
-/// starts a minute.
+/// starts a minute. Turning checking off ends a check in progress, and nothing of it is kept: a check saves its result
+/// only while no change of the switch is being saved.
 /// </remarks>
+#pragma warning disable CA1001 // _saving never hands out a wait handle (nothing to dispose); each check disposes its own token source.
 internal sealed partial class UpdateChecker(
     IServiceScopeFactory scopes,
     IReleaseFeed feed,
@@ -56,7 +59,11 @@ internal sealed partial class UpdateChecker(
     private const string ChecksumsName = "SHA256SUMS";
 
     private readonly Lock _lock = new();
+
+    /// <summary>Held while the switch changes, and while a check reads it a last time and saves its result.</summary>
+    private readonly SemaphoreSlim _saving = new(1, 1);
     private Task? _inFlight;
+    private CancellationTokenSource? _inFlightCancel;
     private long? _lastCheckNowAt;
     private DateTimeOffset? _nextDueAt;
     private long _checksEnded;
@@ -157,6 +164,49 @@ internal sealed partial class UpdateChecker(
     /// </summary>
     public async Task<UpdateStatus> SetEnabledAsync(bool enabled, CancellationToken cancellationToken)
     {
+        Task? ending = null;
+        await _saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await SaveEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
+            if (!enabled)
+            {
+                CancellationTokenSource? cancel;
+                lock (_lock)
+                {
+                    cancel = _inFlightCancel;
+                    ending = _inFlight;
+                }
+
+                try
+                {
+                    cancel?.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The check ended meanwhile.
+                }
+            }
+        }
+        finally
+        {
+            _saving.Release();
+        }
+
+        // The check that was turned off has ended (it saves nothing), so the status told is the one without it.
+        if (ending is not null)
+        {
+            await ending.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var status = await StatusAsync(scope.ServiceProvider.GetRequiredService<StateDbContext>(), cancellationToken).ConfigureAwait(false);
+        events.UpdateStatusChanged(status);
+        return status;
+    }
+
+    private async Task SaveEnabledAsync(bool enabled, CancellationToken cancellationToken)
+    {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<StateDbContext>();
         var setting = await db.Settings.FindAsync([SettingRecord.UpdateCheckEnabled], cancellationToken).ConfigureAwait(false);
@@ -176,9 +226,6 @@ internal sealed partial class UpdateChecker(
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         LogEnabledChanged(logger, enabled ? "on" : "off");
-        var status = await StatusAsync(db, cancellationToken).ConfigureAwait(false);
-        events.UpdateStatusChanged(status);
-        return status;
     }
 
     private static string Flag(bool value) => value ? "true" : "false";
@@ -309,20 +356,21 @@ internal sealed partial class UpdateChecker(
             return current;
         }
 
-        var check = Task.Run(() => CheckAsync(background, lifetime.ApplicationStopping), CancellationToken.None);
+        var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+        var check = Task.Run(() => CheckAsync(background, cancel), CancellationToken.None);
         _inFlight = check;
+        _inFlightCancel = cancel;
         return check;
     }
 
-    private async Task CheckAsync(bool background, CancellationToken cancellationToken)
+    private async Task CheckAsync(bool background, CancellationTokenSource cancel)
     {
+        var cancellationToken = cancel.Token;
         if (background)
         {
             BackgroundMode.EnterForCurrentFlow();
         }
 
-        string? announce = null;
-        UpdateStatus? status = null;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -345,88 +393,103 @@ internal sealed partial class UpdateChecker(
                 LogCheckFailed(logger, ex.Failure, ex.Detail);
             }
 
-            // Turned off meanwhile: nothing of this check is kept.
-            if (!await IsEnabledAsync(db, cancellationToken).ConfigureAwait(false))
+            // Turned off meanwhile (or while it saves): nothing of this check is kept.
+            string? announce;
+            await _saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                return;
-            }
-
-            var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
-            if (record is null)
-            {
-                record = new UpdateCheckRecord();
-                db.UpdateCheck.Add(record);
-            }
-
-            record.LastCheckedAt = time.GetUtcNow();
-            if (failure is null)
-            {
-                record.LastError = null;
-                record.LastErrorCode = null;
-                record.LastErrorArgs = null;
-                if (offer is not null && !(SemanticVersion.TryParse(record.AvailableVersion) > offer.Version))
+                if (!await IsEnabledAsync(db, cancellationToken).ConfigureAwait(false))
                 {
-                    record.AvailableVersion = offer.Version.ToString();
-                    record.AvailablePublishedAt = offer.PublishedAt;
-                    record.ReleaseNotesUrl = offer.ReleaseNotesUrl?.ToString();
-                    record.AssetName = offer.Asset.Name;
-                    record.AssetSize = offer.Asset.Size;
-                    record.AssetUrl = offer.Asset.DownloadUrl.ToString();
-                    record.AssetSha256 = offer.Sha256;
+                    return;
                 }
+
+                announce = await SaveResultAsync(db, offer, failure, cancellationToken).ConfigureAwait(false);
             }
-            else
+            finally
             {
-                (record.LastError, record.LastErrorCode, record.LastErrorArgs) = Describe(failure);
+                _saving.Release();
             }
 
-            if (SemanticVersion.TryParse(record.AvailableVersion) is { } available && available > SemanticVersion.TryParse(record.AnnouncedVersion))
-            {
-                record.AnnouncedVersion = available.ToString();
-                announce = record.AnnouncedVersion;
-            }
-
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            lock (_lock)
-            {
-                _inFlight = null;
-            }
-
-            status = await StatusAsync(db, cancellationToken).ConfigureAwait(false);
+            var status = await StatusAsync(db, cancellationToken).ConfigureAwait(false);
+            status.Checking = false;
             if (announce is not null)
             {
                 LogUpdateAvailable(logger, announce, running.Version);
+                if (status.Available is { } release)
+                {
+                    events.UpdateAvailable(release);
+                }
             }
+
+            events.UpdateStatusChanged(status);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // The service stops; the next start checks again.
+            // The service stops (the next start checks again), or checking was turned off.
         }
-#pragma warning disable CA1031 // A check that fails unexpectedly must not take the service down; the next slot tries again.
-        catch (Exception ex)
-#pragma warning restore CA1031
+        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or HttpRequestException or IOException)
         {
+            // A check that fails unexpectedly must not take the service down; the next slot tries again.
             LogCheckCrashed(logger, ex);
         }
         finally
         {
             lock (_lock)
             {
-                _inFlight = null;
+                if (_inFlightCancel == cancel)
+                {
+                    _inFlight = null;
+                    _inFlightCancel = null;
+                }
             }
 
+            cancel.Dispose();
             Interlocked.Increment(ref _checksEnded);
         }
+    }
 
-        if (status is not null)
+    /// <summary>Saves what the check found; returns the version to tell clients about, if it is newly found.</summary>
+    private async Task<string?> SaveResultAsync(StateDbContext db, Offer? offer, ReleaseFeedException? failure, CancellationToken cancellationToken)
+    {
+        string? announce = null;
+
+        var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
+        if (record is null)
         {
-            if (announce is not null && status.Available is { } release)
-            {
-                events.UpdateAvailable(release);
-            }
-
-            events.UpdateStatusChanged(status);
+            record = new UpdateCheckRecord();
+            db.UpdateCheck.Add(record);
         }
+
+        record.LastCheckedAt = time.GetUtcNow();
+        if (failure is null)
+        {
+            record.LastError = null;
+            record.LastErrorCode = null;
+            record.LastErrorArgs = null;
+            if (offer is not null && !(SemanticVersion.TryParse(record.AvailableVersion) > offer.Version))
+            {
+                record.AvailableVersion = offer.Version.ToString();
+                record.AvailablePublishedAt = offer.PublishedAt;
+                record.ReleaseNotesUrl = offer.ReleaseNotesUrl?.ToString();
+                record.AssetName = offer.Asset.Name;
+                record.AssetSize = offer.Asset.Size;
+                record.AssetUrl = offer.Asset.DownloadUrl.ToString();
+                record.AssetSha256 = offer.Sha256;
+            }
+        }
+        else
+        {
+            (record.LastError, record.LastErrorCode, record.LastErrorArgs) = Describe(failure);
+        }
+
+        if (SemanticVersion.TryParse(record.AvailableVersion) is { } available && available > SemanticVersion.TryParse(record.AnnouncedVersion))
+        {
+            record.AnnouncedVersion = available.ToString();
+            announce = record.AnnouncedVersion;
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return announce;
     }
 
     /// <summary>The latest release, if it is one to offer.</summary>
@@ -573,3 +636,4 @@ internal sealed partial class UpdateChecker(
     [LoggerMessage(Level = LogLevel.Information, Message = "The update check was turned {Enabled}")]
     private static partial void LogEnabledChanged(ILogger logger, string enabled);
 }
+#pragma warning restore CA1001

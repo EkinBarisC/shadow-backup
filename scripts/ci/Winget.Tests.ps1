@@ -124,6 +124,8 @@ Describe 'New-WingetManifest' {
         $locale.License | Should -BeExactly 'MIT'
         $locale.LicenseUrl | Should -BeExactly 'https://github.com/EkinBarisC/shadow-backup/blob/v1.2.3/LICENSE'
         $locale.PackageUrl | Should -BeExactly 'https://github.com/EkinBarisC/shadow-backup'
+        # The privacy statement of the tagged release (what the update check sends; no telemetry).
+        $locale.PrivacyUrl | Should -BeExactly 'https://github.com/EkinBarisC/shadow-backup/blob/v1.2.3/PRIVACY.md'
         $locale.ReleaseNotesUrl | Should -BeExactly 'https://github.com/EkinBarisC/shadow-backup/releases/tag/v1.2.3'
         $locale.ShortDescription | Should -Not -BeNullOrEmpty
         $locale.ManifestType | Should -BeExactly 'defaultLocale'

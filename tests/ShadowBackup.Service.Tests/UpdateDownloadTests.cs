@@ -161,6 +161,30 @@ public sealed class UpdateDownloadTests
     }
 
     [Fact]
+    public async Task A_file_that_no_longer_matches_its_checksum_is_not_reported_as_a_verified_download()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(FakeRelease.Stable("0.2.0"));
+        await using var service = await ServiceTestHost.StartAsync(feed.Setting);
+        var updates = await OfferedAsync(service);
+        var path = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
+        var verified = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+
+        // Same name and size, other bytes: what a damaged disk or an administrator's mistake leaves.
+        var bytes = await File.ReadAllBytesAsync(path, Ct);
+        bytes[^1] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, bytes, Ct);
+        var changed = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+        await service.RestartAsync();
+        updates = new Contracts.Updates.UpdatesClient(service.CreateChannel());
+        var restarted = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
+
+        Assert.Equal(path, verified.DownloadedPath);
+        Assert.Empty(changed.DownloadedPath);
+        Assert.Empty(restarted.DownloadedPath);
+    }
+
+    [Fact]
     public async Task A_verified_download_survives_a_restart_and_is_not_downloaded_again()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();

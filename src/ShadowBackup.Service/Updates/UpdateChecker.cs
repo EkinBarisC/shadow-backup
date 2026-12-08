@@ -66,6 +66,7 @@ internal sealed partial class UpdateChecker(
     private CancellationTokenSource? _inFlightCancel;
     private long? _lastCheckNowAt;
     private DateTimeOffset? _nextDueAt;
+    private VerifiedFile? _verified;
     private long _checksEnded;
 
     /// <summary>How many checks ended (with or without a request); tests wait for it to move.</summary>
@@ -292,7 +293,7 @@ internal sealed partial class UpdateChecker(
                 AssetName = record.AssetName ?? string.Empty,
                 AssetSize = record.AssetSize ?? 0,
             };
-            if (DownloadedPath(record) is { } downloaded)
+            if (await DownloadedPathAsync(record, cancellationToken).ConfigureAwait(false) is { } downloaded)
             {
                 status.DownloadedPath = downloaded;
             }
@@ -316,23 +317,58 @@ internal sealed partial class UpdateChecker(
         var record = await RecordAsync(db, cancellationToken).ConfigureAwait(false);
         return record is { AvailableVersion: { } version, AssetName: { } name, AssetUrl: { } url, AssetSha256: { } sha256, AssetSize: { } size }
             && Uri.TryCreate(url, UriKind.Absolute, out var downloadUrl)
-            ? new OfferedDownload(version, name, size, downloadUrl, sha256, Path.Combine(settings.UpdatesDirectory, Path.GetFileName(name)))
+            ? new OfferedDownload(version, name, size, downloadUrl, sha256, DownloadPath(name))
             : null;
     }
 
+    /// <summary>Where a verified download of the MSI <paramref name="assetName"/> is kept (its own name, in the Updates folder).</summary>
+    private string DownloadPath(string assetName) => Path.Join(settings.UpdatesDirectory, Path.GetFileName(assetName));
+
     /// <summary>
-    /// The offered MSI's path when "Update now" downloaded and verified it: only a verified download has its own name
-    /// in the Updates folder, which only the service and administrators can write to.
+    /// The offered MSI's path when "Update now" downloaded it and it still matches its SHA-256: only a verified download
+    /// has its own name in the Updates folder, which only the service and administrators can write to, and its hash is
+    /// checked again (once per change of the file) before it is reported.
     /// </summary>
-    private string? DownloadedPath(UpdateCheckRecord record)
+    private async Task<string?> DownloadedPathAsync(UpdateCheckRecord record, CancellationToken cancellationToken)
     {
-        if (record.AssetName is not { Length: > 0 } name)
+        if (record is not { AssetName.Length: > 0, AssetSha256: { } sha256, AssetSize: { } size })
         {
             return null;
         }
 
-        var file = new FileInfo(Path.Combine(settings.UpdatesDirectory, Path.GetFileName(name)));
-        return file.Exists && file.Length == record.AssetSize ? file.FullName : null;
+        var file = new FileInfo(DownloadPath(record.AssetName));
+        if (!file.Exists || file.Length != size)
+        {
+            return null;
+        }
+
+        var seen = new VerifiedFile(file.FullName, file.Length, file.LastWriteTimeUtc, sha256);
+        lock (_lock)
+        {
+            if (seen == _verified)
+            {
+                return file.FullName;
+            }
+        }
+
+        try
+        {
+            if (await FileSha256.OfAsync(file.FullName, cancellationToken).ConfigureAwait(false) != sha256)
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        lock (_lock)
+        {
+            _verified = seen;
+        }
+
+        return file.FullName;
     }
 
     /// <summary>The saved outcome, with an offer the running version has reached (the update was installed) dropped.</summary>
@@ -605,6 +641,9 @@ internal sealed partial class UpdateChecker(
     /// <param name="Sha256">The MSI's SHA-256 its <c>SHA256SUMS</c> lists, in lowercase hex.</param>
     /// <param name="Path">Where the verified MSI is kept.</param>
     internal sealed record OfferedDownload(string Version, string AssetName, long Size, Uri Url, string Sha256, string Path);
+
+    /// <summary>A file in the Updates folder as it was when its hash matched <paramref name="Sha256"/>.</summary>
+    private sealed record VerifiedFile(string Path, long Length, DateTime LastWriteUtc, string Sha256);
 
     /// <summary>A release to offer: its version, page and the MSI for this architecture with its SHA-256.</summary>
     private sealed record Offer(SemanticVersion Version, DateTimeOffset? PublishedAt, Uri? ReleaseNotesUrl, FeedAsset Asset, string Sha256);

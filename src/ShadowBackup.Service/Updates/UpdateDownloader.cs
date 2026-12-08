@@ -100,7 +100,7 @@ internal sealed partial class UpdateDownloader(
             using var stopping = CancellationTokenSource.CreateLinkedTokenSource(download.Cancelled, lifetime.ApplicationStopping);
             var cancellationToken = stopping.Token;
             Directory.CreateDirectory(settings.UpdatesDirectory);
-            if (File.Exists(offer.Path) && await HashAsync(offer.Path, cancellationToken).ConfigureAwait(false) == offer.Sha256)
+            if (File.Exists(offer.Path) && await FileSha256.OfAsync(offer.Path, cancellationToken).ConfigureAwait(false) == offer.Sha256)
             {
                 LogAlreadyDownloaded(logger, offer.Version, offer.Path);
                 return offer.Path;
@@ -191,15 +191,6 @@ internal sealed partial class UpdateDownloader(
         }
 
         return Convert.ToHexStringLower(sha256.GetHashAndReset());
-    }
-
-    private static async Task<string> HashAsync(string path, CancellationToken cancellationToken)
-    {
-        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-        await using (file.ConfigureAwait(false))
-        {
-            return Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false));
-        }
     }
 
     /// <summary>Deletes every other MSI (older verified downloads, unfinished ones); msiexec's logs stay.</summary>

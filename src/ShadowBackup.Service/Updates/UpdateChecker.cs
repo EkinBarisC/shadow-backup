@@ -376,6 +376,14 @@ internal sealed partial class UpdateChecker(
 
     private async Task CheckAsync(bool background, CancellationTokenSource cancel)
     {
+        using (cancel)
+        {
+            await CheckOnceAsync(background, cancel).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CheckOnceAsync(bool background, CancellationTokenSource cancel)
+    {
         var cancellationToken = cancel.Token;
         if (background)
         {
@@ -454,7 +462,6 @@ internal sealed partial class UpdateChecker(
                 }
             }
 
-            cancel.Dispose();
             Interlocked.Increment(ref _checksEnded);
         }
     }

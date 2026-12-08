@@ -38,9 +38,10 @@ internal sealed class BestEffortLoggerProvider(ILoggerProvider inner) : ILoggerP
             {
                 logger.Log(logLevel, eventId, state, exception, formatter);
             }
-#pragma warning disable CA1031 // Logging must not fail the caller; the other destinations have the entry.
-            catch (Exception ex)
-#pragma warning restore CA1031
+            // What the Event Log throws when it refuses a write (an unopenable source, no access, a full or broken log):
+            // logging must not fail the caller, and the other destinations have the entry.
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or System.Security.SecurityException or UnauthorizedAccessException or IOException)
             {
                 provider.Dropped(ex);
             }

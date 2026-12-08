@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Threading.Channels;
 
 using ShadowBackup.Contracts;
@@ -135,11 +136,11 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
                 await using var scope = scopes.CreateAsyncScope();
                 info = await scope.ServiceProvider.GetRequiredService<PlanInfos>().InfoAsync(planId, CancellationToken.None).ConfigureAwait(false);
             }
-#pragma warning disable CA1031 // A change that cannot be read is not told; the run or edit it follows stands, and clients resync on reconnect.
-            catch (Exception ex)
-#pragma warning restore CA1031
+            catch (Exception ex) when (ex is DbException or InvalidOperationException)
             {
-                // The service is stopping; clients get a fresh snapshot when they reconnect.
+                // The service is stopping (its database or scope already gone: ObjectDisposedException is an
+                // InvalidOperationException). A change that cannot be read is not told; the run or edit it follows
+                // stands, and clients get a fresh snapshot when they reconnect.
                 LogPlanNotPublished(logger, planId, ex);
                 return;
             }

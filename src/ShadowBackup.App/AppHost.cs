@@ -117,6 +117,5 @@ internal static class AppHost
     public const string NoticesFile = "THIRD-PARTY-NOTICES.txt";
 
     /// <summary>The app's product version: the SemVer core, without a CI pre-release suffix or the source revision.</summary>
-    public static string ProductVersion { get; } =
-        typeof(AppHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', '-')[0] ?? "0.0.0";
+    public static string ProductVersion { get; } = Contracts.ProductVersionCore.Of(typeof(AppHost).Assembly);
 }

@@ -161,4 +161,28 @@ function Get-ReleaseRefusal {
     }
 }
 
-Export-ModuleMember -Function Get-ReleaseVersion, Get-ReleaseAssetName, New-Sha256Sums, Test-Sha256Sums, Get-ReleaseRefusal
+function Get-UpgradeBaseline {
+    <#
+    .SYNOPSIS
+        The published release whose MSI the upgrade tests install as the "previous" version, or nothing: then CI builds
+        an MSI of version 0.0.1 from the same source instead.
+    .DESCRIPTION
+        The latest published release (its tag, as "gh release view" names it; empty when the repository has none), when
+        it is a stable release older than the version being built: an upgrade goes from a lower version to a higher one.
+        Returns it as Get-ReleaseVersion does.
+    .PARAMETER Building
+        The version core being built (MAJOR.MINOR.PATCH).
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()] [string] $LatestTag,
+        [Parameter(Mandatory)] [string] $Building
+    )
+
+    if (-not $LatestTag) { return }
+    try { $latest = Get-ReleaseVersion -Tag $LatestTag }
+    catch { return }
+    if (-not $latest.IsPreRelease -and [version] $latest.Core -lt [version] $Building) { $latest }
+}
+
+Export-ModuleMember -Function Get-ReleaseVersion, Get-ReleaseAssetName, New-Sha256Sums, Test-Sha256Sums, Get-ReleaseRefusal, Get-UpgradeBaseline

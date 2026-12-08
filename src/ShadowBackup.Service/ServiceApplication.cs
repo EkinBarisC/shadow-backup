@@ -70,6 +70,7 @@ internal static partial class ServiceApplication
         builder.WebHost.ConfigureKestrel(kestrel =>
             kestrel.ListenNamedPipe(settings.PipeName, listen => listen.Protocols = HttpProtocols.Http2));
 
+
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContext<StateDbContext>(options => options.UseSqlite($"Data Source={settings.DatabasePath};Pooling=False"));
         builder.Services.AddSingleton<KeyProtector>();
@@ -192,8 +193,10 @@ internal static partial class ServiceApplication
             .CreateLogger();
         logging.AddSerilog(fileLogger, dispose: true);
 
-        logging.AddEventLog(eventLog => eventLog.SourceName = EventLogSource);
-        logging.AddFilter<EventLogLoggerProvider>(level => level >= LogLevel.Error);
+        // Best effort: an Event Log that refuses the write must not fail the run or request that logged.
+        logging.Services.AddSingleton<ILoggerProvider>(
+            new BestEffortLoggerProvider(new EventLogLoggerProvider(new EventLogSettings { SourceName = EventLogSource })));
+        logging.AddFilter<BestEffortLoggerProvider>(level => level >= LogLevel.Error);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Shadow Backup service {Version} listening on pipe {PipeName}, data in {DataDirectory}")]

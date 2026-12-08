@@ -52,6 +52,41 @@ public sealed class ServiceLoggingTests
             entry => entry.Source == ServiceApplication.EventLogSource && entry.Message.Contains(marker, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void An_event_log_that_cannot_be_written_does_not_fail_what_was_logged()
+    {
+        // As the Event Log answers a process it refuses ("Cannot open log for source ... You may not have write access").
+        using var refusing = new BestEffortLoggerProvider(new RefusingLoggerProvider());
+        using var factory = LoggerFactory.Create(logging => logging.AddProvider(refusing));
+        var logger = factory.CreateLogger("ShadowBackup.Service.Tests");
+
+#pragma warning disable CA1848 // A one-off test message.
+        var logged = Record.Exception(() => logger.LogError("A verify found damage"));
+#pragma warning restore CA1848
+
+        Assert.Null(logged);
+    }
+
+    private sealed class RefusingLoggerProvider : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new Refusing();
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Refusing : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                throw new InvalidOperationException("Cannot open log for source 'Shadow Backup'. You may not have write access.");
+        }
+    }
+
     private static bool EventSourceExists()
     {
         try

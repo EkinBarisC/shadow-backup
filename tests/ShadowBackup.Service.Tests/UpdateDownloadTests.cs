@@ -170,10 +170,13 @@ public sealed class UpdateDownloadTests
         var path = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
         var verified = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
 
-        // Same name and size, other bytes: what a damaged disk or an administrator's mistake leaves.
+        // Same name and size, other bytes: what a damaged disk or an administrator's mistake leaves. Its modified time
+        // stays too, as it does for a change within one tick of the clock or one that sets the time back.
+        var modified = File.GetLastWriteTimeUtc(path);
         var bytes = await File.ReadAllBytesAsync(path, Ct);
         bytes[^1] ^= 0xFF;
         await File.WriteAllBytesAsync(path, bytes, Ct);
+        File.SetLastWriteTimeUtc(path, modified);
         var changed = await updates.GetStatusAsync(new GetUpdateStatusRequest(), cancellationToken: Ct);
         await service.RestartAsync();
         updates = new Contracts.Updates.UpdatesClient(service.CreateChannel());

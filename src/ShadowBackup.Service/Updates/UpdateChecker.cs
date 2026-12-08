@@ -66,7 +66,6 @@ internal sealed partial class UpdateChecker(
     private CancellationTokenSource? _inFlightCancel;
     private long? _lastCheckNowAt;
     private DateTimeOffset? _nextDueAt;
-    private VerifiedFile? _verified;
     private long _checksEnded;
 
     /// <summary>How many checks ended (with or without a request); tests wait for it to move.</summary>
@@ -301,7 +300,8 @@ internal sealed partial class UpdateChecker(
     /// <summary>
     /// The offered MSI's path when "Update now" downloaded it and it still matches its SHA-256: only a verified download
     /// has its own name in the Updates folder, which only the service and administrators can write to, and its hash is
-    /// checked again (once per change of the file) before it is reported.
+    /// checked again each time it is reported. Not once per change of its size and modified time: a rewrite of the same
+    /// size within one tick of the clock (or one that sets the time back) keeps both, and the MSI is quick to hash.
     /// </summary>
     private async Task<string?> DownloadedPathAsync(ReleaseOffer offer, CancellationToken cancellationToken)
     {
@@ -317,15 +317,6 @@ internal sealed partial class UpdateChecker(
             return null;
         }
 
-        var seen = new VerifiedFile(file.FullName, file.Length, file.LastWriteTimeUtc, sha256);
-        lock (_lock)
-        {
-            if (seen == _verified)
-            {
-                return file.FullName;
-            }
-        }
-
         try
         {
             if (await FileSha256.OfAsync(file.FullName, cancellationToken).ConfigureAwait(false) != sha256)
@@ -336,11 +327,6 @@ internal sealed partial class UpdateChecker(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
-        }
-
-        lock (_lock)
-        {
-            _verified = seen;
         }
 
         return file.FullName;
@@ -608,9 +594,6 @@ internal sealed partial class UpdateChecker(
     /// <param name="Sha256">The MSI's SHA-256 its <c>SHA256SUMS</c> lists, in lowercase hex.</param>
     /// <param name="Path">Where the verified MSI is kept.</param>
     internal sealed record OfferedDownload(string Version, string AssetName, long Size, Uri Url, string Sha256, string Path);
-
-    /// <summary>A file in the Updates folder as it was when its hash matched <paramref name="Sha256"/>.</summary>
-    private sealed record VerifiedFile(string Path, long Length, DateTime LastWriteUtc, string Sha256);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Update check: version {Version} is available (running {RunningVersion})")]
     private static partial void LogUpdateAvailable(ILogger logger, string version, SemanticVersion runningVersion);

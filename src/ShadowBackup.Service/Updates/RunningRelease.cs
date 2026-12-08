@@ -12,7 +12,7 @@ internal sealed record RunningRelease(SemanticVersion Version, string Architectu
 {
     /// <summary>This process: its product version and its architecture.</summary>
     public static RunningRelease Current { get; } = new(
-        SemanticVersion.TryParse(ServiceInfoRpc.ProductVersion) ?? new SemanticVersion(0, 0, 0, string.Empty),
+        SemanticVersion.TryParse(ServiceInfoRpc.ProductVersion, out var version) ? version : new SemanticVersion(0, 0, 0, string.Empty),
         RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64");
 
     /// <summary>The release's MSI for this architecture: <c>ShadowBackup-&lt;version&gt;-&lt;architecture&gt;.msi</c>.</summary>

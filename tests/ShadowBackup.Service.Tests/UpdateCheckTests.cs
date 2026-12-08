@@ -250,7 +250,7 @@ public sealed class UpdateCheckTests
         await service.Host.StopAsync();
         await using (var db = StateDatabase.Open(service.Host.DataDirectory))
         {
-            db.Settings.Add(new SettingRecord { Key = SettingRecord.UpdateCheckEnabled, Value = "false" });
+            SettingFlag.UpdateCheckEnabled.Set(db, false);
             await db.SaveChangesAsync(Ct);
         }
 
@@ -427,7 +427,7 @@ public sealed class UpdateCheckTests
             // An administrator turns it on again: the next start keeps their choice.
             await using (var db = StateDatabase.Open(service.DataDirectory))
             {
-                (await db.Settings.FindAsync([SettingRecord.UpdateCheckEnabled], Ct))!.Value = "true";
+                SettingFlag.UpdateCheckEnabled.Set(db, true);
                 await db.SaveChangesAsync(Ct);
             }
 

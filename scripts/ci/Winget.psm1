@@ -89,6 +89,7 @@ function New-WingetManifest {
             "Publisher: $script:Publisher"
             'PublisherUrl: https://github.com/EkinBarisC'
             "PublisherSupportUrl: $script:Repository/issues"
+            "PrivacyUrl: $script:Repository/blob/$Tag/PRIVACY.md"
             'PackageName: Shadow Backup'
             "PackageUrl: $script:Repository"
             'License: MIT'

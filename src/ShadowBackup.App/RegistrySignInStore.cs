@@ -12,7 +12,7 @@ namespace ShadowBackup.App;
 /// Manager's Startup page does: no elevation. A development build has the user's own Run value (M3's, and
 /// <c>scripts\dev-setup.ps1</c>'s).
 /// </summary>
-internal sealed class StartAtSignIn : ISignInStore
+internal sealed class RegistrySignInStore : ISignInStore
 {
     /// <summary>The name of every Run and StartupApproved value of the app (the MSI's machine-wide one too).</summary>
     public const string ValueName = "ShadowBackup";

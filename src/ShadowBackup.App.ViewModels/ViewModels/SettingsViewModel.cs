@@ -166,14 +166,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_signIn.RunsInstalled)
-        {
-            _signIn.MachineEntryApproved = value;
-        }
-        else
-        {
-            _signIn.UserRunEntry = value;
-        }
+        _signIn.StartsAtSignIn = value;
     }
 
     /// <summary>
@@ -230,7 +223,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             StaleProtectionDays = preferences.StaleProtectionDays;
             NotifyDriveBackups = preferences.DriveBackups;
             NotifyUpdateAvailable = preferences.UpdateAvailable;
-            StartAtSignIn = _signIn.RunsInstalled ? _signIn.MachineEntryApproved : _signIn.UserRunEntry;
+            StartAtSignIn = _signIn.StartsAtSignIn;
         }
         finally
         {

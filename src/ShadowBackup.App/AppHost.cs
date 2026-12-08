@@ -86,7 +86,7 @@ internal static class AppHost
         services.AddSingleton<IVolumes, WindowsVolumes>();
         services.AddSingleton<IKnownFolders, WindowsKnownFolders>();
         services.AddScoped<SetupWizardViewModel>();
-        services.AddSingleton<ISignInStore, StartAtSignIn>();
+        services.AddSingleton<ISignInStore, RegistrySignInStore>();
         services.AddSingleton(About);
         services.AddSingleton<TrayIcon>();
         services.AddSingleton<ITrayShell>(provider => provider.GetRequiredService<TrayIcon>());

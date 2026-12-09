@@ -8,6 +8,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>ShadowBackup.App.Tests</RootNamespace>
+    <!-- The Restart Manager through source-generated P/Invokes. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +29,8 @@
     <Compile Include="..\ShadowBackup.Service.Tests\FakeClock.cs" Link="Service\FakeClock.cs" />
     <Compile Include="..\ShadowBackup.Service.Tests\FakeSystemEvents.cs" Link="Service\FakeSystemEvents.cs" />
     <Compile Include="..\ShadowBackup.Service.Tests\FakeIdleReporter.cs" Link="Service\FakeIdleReporter.cs" />
+    <!-- A local GitHub Releases the update check talks to. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\FakeGitHubReleases.cs" Link="Service\FakeGitHubReleases.cs" />
     <Compile Include="..\ShadowBackup.Cli.Tests\CliRunner.cs" Link="Service\CliRunner.cs" />
     <Compile Include="..\ShadowBackup.Core.Tests\TestRepository.cs" Link="Service\TestRepository.cs" />
     <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Service\TestData.cs" />

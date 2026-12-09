@@ -17,6 +17,7 @@ using ShadowBackup.Service.Rpc;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
 using ShadowBackup.Service.State;
+using ShadowBackup.Service.Updates;
 using ShadowBackup.Service.Usage;
 using ShadowBackup.Windows;
 
@@ -57,6 +58,7 @@ internal static partial class ServiceApplication
 
         // Nothing in these folders is trusted until only SYSTEM and Administrators can write there (ADR 0012).
         IReadOnlyList<string> untrusted = [.. StateFolder.Secure(settings.DataDirectory), .. StateFolder.Secure(settings.VssStateDirectory)];
+        StateFolder.SecureUpdates(settings.UpdatesDirectory);
         ConfigureLogging(builder.Logging, settings);
 
         builder.WebHost.UseNamedPipes(options =>
@@ -67,6 +69,9 @@ internal static partial class ServiceApplication
         });
         builder.WebHost.ConfigureKestrel(kestrel =>
             kestrel.ListenNamedPipe(settings.PipeName, listen => listen.Protocols = HttpProtocols.Http2));
+
+        // A connection that never closes must not use up the shutdown timeout the hosted services below need to stop.
+        DrainLimitedServer.Decorate(builder.Services, DrainLimitedServer.DefaultDrainLimit);
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContext<StateDbContext>(options => options.UseSqlite($"Data Source={settings.DatabasePath};Pooling=False"));
@@ -95,6 +100,11 @@ internal static partial class ServiceApplication
         builder.Services.AddSingleton<IdleReports>();
         builder.Services.AddSingleton<IIdleSource>(services => services.GetRequiredService<IdleReports>());
         builder.Services.AddSingleton<MaintenanceScheduler>();
+        // The daily Update check against GitHub Releases (ADR 0017), started by the scheduler's passes.
+        builder.Services.AddSingleton(RunningRelease.Current);
+        builder.Services.AddSingleton<IReleaseFeed, GitHubReleaseFeed>();
+        builder.Services.AddSingleton<UpdateChecker>();
+        builder.Services.AddSingleton<UpdateDownloader>();
         builder.Services.AddSingleton<PlanScheduler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<PlanScheduler>());
 
@@ -115,6 +125,9 @@ internal static partial class ServiceApplication
         var app = builder.Build();
         MigrateState(app.Services);
 
+        // What the MSI was told at install time (UPDATECHECK=0), before the update check can first run.
+        InstallerOptions.Apply(app.Services);
+
         // Checked (and rebuilt if damaged) before any call can read it.
         app.Services.GetRequiredService<IndexStore>();
 
@@ -128,6 +141,7 @@ internal static partial class ServiceApplication
         app.MapGrpcService<EventsRpc>();
         app.MapGrpcService<DiagnosticsRpc>();
         app.MapGrpcService<PresenceRpc>();
+        app.MapGrpcService<UpdatesRpc>();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ShadowBackup.Service");
         foreach (var path in untrusted)
@@ -181,8 +195,10 @@ internal static partial class ServiceApplication
             .CreateLogger();
         logging.AddSerilog(fileLogger, dispose: true);
 
-        logging.AddEventLog(eventLog => eventLog.SourceName = EventLogSource);
-        logging.AddFilter<EventLogLoggerProvider>(level => level >= LogLevel.Error);
+        // Best effort: an Event Log that refuses the write must not fail the run or request that logged.
+        logging.Services.AddSingleton<ILoggerProvider>(
+            new BestEffortLoggerProvider(new EventLogLoggerProvider(new EventLogSettings { SourceName = EventLogSource })));
+        logging.AddFilter<BestEffortLoggerProvider>(level => level >= LogLevel.Error);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Shadow Backup service {Version} listening on pipe {PipeName}, data in {DataDirectory}")]

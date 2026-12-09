@@ -27,7 +27,7 @@ public sealed class ReconnectionTests
         await app.UntilStateAsync(ServiceConnectionState.Connected);
 
         Assert.False(await app.OnUi(() => app.Shell.ShowsConnectionBanner));
-        Assert.Equal("0.1.0", await app.OnUi(() => app.Settings.ServiceVersion));
+        Assert.Equal(ProductVersion.Core, await app.OnUi(() => app.Settings.ServiceVersion));
         Assert.True(app.Ui.LongestWorkItem < UiBudget, $"The UI thread was blocked for {app.Ui.LongestWorkItem.TotalMilliseconds:0} ms.");
     }
 

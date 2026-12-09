@@ -22,9 +22,18 @@
     <PackageVersion Include="Serilog.Formatting.Compact" Version="3.0.0" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="System.CommandLine" Version="2.0.15" />
+    <!-- The update check reaches GitHub through the machine's WinHTTP proxy, as a LocalSystem service should. -->
+    <PackageVersion Include="System.Net.Http.WinHttpHandler" Version="10.0.15" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
     <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
     <PackageVersion Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
+  <ItemGroup Label="Installer">
+    <!-- The same WiX version as the WixToolset.Sdk in global.json (msbuild-sdks): upgrade them together. -->
+    <PackageVersion Include="WixToolset.Dtf.CustomAction" Version="7.0.1" />
+    <PackageVersion Include="WixToolset.Dtf.WindowsInstaller" Version="7.0.1" />
+    <PackageVersion Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <PackageVersion Include="WixToolset.Util.wixext" Version="7.0.1" />
   </ItemGroup>
   <ItemGroup Label="Benchmarks">
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
@@ -33,6 +42,11 @@
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <!-- The App's static checks parse ViewModel sources for user-visible string literals. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <!-- Microsoft.Testing.Platform's code coverage, summarized in the CI job summary (ADR 0018). -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
+    <!-- Dumps a test host whose tests stop making progress, naming the tests in flight (CI's hang diagnostics).
+         The same version as the Microsoft.Testing.Platform that xunit.v3 brings: upgrade them together. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.2" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 </Project>

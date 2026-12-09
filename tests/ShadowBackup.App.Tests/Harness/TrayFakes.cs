@@ -58,8 +58,18 @@ internal sealed class RecordingTray : ITrayShell
         ?? throw new InvalidOperationException($"The tray menu has no item '{text}': {string.Join(", ", Current?.Menu.Select(i => i.Text) ?? [])}");
 }
 
-/// <summary>The "start at sign-in" registration, in memory.</summary>
-internal sealed class MemoryStartup : IStartAtSignIn
+/// <summary>
+/// The sign-in entries, in memory: the machine-wide Run value the MSI writes (an installed app is the one it starts), the
+/// user's own Run value (development), and the user's approval of the machine-wide one (StartupApproved).
+/// </summary>
+internal sealed class MemorySignInStore : ISignInStore
 {
-    public bool IsEnabled { get; set; }
+    /// <summary>Whether the app runs from its installed location (the MSI's machine-wide Run value starts it).</summary>
+    public bool RunsInstalled { get; init; }
+
+    /// <summary>Whether the user's own Run value starting the app (M3's, and a development install's) exists.</summary>
+    public bool UserRunEntry { get; set; }
+
+    /// <summary>Whether the user's StartupApproved lets the machine-wide Run value start the app (yes when the user never chose).</summary>
+    public bool MachineEntryApproved { get; set; } = true;
 }

@@ -1924,4 +1924,139 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Service_IdleWaitTooLong" xml:space="preserve">
     <value>A run can wait for idle for at most {0} days.</value>
   </data>
+  <data name="Update_Available" xml:space="preserve">
+    <value>Version {0} is available</value>
+  </data>
+  <data name="Settings_Update_Off" xml:space="preserve">
+    <value>The update check is off</value>
+  </data>
+  <data name="Settings_Update_Checking" xml:space="preserve">
+    <value>Checking for updates…</value>
+  </data>
+  <data name="Settings_Update_LastChecked" xml:space="preserve">
+    <value>Last checked {0}</value>
+  </data>
+  <data name="Settings_Update_NeverChecked" xml:space="preserve">
+    <value>Not checked yet</value>
+  </data>
+  <data name="Settings_Update_AdministratorNote" xml:space="preserve">
+    <value>Only an administrator can turn the update check on or off.</value>
+  </data>
+  <data name="Toast_UpdateAvailable_Title" xml:space="preserve">
+    <value>Shadow Backup {0} is available</value>
+  </data>
+  <data name="Toast_UpdateAvailable_Body" xml:space="preserve">
+    <value>See what&apos;s new and how to update in Settings.</value>
+  </data>
+  <data name="Toast_OpenSettings" xml:space="preserve">
+    <value>Open Settings</value>
+  </data>
+  <data name="Service_UpdateFeedUnreachable" xml:space="preserve">
+    <value>The update check could not reach GitHub: {0}</value>
+  </data>
+  <data name="Service_UpdateFeedRateLimited" xml:space="preserve">
+    <value>GitHub refused the update check for now ({0}, its rate limit). It is tried again tomorrow.</value>
+  </data>
+  <data name="Service_UpdateFeedRefused" xml:space="preserve">
+    <value>GitHub refused the update check ({0}).</value>
+  </data>
+  <data name="Service_UpdateFeedMalformed" xml:space="preserve">
+    <value>GitHub&apos;s answer to the update check could not be read: {0}</value>
+  </data>
+  <data name="Service_UpdateCheckDisabled" xml:space="preserve">
+    <value>The update check is turned off. An administrator can turn it on in Settings or with &apos;shadow-backup service update-check on&apos;.</value>
+  </data>
+  <data name="Service_UpdateCheckTooSoon" xml:space="preserve">
+    <value>The service checked for updates less than a minute ago. Try again in a minute.</value>
+  </data>
+  <data name="SettingsUpdatesHeader.Text" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="SettingsUpdatesDescription.Text" xml:space="preserve">
+    <value>Once a day the service asks GitHub whether a newer version of Shadow Backup exists. It sends nothing about you or this PC.</value>
+  </data>
+  <data name="SettingsInstalledVersionLabel.Text" xml:space="preserve">
+    <value>Installed version</value>
+  </data>
+  <data name="SettingsLastCheckLabel.Text" xml:space="preserve">
+    <value>Last check</value>
+  </data>
+  <data name="CheckNowButton.Content" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="UpdateCheckSwitch.Header" xml:space="preserve">
+    <value>Check for updates once a day (for everyone on this PC)</value>
+  </data>
+  <data name="UpdateCheckSwitch.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="UpdateCheckSwitch.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsReleaseNotesLink.Content" xml:space="preserve">
+    <value>Release notes</value>
+  </data>
+  <data name="HomeReleaseNotesLink.Content" xml:space="preserve">
+    <value>Release notes</value>
+  </data>
+  <data name="NotifyUpdateAvailableCheckBox.Content" xml:space="preserve">
+    <value>When a new version of Shadow Backup is available</value>
+  </data>
+  <data name="Settings_About_Version" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Settings_About_License" xml:space="preserve">
+    <value>MIT License</value>
+  </data>
+  <data name="SettingsAboutHeader.Text" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="SettingsAboutDescription.Text" xml:space="preserve">
+    <value>Shadow Backup is free software under the MIT License. It includes third-party components under their own licenses, listed in the third-party notices.</value>
+  </data>
+  <data name="OpenLicenseButton.Content" xml:space="preserve">
+    <value>View license</value>
+  </data>
+  <data name="OpenNoticesButton.Content" xml:space="preserve">
+    <value>View third-party notices</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
+    <value>Update while a run is in progress?</value>
+  </data>
+  <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
+    <value>1 run is in progress. Updating stops the service, so it ends as Interrupted; the next backup reuses what it already stored. You can wait until it ends and update then.</value>
+  </data>
+  <data name="Settings_UpdateNow_Runs" xml:space="preserve">
+    <value>{0} runs are in progress. Updating stops the service, so they end as Interrupted; the next backups reuse what they already stored. You can wait until they end and update then.</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
+    <value>Update now</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
+    <value>Wait</value>
+  </data>
+  <data name="Settings_UpdateNow_Progress" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Settings_UpdateNow_Installing" xml:space="preserve">
+    <value>Installing version {0}. Shadow Backup closes and starts again when the update is done.</value>
+  </data>
+  <data name="Service_UpdateNotAvailable" xml:space="preserve">
+    <value>No newer version of Shadow Backup is on offer. Check for updates first.</value>
+  </data>
+  <data name="Service_UpdateChecksumMismatch" xml:space="preserve">
+    <value>The downloaded {0} does not match the checksum its release publishes, so it was deleted. Nothing was installed.</value>
+  </data>
+  <data name="Service_UpdateDownloadFailed" xml:space="preserve">
+    <value>The update could not be downloaded: {0}</value>
+  </data>
+  <data name="UpdateNowButton.Content" xml:space="preserve">
+    <value>Update now</value>
+  </data>
+  <data name="CancelUpdateButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="UpdateDownloadProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Update download</value>
+  </data>
 </root>

@@ -112,6 +112,18 @@ public sealed partial class HomeViewModel : ObservableObject
     /// <summary>The repositories with their usage, by name.</summary>
     public ObservableCollection<HomeRepositoryItem> Repositories { get; } = [];
 
+    /// <summary>Whether the service offers a newer version (the Update check found one).</summary>
+    [ObservableProperty]
+    public partial bool HasUpdate { get; private set; }
+
+    /// <summary>"Version X.Y.Z is available"; empty when no update is offered.</summary>
+    [ObservableProperty]
+    public partial string UpdateText { get; private set; } = string.Empty;
+
+    /// <summary>The offered release's page with its release notes; <see langword="null"/> when none is offered.</summary>
+    [ObservableProperty]
+    public partial Uri? ReleaseNotesUrl { get; private set; }
+
     /// <summary>Starts a backup of the plan now (its owner's run), and returns once it started.</summary>
     internal async Task BackUpNowAsync(string planId)
     {
@@ -190,6 +202,10 @@ public sealed partial class HomeViewModel : ObservableObject
         }
 
         HasAttention = Attention.Count > 0;
+        var update = UpdateInfo.Offer(live.Update, _strings);
+        HasUpdate = update is not null;
+        UpdateText = update?.Text ?? string.Empty;
+        ReleaseNotesUrl = update?.ReleaseNotesUrl;
         (Status, StatusDetail) = plans switch
         {
             [] => (ProtectionStatus.NotProtected, _strings.Text("Home_StatusDetail_NoPlans")),

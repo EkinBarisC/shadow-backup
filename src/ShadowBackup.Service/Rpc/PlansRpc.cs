@@ -124,7 +124,7 @@ internal sealed partial class PlansRpc(
         db.Plans.Remove(plan);
         await db.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
         LogDeleted(logger, plan.Id, plan.Name, caller.Sid.Value);
-        events.PlanDeleted(info);
+        await events.PlanDeletedAsync(info).ConfigureAwait(false);
         return new DeletePlanReply { Plan = info };
     }
 

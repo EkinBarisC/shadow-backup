@@ -1,0 +1,42 @@
+name: MSI
+description: >
+  Builds the MSI for one architecture (ShadowBackup.Installer: self-contained publishes of the service, the app and
+  the CLI) with the locked package graph. Run after the build action, which set up .NET and restored the solution.
+  Shared by the ci and release workflows.
+
+inputs:
+  platform:
+    description: The MSI's architecture, x64 or arm64 (build it on a runner of that architecture).
+    required: true
+  version-prefix:
+    description: >
+      The version core (e.g. "1.2.3" from a tag). Empty keeps the VersionPrefix of Directory.Build.props. An MSI never
+      carries a pre-release suffix.
+    required: false
+    default: ''
+
+outputs:
+  msi:
+    description: The full path of the MSI built.
+    value: ${{ steps.msi.outputs.msi }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build the MSI (${{ inputs.platform }})
+      id: msi
+      shell: pwsh
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        VERSION_PREFIX: ${{ inputs.version-prefix }}
+      run: |
+        if ($env:PLATFORM -notin 'x64', 'arm64') { throw "Not an MSI platform: '$env:PLATFORM'." }
+        if ($env:VERSION_PREFIX -and $env:VERSION_PREFIX -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version core: '$env:VERSION_PREFIX'." }
+        $properties = @("-p:Platform=$env:PLATFORM", '-p:RestoreLockedMode=true', '-p:ContinuousIntegrationBuild=true')
+        if ($env:VERSION_PREFIX) { $properties += "-p:VersionPrefix=$env:VERSION_PREFIX" }
+        dotnet build src/ShadowBackup.Installer/ShadowBackup.Installer.wixproj --configuration Release @properties
+        if ($LASTEXITCODE) { "::error title=Build the MSI::The MSI build failed (a warning or an ICE error fails it too)."; exit $LASTEXITCODE }
+        $msi = @(Get-ChildItem "src/ShadowBackup.Installer/bin/$env:PLATFORM/Release" -Filter '*.msi')
+        if ($msi.Count -ne 1) { throw "Expected one MSI, found $($msi.Count)." }
+        "msi=$($msi[0].FullName)" >> $env:GITHUB_OUTPUT
+        "MSI: ``$($msi[0].Name)``, $([math]::Round($msi[0].Length / 1MB, 1)) MB" >> $env:GITHUB_STEP_SUMMARY

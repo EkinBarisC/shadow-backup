@@ -85,7 +85,36 @@ public static class ServiceMessageCodes
     /// <summary>A scheduled run waited for idle as long as its plan allows and started anyway. Args: the minutes it waited.</summary>
     public const string WaitedForIdleLongest = "WaitedForIdleLongest";
 
+    // Why the last Update check failed (UpdateStatus.LastErrorCode).
+
+    /// <summary>GitHub could not be reached (offline, a proxy, a timeout). Args: the error.</summary>
+    public const string UpdateFeedUnreachable = "UpdateFeedUnreachable";
+
+    /// <summary>GitHub refused for now: its rate limit. Args: the HTTP status ("HTTP 403").</summary>
+    public const string UpdateFeedRateLimited = "UpdateFeedRateLimited";
+
+    /// <summary>GitHub answered with an error. Args: the HTTP status ("HTTP 500").</summary>
+    public const string UpdateFeedRefused = "UpdateFeedRefused";
+
+    /// <summary>GitHub's answer could not be read. Args: what was wrong.</summary>
+    public const string UpdateFeedMalformed = "UpdateFeedMalformed";
+
     // Refusals and field errors.
+
+    /// <summary>Checking for updates was refused: an administrator turned the update check off.</summary>
+    public const string UpdateCheckDisabled = "UpdateCheckDisabled";
+
+    /// <summary>"Check now" was refused: the last one was less than a minute ago.</summary>
+    public const string UpdateCheckTooSoon = "UpdateCheckTooSoon";
+
+    /// <summary>"Update now" was refused: no newer release is on offer.</summary>
+    public const string UpdateNotAvailable = "UpdateNotAvailable";
+
+    /// <summary>The downloaded update did not match the release's SHA256SUMS and was deleted. Args: the MSI's name.</summary>
+    public const string UpdateChecksumMismatch = "UpdateChecksumMismatch";
+
+    /// <summary>The update could not be downloaded. Args: the error.</summary>
+    public const string UpdateDownloadFailed = "UpdateDownloadFailed";
 
     /// <summary>Args: the repository name given.</summary>
     public const string RepositoryNotRegistered = "RepositoryNotRegistered";

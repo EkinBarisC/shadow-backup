@@ -41,11 +41,53 @@ public sealed record TrayMenuItem(string Text, Func<Task>? Invoke)
     public bool IsSeparator => Text.Length == 0;
 }
 
-/// <summary>Whether the app starts (in the tray) when the user signs in to Windows: a per-user Run entry with <c>--tray</c>.</summary>
-public interface IStartAtSignIn
+/// <summary>
+/// The registry entries that start the app (in the tray, <c>--tray</c>) when a user signs in to Windows. An installed app
+/// is started by the MSI's machine-wide Run value, which each user turns off or on for themselves through their own
+/// StartupApproved value (as Task Manager's Startup page does; no elevation). A development build has the user's own
+/// Run value (M3's).
+/// </summary>
+public interface ISignInStore
 {
-    bool IsEnabled { get; set; }
+    /// <summary>Whether this app runs from its installed location: the machine-wide Run value starts this exe.</summary>
+    bool RunsInstalled { get; }
+
+    /// <summary>The current user's own Run value starting this exe; setting it writes or removes it.</summary>
+    bool UserRunEntry { get; set; }
+
+    /// <summary>
+    /// Whether the current user's StartupApproved value lets the machine-wide Run value start the app for them (yes
+    /// when they never chose); setting it records their choice.
+    /// </summary>
+    bool MachineEntryApproved { get; set; }
+
+    /// <summary>
+    /// Whether the app starts in the tray when the current user signs in: installed, the machine-wide entry as this
+    /// user approved it (<see cref="MachineEntryApproved"/>); a development build, the user's own Run value
+    /// (<see cref="UserRunEntry"/>). Setting it changes that one.
+    /// </summary>
+    bool StartsAtSignIn
+    {
+        get => RunsInstalled ? MachineEntryApproved : UserRunEntry;
+        set
+        {
+            if (RunsInstalled)
+            {
+                MachineEntryApproved = value;
+            }
+            else
+            {
+                UserRunEntry = value;
+            }
+        }
+    }
 }
+
+/// <summary>What Settings &gt; About shows: the app's version, and its license and third-party notices files.</summary>
+/// <param name="Version">The app's product version (the SemVer core).</param>
+/// <param name="LicensePath">The license (MIT) beside the app.</param>
+/// <param name="NoticesPath">The third-party notices beside the app; <see langword="null"/> when there are none (a development build).</param>
+public sealed record AppAbout(string Version, string LicensePath, string? NoticesPath);
 
 /// <summary>Asks the user to confirm an action, in a dialog owned by the app's window.</summary>
 public interface IConfirmations
@@ -80,4 +122,18 @@ public interface IClipboard
 public interface ILauncher
 {
     void OpenWithDefaultApp(string path);
+}
+
+/// <summary>
+/// Starts the Windows Installer upgrade of "Update now": <c>msiexec /i &lt;MSI&gt; /l*v &lt;log&gt;</c>, elevated (one UAC
+/// prompt, which a standard user's administrator can approve), with the MSI's normal UI. The app does not wait for it:
+/// the MSI's Restart Manager closes the app and starts it again.
+/// </summary>
+public interface IInstallerLauncher
+{
+    /// <summary>
+    /// Starts msiexec for <paramref name="msiPath"/>, logging verbosely to <paramref name="logPath"/>; <see langword="false"/>
+    /// when the user cancelled the UAC prompt, so nothing started.
+    /// </summary>
+    bool StartElevated(string msiPath, string logPath);
 }

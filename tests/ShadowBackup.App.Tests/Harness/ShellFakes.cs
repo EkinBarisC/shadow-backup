@@ -57,3 +57,37 @@ internal sealed class RecordingElevation : IElevation
         return true;
     }
 }
+
+/// <summary>
+/// The installer shell edge: records each elevated msiexec the app asked for instead of starting it; the user approves
+/// the UAC prompt unless <see cref="DeclineUac"/>.
+/// </summary>
+internal sealed class RecordingInstallerLauncher : IInstallerLauncher
+{
+    private readonly List<(string Msi, string Log)> _asked = [];
+
+    /// <summary>Whether the user cancels the UAC prompt (so msiexec never starts).</summary>
+    public bool DeclineUac { get; set; }
+
+    /// <summary>Every msiexec asked for (approved or not), oldest first: the MSI and the log path.</summary>
+    public IReadOnlyList<(string Msi, string Log)> Asked
+    {
+        get
+        {
+            lock (_asked)
+            {
+                return [.. _asked];
+            }
+        }
+    }
+
+    public bool StartElevated(string msiPath, string logPath)
+    {
+        lock (_asked)
+        {
+            _asked.Add((msiPath, logPath));
+        }
+
+        return !DeclineUac;
+    }
+}

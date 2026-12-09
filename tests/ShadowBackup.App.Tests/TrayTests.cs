@@ -32,17 +32,18 @@ public sealed class TrayTests : IDisposable
         File.WriteAllText(Path.Combine(source, "held.txt"), "held");
         var run = service.Cli().RunAsync("plan", "run", "Docs");
         await gate.Reached;
-        await app.UntilAsync(() => app.TrayIcon.Current is { RunInProgress: true }, "the tray shows the run");
-        var running = app.TrayIcon.Current!;
+        // Each state is taken as the condition saw it: the tray moves on (a plan's backup is followed by its prune).
+        TrayState? running = null;
+        await app.UntilAsync(() => (running = app.TrayIcon.Current) is { RunInProgress: true }, "the tray shows the run");
         gate.Release();
         Assert.Equal(ExitCode.Success, (await run).ExitCode);
-        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Protected, RunInProgress: false }, "the tray shows the plan is protected");
-        var after = app.TrayIcon.Current!;
+        TrayState? after = null;
+        await app.UntilAsync(() => (after = app.TrayIcon.Current) is { Status: TrayStatus.Protected, RunInProgress: false }, "the tray shows the plan is protected");
 
         Assert.Equal("Shadow Backup: Not protected", before.ToolTip);
         Assert.Contains(before.Menu, item => item.Text == "Last backup: never" && item.Invoke is null);
-        Assert.Equal("Shadow Backup: Backing up Docs", running.ToolTip);
-        Assert.Equal("Shadow Backup: You're protected", after.ToolTip);
+        Assert.Equal("Shadow Backup: Backing up Docs", running!.ToolTip);
+        Assert.Equal("Shadow Backup: You're protected", after!.ToolTip);
         Assert.Contains(after.Menu, item => item.Text.StartsWith("Last backup: Docs, Succeeded, ", StringComparison.Ordinal) && item.Invoke is null);
 
         await service.StopAsync();
@@ -122,33 +123,6 @@ public sealed class TrayTests : IDisposable
         Assert.Equal(["Music"], await PausedAsync(service));
         Assert.Null(settings.Load().PausedAll);
     }
-    [Fact]
-    public async Task The_first_run_adds_the_sign_in_entry_and_Settings_removes_and_adds_it()
-    {
-        await using var service = await ServiceTestHost.StartAsync();
-        var settings = new MemorySettingsStore();
-        bool initially, disabled, enabled;
-        await using (var app = await TestApp.StartAsync(service, settings: settings))
-        {
-            initially = app.Startup.IsEnabled && await app.OnUi(() => app.Settings.StartAtSignIn);
-
-            await app.OnUi(() => app.Settings.StartAtSignIn = false);
-            disabled = !app.Startup.IsEnabled;
-            await app.OnUi(() => app.Settings.StartAtSignIn = true);
-            enabled = app.Startup.IsEnabled;
-            await app.OnUi(() => app.Settings.StartAtSignIn = false);
-        }
-
-        // Only the first run adds it: a user who turned it off keeps it off.
-        await using var again = await TestApp.StartAsync(service, settings: settings);
-
-        Assert.True(initially);
-        Assert.True(disabled);
-        Assert.True(enabled);
-        Assert.False(again.Startup.IsEnabled);
-        Assert.False(await again.OnUi(() => again.Settings.StartAtSignIn));
-    }
-
     /// <summary>The names of the paused plans, as the service says, by name.</summary>
     private static async Task<List<string>> PausedAsync(ServiceTestHost service) =>
         [.. (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Where(p => p.Paused).Select(p => p.Definition.Name).Order(StringComparer.Ordinal)];

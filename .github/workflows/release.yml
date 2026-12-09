@@ -1,0 +1,391 @@
+# A vX.Y.Z tag on main becomes a GitHub Release, after the maintainer approves it (spec #61, "Release workflow").
+#
+#   prepare   the version from the tag; refuses a tag that is not on main, before anything is built
+#   build     the ci workflow itself, both architectures, both legs, with the tag's version; uploads the MSIs and
+#             the portable CLI zips under their release names
+#   assets    SHA256SUMS over the four, and the release notes and CHANGELOG.md (git-cliff)
+#   winget    the winget manifest of the release (both MSIs), checked with winget validate; submitted by hand
+#   publish   in the "release" environment (the maintainer approves): a build provenance attestation for every asset
+#             (only once approved, so a build never released has none), the GitHub Release, verified, and a PR with
+#             the updated CHANGELOG.md
+#
+# A dry run (a manual run, or a pull request that changes the release machinery) does everything up to the assets and
+# winget jobs with a made-up pre-release version and publishes nothing: no attestation, no release, no PR. CONTRIBUTING.md has the
+# release checklist.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/ci/Release.psm1
+      - scripts/ci/Winget.psm1
+      - scripts/ci/New-WingetManifest.ps1
+      - scripts/ci/New-ReleaseAssets.ps1
+      - scripts/ci/Test-PortableCli.ps1
+      - Directory.Build.props
+      - cliff.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per tag (or pull request); a release run is never cancelled by another.
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  prepare:
+    name: release (prepare)
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      core: ${{ steps.version.outputs.core }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      dry-run: ${{ steps.version.outputs.dry-run }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A tag push releases its tag. A dry run makes up a pre-release of the props version, which no real tag uses.
+      - name: Version and refusal
+        id: version
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          RUN: ${{ github.run_number }}
+        run: |
+          Import-Module ./scripts/ci/Release.psm1
+          $dryRun = $env:REF -notlike 'refs/tags/*'
+          $tag = if ($dryRun) {
+            "v$(([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.VersionPrefix)-dryrun.$env:RUN"
+          } else { $env:REF_NAME }
+
+          # The checkout fetched every branch (fetch-depth 0), so origin/main is main as it is now.
+          $refusal = Get-ReleaseRefusal -Tag $tag -Commit $env:COMMIT -MainRef origin/main
+          if ($refusal -and -not $dryRun) { "::error title=Release refused::$refusal"; exit 1 }
+          if ($refusal) { "::notice title=Release refusal (dry run)::A tag here would be refused: $refusal" }
+
+          $release = Get-ReleaseVersion -Tag $tag
+          "tag=$($release.Tag)", "version=$($release.Version)", "core=$($release.Core)",
+            "prerelease=$($release.IsPreRelease.ToString().ToLowerInvariant())", "dry-run=$($dryRun.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          $onMain = if ($refusal) { "no ($refusal)" } else { 'yes' }
+          $assets = (@(Get-ReleaseAssetName -Version $release.Version) + 'SHA256SUMS' | ForEach-Object { '`' + $_ + '`' }) -join ', '
+          @(
+            "## Release $($release.Tag)$(if ($dryRun) { ' (dry run: nothing is published)' })"
+            ''
+            "- Version: ``$($release.Version)`` (binaries and the MSI's ProductVersion: ``$($release.Core)``)"
+            "- Pre-release: $($release.IsPreRelease)"
+            "- Commit: ``$env:COMMIT``, on main: $onMain"
+            "- Assets: $assets"
+          ) >> $env:GITHUB_STEP_SUMMARY
+
+  build:
+    name: build
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      version-prefix: ${{ needs.prepare.outputs.core }}
+      release-version: ${{ needs.prepare.outputs.version }}
+
+  assets:
+    name: release (assets)
+    needs: [prepare, build]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Download the assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+
+      - name: SHA256SUMS
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ASSETS: ${{ runner.temp }}/release
+        run: |
+          Import-Module ./scripts/ci/Release.psm1
+          $names = @(Get-ReleaseAssetName -Version $env:VERSION)
+          $present = @(Get-ChildItem $env:ASSETS -File | ForEach-Object Name)
+          $unexpected = @($present | Where-Object { $names -cnotcontains $_ })
+          $missing = @($names | Where-Object { $present -cnotcontains $_ })
+          if ($missing -or $unexpected) { throw "Release assets: missing $($missing -join ', '); unexpected $($unexpected -join ', ')." }
+          $sums = New-Sha256Sums -Directory $env:ASSETS -Name $names
+          $problems = @(Test-Sha256Sums -Sums $sums -Directory $env:ASSETS -Name $names)
+          if ($problems) { throw ($problems -join "`n") }
+          # sha256sum, which a user verifies with, agrees.
+          Push-Location $env:ASSETS; sha256sum --check --strict SHA256SUMS; $failed = $LASTEXITCODE; Pop-Location
+          if ($failed) { throw 'sha256sum --check SHA256SUMS failed.' }
+          "## SHA256SUMS", '', '```', (Get-Content -Raw $sums).TrimEnd(), '```' >> $env:GITHUB_STEP_SUMMARY
+
+      # git-cliff reads this release's commits as the unreleased ones, named after the tag: the tag (a tag push's
+      # only) is removed from this checkout, never from the repository. A dry run has no tag to remove. Pre-release
+      # tags never start a section (cliff.toml), so the notes cover everything since the previous release.
+      - name: Untag the checkout (local only)
+        if: ${{ needs.prepare.outputs.dry-run == 'false' }}
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: git tag --delete "$TAG"
+
+      # The action creates the folder of OUTPUT (an --output argument's folder it does not).
+      - name: Release notes
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        env:
+          OUTPUT: ${{ runner.temp }}/release-notes/notes.md
+        with:
+          config: cliff.toml
+          args: --unreleased --tag ${{ needs.prepare.outputs.tag }} --strip all
+
+      - name: CHANGELOG.md
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        env:
+          OUTPUT: ${{ runner.temp }}/release-notes/CHANGELOG.md
+        with:
+          config: cliff.toml
+          args: --tag ${{ needs.prepare.outputs.tag }}
+
+      - name: Notes in the summary
+        shell: pwsh
+        env:
+          NOTES: ${{ runner.temp }}/release-notes/notes.md
+        run: |
+          $notes = (Get-Content -Raw $env:NOTES).Trim()
+          if (-not $notes) { "::warning title=Release notes::git-cliff found no Conventional Commits since the previous release." }
+          "## Release notes", '', $notes >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload SHA256SUMS and the notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-metadata
+          path: |
+            ${{ runner.temp }}/release/SHA256SUMS
+            ${{ runner.temp }}/release-notes/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The multi-file manifest for microsoft/winget-pkgs (Winget.psm1), from the MSIs the release publishes: their
+  # SHA-256 and ProductCode. winget validate needs Windows, and so does reading an MSI. Submitting it is a manual step
+  # of the release checklist (CONTRIBUTING.md).
+  winget:
+    name: release (winget)
+    needs: [prepare, build]
+    permissions:
+      contents: read
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+
+      - name: Manifest
+        id: manifest
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          ASSETS: ${{ runner.temp }}/release
+        run: |
+          $folder = & ./scripts/ci/New-WingetManifest.ps1 -Version $env:VERSION -Tag $env:TAG -AssetsDirectory $env:ASSETS `
+            -OutputDirectory (Join-Path $env:RUNNER_TEMP winget)
+          "folder=$folder" >> $env:GITHUB_OUTPUT
+
+      # The runner image may come without winget: then the Windows Package Manager's own module, at the version
+      # Winget.psm1 pins, installs it (Install-WinGetIfMissing, tested in Winget.Tests.ps1).
+      - name: winget validate
+        shell: pwsh
+        env:
+          FOLDER: ${{ steps.manifest.outputs.folder }}
+        run: |
+          Import-Module ./scripts/ci/Winget.psm1
+          if (Install-WinGetIfMissing) { 'winget was not on this runner; Microsoft.WinGet.Client (PowerShell Gallery) installed it.' }
+          winget --version
+          winget validate --manifest $env:FOLDER --disable-interactivity
+          if ($LASTEXITCODE) { "::error title=winget validate::The winget manifest is not valid (exit code $LASTEXITCODE)."; exit 1 }
+          @(
+            '## winget manifest'
+            ''
+            "``winget validate`` passed. Artifact ``winget-manifest``: copy its ``manifests`` folder into a fork of microsoft/winget-pkgs (CONTRIBUTING.md, Release checklist)."
+            foreach ($file in Get-ChildItem -LiteralPath $env:FOLDER -File | Sort-Object Name) {
+              ''; "### $($file.Name)"; ''; '```yaml'; (Get-Content -Raw -LiteralPath $file.FullName).TrimEnd(); '```'
+            }
+          ) >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifest
+          path: ${{ runner.temp }}/winget/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: release (publish)
+    # A release whose winget manifest is not valid is not published.
+    needs: [prepare, assets, winget]
+    if: ${{ needs.prepare.outputs.dry-run == 'false' }}
+    # The maintainer approves every release here (the environment's required reviewer, CONTRIBUTING.md): nothing below,
+    # the attestations included, runs for a build that is not approved.
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }}
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The CHANGELOG.md pull request pushes a branch with this job's token.
+          persist-credentials: true
+          ref: main
+
+      - name: Download the assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+
+      - name: Download SHA256SUMS and the notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-metadata
+          path: ${{ runner.temp }}/metadata
+
+      # The assets' names, from the one rule (Release.psm1, Directory.Build.props), for the attestations.
+      - name: Asset names
+        id: names
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/ci/Release.psm1
+          foreach ($kind in 'Msi', 'Cli') {
+            foreach ($architecture in 'x64', 'arm64') {
+              "$($kind.ToLowerInvariant())-$architecture=$(Get-ReleaseAssetName -Version $env:VERSION -Kind $kind -Architecture $architecture)" >> $env:GITHUB_OUTPUT
+            }
+          }
+
+      # One attestation per asset; each verifies with gh attestation verify.
+      - name: Build provenance (x64 MSI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.msi-x64 }}
+
+      - name: Build provenance (ARM64 MSI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.msi-arm64 }}
+
+      - name: Build provenance (x64 CLI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.cli-x64 }}
+
+      - name: Build provenance (ARM64 CLI)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/${{ steps.names.outputs.cli-arm64 }}
+
+      - name: Build provenance (SHA256SUMS)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/metadata/release/SHA256SUMS
+
+      # A draft first: it goes public only after its assets, downloaded back from GitHub, pass the checks.
+      - name: Create the release (draft)
+        shell: pwsh
+        env:
+          ASSETS: ${{ runner.temp }}/release
+          METADATA: ${{ runner.temp }}/metadata
+        run: |
+          $files = @(Get-ChildItem $env:ASSETS -File | ForEach-Object FullName) + "$env:METADATA/release/SHA256SUMS"
+          $arguments = @($env:TAG, '--verify-tag', '--draft', '--title', "Shadow Backup $env:VERSION", '--notes-file', "$env:METADATA/release-notes/notes.md")
+          if ($env:PRERELEASE -eq 'true') { $arguments += '--prerelease' }
+          gh release create @arguments @files
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Verify the uploaded assets
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/ci/Release.psm1
+          $downloaded = Join-Path $env:RUNNER_TEMP downloaded
+          gh release download $env:TAG --dir $downloaded
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $names = @(Get-ReleaseAssetName -Version $env:VERSION)
+          $problems = @(Test-Sha256Sums -Sums (Join-Path $downloaded SHA256SUMS) -Directory $downloaded -Name $names)
+          if ($problems) { $problems | ForEach-Object { "::error title=SHA256SUMS::$_" }; exit 1 }
+          'SHA256SUMS holds for every uploaded asset.'
+          $msi = Join-Path $downloaded (Get-ReleaseAssetName -Version $env:VERSION -Kind Msi -Architecture x64)
+          gh attestation verify $msi --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
+          if ($LASTEXITCODE) { "::error title=Attestation::gh attestation verify failed for $(Split-Path -Leaf $msi)."; exit $LASTEXITCODE }
+
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false
+
+      # CHANGELOG.md through a pull request, since main takes no direct pushes.
+      - name: CHANGELOG.md pull request
+        shell: pwsh
+        env:
+          CHANGELOG: ${{ runner.temp }}/metadata/release-notes/CHANGELOG.md
+        run: |
+          $branch = "changelog/$env:TAG"
+          Copy-Item $env:CHANGELOG CHANGELOG.md -Force
+          git add CHANGELOG.md
+          git diff --cached --quiet
+          if (-not $LASTEXITCODE) { 'CHANGELOG.md is already up to date.'; exit 0 }
+          git switch -c $branch
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' `
+            commit -m "docs(changelog): $env:TAG"
+          git push origin $branch
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh pr create --base main --head $branch --title "docs(changelog): $env:TAG" `
+            --body "The changelog for [$env:TAG]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG), generated by the release workflow (git-cliff)."
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

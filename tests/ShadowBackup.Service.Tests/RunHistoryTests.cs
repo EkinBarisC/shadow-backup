@@ -232,7 +232,10 @@ public sealed class RunHistoryTests
         var first = await GetAsync(service, new GetRunRequest { RunId = run.Id.ToString(), WarningFilter = "photos", WarningLimit = 2 });
         var second = await GetAsync(service, new GetRunRequest
         {
-            RunId = run.Id.ToString(), WarningFilter = "photos", WarningLimit = 2, WarningPageToken = first.NextWarningPageToken,
+            RunId = run.Id.ToString(),
+            WarningFilter = "photos",
+            WarningLimit = 2,
+            WarningPageToken = first.NextWarningPageToken,
         });
         var denied = await GetAsync(service, new GetRunRequest { RunId = run.Id.ToString(), WarningFilter = "ACCESS DENIED" });
 

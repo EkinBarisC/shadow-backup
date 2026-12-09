@@ -1,0 +1,71 @@
+<Project Sdk="WixToolset.Sdk">
+
+  <!--
+    The MSI (ADR 0017): one per architecture, from self-contained, untrimmed publishes of the service, the app and the CLI.
+      dotnet build src\ShadowBackup.Installer -c Release -p:Platform=x64      (or arm64; default: this machine's)
+    The MSI lands in bin\<Platform>\<Configuration>\ShadowBackup-<version>-<platform>.msi. Its version is the version
+    core (VersionPrefix, from Directory.Build.props or the release tag): a pre-release suffix never reaches an MSI.
+    Not in ShadowBackup.slnx: it publishes three apps, which a solution build does not need.
+  -->
+  <PropertyGroup>
+    <!-- WiX v7 requires accepting the Open Source Maintenance Fee EULA; the maintainer accepted it for this project. -->
+    <AcceptEula>wix7</AcceptEula>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</Platform>
+    <Platform>$(Platform.ToLowerInvariant())</Platform>
+    <OutputType>Package</OutputType>
+    <OutputName>ShadowBackup-$(VersionPrefix)-$(Platform)</OutputName>
+    <PayloadRuntimeIdentifier>win-$(Platform)</PayloadRuntimeIdentifier>
+    <PayloadDirectory>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)payload\$(Configuration)\$(Platform)\</PayloadDirectory>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(VersionPrefix);PayloadDirectory=$(PayloadDirectory);RepositoryRoot=$(MSBuildProjectDirectory)\..\..\</DefineConstants>
+    <!--
+      ICE03, ICE60: the runtimes' DLLs carry version resources whose language MSI does not know (or none); harmless.
+      ICE43, ICE57: they assume ALLUSERS may be empty; this package is per-machine only, so the Start menu shortcut
+      (Common Start Menu) belongs with the app's file.
+    -->
+    <SuppressIces>ICE03;ICE43;ICE57;ICE60</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" />
+    <PackageReference Include="WixToolset.Util.wixext" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShadowBackup.Installer.CustomActions\ShadowBackup.Installer.CustomActions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the MSI installs: each project's publish goes into its own subfolder of the install folder. -->
+    <PayloadProject Include="..\ShadowBackup.Service\ShadowBackup.Service.csproj" Folder="service" />
+    <PayloadProject Include="..\ShadowBackup.Cli\ShadowBackup.Cli.csproj" Folder="cli" />
+    <PayloadProject Include="..\ShadowBackup.App\ShadowBackup.App.csproj" Folder="app" />
+  </ItemGroup>
+
+  <!--
+    Publishes the payload (self-contained, not trimmed: EF Core and gRPC use reflection) and generates Payload.wxs and
+    License.rtf from it (Harvest.ps1). The projects restore first, in their own evaluation and without a runtime
+    identifier (their RuntimeIdentifiers already cover both), so a locked restore (-p:RestoreLockedMode=true) checks
+    the same lock files as the solution's.
+  -->
+  <Target Name="PublishPayload" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <_PayloadProperties>Configuration=$(Configuration);RuntimeIdentifier=$(PayloadRuntimeIdentifier);SelfContained=true;PublishTrimmed=false</_PayloadProperties>
+      <_PayloadWxs>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Payload.wxs</_PayloadWxs>
+      <_LicenseRtf>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)License.rtf</_LicenseRtf>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PayloadDirectory)" />
+    <MakeDir Directories="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)" />
+    <MSBuild Projects="@(PayloadProject)" Targets="Restore" Properties="Configuration=$(Configuration);_PayloadRestore=true" RemoveProperties="Platform;OutputName;OutputType;DefineConstants" />
+    <MSBuild Projects="@(PayloadProject)" Targets="Publish" Properties="$(_PayloadProperties);PublishDir=$(PayloadDirectory)%(PayloadProject.Folder)\" RemoveProperties="Platform;OutputName;OutputType;DefineConstants" />
+    <!-- The third-party notices, beside the app (Settings > About opens them); Harvest.ps1 then authors them with its files. -->
+    <Exec Command="powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Notices.ps1&quot; -PayloadRoot &quot;$(PayloadDirectory.TrimEnd('\'))&quot; -PackagesFolder &quot;$(NuGetPackageRoot.TrimEnd('\'))&quot; -LicensesFolder &quot;$(MSBuildProjectDirectory)\Licenses&quot; -Output &quot;$(PayloadDirectory)app\THIRD-PARTY-NOTICES.txt&quot;" />
+    <Exec Command="powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Harvest.ps1&quot; -PayloadRoot &quot;$(PayloadDirectory.TrimEnd('\'))&quot; -OutputWxs &quot;$(_PayloadWxs)&quot; -License &quot;$(MSBuildProjectDirectory)\..\..\LICENSE&quot; -OutputRtf &quot;$(_LicenseRtf)&quot;" />
+    <ItemGroup>
+      <Compile Include="$(_PayloadWxs)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);LicenseRtf=$(_LicenseRtf)</DefineConstants>
+    </PropertyGroup>
+  </Target>
+
+</Project>

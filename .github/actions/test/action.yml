@@ -1,0 +1,92 @@
+name: Test
+description: >
+  Runs every test project of the solution (already built in Release by the build action) with code coverage: as the
+  job's own administrator account in the elevated leg, as a freshly created local standard user in the non-elevated
+  leg. Then checks that the tests meant for this leg's role ran rather than skipped, summarizes coverage into the job
+  summary, and uploads the results, coverage, service logs and any hang dumps when the job failed. Shared by the ci
+  and release workflows.
+
+inputs:
+  leg:
+    description: >
+      The role this leg asserts: "elevated" (the runner's default administrator account) or "non-elevated" (a local
+      standard user created for the run; CI runners only). A test that skips saying it "runs in the <leg> CI leg" fails
+      the leg.
+    required: false
+    default: elevated
+  required-classes:
+    description: Comma-separated test classes that must run at least one test in this leg.
+    required: false
+    default: ''
+  results-directory:
+    description: Where the TRX and xUnit XML reports go. Empty means TestResults in the runner's temp folder.
+    required: false
+    default: ''
+
+outputs:
+  results-directory:
+    description: Where the TRX and xUnit XML reports went.
+    value: ${{ steps.test.outputs.results-directory }}
+
+runs:
+  using: composite
+  steps:
+    - name: Test (${{ inputs.leg }})
+      id: test
+      shell: pwsh
+      env:
+        RESULTS: ${{ inputs.results-directory }}
+        LEG: ${{ inputs.leg }}
+      run: |
+        $results = if ($env:RESULTS) { $env:RESULTS } else { Join-Path $env:RUNNER_TEMP TestResults }
+        "results-directory=$results" >> $env:GITHUB_OUTPUT
+        $tests = "$env:GITHUB_WORKSPACE/scripts/ci/Invoke-Tests.ps1"
+        if ($env:LEG -eq 'elevated') {
+          & $tests -ResultsDirectory $results -Leg $env:LEG
+        }
+        else {
+          # A test host started as a freshly created local standard account (member of Users only), as the role
+          # helpers (Elevation, RestrictedCaller) expect. It may change the workspace and the results, and read the
+          # packages the build's MSBuild imports come from.
+          New-Item -ItemType Directory -Force -Path $results | Out-Null
+          # NuGet's global packages folder, which MSBuild's package imports (the test platform's among them) come
+          # from: for the account, evaluation would otherwise look in an empty folder in its own profile.
+          $env:NUGET_PACKAGES = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim().TrimEnd('\')
+          # MSBuild reads it as a property; the SDK would otherwise set it to the account's own folder.
+          $env:NuGetPackageRoot = "$env:NUGET_PACKAGES\"
+          & "$env:GITHUB_WORKSPACE/scripts/ci/Invoke-AsStandardUser.ps1" -FilePath $tests `
+            -ArgumentList '-ResultsDirectory', $results, '-Leg', $env:LEG -WorkingDirectory $env:GITHUB_WORKSPACE `
+            -ModifyAccess $env:GITHUB_WORKSPACE, $results -ReadAccess $env:NUGET_PACKAGES `
+            -Variable PATH, NUGET_PACKAGES, NuGetPackageRoot, DOTNET_ROOT, DOTNET_NOLOGO, DOTNET_CLI_TELEMETRY_OPTOUT, DOTNET_SKIP_FIRST_TIME_EXPERIENCE, CI, GITHUB_ACTIONS
+        }
+        if ($LASTEXITCODE) { "::error title=Test (${{ inputs.leg }})::A test failed (or a test project did not run)."; exit $LASTEXITCODE }
+
+    - name: Check the ${{ inputs.leg }} leg's tests ran
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      env:
+        RESULTS: ${{ steps.test.outputs.results-directory }}
+        LEG: ${{ inputs.leg }}
+        REQUIRED: ${{ inputs.required-classes }}
+      run: |
+        $required = @($env:REQUIRED -split ',' | ForEach-Object Trim | Where-Object { $_ })
+        & "$env:GITHUB_WORKSPACE/scripts/ci/Assert-TestLeg.ps1" -ResultsDirectory $env:RESULTS -Leg $env:LEG -RequiredClass $required
+
+    - name: Coverage summary
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      env:
+        RESULTS: ${{ steps.test.outputs.results-directory }}
+        TITLE: Coverage (${{ inputs.leg }} leg, ${{ runner.arch }})
+      run: '& "$env:GITHUB_WORKSPACE/scripts/ci/Write-CoverageSummary.ps1" -ResultsDirectory $env:RESULTS -Title $env:TITLE'
+
+    # TRX and xUnit XML results, coverage, the service test hosts' logs and the hang dumps (*_hang.dmp, with the tests
+    # that were running in *_hang.log), for a failed run.
+    - name: Upload test results and logs
+      if: ${{ failure() && steps.test.outputs.results-directory }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ inputs.leg }}-${{ runner.arch }}
+        path: ${{ steps.test.outputs.results-directory }}
+        if-no-files-found: ignore
+        retention-days: 14

@@ -134,6 +134,8 @@ public sealed class FileHistoryTests : IDisposable
 
     private static async Task<TestApp> StartAppAsync(ServiceTestHost service)
     {
+        // The index has every snapshot first: else the app reads again once it is complete, under the test's feet.
+        await service.UntilIndexedAsync("laptop");
         var app = await TestApp.StartAsync(service);
         await app.UntilStateAsync(ServiceConnectionState.Connected);
         await app.UntilAsync(

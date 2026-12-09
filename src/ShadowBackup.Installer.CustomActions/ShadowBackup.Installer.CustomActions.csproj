@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The MSI's one managed custom action (DTF): whether the installing user is already in "Shadow Backup Users", so the
+    finish page can say to sign out and back in only when this install adds them. The group and the membership
+    themselves are WiX util's (ShadowBackup.Installer). .NET Framework, as Windows Installer hosts managed custom actions
+    in it; packed into ShadowBackup.Installer.CustomActions.CA.dll (x86, so one package serves both MSIs).
+  -->
+  <PropertyGroup>
+    <!-- WiX v7 (DTF) requires accepting the Open Source Maintenance Fee EULA; the maintainer accepted it for this project. -->
+    <AcceptEula>wix7</AcceptEula>
+    <TargetFramework>net472</TargetFramework>
+    <RootNamespace>ShadowBackup.Installer.CustomActions</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Dtf.CustomAction" />
+    <PackageReference Include="WixToolset.Dtf.WindowsInstaller" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="CustomAction.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

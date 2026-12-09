@@ -136,7 +136,8 @@ public sealed partial class TurkishTests
         });
         await app.OnUi(() => app.Plans.SaveEditorAsync());
 
-        Assert.Equal($"'{missing}' konumunda bir klasör ya da dosya yok.", await app.OnUi(() => editor.Sources[0].Error));    }
+        Assert.Equal($"'{missing}' konumunda bir klasör ya da dosya yok.", await app.OnUi(() => editor.Sources[0].Error));
+    }
 
     [GeneratedRegex(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$")]
     private static partial Regex TurkishDateTime();

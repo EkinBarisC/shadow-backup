@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <title>Shadow Backup architecture</title>
+  <desc>The app with its tray icon and the CLI run as the user and talk to the Shadow Backup service over gRPC on a named pipe. The service runs as LocalSystem and holds the scheduler, the state database and index cache, VSS and the engine, which writes encrypted repositories to a local or external disk or an SMB share. The service's update check asks GitHub Releases over HTTPS; the app's Update now runs the verified MSI through an elevated msiexec. The CLI's offline mode uses the engine in its own process.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="520" rx="12" fill="#ffffff"/>
+
+  <!-- Zone: user's session -->
+  <rect x="20" y="40" width="250" height="400" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="36" y="66" font-weight="600" fill="#57606a">User's session (no elevation)</text>
+
+  <rect x="40" y="86" width="210" height="110" rx="8" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="145" y="114" text-anchor="middle" font-weight="600" fill="#0a3069">App (WinUI)</text>
+  <text x="145" y="136" text-anchor="middle" fill="#24292f">Home, Plans, Restore,</text>
+  <text x="145" y="154" text-anchor="middle" fill="#24292f">Activity, Settings</text>
+  <text x="145" y="178" text-anchor="middle" fill="#24292f">+ tray icon and toasts</text>
+
+  <rect x="40" y="216" width="210" height="80" rx="8" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="145" y="244" text-anchor="middle" font-weight="600" fill="#0a3069">CLI (shadow-backup)</text>
+  <text x="145" y="266" text-anchor="middle" fill="#24292f">plans, runs, repos, restore</text>
+  <text x="145" y="284" text-anchor="middle" fill="#24292f">--offline: engine in-process</text>
+
+  <rect x="40" y="326" width="210" height="90" rx="8" fill="#fff8c5" stroke="#d4a72c"/>
+  <text x="145" y="354" text-anchor="middle" font-weight="600" fill="#633c01">msiexec (elevated)</text>
+  <text x="145" y="376" text-anchor="middle" fill="#24292f">"Update now": UAC prompt,</text>
+  <text x="145" y="394" text-anchor="middle" fill="#24292f">runs the verified MSI</text>
+
+  <!-- Pipe -->
+  <path d="M250,150 L370,190" stroke="#57606a" stroke-width="2" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <path d="M250,250 L370,230" stroke="#57606a" stroke-width="2" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="310" y="132" text-anchor="middle" fill="#57606a" font-size="13">gRPC over</text>
+  <text x="310" y="148" text-anchor="middle" fill="#57606a" font-size="13">a named pipe</text>
+  <path d="M40,170 L29,170 L29,371 L38,371" stroke="#d4a72c" stroke-width="2" stroke-dasharray="5,4" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- Zone: service -->
+  <rect x="370" y="40" width="300" height="400" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="386" y="66" font-weight="600" fill="#57606a">Windows service (LocalSystem)</text>
+
+  <rect x="390" y="86" width="260" height="60" rx="8" fill="#dafbe1" stroke="#4ac26b"/>
+  <text x="520" y="111" text-anchor="middle" font-weight="600" fill="#116329">Per-call authorization</text>
+  <text x="520" y="131" text-anchor="middle" fill="#24292f">owners, impersonation, S4U checks</text>
+
+  <rect x="390" y="158" width="125" height="70" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="452" y="186" text-anchor="middle" font-weight="600" fill="#24292f">Scheduler</text>
+  <text x="452" y="206" text-anchor="middle" fill="#24292f" font-size="13">triggers, retention</text>
+
+  <rect x="525" y="158" width="125" height="70" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="587" y="186" text-anchor="middle" font-weight="600" fill="#24292f">State</text>
+  <text x="587" y="206" text-anchor="middle" fill="#24292f" font-size="13">SQLite, index cache</text>
+
+  <rect x="390" y="240" width="125" height="70" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="452" y="268" text-anchor="middle" font-weight="600" fill="#24292f">VSS</text>
+  <text x="452" y="288" text-anchor="middle" fill="#24292f" font-size="13">Vss.Net</text>
+
+  <rect x="525" y="240" width="125" height="70" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="587" y="268" text-anchor="middle" font-weight="600" fill="#24292f">Update check</text>
+  <text x="587" y="288" text-anchor="middle" fill="#24292f" font-size="13">daily, can be off</text>
+
+  <rect x="390" y="322" width="260" height="96" rx="8" fill="#fbefff" stroke="#c297ff"/>
+  <text x="520" y="350" text-anchor="middle" font-weight="600" fill="#512a97">Engine (ShadowBackup.Core)</text>
+  <text x="520" y="372" text-anchor="middle" fill="#24292f" font-size="13">FastCDC chunks, dedup, zstd,</text>
+  <text x="520" y="390" text-anchor="middle" fill="#24292f" font-size="13">AES-256-GCM, Argon2id key files</text>
+  <text x="520" y="408" text-anchor="middle" fill="#24292f" font-size="13">DPAPI key store for unattended runs</text>
+
+  <path d="M250,276 C320,300 330,360 390,368" stroke="#8c959f" stroke-width="2" stroke-dasharray="5,4" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- Zone: elsewhere -->
+  <rect x="700" y="40" width="240" height="400" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="716" y="66" font-weight="600" fill="#57606a">Elsewhere</text>
+
+  <rect x="720" y="86" width="200" height="110" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="820" y="114" text-anchor="middle" font-weight="600" fill="#24292f">GitHub Releases</text>
+  <text x="820" y="136" text-anchor="middle" fill="#24292f" font-size="13">latest release,</text>
+  <text x="820" y="154" text-anchor="middle" fill="#24292f" font-size="13">SHA256SUMS, MSI</text>
+  <text x="820" y="178" text-anchor="middle" fill="#57606a" font-size="13">HTTPS, no identifiers</text>
+
+  <rect x="720" y="290" width="200" height="128" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="820" y="318" text-anchor="middle" font-weight="600" fill="#24292f">Repository</text>
+  <text x="820" y="340" text-anchor="middle" fill="#24292f" font-size="13">on a local or external disk,</text>
+  <text x="820" y="358" text-anchor="middle" fill="#24292f" font-size="13">or an SMB share</text>
+  <text x="820" y="384" text-anchor="middle" fill="#57606a" font-size="13">packs, indexes, snapshots:</text>
+  <text x="820" y="402" text-anchor="middle" fill="#57606a" font-size="13">all encrypted</text>
+
+  <path d="M650,262 C690,240 690,160 720,145" stroke="#57606a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M650,370 L720,360" stroke="#57606a" stroke-width="2" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+
+  <!-- Legend -->
+  <line x1="40" y1="478" x2="80" y2="478" stroke="#57606a" stroke-width="2"/>
+  <text x="88" y="483" fill="#57606a" font-size="13">calls and data</text>
+  <line x1="200" y1="478" x2="240" y2="478" stroke="#8c959f" stroke-width="2" stroke-dasharray="5,4"/>
+  <text x="248" y="483" fill="#57606a" font-size="13">CLI --offline (disaster recovery, no service)</text>
+  <line x1="560" y1="478" x2="600" y2="478" stroke="#d4a72c" stroke-width="2" stroke-dasharray="5,4"/>
+  <text x="608" y="483" fill="#57606a" font-size="13">app starts the update installer after consent</text>
+</svg>

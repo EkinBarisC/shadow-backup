@@ -23,7 +23,9 @@ The stack must be current, Microsoft-first and free of deprecated components. Th
 | `ShadowBackup.App` | WinUI GUI and tray: XAML views, the shell (window, navigation, tray, toasts, pickers) and DI wiring only | `net10.0-windows10.0.x` |
 | `ShadowBackup.App.ViewModels` | Every ViewModel (CommunityToolkit.Mvvm), `ServiceSession`, and the shell-edge interfaces (notifications, tray shell, pickers, clipboard, open with default app, app settings storage, language switch; `TimeProvider`). No WinUI reference, so `ShadowBackup.App.Tests` builds the ViewModels for real against the real service without a XAML runtime | `net10.0-windows` |
 | `ShadowBackup.Cli` | CLI (System.CommandLine 2.0.x) | `net10.0-windows` |
-| `ShadowBackup.Installer` | WiX v7 MSI | WixToolset.Sdk |
+| `ShadowBackup.Installer` | WiX v7 MSI, one per architecture, from self-contained publishes of the service, the app and the CLI (built on its own, not part of the solution build) | WixToolset.Sdk |
+| `ShadowBackup.Installer.CustomActions` | The MSI's managed custom action (DTF): whether the installing user is already in the group, for the finish page | `net472` |
+| `ShadowBackup.Installer.Tests` | The installed MSI: installs it with `msiexec` and checks the machine (service, group, PATH, Settings → Apps), the installed CLI and service, uninstall and coexistence. Changes the machine, so it runs only in CI's elevated leg against the MSI built in the same job, or locally with `SHADOWBACKUP_INSTALLER_TESTS_MSI` set | `net10.0-windows` |
 | `tests/*`, `bench/*` | Tests per project; BenchmarkDotNet | |
 
 - Package versions are managed centrally in `Directory.Packages.props`. Shared build settings live in `Directory.Build.props`.

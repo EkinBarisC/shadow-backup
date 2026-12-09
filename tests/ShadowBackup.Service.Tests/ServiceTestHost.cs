@@ -3,6 +3,7 @@ using Grpc.Net.Client;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 using ShadowBackup.Contracts;
 
@@ -42,6 +43,18 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     /// <summary>Where this instance's Vss.Net records its sets (<c>%ProgramData%\Vss.Net</c> in production).</summary>
     public string VssStateDirectory => Path.Combine(_dataDirectory.Path, "Vss.Net");
 
+    /// <summary>
+    /// The environment variable naming a folder where every test host keeps a copy of its service logs when it stops,
+    /// so CI can upload them after a failure (the data folder itself is deleted).
+    /// </summary>
+    public const string LogArchiveVariable = "SHADOWBACKUP_TEST_SERVICE_LOGS";
+
+    /// <summary>
+    /// Where this host copies its service logs (into a folder named after <see cref="PipeName"/>) when it is disposed;
+    /// <see langword="null"/> keeps none. Defaults to <see cref="LogArchiveVariable"/>.
+    /// </summary>
+    public string? LogArchiveDirectory { get; set; } = Environment.GetEnvironmentVariable(LogArchiveVariable) is { Length: > 0 } archive ? archive : null;
+
     /// <summary>The running service's container.</summary>
     public IServiceProvider Services => _app?.Services ?? throw new InvalidOperationException("The service is not running.");
 
@@ -62,6 +75,9 @@ internal sealed class ServiceTestHost : IAsyncDisposable
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.PipeName)}={host.PipeName}",
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.DataDirectory)}={host.DataDirectory}",
                 $"--{ServiceSettings.SectionName}:{nameof(ServiceSettings.VssStateDirectory)}={host.VssStateDirectory}",
+
+                // Never GitHub: a test that wants a release feed serves one (FakeGitHubReleases) and overrides this.
+                $"--{FakeGitHubReleases.UnreachableSetting()}",
                 .. settings.Select(setting => $"--{setting}"),
             ];
             await host.StartAppAsync();
@@ -139,12 +155,33 @@ internal sealed class ServiceTestHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopAppAsync();
+        ArchiveLogs();
         _dataDirectory.Dispose();
+    }
+
+    private void ArchiveLogs()
+    {
+        var logs = Path.Combine(DataDirectory, "logs");
+        if (LogArchiveDirectory is null || !Directory.Exists(logs))
+        {
+            return;
+        }
+
+        var target = Directory.CreateDirectory(Path.Combine(LogArchiveDirectory, PipeName));
+        foreach (var file in Directory.EnumerateFiles(logs))
+        {
+            File.Copy(file, Path.Combine(target.FullName, Path.GetFileName(file)), overwrite: true);
+        }
     }
 
     private async Task StartAppAsync()
     {
-        _app = ServiceApplication.Create(_args, _configureServices);
+        _app = ServiceApplication.Create(_args, services =>
+        {
+            // The host's default 30 s to stop every service is too little on a CI runner's slow disk.
+            services.Configure<HostOptions>(options => options.ShutdownTimeout = TestPatience.ServiceShutdown);
+            _configureServices?.Invoke(services);
+        });
         await _app.StartAsync(TestContext.Current.CancellationToken);
     }
 

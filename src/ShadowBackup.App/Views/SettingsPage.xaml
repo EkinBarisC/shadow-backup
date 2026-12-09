@@ -38,6 +38,55 @@
                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
 
+            <TextBlock x:Uid="SettingsUpdatesHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock x:Uid="SettingsUpdatesDescription" TextWrapping="Wrap" />
+            <Grid ColumnSpacing="24" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Uid="SettingsInstalledVersionLabel" Grid.Row="0" Grid.Column="0" />
+                <TextBlock Grid.Row="0" Grid.Column="1" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Updates.InstalledVersion, Mode=OneWay}" />
+
+                <TextBlock x:Uid="SettingsLastCheckLabel" Grid.Row="1" Grid.Column="0" />
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.LastCheck, Mode=OneWay}" />
+                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateError, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasUpdateError, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+            <InfoBar
+                IsClosable="False"
+                Severity="Informational"
+                local:Live.Region="Polite"
+                IsOpen="{x:Bind ViewModel.Updates.HasAvailableUpdate, Mode=OneWay}"
+                Title="{x:Bind ViewModel.Updates.AvailableUpdate, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <HyperlinkButton x:Uid="SettingsReleaseNotesLink" NavigateUri="{x:Bind ViewModel.Updates.ReleaseNotesUrl, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.Updates.HasAvailableUpdate, Mode=OneWay}">
+                <Button x:Uid="UpdateNowButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.Updates.UpdateNowCommand}" />
+                <Button x:Uid="CancelUpdateButton" Command="{x:Bind ViewModel.Updates.CancelUpdateCommand}" Visibility="{x:Bind ViewModel.Updates.IsDownloading, Mode=OneWay}" />
+            </StackPanel>
+            <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.Updates.IsDownloading, Mode=OneWay}">
+                <ProgressBar x:Uid="UpdateDownloadProgress" Maximum="100" Value="{x:Bind ViewModel.Updates.DownloadPercent, Mode=OneWay}" />
+                <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.Updates.DownloadProgressText, Mode=OneWay}" />
+            </StackPanel>
+            <TextBlock local:Live.Region="Assertive" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasUpdateNowError, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateNowStatus, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasUpdateNowStatus, Mode=OneWay}" />
+            <Button x:Uid="CheckNowButton" Command="{x:Bind ViewModel.Updates.CheckNowCommand}" IsEnabled="{x:Bind ViewModel.Updates.UpdateCheckEnabled, Mode=OneWay}" />
+            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.CheckNowError, Mode=OneWay}" Visibility="{x:Bind ViewModel.Updates.HasCheckNowError, Mode=OneWay}" />
+            <ToggleSwitch
+                x:Uid="UpdateCheckSwitch"
+                IsEnabled="{x:Bind ViewModel.Updates.CanChangeUpdateCheck, Mode=OneWay}"
+                IsOn="{x:Bind ViewModel.Updates.UpdateCheckEnabled, Mode=TwoWay}" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateCheckAdministratorNote, Mode=OneWay}" />
+
             <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ComboBox
                 x:Name="LanguageBox"
@@ -55,6 +104,7 @@
             <CheckBox x:Uid="NotifyRunProblemsCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunProblems, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyRunSucceededCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunSucceeded, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyDriveBackupsCheckBox" IsChecked="{x:Bind ViewModel.NotifyDriveBackups, Mode=TwoWay}" />
+            <CheckBox x:Uid="NotifyUpdateAvailableCheckBox" IsChecked="{x:Bind ViewModel.NotifyUpdateAvailable, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyStaleProtectionCheckBox" IsChecked="{x:Bind ViewModel.NotifyStaleProtection, Mode=TwoWay}" />
             <NumberBox
                 x:Uid="StaleProtectionDaysBox"
@@ -75,6 +125,15 @@
             </StackPanel>
             <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
             <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320" />
+
+            <TextBlock x:Uid="SettingsAboutHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.AboutVersion}" />
+            <TextBlock Text="{x:Bind ViewModel.AboutLicense}" />
+            <TextBlock x:Uid="SettingsAboutDescription" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Uid="OpenLicenseButton" Command="{x:Bind ViewModel.OpenLicenseCommand}" />
+                <Button x:Uid="OpenNoticesButton" Command="{x:Bind ViewModel.OpenNoticesCommand}" Visibility="{x:Bind ViewModel.HasNotices}" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

@@ -1,0 +1,67 @@
+name: Build
+description: >
+  Installs the .NET SDK from global.json, restores with the locked package graph, checks formatting and builds the
+  solution in Release (warnings as errors, analyzers). Shared by the ci and release workflows.
+
+inputs:
+  version-suffix:
+    description: >
+      SemVer pre-release suffix appended to the props version (VersionPrefix), e.g. "ci.42". Empty builds a release
+      version.
+    required: false
+    default: ''
+  version-prefix:
+    description: The version core (e.g. "1.2.3" from a tag). Empty keeps the VersionPrefix of Directory.Build.props.
+    required: false
+    default: ''
+
+outputs:
+  version:
+    description: The version stamped into the binaries (VersionPrefix, plus "-suffix" when one is given).
+    value: ${{ steps.version.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+        cache: true
+        cache-dependency-path: '**/packages.lock.json'
+
+    - name: Version
+      id: version
+      shell: pwsh
+      env:
+        VERSION_PREFIX: ${{ inputs.version-prefix }}
+        VERSION_SUFFIX: ${{ inputs.version-suffix }}
+      run: |
+        if ($env:VERSION_PREFIX -and $env:VERSION_PREFIX -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version core: '$env:VERSION_PREFIX'." }
+        if ($env:VERSION_SUFFIX -and $env:VERSION_SUFFIX -notmatch '^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$') { throw "Not a SemVer pre-release: '$env:VERSION_SUFFIX'." }
+        $properties = @()
+        if ($env:VERSION_PREFIX) { $properties += "-p:VersionPrefix=$env:VERSION_PREFIX" }
+        if ($env:VERSION_SUFFIX) { $properties += "-p:VersionSuffix=$env:VERSION_SUFFIX" }
+        $version = dotnet msbuild src/ShadowBackup.Core/ShadowBackup.Core.csproj -getProperty:Version @properties
+        if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'Could not read the version.' }
+        "version=$version" >> $env:GITHUB_OUTPUT
+        "properties=$($properties -join ' ')" >> $env:GITHUB_OUTPUT
+        "Version: ``$version``" >> $env:GITHUB_STEP_SUMMARY
+
+    - name: Restore (locked)
+      shell: pwsh
+      run: |
+        dotnet restore ShadowBackup.slnx --locked-mode
+        if ($LASTEXITCODE) { "::error title=Restore (locked)::The restore failed or a packages.lock.json is out of date (restore without --locked-mode and commit the lock files)."; exit $LASTEXITCODE }
+
+    - name: Format check
+      shell: pwsh
+      run: |
+        dotnet format ShadowBackup.slnx --verify-no-changes --no-restore
+        if ($LASTEXITCODE) { "::error title=Format check::dotnet format would change files (run dotnet format ShadowBackup.slnx)."; exit $LASTEXITCODE }
+
+    - name: Build (Release, warnings as errors)
+      shell: pwsh
+      run: |
+        dotnet build ShadowBackup.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true ${{ steps.version.outputs.properties }}
+        if ($LASTEXITCODE) { "::error title=Build (Release, warnings as errors)::The Release build failed (a warning fails it too)."; exit $LASTEXITCODE }

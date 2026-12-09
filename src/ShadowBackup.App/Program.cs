@@ -14,6 +14,12 @@ namespace ShadowBackup.App;
 /// </summary>
 internal static partial class Program
 {
+    /// <summary>
+    /// The app's AppUserModelID. The installer's Start menu shortcut carries the same one, so toasts (which use the
+    /// process's explicit ID) and the shortcut are one app to Windows: its name and icon on toasts, one taskbar group.
+    /// </summary>
+    public const string AppUserModelId = "ShadowBackup.App";
+
     /// <summary>How this process runs (tray or window-only), decided before XAML starts.</summary>
     public static AppLaunch Launch { get; private set; } = AppLaunch.Of([], isElevated: false);
 
@@ -26,6 +32,8 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Before anything registers with the shell (toasts, windows): the ID they all use.
+        Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID(AppUserModelId));
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Launch = AppLaunch.Of(args, IsElevated());
         var first = AppInstance.FindOrRegisterForKey(Launch.InstanceKey);
@@ -38,6 +46,7 @@ internal static partial class Program
         // From now on a second launch is redirected here, possibly long before App.OnLaunched: listen right away so
         // none is lost while the app starts.
         AppInstance.GetCurrent().Activated += (_, activation) => Redirected.Add(activation);
+        RestartManager.RegisterForRestart(Launch);
         ApplyLanguage();
         XamlGeneratedProgram.XamlGeneratedMain();
         return 0;
@@ -83,6 +92,9 @@ internal static partial class Program
         // Windows lets a process that just received input give the foreground away: allow the first instance to take it.
         _ = AllowSetForegroundWindow((uint)first.ProcessId);
     }
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SetCurrentProcessExplicitAppUserModelID(string appId);
 
     [LibraryImport("ole32.dll")]
     private static partial int CoWaitForMultipleObjects(uint flags, uint timeout, uint count, [In] IntPtr[] handles, out uint index);

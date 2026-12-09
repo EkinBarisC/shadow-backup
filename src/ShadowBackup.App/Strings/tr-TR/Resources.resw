@@ -1924,4 +1924,139 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Service_IdleWaitTooLong" xml:space="preserve">
     <value>Bir çalıştırma, bilgisayarı kullanmadığınız zamanı en fazla {0} gün bekleyebilir.</value>
   </data>
+  <data name="Update_Available" xml:space="preserve">
+    <value>{0} sürümü yayımlandı</value>
+  </data>
+  <data name="Settings_Update_Off" xml:space="preserve">
+    <value>Güncelleme denetimi kapalı</value>
+  </data>
+  <data name="Settings_Update_Checking" xml:space="preserve">
+    <value>Güncellemeler denetleniyor…</value>
+  </data>
+  <data name="Settings_Update_LastChecked" xml:space="preserve">
+    <value>Son denetim: {0}</value>
+  </data>
+  <data name="Settings_Update_NeverChecked" xml:space="preserve">
+    <value>Henüz denetlenmedi</value>
+  </data>
+  <data name="Settings_Update_AdministratorNote" xml:space="preserve">
+    <value>Güncelleme denetimini yalnızca bir yönetici açıp kapatabilir.</value>
+  </data>
+  <data name="Toast_UpdateAvailable_Title" xml:space="preserve">
+    <value>Shadow Backup {0} yayımlandı</value>
+  </data>
+  <data name="Toast_UpdateAvailable_Body" xml:space="preserve">
+    <value>Yenilikleri ve nasıl güncelleyeceğinizi Ayarlar&apos;da görün.</value>
+  </data>
+  <data name="Toast_OpenSettings" xml:space="preserve">
+    <value>Ayarları aç</value>
+  </data>
+  <data name="Service_UpdateFeedUnreachable" xml:space="preserve">
+    <value>Güncelleme denetimi GitHub&apos;a ulaşamadı: {0}</value>
+  </data>
+  <data name="Service_UpdateFeedRateLimited" xml:space="preserve">
+    <value>GitHub güncelleme denetimini şimdilik reddetti ({0}, istek sınırı). Yarın yeniden denenecek.</value>
+  </data>
+  <data name="Service_UpdateFeedRefused" xml:space="preserve">
+    <value>GitHub güncelleme denetimini reddetti ({0}).</value>
+  </data>
+  <data name="Service_UpdateFeedMalformed" xml:space="preserve">
+    <value>GitHub&apos;ın güncelleme denetimine verdiği yanıt okunamadı: {0}</value>
+  </data>
+  <data name="Service_UpdateCheckDisabled" xml:space="preserve">
+    <value>Güncelleme denetimi kapalı. Bir yönetici bunu Ayarlar&apos;dan ya da &apos;shadow-backup service update-check on&apos; komutuyla açabilir.</value>
+  </data>
+  <data name="Service_UpdateCheckTooSoon" xml:space="preserve">
+    <value>Hizmet bir dakikadan kısa süre önce güncellemeleri denetledi. Bir dakika sonra yeniden deneyin.</value>
+  </data>
+  <data name="SettingsUpdatesHeader.Text" xml:space="preserve">
+    <value>Güncellemeler</value>
+  </data>
+  <data name="SettingsUpdatesDescription.Text" xml:space="preserve">
+    <value>Hizmet günde bir kez GitHub&apos;a Shadow Backup&apos;ın daha yeni bir sürümü olup olmadığını sorar. Sizin ya da bu bilgisayar hakkında hiçbir şey göndermez.</value>
+  </data>
+  <data name="SettingsInstalledVersionLabel.Text" xml:space="preserve">
+    <value>Yüklü sürüm</value>
+  </data>
+  <data name="SettingsLastCheckLabel.Text" xml:space="preserve">
+    <value>Son denetim</value>
+  </data>
+  <data name="CheckNowButton.Content" xml:space="preserve">
+    <value>Şimdi denetle</value>
+  </data>
+  <data name="UpdateCheckSwitch.Header" xml:space="preserve">
+    <value>Güncellemeleri günde bir kez denetle (bu bilgisayardaki herkes için)</value>
+  </data>
+  <data name="UpdateCheckSwitch.OnContent" xml:space="preserve">
+    <value>Açık</value>
+  </data>
+  <data name="UpdateCheckSwitch.OffContent" xml:space="preserve">
+    <value>Kapalı</value>
+  </data>
+  <data name="SettingsReleaseNotesLink.Content" xml:space="preserve">
+    <value>Sürüm notları</value>
+  </data>
+  <data name="HomeReleaseNotesLink.Content" xml:space="preserve">
+    <value>Sürüm notları</value>
+  </data>
+  <data name="NotifyUpdateAvailableCheckBox.Content" xml:space="preserve">
+    <value>Shadow Backup&apos;ın yeni bir sürümü yayımlandığında</value>
+  </data>
+  <data name="Settings_About_Version" xml:space="preserve">
+    <value>Sürüm {0}</value>
+  </data>
+  <data name="Settings_About_License" xml:space="preserve">
+    <value>MIT Lisansı</value>
+  </data>
+  <data name="SettingsAboutHeader.Text" xml:space="preserve">
+    <value>Hakkında</value>
+  </data>
+  <data name="SettingsAboutDescription.Text" xml:space="preserve">
+    <value>Shadow Backup, MIT Lisansı altında özgür bir yazılımdır. Kendi lisansları altındaki üçüncü taraf bileşenler içerir; bunlar üçüncü taraf bildirimlerinde listelenir.</value>
+  </data>
+  <data name="OpenLicenseButton.Content" xml:space="preserve">
+    <value>Lisansı görüntüle</value>
+  </data>
+  <data name="OpenNoticesButton.Content" xml:space="preserve">
+    <value>Üçüncü taraf bildirimlerini görüntüle</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
+    <value>Bir çalışma sürerken güncellensin mi?</value>
+  </data>
+  <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
+    <value>1 çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır. Bitmesini bekleyip sonra güncelleyebilirsiniz.</value>
+  </data>
+  <data name="Settings_UpdateNow_Runs" xml:space="preserve">
+    <value>{0} çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışmalar Kesildi olarak biter; sonraki yedeklemeler önceden depoladıklarını yeniden kullanır. Bitmelerini bekleyip sonra güncelleyebilirsiniz.</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
+    <value>Şimdi güncelle</value>
+  </data>
+  <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
+    <value>Bekle</value>
+  </data>
+  <data name="Settings_UpdateNow_Progress" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Settings_UpdateNow_Installing" xml:space="preserve">
+    <value>{0} sürümü yükleniyor. Güncelleme bitince Shadow Backup kapanır ve yeniden başlar.</value>
+  </data>
+  <data name="Service_UpdateNotAvailable" xml:space="preserve">
+    <value>Shadow Backup için daha yeni bir sürüm sunulmuyor. Önce güncellemeleri denetleyin.</value>
+  </data>
+  <data name="Service_UpdateChecksumMismatch" xml:space="preserve">
+    <value>İndirilen {0}, sürümünün yayımladığı sağlama toplamıyla eşleşmiyor, bu yüzden silindi. Hiçbir şey yüklenmedi.</value>
+  </data>
+  <data name="Service_UpdateDownloadFailed" xml:space="preserve">
+    <value>Güncelleme indirilemedi: {0}</value>
+  </data>
+  <data name="UpdateNowButton.Content" xml:space="preserve">
+    <value>Şimdi güncelle</value>
+  </data>
+  <data name="CancelUpdateButton.Content" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="UpdateDownloadProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Güncelleme indirmesi</value>
+  </data>
 </root>

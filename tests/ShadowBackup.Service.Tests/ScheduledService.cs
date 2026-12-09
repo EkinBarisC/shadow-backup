@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using ShadowBackup.Contracts;
 using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.Scheduling;
+using ShadowBackup.Service.Updates;
 using ShadowBackup.Windows;
 
 namespace ShadowBackup.Service.Tests;
@@ -15,7 +16,7 @@ namespace ShadowBackup.Service.Tests;
 /// </summary>
 internal sealed class ScheduledService : IAsyncDisposable
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Patience = TestPatience.ServiceAction;
 
     private ScheduledService(ServiceTestHost host, FakeClock clock, FakeSystemEvents events)
     {
@@ -32,8 +33,12 @@ internal sealed class ScheduledService : IAsyncDisposable
 
     private PlanScheduler Scheduler => Host.Services.GetRequiredService<PlanScheduler>();
 
-    /// <summary>Starts the service at <paramref name="start"/> in <paramref name="zone"/>; <paramref name="configure"/> may replace more services.</summary>
-    public static async Task<ScheduledService> StartAsync(DateTimeOffset start, TimeZoneInfo zone, Action<IServiceCollection>? configure = null)
+    /// <summary>
+    /// Starts the service at <paramref name="start"/> in <paramref name="zone"/>; <paramref name="configure"/> may replace
+    /// more services, and <paramref name="settings"/> override configuration keys (as <see cref="ServiceTestHost.StartAsync(string[])"/>).
+    /// </summary>
+    public static async Task<ScheduledService> StartAsync(
+        DateTimeOffset start, TimeZoneInfo zone, Action<IServiceCollection>? configure = null, params string[] settings)
     {
         var clock = new FakeClock(start, zone);
         var events = new FakeSystemEvents();
@@ -45,7 +50,7 @@ internal sealed class ScheduledService : IAsyncDisposable
             services.RemoveAll<ISystemEvents>();
             services.AddSingleton<ISystemEvents>(events);
             configure?.Invoke(services);
-        });
+        }, settings);
         var service = new ScheduledService(host, clock, events);
         await service.SettledAsync(parkedBefore: 0);
         return service;
@@ -53,8 +58,9 @@ internal sealed class ScheduledService : IAsyncDisposable
 
     /// <summary>
     /// Moves time forward by <paramref name="by"/>, letting the scheduler act at every point it wakes up on the way. Runs
-    /// take no time: before each move it waits until no run is in progress, so a run started on the way ends before the
-    /// next due time comes (otherwise that due time would coalesce into a follow-up starting whenever the run ends).
+    /// and Update checks take no time: before each move it waits until none is in progress, so one started on the way ends
+    /// before the next due time comes (otherwise that due time would coalesce into a follow-up starting whenever the run
+    /// ends, and a check would be stamped with a later time than its slot).
     /// </summary>
     public Task AdvanceAsync(TimeSpan by) => AdvanceAsync(by, runsTakeNoTime: true);
 
@@ -192,8 +198,9 @@ internal sealed class ScheduledService : IAsyncDisposable
         var runner = Host.Services.GetRequiredService<PlanRunner>();
         var maintenance = Host.Services.GetRequiredService<MaintenanceScheduler>();
         var coordinator = Host.Services.GetRequiredService<RunCoordinator>();
+        var updates = Host.Services.GetRequiredService<UpdateChecker>();
         using var timeout = new CancellationTokenSource(Patience);
-        while (runner.AnyRunning || maintenance.AnyRunning || coordinator.Active.Count > 0)
+        while (runner.AnyRunning || maintenance.AnyRunning || coordinator.Active.Count > 0 || updates.AnyRunning)
         {
             await Task.Delay(5, timeout.Token);
         }

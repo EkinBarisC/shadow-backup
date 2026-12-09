@@ -7,7 +7,7 @@ public sealed record LiveRun(RunInfo Run, RunProgressEvent? Progress);
 
 /// <summary>
 /// What the service's event feed (<c>Events.Watch</c>) says right now: the runs in progress with their latest progress,
-/// the plans and the repositories this user may see. <see cref="ServiceSession"/> owns it and applies each event on the
+/// the plans and the repositories this user may see, and the service's update status. <see cref="ServiceSession"/> owns it and applies each event on the
 /// UI thread; ViewModels read it and refresh on <see cref="Changed"/>. Each new connection starts again from the feed's
 /// initial state, so it is consistent after the service restarts without polling.
 /// </summary>
@@ -35,6 +35,9 @@ public sealed class LiveState
 
     /// <summary>Each repository's usage as last measured (with this user's logical size), by repository ID; absent before its first measurement.</summary>
     public IReadOnlyDictionary<string, RepositoryUsage> Usage => _usage;
+
+    /// <summary>The update check's status (a newer release on offer, the last check); <see langword="null"/> before the first initial state.</summary>
+    public UpdateStatus? Update { get; private set; }
 
     /// <summary>Applies one event of the feed. Events are applied by ID, so one that repeats the initial state changes nothing.</summary>
     public void Apply(ServiceEvent serviceEvent)
@@ -67,6 +70,7 @@ public sealed class LiveState
                     _usage[usage.RepositoryId] = usage;
                 }
 
+                Update = serviceEvent.InitialState.UpdateStatus;
                 IsCurrent = true;
                 break;
             case ServiceEvent.EventOneofCase.RunStarted:
@@ -121,6 +125,12 @@ public sealed class LiveState
                 break;
             case ServiceEvent.EventOneofCase.RepositoryUsageChanged:
                 _usage[serviceEvent.RepositoryUsageChanged.RepositoryId] = serviceEvent.RepositoryUsageChanged;
+                break;
+            case ServiceEvent.EventOneofCase.UpdateStatusChanged:
+                Update = serviceEvent.UpdateStatusChanged;
+                break;
+            case ServiceEvent.EventOneofCase.UpdateAvailable:
+                // The status that follows carries the release; the event itself is for the toast.
                 break;
             case ServiceEvent.EventOneofCase.SnapshotIndexChanged:
                 // Nothing kept: the screens that read from the index ask again (RestoreViewModel).

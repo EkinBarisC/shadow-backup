@@ -41,7 +41,10 @@ internal sealed class TestApp : IAsyncDisposable
     public ScriptedPickers Pickers { get; private init; } = new();
 
     /// <summary>The confirmation dialogs the user answers (yes, unless a test says otherwise).</summary>
-    public ScriptedConfirmations Confirmations { get; } = new();
+    public ScriptedConfirmations Confirmations { get; private init; } = new();
+
+    /// <summary>The elevated msiexec runs "Update now" asked for (and whether the user approves the UAC prompt).</summary>
+    public RecordingInstallerLauncher InstallerLauncher { get; private init; } = new();
 
     /// <summary>Activity: run history and run details.</summary>
     public ActivityViewModel Activity { get; private set; } = null!;
@@ -63,8 +66,11 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The app's settings (notification preferences, "pause all"), in memory.</summary>
     public MemorySettingsStore SettingsStore { get; private init; } = new();
 
-    /// <summary>The per-user Run entry that starts the app in the tray at sign-in.</summary>
-    public MemoryStartup Startup { get; private init; } = new();
+    /// <summary>The sign-in entries that start the app in the tray at sign-in (installed or development).</summary>
+    public MemorySignInStore SignIn { get; private init; } = new();
+
+    /// <summary>What Settings &gt; About shows and opens: the running version, the license and the third-party notices.</summary>
+    public static AppAbout About { get; } = new("1.2.3", @"C:\Program Files\Shadow Backup\App\LICENSE.txt", @"C:\Program Files\Shadow Backup\App\THIRD-PARTY-NOTICES.txt");
 
     /// <summary>The tray icon and menu the tray shows (the shell edge).</summary>
     public RecordingTray TrayIcon { get; private init; } = new();
@@ -100,7 +106,7 @@ internal sealed class TestApp : IAsyncDisposable
     public ScriptedKnownFolders KnownFolders { get; } = new();
 
     /// <summary>What the app opened with the default app (a restored folder, a file).</summary>
-    public RecordingLauncher Launcher { get; } = new();
+    public RecordingLauncher Launcher { get; private init; } = new();
 
     /// <summary>The app's own log folder (a temp folder; <c>%LocalAppData%\ShadowBackup\logs</c> in the app).</summary>
     public string AppLogsDirectory => _appLogs.Path;
@@ -127,10 +133,11 @@ internal sealed class TestApp : IAsyncDisposable
         TimeProvider? clock = null,
         MemorySettingsStore? settings = null,
         FakeSessionInput? input = null,
-        string language = AppLanguage.English)
+        string language = AppLanguage.English,
+        MemorySignInStore? signIn = null)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options), clock, settings, input, language);
+        return StartAsync(configure is null ? options : configure(options), clock, settings, input, language, signIn);
     }
 
     /// <summary>
@@ -140,7 +147,12 @@ internal sealed class TestApp : IAsyncDisposable
     /// The app runs in <paramref name="language"/>: its resources, and the UI thread's culture for formatting and sorting.
     /// </summary>
     public static async Task<TestApp> StartAsync(
-        ServiceSessionOptions options, TimeProvider? clock = null, MemorySettingsStore? settings = null, FakeSessionInput? input = null, string language = AppLanguage.English)
+        ServiceSessionOptions options,
+        TimeProvider? clock = null,
+        MemorySettingsStore? settings = null,
+        FakeSessionInput? input = null,
+        string language = AppLanguage.English,
+        MemorySignInStore? signIn = null)
     {
         var ui = new UiThread(System.Globalization.CultureInfo.GetCultureInfo(language));
         try
@@ -148,7 +160,10 @@ internal sealed class TestApp : IAsyncDisposable
             var notifications = new RecordingNotifications();
             var clipboard = new RecordingClipboard();
             var settingsStore = settings ?? new MemorySettingsStore();
-            var startup = new MemoryStartup();
+            var signInStore = signIn ?? new MemorySignInStore();
+            var launcher = new RecordingLauncher();
+            var confirmations = new ScriptedConfirmations();
+            var installer = new RecordingInstallerLauncher();
             var appClock = clock ?? TimeProvider.System;
             var started = await ui.InvokeAsync(() =>
             {
@@ -156,7 +171,7 @@ internal sealed class TestApp : IAsyncDisposable
                 var strings = new TestLanguage(language);
                 var pickers = new ScriptedPickers();
                 var activity = new ActivityViewModel(session, strings, clipboard, pickers);
-                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, startup, strings), activity);
+                var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, signInStore, strings, About, launcher, confirmations, installer), activity);
                 var home = new HomeViewModel(session, strings, TimeProvider.System, strings);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 var trayIcon = new RecordingTray();
@@ -168,7 +183,10 @@ internal sealed class TestApp : IAsyncDisposable
                     Clipboard = clipboard,
                     Pickers = pickers,
                     SettingsStore = settingsStore,
-                    Startup = startup,
+                    SignIn = signInStore,
+                    Launcher = launcher,
+                    Confirmations = confirmations,
+                    InstallerLauncher = installer,
                     Toasts = toasts,
                     TrayIcon = trayIcon,
                     Tray = tray,

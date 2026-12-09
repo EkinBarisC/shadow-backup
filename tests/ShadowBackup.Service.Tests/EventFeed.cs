@@ -11,7 +11,7 @@ namespace ShadowBackup.Service.Tests;
 /// </summary>
 internal sealed class EventFeed : IDisposable
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Patience = TestPatience.ServiceAction;
 
     private readonly AsyncServerStreamingCall<ServiceEvent> _call;
     private readonly List<ServiceEvent> _received = [];

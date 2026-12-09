@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Threading.Channels;
 
 using ShadowBackup.Contracts;
@@ -20,13 +21,17 @@ namespace ShadowBackup.Service.Feed;
 /// <see cref="FeedOverflowException"/>) rather than slowing the service or growing without bound; the client reconnects
 /// and starts again from a fresh snapshot.
 /// </remarks>
-internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger<ServiceEvents> logger)
+internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger<ServiceEvents> logger) : IDisposable
 {
     /// <summary>How many events a watcher may have unread before it is dropped.</summary>
     internal const int Backlog = 4096;
 
     private readonly Lock _lock = new();
     private readonly List<Subscription> _subscriptions = [];
+
+    // A plan's events are read from the database and published one at a time, so they reach the feed in the order of
+    // the changes they tell: a change read before another (or before the plan was deleted) is published before it.
+    private readonly SemaphoreSlim _planEvents = new(1, 1);
 
     /// <summary>
     /// Starts receiving events: those of <paramref name="ownerFilter"/>'s runs and plans (every account's for
@@ -122,41 +127,61 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
             }
         }
 
-        PlanInfo? info;
+        await _planEvents.WaitAsync().ConfigureAwait(false);
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
-            info = await scope.ServiceProvider.GetRequiredService<PlanInfos>().InfoAsync(planId, CancellationToken.None).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A change that cannot be read is not told; the run or edit it follows stands, and clients resync on reconnect.
-        catch (Exception ex)
-#pragma warning restore CA1031
-        {
-            // The service is stopping; clients get a fresh snapshot when they reconnect.
-            LogPlanNotPublished(logger, planId, ex);
-            return;
-        }
+            PlanInfo? info;
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                info = await scope.ServiceProvider.GetRequiredService<PlanInfos>().InfoAsync(planId, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DbException or InvalidOperationException)
+            {
+                // The service is stopping (its database or scope already gone: ObjectDisposedException is an
+                // InvalidOperationException). A change that cannot be read is not told; the run or edit it follows
+                // stands, and clients get a fresh snapshot when they reconnect.
+                LogPlanNotPublished(logger, planId, ex);
+                return;
+            }
 
-        if (info is null)
-        {
-            return;
-        }
+            if (info is null)
+            {
+                return;
+            }
 
-        var serviceEvent = change switch
+            var serviceEvent = change switch
+            {
+                PlanChange.Created => new ServiceEvent { PlanCreated = info },
+                PlanChange.Paused => new ServiceEvent { PlanPaused = info },
+                PlanChange.Resumed => new ServiceEvent { PlanResumed = info },
+                PlanChange.WaitingChanged => new ServiceEvent { PlanWaitingChanged = info },
+                _ => new ServiceEvent { PlanChanged = info },
+            };
+            Publish(serviceEvent, info.OwnerSid);
+        }
+        finally
         {
-            PlanChange.Created => new ServiceEvent { PlanCreated = info },
-            PlanChange.Paused => new ServiceEvent { PlanPaused = info },
-            PlanChange.Resumed => new ServiceEvent { PlanResumed = info },
-            PlanChange.WaitingChanged => new ServiceEvent { PlanWaitingChanged = info },
-            _ => new ServiceEvent { PlanChanged = info },
-        };
-        Publish(serviceEvent, info.OwnerSid);
+            _planEvents.Release();
+        }
     }
 
-    public void PlanDeleted(PlanInfo plan)
+    /// <summary>
+    /// Publishes that <paramref name="plan"/> was deleted (call it once the deletion is saved): after any change of it
+    /// being read now, and before any read later, which finds the plan gone and tells nothing.
+    /// </summary>
+    public async Task PlanDeletedAsync(PlanInfo plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        Publish(new ServiceEvent { PlanDeleted = new PlanDeletedEvent { PlanId = plan.Id, OwnerSid = plan.OwnerSid, Name = plan.Definition.Name } }, plan.OwnerSid);
+        await _planEvents.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            Publish(new ServiceEvent { PlanDeleted = new PlanDeletedEvent { PlanId = plan.Id, OwnerSid = plan.OwnerSid, Name = plan.Definition.Name } }, plan.OwnerSid);
+        }
+        finally
+        {
+            _planEvents.Release();
+        }
     }
 
     public void RepositoryAdded(RepositoryRegistration repository) => Publish(new ServiceEvent { RepositoryAdded = RepositoriesRpc.ToInfo(repository) }, ownerSid: null);
@@ -207,6 +232,8 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
 
         return message;
     }
+
+    public void Dispose() => _planEvents.Dispose();
 
     private void Unsubscribe(Subscription subscription)
     {

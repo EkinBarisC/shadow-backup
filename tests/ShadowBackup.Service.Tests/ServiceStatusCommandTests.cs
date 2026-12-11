@@ -17,7 +17,7 @@ public sealed class ServiceStatusCommandTests
 
         Assert.Equal(ExitCode.Success, result.ExitCode);
         Assert.Contains($"reachable on pipe {service.PipeName}", result.Output, StringComparison.Ordinal);
-        Assert.Contains("Version:   0.1.0", result.Output, StringComparison.Ordinal);
+        Assert.Contains($"Version:   {ProductVersion.Core}", result.Output, StringComparison.Ordinal);
         Assert.Contains("Running:   nothing", result.Output, StringComparison.Ordinal);
         Assert.Empty(result.Error);
     }
@@ -26,15 +26,15 @@ public sealed class ServiceStatusCommandTests
     public async Task Service_status_says_when_an_update_is_available()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await new Contracts.Updates.UpdatesClient(service.CreateChannel()).CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await service.Cli().RunAsync("service", "status");
 
         Assert.Equal(ExitCode.Success, result.ExitCode);
-        Assert.Contains("Version:   0.1.0 (update available: 0.2.0)", result.Output, StringComparison.Ordinal);
-        Assert.Contains($"Updates:   checked daily; release notes of 0.2.0: {FakeGitHubReleases.ReleasePageUrl("v0.2.0")}", result.Output, StringComparison.Ordinal);
+        Assert.Contains($"Version:   {ProductVersion.Core} (update available: {ProductVersion.Next})", result.Output, StringComparison.Ordinal);
+        Assert.Contains($"Updates:   checked daily; release notes of {ProductVersion.Next}: {FakeGitHubReleases.ReleasePageUrl($"v{ProductVersion.Next}")}", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

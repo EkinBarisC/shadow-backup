@@ -227,7 +227,7 @@
           "ShadowBackup.Contracts": "[0.1.0, )",
           "ShadowBackup.Core": "[0.1.0, )",
           "ShadowBackup.Windows": "[0.1.0, )",
-          "System.CommandLine": "[2.0.15, )"
+          "System.CommandLine": "[3.0.1, )"
         }
       },
       "shadowbackup.client": {
@@ -316,9 +316,9 @@
       },
       "System.CommandLine": {
         "type": "CentralTransitive",
-        "requested": "[2.0.15, )",
-        "resolved": "2.0.15",
-        "contentHash": "zsnY7Ex2dPmbS/Nrg5RUKJFCEMbHeP9TdzmTJrsNh59mgr8ulba1SHmE1SVgmVqivvr79kV1GAlInC44F4ggEg=="
+        "requested": "[3.0.1, )",
+        "resolved": "3.0.1",
+        "contentHash": "lkqtQZGPFAeKvizrKh+j8VXebU3eKAPLx/Va1mgWuljZ5960DzoaqSoX6rSLxANFAboA0J2Le0Y0We1gXh1Lyw=="
       },
       "System.ServiceProcess.ServiceController": {
         "type": "CentralTransitive",

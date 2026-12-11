@@ -20,7 +20,7 @@ public sealed class UpdateNowTests : IDisposable
 
     private static readonly string Architecture = RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
 
-    private static readonly string Msi = FakeRelease.MsiName("0.2.0", Architecture);
+    private static readonly string Msi = FakeRelease.MsiName(ProductVersion.Next, Architecture);
 
     private readonly TempDirectory _temp = new();
 
@@ -54,12 +54,12 @@ public sealed class UpdateNowTests : IDisposable
         Assert.Equal(Path.Join(service.DataDirectory, "Updates", Msi), verified);
         Assert.Equal(verified, msi);
         Assert.Equal(Path.GetDirectoryName(verified), Path.GetDirectoryName(log));
-        Assert.Matches(@"^install-0\.2\.0-\d{8}-\d{6}\.log$", Path.GetFileName(log));
+        Assert.Matches($@"^install-{System.Text.RegularExpressions.Regex.Escape(ProductVersion.Next)}-\d{{8}}-\d{{6}}\.log$", Path.GetFileName(log));
         Assert.Empty(app.Confirmations.Asked);
         Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
         Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowError));
         Assert.Equal(
-            "Installing version 0.2.0. Shadow Backup closes and starts again when the update is done.",
+            $"Installing version {ProductVersion.Next}. Shadow Backup closes and starts again when the update is done.",
             await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
     }
 
@@ -157,8 +157,8 @@ public sealed class UpdateNowTests : IDisposable
         Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
     }
 
-    /// <summary>Version 0.2.0 with an MSI of <see cref="MsiSize"/> bytes for this architecture.</summary>
-    private static FakeRelease Release() => new FakeRelease("v0.2.0").Add(Msi, MsiSize).ListingAll();
+    /// <summary>Version <see cref="ProductVersion.Next"/> with an MSI of <see cref="MsiSize"/> bytes for this architecture.</summary>
+    private static FakeRelease Release() => new FakeRelease($"v{ProductVersion.Next}").Add(Msi, MsiSize).ListingAll();
 
     /// <summary>"Check now" found the update, and Settings offers it.</summary>
     private static async Task OfferedAsync(TestApp app)

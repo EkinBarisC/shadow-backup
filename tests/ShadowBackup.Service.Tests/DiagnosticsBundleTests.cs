@@ -84,16 +84,16 @@ public sealed class DiagnosticsBundleTests : IDisposable
     {
         Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await PrepareUpdateAsync(service);
 
         using var bundle = await CreateBundleAsync(service);
 
         using var updates = ReadJson(bundle, "updates.json");
-        Assert.Equal("0.1.0", updates.RootElement.GetProperty("runningVersion").GetString());
+        Assert.Equal(ProductVersion.Core, updates.RootElement.GetProperty("runningVersion").GetString());
         Assert.True(updates.RootElement.GetProperty("enabled").GetBoolean());
-        Assert.Equal("0.2.0", updates.RootElement.GetProperty("available").GetProperty("version").GetString());
+        Assert.Equal(ProductVersion.Next, updates.RootElement.GetProperty("available").GetProperty("version").GetString());
         Assert.EndsWith(".msi", updates.RootElement.GetProperty("downloadedPath").GetString(), StringComparison.Ordinal);
         var log = Assert.Single(bundle.Entries, e => e.FullName.StartsWith("updates/", StringComparison.Ordinal));
         Assert.Equal("updates/install-0.2.0-newer.log", log.FullName);
@@ -106,7 +106,7 @@ public sealed class DiagnosticsBundleTests : IDisposable
     {
         Assert.SkipWhen(Elevation.IsElevated, Elevation.MustNotBe);
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await PrepareUpdateAsync(service);
 
@@ -120,7 +120,7 @@ public sealed class DiagnosticsBundleTests : IDisposable
     public async Task No_password_recovery_key_share_credential_key_blob_or_file_content_appears_in_the_bundle()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive, feed.Setting);
         await PrepareUpdateAsync(service);
         const string content = "file-content-that-must-stay-private-5b1e";

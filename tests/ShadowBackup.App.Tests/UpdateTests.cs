@@ -22,7 +22,7 @@ public sealed class UpdateTests
     public async Task Home_and_Settings_show_a_newer_release_found_by_the_service_with_its_release_notes()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Session.Live.IsCurrent, "the app follows the feed");
@@ -32,12 +32,12 @@ public sealed class UpdateTests
         await app.UntilAsync(() => app.Home.HasUpdate, "Home shows the update");
 
         Assert.Equal((false, false, "Not checked yet"), before);
-        Assert.Equal("Version 0.2.0 is available", await app.OnUi(() => app.Home.UpdateText));
-        Assert.Equal(FakeGitHubReleases.ReleasePageUrl("v0.2.0"), (await app.OnUi(() => app.Home.ReleaseNotesUrl))?.ToString());
+        Assert.Equal($"Version {ProductVersion.Next} is available", await app.OnUi(() => app.Home.UpdateText));
+        Assert.Equal(FakeGitHubReleases.ReleasePageUrl($"v{ProductVersion.Next}"), (await app.OnUi(() => app.Home.ReleaseNotesUrl))?.ToString());
         Assert.True(await app.OnUi(() => app.Settings.Updates.HasAvailableUpdate));
-        Assert.Equal("Version 0.2.0 is available", await app.OnUi(() => app.Settings.Updates.AvailableUpdate));
-        Assert.Equal(FakeGitHubReleases.ReleasePageUrl("v0.2.0"), (await app.OnUi(() => app.Settings.Updates.ReleaseNotesUrl))?.ToString());
-        Assert.Equal("0.1.0", await app.OnUi(() => app.Settings.Updates.InstalledVersion));
+        Assert.Equal($"Version {ProductVersion.Next} is available", await app.OnUi(() => app.Settings.Updates.AvailableUpdate));
+        Assert.Equal(FakeGitHubReleases.ReleasePageUrl($"v{ProductVersion.Next}"), (await app.OnUi(() => app.Settings.Updates.ReleaseNotesUrl))?.ToString());
+        Assert.Equal(ProductVersion.Core, await app.OnUi(() => app.Settings.Updates.InstalledVersion));
         Assert.StartsWith("Last checked ", await app.OnUi(() => app.Settings.Updates.LastCheck), StringComparison.Ordinal);
         Assert.False(await app.OnUi(() => app.Settings.Updates.HasUpdateError));
         Assert.True(await app.OnUi(() => app.Settings.Updates.UpdateCheckEnabled));
@@ -50,7 +50,7 @@ public sealed class UpdateTests
     public async Task The_tray_shows_one_toast_per_new_version_whose_button_opens_Settings()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc, settings: feed.Setting);
         var settings = new MemorySettingsStore();
         await using (var app = await TestApp.StartAsync(service.Host, settings: settings))
@@ -65,7 +65,7 @@ public sealed class UpdateTests
             await Task.Delay(200, Ct);
 
             var toast = Assert.Single(app.Notifications.Shown);
-            Assert.Equal("Shadow Backup 0.2.0 is available", toast.Title);
+            Assert.Equal($"Shadow Backup {ProductVersion.Next} is available", toast.Title);
             Assert.Equal("See what's new and how to update in Settings.", toast.Body);
             var button = Assert.Single(toast.Buttons);
             Assert.Equal("Open Settings", button.Text);
@@ -77,12 +77,12 @@ public sealed class UpdateTests
         await using (var app = await TestApp.StartAsync(service.Host, settings: settings))
         {
             await app.UntilAsync(() => app.Session.Live.Update?.Available is not null, "the app knows the update");
-            feed.Publish(FakeRelease.Stable("0.3.0"));
+            feed.Publish(FakeRelease.Stable(ProductVersion.AfterNext));
             await service.AdvanceAsync(TimeSpan.FromDays(1));
             await app.UntilAsync(() => app.Notifications.Shown.Count == 1, "the newer update is told");
             await Task.Delay(200, Ct);
 
-            Assert.Equal("Shadow Backup 0.3.0 is available", Assert.Single(app.Notifications.Shown).Title);
+            Assert.Equal($"Shadow Backup {ProductVersion.AfterNext} is available", Assert.Single(app.Notifications.Shown).Title);
         }
     }
 
@@ -90,7 +90,7 @@ public sealed class UpdateTests
     public async Task No_update_toast_when_the_user_turned_them_off()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Session.Live.IsCurrent, "the app follows the feed");
@@ -109,7 +109,7 @@ public sealed class UpdateTests
     public async Task Check_now_shows_the_result_and_then_that_the_next_one_must_wait_a_minute()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         await app.UntilStateAsync(ServiceConnectionState.Connected);
@@ -118,7 +118,7 @@ public sealed class UpdateTests
         var checkedNow = await app.OnUi(() => (app.Settings.Updates.AvailableUpdate, app.Settings.Updates.CheckNowError, app.Settings.Updates.HasUpdateError));
         await app.OnUi(() => app.Settings.Updates.CheckNowCommand.ExecuteAsync(null));
 
-        Assert.Equal(("Version 0.2.0 is available", string.Empty, false), checkedNow);
+        Assert.Equal(($"Version {ProductVersion.Next} is available", string.Empty, false), checkedNow);
         Assert.Equal("The service checked for updates less than a minute ago. Try again in a minute.", await app.OnUi(() => app.Settings.Updates.CheckNowError));
         Assert.Equal(1, feed.LatestReleaseRequests);
     }
@@ -161,7 +161,7 @@ public sealed class UpdateTests
     {
         Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Session.Live.IsCurrent && app.Session.Status is not null, "the app knows the service");

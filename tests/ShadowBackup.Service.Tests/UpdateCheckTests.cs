@@ -32,7 +32,7 @@ public sealed class UpdateCheckTests
     public async Task A_newer_stable_release_is_offered_a_few_minutes_after_start_and_told_once_on_the_feed()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        var release = FakeRelease.Stable("0.2.0");
+        var release = FakeRelease.Stable(ProductVersion.Next);
         feed.Publish(release);
         await using var service = await StartAsync(feed);
         using var events = EventFeed.Watch(service.Host.CreateChannel());
@@ -44,24 +44,24 @@ public sealed class UpdateCheckTests
         var status = await StatusAsync(service);
         await events.UntilAsync(e => e.UpdateStatusChanged is { Checking: false, LastCheckedAt: not null });
 
-        Assert.Equal("0.1.0", initial.RunningVersion);
+        Assert.Equal(ProductVersion.Core, initial.RunningVersion);
         Assert.True(initial.Enabled);
         Assert.Null(initial.Available);
         Assert.Equal(0, early);
         Assert.Equal(1, feed.LatestReleaseRequests);
-        Assert.Equal("0.1.0", status.RunningVersion);
+        Assert.Equal(ProductVersion.Core, status.RunningVersion);
         Assert.Empty(status.LastError);
         Assert.NotNull(status.LastCheckedAt);
         var available = status.Available;
         Assert.NotNull(available);
-        Assert.Equal("0.2.0", available.Version);
-        Assert.Equal(FakeGitHubReleases.ReleasePageUrl("v0.2.0"), available.ReleaseNotesUrl);
+        Assert.Equal(ProductVersion.Next, available.Version);
+        Assert.Equal(FakeGitHubReleases.ReleasePageUrl($"v{ProductVersion.Next}"), available.ReleaseNotesUrl);
         Assert.Equal(release.PublishedAt, available.PublishedAt.ToDateTimeOffset());
-        var msi = FakeRelease.MsiName("0.2.0", Architecture);
+        var msi = FakeRelease.MsiName(ProductVersion.Next, Architecture);
         Assert.Equal(msi, available.AssetName);
         Assert.Equal(release.Content(msi)!.Length, available.AssetSize);
         var told = Assert.Single(events.Received, e => e.EventCase == ServiceEvent.EventOneofCase.UpdateAvailable);
-        Assert.Equal("0.2.0", told.UpdateAvailable.Version);
+        Assert.Equal(ProductVersion.Next, told.UpdateAvailable.Version);
     }
 
     [Theory]
@@ -78,14 +78,14 @@ public sealed class UpdateCheckTests
         await using var feed = await FakeGitHubReleases.StartAsync();
         feed.Publish(why switch
         {
-            "the same version" => FakeRelease.Stable("0.1.0"),
+            "the same version" => FakeRelease.Stable(ProductVersion.Core),
             "an older version" => FakeRelease.Stable("0.0.9"),
-            "a draft" => FakeRelease.Stable("0.2.0") with { Draft = true },
-            "a pre-release" => FakeRelease.Stable("0.2.0") with { PreRelease = true },
-            "a pre-release version not marked as one" => FakeRelease.Stable("0.2.0") with { Tag = "v0.2.0-rc.1" },
-            "a release without SHA256SUMS" => FakeRelease.Stable("0.2.0") with { ChecksumsListed = null },
-            "a release whose SHA256SUMS does not list its MSI" => FakeRelease.Stable("0.2.0") with { ChecksumsListed = [] },
-            _ => FakeRelease.Stable("0.2.0", Architecture == "x64" ? "arm64" : "x64"),
+            "a draft" => FakeRelease.Stable(ProductVersion.Next) with { Draft = true },
+            "a pre-release" => FakeRelease.Stable(ProductVersion.Next) with { PreRelease = true },
+            "a pre-release version not marked as one" => FakeRelease.Stable(ProductVersion.Next) with { Tag = $"v{ProductVersion.Next}-rc.1" },
+            "a release without SHA256SUMS" => FakeRelease.Stable(ProductVersion.Next) with { ChecksumsListed = null },
+            "a release whose SHA256SUMS does not list its MSI" => FakeRelease.Stable(ProductVersion.Next) with { ChecksumsListed = [] },
+            _ => FakeRelease.Stable(ProductVersion.Next, Architecture == "x64" ? "arm64" : "x64"),
         });
         await using var service = await StartAsync(feed);
 
@@ -129,7 +129,7 @@ public sealed class UpdateCheckTests
     {
         var feed = await FakeGitHubReleases.StartAsync();
         await using var stopFeed = feed;
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
         var firstCheck = (await StatusAsync(service)).LastCheckedAt.ToDateTimeOffset();
@@ -155,7 +155,7 @@ public sealed class UpdateCheckTests
         var meanwhile = checker.ChecksEnded;
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromHours(1)));
 
-        Assert.Equal("0.2.0", failed.Available?.Version);
+        Assert.Equal(ProductVersion.Next, failed.Available?.Version);
         Assert.Equal(firstCheck.AddDays(1), failed.LastCheckedAt.ToDateTimeOffset());
         Assert.NotEmpty(failed.LastError);
         Assert.Equal(
@@ -188,7 +188,7 @@ public sealed class UpdateCheckTests
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
         var failed = await StatusAsync(service);
 
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromDays(1)));
         var recovered = await StatusAsync(service);
 
@@ -196,26 +196,26 @@ public sealed class UpdateCheckTests
         Assert.Null(failed.Available);
         Assert.Empty(recovered.LastError);
         Assert.Empty(recovered.LastErrorCode);
-        Assert.Equal("0.2.0", recovered.Available?.Version);
+        Assert.Equal(ProductVersion.Next, recovered.Available?.Version);
     }
 
     [Fact]
     public async Task A_version_is_told_on_the_feed_once_however_often_it_is_found_and_a_newer_one_again()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
         using var events = EventFeed.Watch(service.Host.CreateChannel());
         await events.NextAsync();
 
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromDays(1)));
-        feed.Publish(FakeRelease.Stable("0.3.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.AfterNext));
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromDays(1)));
-        await events.UntilAsync(e => e.UpdateStatusChanged is { Checking: false, Available.Version: "0.3.0" });
+        await events.UntilAsync(e => e.UpdateStatusChanged is { Checking: false, Available.Version: var version } && version == ProductVersion.AfterNext);
 
         Assert.Equal(
-            ["0.2.0", "0.3.0"],
+            [ProductVersion.Next, ProductVersion.AfterNext],
             events.Received.Where(e => e.EventCase == ServiceEvent.EventOneofCase.UpdateAvailable).Select(e => e.UpdateAvailable.Version));
     }
 
@@ -223,7 +223,7 @@ public sealed class UpdateCheckTests
     public async Task Check_now_checks_at_once_and_is_refused_again_within_a_minute()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
         var updates = new Contracts.Updates.UpdatesClient(service.Host.CreateChannel());
 
@@ -232,7 +232,7 @@ public sealed class UpdateCheckTests
         await service.AdvanceAsync(TimeSpan.FromSeconds(61));
         var again = await updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
 
-        Assert.Equal("0.2.0", checkedNow.Available?.Version);
+        Assert.Equal(ProductVersion.Next, checkedNow.Available?.Version);
         Assert.False(checkedNow.Checking);
         Assert.Equal(June1, checkedNow.LastCheckedAt.ToDateTimeOffset());
         Assert.Equal(StatusCode.ResourceExhausted, refused.StatusCode);
@@ -245,7 +245,7 @@ public sealed class UpdateCheckTests
     public async Task With_checking_turned_off_the_service_makes_no_request_at_all()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
         await service.Host.StopAsync();
         await using (var db = StateDatabase.Open(service.Host.DataDirectory))
@@ -272,7 +272,7 @@ public sealed class UpdateCheckTests
     {
         Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
         using var events = EventFeed.Watch(service.Host.CreateChannel());
@@ -297,7 +297,7 @@ public sealed class UpdateCheckTests
     public async Task Turning_checking_off_during_a_check_ends_it_and_keeps_nothing_of_it()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
         using var events = EventFeed.Watch(service.Host.CreateChannel());
         await events.NextAsync();
@@ -347,17 +347,17 @@ public sealed class UpdateCheckTests
     public async Task Requests_carry_only_the_user_agent_and_accept_headers()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await StartAsync(feed);
 
         await CheckedAsync(service, () => service.AdvanceAsync(TimeSpan.FromMinutes(5)));
 
         // The release JSON and SHA256SUMS; never the MSI, which only "Update now" downloads.
-        Assert.Equal(["/repos/owner/shadow-backup/releases/latest", "/download/v0.2.0/SHA256SUMS"], feed.Requests.Select(r => r.Path));
+        Assert.Equal(["/repos/owner/shadow-backup/releases/latest", $"/download/v{ProductVersion.Next}/SHA256SUMS"], feed.Requests.Select(r => r.Path));
         Assert.All(feed.Requests, request =>
         {
             Assert.Equal("GET", request.Method);
-            Assert.Equal("ShadowBackup/0.1.0", request.Headers["User-Agent"]);
+            Assert.Equal($"ShadowBackup/{ProductVersion.Core}", request.Headers["User-Agent"]);
             Assert.True(request.Headers.ContainsKey("Accept"));
 
             // Host and connection handling are HTTP itself; nothing else is sent (no cookie, no credentials, no IDs).

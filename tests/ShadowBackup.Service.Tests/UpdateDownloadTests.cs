@@ -26,19 +26,19 @@ public sealed class UpdateDownloadTests
     public async Task Download_streams_progress_and_ends_with_the_verified_MSI_in_the_Updates_folder()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        var release = FakeRelease.Stable("0.2.0");
+        var release = FakeRelease.Stable(ProductVersion.Next);
         feed.Publish(release);
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
 
         var messages = await DownloadAsync(updates, Ct);
 
-        var msi = FakeRelease.MsiName("0.2.0", Architecture);
+        var msi = FakeRelease.MsiName(ProductVersion.Next, Architecture);
         var size = release.Content(msi)!.Length;
         var last = messages[^1];
         Assert.Equal(Path.Join(service.DataDirectory, "Updates", msi), last.VerifiedPath);
         Assert.Equal(release.Content(msi), await File.ReadAllBytesAsync(last.VerifiedPath, Ct));
-        Assert.All(messages, m => Assert.Equal("0.2.0", m.Version));
+        Assert.All(messages, m => Assert.Equal(ProductVersion.Next, m.Version));
         Assert.All(messages, m => Assert.Equal(size, m.TotalBytes));
         Assert.Equal(size, last.BytesReceived);
         Assert.All(messages[..^1], m => Assert.Empty(m.VerifiedPath));
@@ -51,8 +51,8 @@ public sealed class UpdateDownloadTests
     public async Task A_download_that_does_not_match_its_checksum_is_deleted_and_the_call_fails()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        var msi = FakeRelease.MsiName("0.2.0", Architecture);
-        feed.Publish(FakeRelease.Stable("0.2.0") with { Corrupted = new HashSet<string> { msi } });
+        var msi = FakeRelease.MsiName(ProductVersion.Next, Architecture);
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next) with { Corrupted = new HashSet<string> { msi } });
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
 
@@ -69,7 +69,7 @@ public sealed class UpdateDownloadTests
     public async Task Download_is_refused_when_no_update_is_on_offer()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.1.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Core));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = new Contracts.Updates.UpdatesClient(service.CreateChannel());
         await updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct);
@@ -85,7 +85,7 @@ public sealed class UpdateDownloadTests
     public async Task A_cancelled_download_stops_leaves_nothing_behind_and_can_be_started_again()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        var release = FakeRelease.Stable("0.2.0");
+        var release = FakeRelease.Stable(ProductVersion.Next);
         feed.Publish(release);
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
@@ -107,7 +107,7 @@ public sealed class UpdateDownloadTests
 
         Assert.Empty(afterCancel);
         Assert.Empty(status.DownloadedPath);
-        Assert.Equal(release.Content(FakeRelease.MsiName("0.2.0", Architecture)), await File.ReadAllBytesAsync(again[^1].VerifiedPath, Ct));
+        Assert.Equal(release.Content(FakeRelease.MsiName(ProductVersion.Next, Architecture)), await File.ReadAllBytesAsync(again[^1].VerifiedPath, Ct));
         Assert.Equal(2, feed.MsiRequests);
     }
 
@@ -115,7 +115,7 @@ public sealed class UpdateDownloadTests
     public async Task A_second_caller_joins_the_download_in_progress()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        var release = FakeRelease.Stable("0.2.0");
+        var release = FakeRelease.Stable(ProductVersion.Next);
         feed.Publish(release);
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
@@ -130,7 +130,7 @@ public sealed class UpdateDownloadTests
         var firstPath = await VerifiedPathAsync(first);
         var secondPath = await VerifiedPathAsync(second);
 
-        Assert.Equal("0.2.0", joined.Version);
+        Assert.Equal(ProductVersion.Next, joined.Version);
         Assert.Empty(joined.VerifiedPath);
         Assert.Equal(firstPath, secondPath);
         Assert.Equal(1, feed.MsiRequests);
@@ -140,17 +140,17 @@ public sealed class UpdateDownloadTests
     public async Task Only_the_newest_verified_download_is_kept()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var scheduled = await ScheduledService.StartAsync(new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc, settings: feed.Setting);
         var service = scheduled.Host;
         var updates = await OfferedAsync(service);
         var older = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
-        var log = Path.Join(service.DataDirectory, "Updates", "install-0.2.0.log");
+        var log = Path.Join(service.DataDirectory, "Updates", $"install-{ProductVersion.Next}.log");
         await File.WriteAllTextAsync(log, "msiexec's log", Ct);
 
-        feed.Publish(FakeRelease.Stable("0.3.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.AfterNext));
         await scheduled.AdvanceAsync(TimeSpan.FromMinutes(1));
-        Assert.Equal("0.3.0", (await updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct)).Available.Version);
+        Assert.Equal(ProductVersion.AfterNext, (await updates.CheckNowAsync(new CheckForUpdatesRequest(), cancellationToken: Ct)).Available.Version);
         var newer = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
 
         Assert.Equal(
@@ -164,7 +164,7 @@ public sealed class UpdateDownloadTests
     public async Task A_file_that_no_longer_matches_its_checksum_is_not_reported_as_a_verified_download()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
         var path = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
@@ -191,7 +191,7 @@ public sealed class UpdateDownloadTests
     public async Task A_verified_download_survives_a_restart_and_is_not_downloaded_again()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
         var path = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;
@@ -210,7 +210,7 @@ public sealed class UpdateDownloadTests
     public async Task The_Updates_folder_lets_users_read_but_only_the_service_SYSTEM_and_Administrators_write()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
-        feed.Publish(FakeRelease.Stable("0.2.0"));
+        feed.Publish(FakeRelease.Stable(ProductVersion.Next));
         await using var service = await ServiceTestHost.StartAsync(feed.Setting);
         var updates = await OfferedAsync(service);
         var path = (await DownloadAsync(updates, Ct))[^1].VerifiedPath;

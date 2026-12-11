@@ -23,7 +23,7 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="System.CommandLine" Version="2.0.15" />
     <!-- The update check reaches GitHub through the machine's WinHTTP proxy, as a LocalSystem service should. -->
-    <PackageVersion Include="System.Net.Http.WinHttpHandler" Version="10.0.15" />
+    <PackageVersion Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
     <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
     <PackageVersion Include="ZstdSharp.Port" Version="0.8.8" />

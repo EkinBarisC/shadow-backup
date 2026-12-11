@@ -503,7 +503,7 @@
           "ShadowBackup.Contracts": "[0.1.0, )",
           "ShadowBackup.Core": "[0.1.0, )",
           "ShadowBackup.Windows": "[0.1.0, )",
-          "System.Net.Http.WinHttpHandler": "[10.0.15, )",
+          "System.Net.Http.WinHttpHandler": "[10.0.16, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.15, )"
         }
       },
@@ -673,9 +673,9 @@
       },
       "System.Net.Http.WinHttpHandler": {
         "type": "CentralTransitive",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "DovV81863cTXxSRSMsbb5ghGT4ABuKxMGmQ59eP1DxFN1+9OdPFL8oEQ6NhybKTcjIo/oHJ8NwjHrgsF0HyqBw=="
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "bqZhhNJw+GROFqXDplLGnpE0HXuWSMI88jHNz1b66t+sgfpCnVkmIwZgVr/ErrtBTS+OvFCH7NXnBqTxnlqQAw=="
       },
       "System.Security.Cryptography.ProtectedData": {
         "type": "CentralTransitive",

@@ -865,6 +865,84 @@
   <data name="Home_Attention_KeyForgotten" xml:space="preserve">
     <value>Hizmet artık {0} deposunun anahtarını tutmuyor, bu yüzden deponun planları çalışamaz. Depoyu parolasıyla yeniden ekleyin.</value>
   </data>
+  <data name="Home_Status_FirstRun" xml:space="preserve">
+    <value>Henüz yedek yok</value>
+  </data>
+  <data name="Home_Status_Overdue" xml:space="preserve">
+    <value>Yedeğiniz gecikti</value>
+  </data>
+  <data name="Home_StatusDetail_Overdue" xml:space="preserve">
+    <value>{0} planının son yedeği, zamanlamasının izin verdiğinden eski.</value>
+  </data>
+  <data name="Home_Hero_NoneYet" xml:space="preserve">
+    <value>Henüz yok</value>
+  </data>
+  <data name="Home_Hero_Detail" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Home_Hero_DetailNext" xml:space="preserve">
+    <value>{0} · {1} · sonraki yedek {2}</value>
+  </data>
+  <data name="Home_Hero_FirstRun" xml:space="preserve">
+    <value>{0} planı {1} tarihinde ilk kez çalışacak. İlk yedek birkaç saat sürebilir; sonrakiler yalnızca değişenleri alır.</value>
+  </data>
+  <data name="Home_Hero_FirstRunUnscheduled" xml:space="preserve">
+    <value>{0} planının zamanlanmış çalıştırması yok. İlk yedeği Şimdi yedekle ile alın.</value>
+  </data>
+  <data name="Home_Ago_JustNow" xml:space="preserve">
+    <value>az önce</value>
+  </data>
+  <data name="Home_Ago_Minutes" xml:space="preserve">
+    <value>{0} dk önce</value>
+  </data>
+  <data name="Home_Ago_Hours" xml:space="preserve">
+    <value>{0} sa önce</value>
+  </data>
+  <data name="Home_Ago_HoursMinutes" xml:space="preserve">
+    <value>{0} sa {1} dk önce</value>
+  </data>
+  <data name="Home_Ago_OneDay" xml:space="preserve">
+    <value>1 gün önce</value>
+  </data>
+  <data name="Home_Ago_Days" xml:space="preserve">
+    <value>{0} gün önce</value>
+  </data>
+  <data name="Home_PlanState_Done" xml:space="preserve">
+    <value>Tamam</value>
+  </data>
+  <data name="Home_PlanState_Running" xml:space="preserve">
+    <value>Çalışıyor</value>
+  </data>
+  <data name="Home_PlanState_Waiting" xml:space="preserve">
+    <value>Bekliyor</value>
+  </data>
+  <data name="HomeHeroLabel.Text" xml:space="preserve">
+    <value>Son başarılı yedek</value>
+  </data>
+  <data name="HomeHeroBackUpNowButton.Content" xml:space="preserve">
+    <value>Şimdi yedekle</value>
+  </data>
+  <data name="HomeHeroActivityButton.Content" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+  <data name="HomeHeroEditPlanButton.Content" xml:space="preserve">
+    <value>Planı düzenle</value>
+  </data>
+  <data name="HomeTimelineTarget.Text" xml:space="preserve">
+    <value>Hedef: 24 saat içinde</value>
+  </data>
+  <data name="HomeTimelineOverdue.Text" xml:space="preserve">
+    <value>Gecikmiş</value>
+  </data>
+  <data name="HomeTimelineStale.Text" xml:space="preserve">
+    <value>Eskimiş</value>
+  </data>
+  <data name="HomeTimelineEnd.Text" xml:space="preserve">
+    <value>7 gün</value>
+  </data>
+  <data name="HomeTimelineEmpty.Text" xml:space="preserve">
+    <value>Güncellik çizelgesi ilk yedekten sonra dolar.</value>
+  </data>
 
   <!-- Settings -->
   <data name="SettingsTitle.Text" xml:space="preserve">

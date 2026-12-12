@@ -27,14 +27,14 @@ public sealed class LanguageSwitchTests : IDisposable
         await CreatePlanAsync(service, "Docs");
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Home.Plans.Count == 1 && app.TrayIcon.Current is { Status: TrayStatus.NeedsAttention }, "Home and the tray know the plan");
-        Assert.Equal("Shadow Backup: Not protected", app.TrayIcon.Current!.ToolTip);
+        Assert.Equal("Shadow Backup: No backup yet", app.TrayIcon.Current!.ToolTip);
 
         await app.OnUi(() => app.Language.Switch(AppLanguage.Turkish));
 
-        Assert.Equal(Turkish.Text("Home_Status_NotProtected"), await app.OnUi(() => app.Home.StatusText));
+        Assert.Equal(Turkish.Text("Home_Status_FirstRun"), await app.OnUi(() => app.Home.StatusText));
         Assert.Equal(Turkish.Text("Home_LastSuccess_Never"), await app.OnUi(() => app.Home.Plans[0].LastSuccess));
         var tray = app.TrayIcon.Current!;
-        Assert.Equal($"Shadow Backup: {Turkish.Text("Home_Status_NotProtected")}", tray.ToolTip);
+        Assert.Equal($"Shadow Backup: {Turkish.Text("Home_Status_FirstRun")}", tray.ToolTip);
         Assert.Equal(
             [
                 Turkish.Text("Tray_Status_NeedsAttention"),

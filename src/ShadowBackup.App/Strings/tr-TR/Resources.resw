@@ -1497,8 +1497,23 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="CreateDiagnosticsBundleButton.Content" xml:space="preserve">
     <value>Tanılama paketi oluştur</value>
   </data>
-  <data name="SaveDiagnosticsBundleButton.Content" xml:space="preserve">
-    <value>Paketi kaydet</value>
+  <data name="SettingsThisPcHeader.Text" xml:space="preserve">
+    <value>Bu bilgisayarda</value>
+  </data>
+  <data name="SettingsSupportHeader.Text" xml:space="preserve">
+    <value>Destek</value>
+  </data>
+  <data name="DiagnosticsDialog.Title" xml:space="preserve">
+    <value>Tanılama paketi</value>
+  </data>
+  <data name="DiagnosticsDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Zip olarak kaydet</value>
+  </data>
+  <data name="DiagnosticsDialog.CloseButtonText" xml:space="preserve">
+    <value>Vazgeç</value>
+  </data>
+  <data name="DiagnosticsDialogBody.Text" xml:space="preserve">
+    <value>Pakete yalnızca işaretli dosyalar girer. Yedeklenen dosyaların içerikleri, parolalar ve anahtarlar hiçbirinde yok.</value>
   </data>
   <data name="DiagnosticsFilesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Tanılama paketindeki dosyalar</value>
@@ -1514,6 +1529,12 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Diagnostics_CreateFailed" xml:space="preserve">
     <value>Tanılama paketi oluşturulamadı: {0}</value>
+  </data>
+  <data name="Diagnostics_Total_One" xml:space="preserve">
+    <value>{0} dosya · yaklaşık {1}</value>
+  </data>
+  <data name="Diagnostics_Total" xml:space="preserve">
+    <value>{0} dosya · yaklaşık {1}</value>
   </data>
   <data name="Diagnostics_Saved" xml:space="preserve">
     <value>Tanılama paketi kaydedildi: {0}</value>

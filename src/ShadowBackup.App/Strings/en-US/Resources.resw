@@ -2492,19 +2492,37 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>View third-party notices</value>
   </data>
   <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
-    <value>Updating now stops the runs in progress</value>
+    <value>{0} runs are in progress</value>
+  </data>
+  <data name="Settings_UpdateNow_PlanRunTitle" xml:space="preserve">
+    <value>The {0} backup is running</value>
+  </data>
+  <data name="Settings_UpdateNow_RunTitle" xml:space="preserve">
+    <value>A run is in progress: {0}</value>
+  </data>
+  <data name="Settings_UpdateNow_Percent" xml:space="preserve">
+    <value>It is {0}% done.</value>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
-    <value>1 run is in progress. Updating stops the service, so it ends as Interrupted; the next backup reuses what it already stored. You can wait until it ends and update then.</value>
+    <value>Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.</value>
   </data>
   <data name="Settings_UpdateNow_Runs" xml:space="preserve">
-    <value>{0} runs are in progress. Updating stops the service, so they end as Interrupted; the next backups reuse what they already stored. You can wait until they end and update then.</value>
+    <value>Updating now stops the service, so they end as Interrupted; the next backups reuse what they already stored.</value>
+  </data>
+  <data name="Settings_UpdateNow_WhenItFinishes" xml:space="preserve">
+    <value>Update when it finishes</value>
+  </data>
+  <data name="Settings_UpdateNow_WhenTheyFinish" xml:space="preserve">
+    <value>Update when they finish</value>
   </data>
   <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
     <value>Update now</value>
   </data>
   <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
-    <value>Wait</value>
+    <value>Cancel</value>
+  </data>
+  <data name="Settings_UpdateNow_Pending" xml:space="preserve">
+    <value>The update starts when the run in progress finishes.</value>
   </data>
   <data name="Settings_UpdateNow_Progress" xml:space="preserve">
     <value>{0} of {1}</value>

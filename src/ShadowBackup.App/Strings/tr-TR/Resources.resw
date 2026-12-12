@@ -2237,19 +2237,37 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Üçüncü taraf bildirimlerini görüntüle</value>
   </data>
   <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
-    <value>Şimdi güncellemek süren çalışmaları durdurur</value>
+    <value>{0} çalışma sürüyor</value>
+  </data>
+  <data name="Settings_UpdateNow_PlanRunTitle" xml:space="preserve">
+    <value>{0} yedeklemesi sürüyor</value>
+  </data>
+  <data name="Settings_UpdateNow_RunTitle" xml:space="preserve">
+    <value>Bir çalışma sürüyor: {0}</value>
+  </data>
+  <data name="Settings_UpdateNow_Percent" xml:space="preserve">
+    <value>Yüzde {0} tamamlandı.</value>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
-    <value>1 çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır. Bitmesini bekleyip sonra güncelleyebilirsiniz.</value>
+    <value>Şimdi güncellemek hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır.</value>
   </data>
   <data name="Settings_UpdateNow_Runs" xml:space="preserve">
-    <value>{0} çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışmalar Kesildi olarak biter; sonraki yedeklemeler önceden depoladıklarını yeniden kullanır. Bitmelerini bekleyip sonra güncelleyebilirsiniz.</value>
+    <value>Şimdi güncellemek hizmeti durdurur, bu yüzden çalışmalar Kesildi olarak biter; sonraki yedeklemeler önceden depoladıklarını yeniden kullanır.</value>
+  </data>
+  <data name="Settings_UpdateNow_WhenItFinishes" xml:space="preserve">
+    <value>Bitince güncelle</value>
+  </data>
+  <data name="Settings_UpdateNow_WhenTheyFinish" xml:space="preserve">
+    <value>Bitince güncelle</value>
   </data>
   <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
     <value>Şimdi güncelle</value>
   </data>
   <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
-    <value>Bekle</value>
+    <value>Vazgeç</value>
+  </data>
+  <data name="Settings_UpdateNow_Pending" xml:space="preserve">
+    <value>Güncelleme, süren çalışma bitince başlar.</value>
   </data>
   <data name="Settings_UpdateNow_Progress" xml:space="preserve">
     <value>{0} / {1}</value>

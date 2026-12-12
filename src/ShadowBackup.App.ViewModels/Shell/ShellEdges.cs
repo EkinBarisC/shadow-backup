@@ -177,10 +177,13 @@ public interface IClipboard
     void SetText(string text);
 }
 
-/// <summary>Opens a file with the app Windows associates with it.</summary>
+/// <summary>Opens a file with the app Windows associates with it, or shows it in File Explorer.</summary>
 public interface ILauncher
 {
     void OpenWithDefaultApp(string path);
+
+    /// <summary>Opens File Explorer at the folder holding <paramref name="path"/>, with it selected.</summary>
+    void ShowInFolder(string path);
 }
 
 /// <summary>

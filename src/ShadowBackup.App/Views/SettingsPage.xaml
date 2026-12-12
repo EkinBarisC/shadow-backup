@@ -3,12 +3,16 @@
     x:Class="ShadowBackup.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:ShadowBackup.App.Views">
+    xmlns:local="using:ShadowBackup.App.Views"
+    xmlns:vm="using:ShadowBackup.App.ViewModels">
+    <!-- Settings in grouped cards: the service, updates, this PC, support. -->
     <ScrollViewer>
-        <StackPanel Padding="24" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
-            <TextBlock x:Uid="SettingsTitle" Style="{StaticResource TitleTextBlockStyle}" />
+        <StackPanel Style="{StaticResource AppPageStyle}" MaxWidth="860">
+            <TextBlock x:Uid="SettingsTitle" Style="{StaticResource AppPageTitleTextStyle}" />
 
-            <TextBlock x:Uid="SettingsServiceHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <StackPanel Spacing="12">
+            <TextBlock x:Uid="SettingsServiceHeader" Style="{StaticResource AppSectionHeaderTextStyle}" />
             <Grid ColumnSpacing="24" RowSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -27,7 +31,7 @@
                 <TextBlock x:Uid="SettingsStatusLabel" Grid.Row="1" Grid.Column="0" />
                 <!-- The status, and what to do about it below (only when there is something to do). -->
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource AppBodyTextStyle}" local:Live.Region="Polite" Text="{x:Bind ViewModel.ServiceStatus, Mode=OneWay}" />
                     <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ServiceGuidance, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasServiceGuidance, Mode=OneWay}" />
                 </StackPanel>
 
@@ -37,9 +41,13 @@
                 <TextBlock x:Uid="SettingsRoleLabel" Grid.Row="3" Grid.Column="0" />
                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.Role, Mode=OneWay}" />
             </Grid>
+            </StackPanel>
+            </Border>
 
-            <TextBlock x:Uid="SettingsUpdatesHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <TextBlock x:Uid="SettingsUpdatesDescription" TextWrapping="Wrap" />
+            <TextBlock x:Uid="SettingsUpdatesHeader" Style="{StaticResource AppSectionHeaderTextStyle}" FontSize="14" />
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <StackPanel Spacing="12">
+            <TextBlock x:Uid="SettingsUpdatesDescription" Style="{StaticResource AppCaptionTextStyle}" />
             <Grid ColumnSpacing="24" RowSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -85,9 +93,14 @@
                 x:Uid="UpdateCheckSwitch"
                 IsEnabled="{x:Bind ViewModel.Updates.CanChangeUpdateCheck, Mode=OneWay}"
                 IsOn="{x:Bind ViewModel.Updates.UpdateCheckEnabled, Mode=TwoWay}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Updates.UpdateCheckAdministratorNote, Mode=OneWay}" />
+            <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.Updates.UpdateCheckAdministratorNote, Mode=OneWay}" />
+            </StackPanel>
+            </Border>
 
-            <TextBlock x:Uid="SettingsLanguageHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock x:Uid="SettingsThisPcHeader" Style="{StaticResource AppSectionHeaderTextStyle}" FontSize="14" />
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <StackPanel Spacing="8">
+            <TextBlock x:Uid="SettingsLanguageHeader" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
             <ComboBox
                 x:Name="LanguageBox"
                 x:Uid="SettingsLanguageBox"
@@ -96,11 +109,17 @@
                 ItemsSource="{x:Bind ViewModel.LanguageChoices}"
                 SelectedItem="{x:Bind ViewModel.SelectedLanguage, Mode=OneWay}"
                 SelectionChanged="OnLanguageChanged" />
-
-            <TextBlock x:Uid="SettingsStartupHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            </StackPanel>
+            </Border>
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <StackPanel Spacing="8">
+            <TextBlock x:Uid="SettingsStartupHeader" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
             <ToggleSwitch x:Uid="StartAtSignInSwitch" IsOn="{x:Bind ViewModel.StartAtSignIn, Mode=TwoWay}" />
-
-            <TextBlock x:Uid="SettingsNotificationsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
+            </StackPanel>
+            </Border>
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <StackPanel Spacing="8">
+            <TextBlock x:Uid="SettingsNotificationsHeader" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
             <CheckBox x:Uid="NotifyRunProblemsCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunProblems, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyRunSucceededCheckBox" IsChecked="{x:Bind ViewModel.NotifyRunSucceeded, Mode=TwoWay}" />
             <CheckBox x:Uid="NotifyDriveBackupsCheckBox" IsChecked="{x:Bind ViewModel.NotifyDriveBackups, Mode=TwoWay}" />
@@ -115,25 +134,85 @@
                 IsEnabled="{x:Bind ViewModel.NotifyStaleProtection, Mode=OneWay}"
                 Value="{x:Bind ViewModel.StaleProtectionDays, Mode=TwoWay}" />
             <Button x:Uid="SendTestNotificationButton" Command="{x:Bind ViewModel.SendTestNotificationCommand}" />
-            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
-
-            <TextBlock x:Uid="SettingsDiagnosticsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <TextBlock x:Uid="SettingsDiagnosticsDescription" TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Uid="CreateDiagnosticsBundleButton" Command="{x:Bind Diagnostics.CreateCommand}" />
-                <Button x:Uid="SaveDiagnosticsBundleButton" Command="{x:Bind Diagnostics.SaveCommand}" />
+            <TextBlock Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind ViewModel.TestNotificationResult, Mode=OneWay}" />
             </StackPanel>
-            <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
-            <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320" />
+            </Border>
 
-            <TextBlock x:Uid="SettingsAboutHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.AboutVersion}" />
-            <TextBlock Text="{x:Bind ViewModel.AboutLicense}" />
-            <TextBlock x:Uid="SettingsAboutDescription" TextWrapping="Wrap" />
+            <TextBlock x:Uid="SettingsSupportHeader" Style="{StaticResource AppSectionHeaderTextStyle}" FontSize="14" />
+            <!-- Diagnostics: the bundle is made, then shown in a dialog file by file to untick and save. -->
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <Grid ColumnSpacing="16" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Uid="SettingsDiagnosticsHeader" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                    <TextBlock x:Uid="SettingsDiagnosticsDescription" Style="{StaticResource AppCaptionTextStyle}" FontSize="12" />
+                </StackPanel>
+                <Button x:Uid="CreateDiagnosticsBundleButton" Grid.Column="1" VerticalAlignment="Center" Click="OnCreateDiagnostics" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
+            </Grid>
+            </Border>
+            <Border Style="{StaticResource AppCompactCardStyle}">
+            <StackPanel Spacing="8">
+            <TextBlock x:Uid="SettingsAboutHeader" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+            <TextBlock Style="{StaticResource AppBodyTextStyle}" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.AboutVersion}" />
+            <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.AboutLicense}" />
+            <TextBlock x:Uid="SettingsAboutDescription" Style="{StaticResource AppCaptionTextStyle}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Uid="OpenLicenseButton" Command="{x:Bind ViewModel.OpenLicenseCommand}" />
-                <Button x:Uid="OpenNoticesButton" Command="{x:Bind ViewModel.OpenNoticesCommand}" Visibility="{x:Bind ViewModel.HasNotices}" />
+                <HyperlinkButton x:Uid="OpenNoticesButton" Command="{x:Bind ViewModel.OpenNoticesCommand}" Visibility="{x:Bind ViewModel.HasNotices}" />
             </StackPanel>
+            </StackPanel>
+            </Border>
+
+            <!-- The diagnostics bundle: each file with its size, ticked by default, and the live total of the ticked ones. -->
+            <ContentDialog
+                x:Name="DiagnosticsDialog"
+                x:Uid="DiagnosticsDialog"
+                Style="{StaticResource AppDialogStyle}"
+                DefaultButton="Close"
+                PrimaryButtonCommand="{x:Bind Diagnostics.SaveCommand}">
+                <StackPanel Width="552" Spacing="14">
+                    <TextBlock x:Uid="DiagnosticsDialogBody" Style="{StaticResource AppDialogBodyTextStyle}" />
+                    <TextBlock Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind Diagnostics.Status, Mode=OneWay}" />
+                    <Border
+                        BorderBrush="{ThemeResource AppCardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="{x:Bind Diagnostics.HasFiles, Mode=OneWay}">
+                        <ListView x:Uid="DiagnosticsFilesList" ItemsSource="{x:Bind Diagnostics.Files}" SelectionMode="None" MaxHeight="320">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DiagnosticsFile">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox AutomationProperties.Name="{x:Bind Name}" IsChecked="{x:Bind IsIncluded, Mode=TwoWay}">
+                                            <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{ThemeResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" Text="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Name}" />
+                                        </CheckBox>
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind SizeText}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Border>
+                    <Grid ColumnSpacing="12" Visibility="{x:Bind Diagnostics.HasFiles, Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{ThemeResource AppTextBodyBrush}" TextTrimming="CharacterEllipsis" Text="{x:Bind Diagnostics.FileName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Diagnostics.FileName, Mode=OneWay}" />
+                        <TextBlock Grid.Column="1" Foreground="{ThemeResource AppTextBodyBrush}" local:Live.Region="Polite" Text="{x:Bind Diagnostics.TotalText, Mode=OneWay}" />
+                    </Grid>
+                </StackPanel>
+            </ContentDialog>
         </StackPanel>
     </ScrollViewer>
 </Page>

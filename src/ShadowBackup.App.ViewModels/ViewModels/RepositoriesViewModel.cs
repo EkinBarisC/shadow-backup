@@ -99,7 +99,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     /// <summary>A recovery key being shown, once; <see langword="null"/> otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRecoveryKeyOpen))]
-    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
+    [NotifyCanExecuteChangedFor(nameof(CloseRecoveryKeyCommand))]
     public partial RecoveryKeyViewModel? RecoveryKey { get; private set; }
 
     [ObservableProperty]
@@ -138,14 +138,40 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     /// <summary>The repository whose password is being changed (administrators).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsChangePasswordOpen))]
-    [NotifyPropertyChangedFor(nameof(IsSidePanelOpen))]
+    [NotifyPropertyChangedFor(nameof(ChangePasswordDescription))]
     public partial RepositoryItem? PendingChangePassword { get; private set; }
 
+    /// <summary>Which repository, and that the new password applies everywhere while the recovery key stays.</summary>
+    public string ChangePasswordDescription =>
+        PendingChangePassword is { } repository ? _strings.Format("ChangePassword_Description", repository.Destination) : string.Empty;
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewPasswordStrength))]
+    [NotifyPropertyChangedFor(nameof(NewPasswordStrengthText))]
+    [NotifyPropertyChangedFor(nameof(PasswordsMatch))]
+    [NotifyPropertyChangedFor(nameof(PasswordMatchText))]
     public partial string NewPassword { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PasswordsMatch))]
+    [NotifyPropertyChangedFor(nameof(PasswordMatchText))]
     public partial string ConfirmNewPassword { get; set; } = string.Empty;
+
+    /// <summary>How strong the new password looks (length and kinds of characters).</summary>
+    public PasswordStrength NewPasswordStrength => PasswordStrengths.Of(NewPassword);
+
+    /// <summary>"Strong · 22 characters"; empty before anything is typed.</summary>
+    public string NewPasswordStrengthText => NewPassword.Length == 0
+        ? string.Empty
+        : _strings.Format("ChangePassword_Strength", PasswordStrengths.Name(NewPasswordStrength, _strings), NewPassword.Length);
+
+    /// <summary>Whether both entries are typed and the same.</summary>
+    public bool PasswordsMatch => NewPassword.Length > 0 && NewPassword == ConfirmNewPassword;
+
+    /// <summary>Whether the two entries match, once the second is typed; empty before.</summary>
+    public string PasswordMatchText => ConfirmNewPassword.Length == 0
+        ? string.Empty
+        : _strings.Text(PasswordsMatch ? "ChangePassword_Match" : "AddRepository_PasswordsDiffer");
 
     [ObservableProperty]
     public partial string PasswordError { get; private set; } = string.Empty;
@@ -179,7 +205,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     public bool IsMaintenanceOpen => Maintenance is not null;
 
     /// <summary>Whether any side pane shows: the side panel takes room only then.</summary>
-    public bool IsSidePanelOpen => IsAddOpen || IsRecoveryKeyOpen || IsUnlockOpen || IsChangePasswordOpen || IsMaintenanceOpen;
+    public bool IsSidePanelOpen => IsAddOpen || IsUnlockOpen || IsMaintenanceOpen;
 
     /// <summary>Reads each repository's maintenance schedule again (the list itself follows the event feed).</summary>
     [RelayCommand]
@@ -244,9 +270,38 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         return true;
     }
 
-    /// <summary>Closes the recovery key; it is not shown again.</summary>
-    [RelayCommand]
-    public void CloseRecoveryKey() => RecoveryKey = null;
+    /// <summary>Closes the recovery key once the user said it is saved; it is not shown again.</summary>
+    [RelayCommand(CanExecute = nameof(CanCloseRecoveryKey))]
+    public void CloseRecoveryKey()
+    {
+        if (CanCloseRecoveryKey())
+        {
+            RecoveryKey = null;
+        }
+    }
+
+    private bool CanCloseRecoveryKey() => RecoveryKey is { CanFinish: true };
+
+    partial void OnRecoveryKeyChanged(RecoveryKeyViewModel? oldValue, RecoveryKeyViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnRecoveryKeyPropertyChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.PropertyChanged += OnRecoveryKeyPropertyChanged;
+        }
+    }
+
+    private void OnRecoveryKeyPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RecoveryKeyViewModel.CanFinish))
+        {
+            CloseRecoveryKeyCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     /// <summary>
     /// "Forget key": a dialog says what it stops, and "Forget key" stays disabled until the user ticks that they know

@@ -6,6 +6,7 @@ namespace ShadowBackup.App.Tests.Harness;
 internal sealed class ScriptedConfirmations : IConfirmations
 {
     private readonly List<(string Title, string Text)> _asked = [];
+    private readonly List<(string Confirm, string Cancel)> _buttons = [];
 
     /// <summary>Whether the user confirms; yes unless a test says otherwise.</summary>
     public bool Answer { get; set; } = true;
@@ -22,11 +23,24 @@ internal sealed class ScriptedConfirmations : IConfirmations
         }
     }
 
+    /// <summary>Each dialog's confirm and cancel button texts, oldest first.</summary>
+    public IReadOnlyList<(string Confirm, string Cancel)> Buttons
+    {
+        get
+        {
+            lock (_asked)
+            {
+                return [.. _buttons];
+            }
+        }
+    }
+
     public Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel)
     {
         lock (_asked)
         {
             _asked.Add((title, text));
+            _buttons.Add((confirm, cancel));
         }
 
         return Task.FromResult(Answer);

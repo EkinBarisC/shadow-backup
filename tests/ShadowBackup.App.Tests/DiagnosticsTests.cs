@@ -26,7 +26,7 @@ public sealed class DiagnosticsTests : IDisposable
         await app.UntilAsync(() => app.Diagnostics.Files.Count > 0, "the bundle's files are listed");
 
         // Nothing is saved, and no picker asked, until the user has seen what the bundle holds.
-        var files = await app.OnUi(() => app.Diagnostics.Files.ToList());
+        var files = await app.OnUi(() => app.Diagnostics.Files.Select(f => f.Name).ToList());
         Assert.Contains("environment.json", files);
         Assert.Contains("runs.json", files);
         Assert.Contains("app-logs/app-20261203.log", files);
@@ -45,6 +45,64 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.Equal(files.Order(StringComparer.Ordinal), saved.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
         using var reader = new StreamReader(saved.GetEntry("app-logs/app-20261203.log")!.Open());
         Assert.Equal(appLogLine, await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Unticking_files_updates_the_total_and_leaves_them_out_of_the_saved_zip()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        File.WriteAllText(Path.Combine(app.AppLogsDirectory, "app-20261203.log"), new string('a', 3072));
+        File.WriteAllText(Path.Combine(app.AppLogsDirectory, "app-20261204.log"), new string('b', 1024));
+        var target = Path.Combine(_temp.Path, "bundle.zip");
+        app.Pickers.NextSaveFile = target;
+        await app.OnUi(() => app.Diagnostics.CreateCommand.Execute(null));
+        await app.UntilAsync(() => app.Diagnostics.Files.Count > 0, "the bundle's files are listed");
+
+        var log = await app.OnUi(() => app.Diagnostics.Files.Single(f => f.Name == "app-logs/app-20261203.log"));
+        Assert.Equal("3.0 KB", log.SizeText);
+        Assert.True(log.IsIncluded);
+
+        await app.OnUi(() =>
+        {
+            foreach (var file in app.Diagnostics.Files.Where(f => !f.Name.StartsWith("app-logs/", StringComparison.Ordinal)))
+            {
+                file.IsIncluded = false;
+            }
+        });
+        Assert.Equal("2 files · about 4.0 KB", await app.OnUi(() => app.Diagnostics.TotalText));
+
+        await app.OnUi(() => app.Diagnostics.Files.Single(f => f.Name == "app-logs/app-20261204.log").IsIncluded = false);
+        Assert.Equal("1 file · about 3.0 KB", await app.OnUi(() => app.Diagnostics.TotalText));
+
+        await app.OnUi(() => app.Diagnostics.SaveCommand.Execute(null));
+        await app.UntilAsync(() => app.Diagnostics.Status == $"Saved the diagnostics bundle to {target}", "the bundle is saved");
+
+        using var saved = ZipFile.OpenRead(target);
+        Assert.Equal(["app-logs/app-20261203.log"], saved.Entries.Select(e => e.FullName));
+    }
+
+    [Fact]
+    public async Task With_every_file_unticked_there_is_nothing_to_save()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        await app.OnUi(() => app.Diagnostics.CreateCommand.Execute(null));
+        await app.UntilAsync(() => app.Diagnostics.Files.Count > 0, "the bundle's files are listed");
+
+        await app.OnUi(() =>
+        {
+            foreach (var file in app.Diagnostics.Files)
+            {
+                file.IsIncluded = false;
+            }
+        });
+
+        Assert.False(await app.OnUi(() => app.Diagnostics.SaveCommand.CanExecute(null)));
+        await app.OnUi(() => app.Diagnostics.Files[0].IsIncluded = true);
+        Assert.True(await app.OnUi(() => app.Diagnostics.SaveCommand.CanExecute(null)));
     }
 
     [Fact]

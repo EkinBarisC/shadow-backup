@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO.Compression;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,7 +17,8 @@ namespace ShadowBackup.App.ViewModels;
 
 /// <summary>
 /// Settings' "Create diagnostics bundle" (ADR 0018): the service's bundle (<c>Diagnostics.CreateBundle</c>) plus the
-/// app's own logs, listed file by file for the user to see before they save it where they choose.
+/// app's own logs, listed file by file with its size for the user to see before they save it where they choose. The user
+/// can untick any file, the service's included: the app rebuilds the zip without it, so no contract change is needed.
 /// </summary>
 public sealed partial class DiagnosticsViewModel : ObservableObject
 {
@@ -43,7 +45,19 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
     }
 
     /// <summary>The files of the bundle made last, in the order they are stored; empty before one is made.</summary>
-    public ObservableCollection<string> Files { get; } = [];
+    public ObservableCollection<DiagnosticsFile> Files { get; } = [];
+
+    /// <summary>How many ticked files the saved zip will hold and their size ("2 files · about 4.0 KB").</summary>
+    [ObservableProperty]
+    public partial string TotalText { get; private set; } = string.Empty;
+
+    /// <summary>Whether a bundle has been made and its files are listed.</summary>
+    [ObservableProperty]
+    public partial bool HasFiles { get; private set; }
+
+    /// <summary>The file name the save picker suggests, set when the bundle is made.</summary>
+    [ObservableProperty]
+    public partial string FileName { get; private set; } = string.Empty;
 
     /// <summary>What the bundle holds, where it was saved, or why it could not be made or saved.</summary>
     [ObservableProperty]
@@ -54,8 +68,13 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
     private async Task CreateAsync()
     {
         _bundle = null;
+        foreach (var file in Files)
+        {
+            file.PropertyChanged -= OnFileChanged;
+        }
+
         Files.Clear();
-        SaveCommand.NotifyCanExecuteChanged();
+        UpdateTotal();
         if (_session.State != ServiceConnectionState.Connected)
         {
             Status = _strings.Format("Diagnostics_NeedsService", ConnectionText.Title(_strings, _session.State));
@@ -67,8 +86,11 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
         {
             var bundle = await Task.Run(BuildAsync).ConfigureAwait(true);
             _bundle = bundle.Zip;
-            foreach (var file in bundle.Files)
+            FileName = $"shadow-backup-diagnostics-{_time.GetLocalNow():yyyyMMdd-HHmmss}.zip";
+            foreach (var (name, size) in bundle.Files)
             {
+                var file = new DiagnosticsFile(name, size, SizeText.Of(_strings, size));
+                file.PropertyChanged += OnFileChanged;
                 Files.Add(file);
             }
 
@@ -85,15 +107,16 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
             Status = _strings.Format("Diagnostics_CreateFailed", ex.Message);
         }
 
-        SaveCommand.NotifyCanExecuteChanged();
+        UpdateTotal();
     }
 
-    /// <summary>Saves the bundle the user has seen where they choose.</summary>
+    /// <summary>Saves the ticked files of the bundle the user has seen where they choose.</summary>
     [RelayCommand(CanExecute = nameof(CanSave), AllowConcurrentExecutions = false)]
     private async Task SaveAsync()
     {
         var bundle = _bundle!;
-        var path = await _picker.PickSaveFileAsync($"shadow-backup-diagnostics-{_time.GetLocalNow():yyyyMMdd-HHmmss}.zip").ConfigureAwait(true);
+        var excluded = Files.Where(f => !f.IsIncluded).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        var path = await _picker.PickSaveFileAsync(FileName).ConfigureAwait(true);
         if (path is null)
         {
             return;
@@ -101,7 +124,8 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
 
         try
         {
-            await File.WriteAllBytesAsync(path, bundle).ConfigureAwait(true);
+            var zip = excluded.Count == 0 ? bundle : await Task.Run(() => Without(bundle, excluded)).ConfigureAwait(true);
+            await File.WriteAllBytesAsync(path, zip).ConfigureAwait(true);
             Status = _strings.Format("Diagnostics_Saved", path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -111,10 +135,47 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
         }
     }
 
-    private bool CanSave() => _bundle is not null;
+    private bool CanSave() => _bundle is not null && Files.Any(f => f.IsIncluded);
+
+    private void OnFileChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DiagnosticsFile.IsIncluded))
+        {
+            UpdateTotal();
+        }
+    }
+
+    private void UpdateTotal()
+    {
+        HasFiles = Files.Count > 0;
+        var included = Files.Where(f => f.IsIncluded).ToList();
+        TotalText = HasFiles
+            ? _strings.Format(
+                included.Count == 1 ? "Diagnostics_Total_One" : "Diagnostics_Total",
+                included.Count,
+                SizeText.Of(_strings, included.Sum(f => f.Size)))
+            : string.Empty;
+        SaveCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>A copy of <paramref name="bundle"/> without the entries the user unticked.</summary>
+    private static byte[] Without(byte[] bundle, HashSet<string> excluded)
+    {
+        using var zip = new MemoryStream();
+        zip.Write(bundle);
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            foreach (var entry in archive.Entries.Where(e => excluded.Contains(e.FullName)).ToList())
+            {
+                entry.Delete();
+            }
+        }
+
+        return zip.ToArray();
+    }
 
     /// <summary>The service's zip with the app's log files added under <see cref="AppLogsFolder"/>.</summary>
-    private async Task<(byte[] Zip, List<string> Files)> BuildAsync()
+    private async Task<(byte[] Zip, List<(string Name, long Size)> Files)> BuildAsync()
     {
         using var zip = new MemoryStream();
         var client = new Contracts.Diagnostics.DiagnosticsClient(_session.Channel);
@@ -126,7 +187,7 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
             }
         }
 
-        List<string> files;
+        List<(string Name, long Size)> files;
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Update, leaveOpen: true))
         {
             if (Directory.Exists(_appLogs.Directory))
@@ -140,10 +201,16 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
                 }
             }
 
-            files = [.. archive.Entries.Select(e => e.FullName)];
         }
 
-        return (zip.ToArray(), files);
+        // Sizes are only known once the archive is written out.
+        var bytes = zip.ToArray();
+        using (var written = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read))
+        {
+            files = [.. written.Entries.Select(e => (e.FullName, e.Length))];
+        }
+
+        return (bytes, files);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not create a diagnostics bundle: {Reason}")]
@@ -151,4 +218,21 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not save the diagnostics bundle to {Path}: {Reason}")]
     private static partial void LogSaveFailed(ILogger logger, string path, string reason);
+}
+
+/// <summary>One file of a diagnostics bundle: its path in the zip, its size, and whether the saved zip holds it.</summary>
+public sealed partial class DiagnosticsFile(string name, long size, string sizeText) : ObservableObject
+{
+    /// <summary>The file's path inside the zip ("app-logs/app-20261203.log").</summary>
+    public string Name { get; } = name;
+
+    /// <summary>The file's uncompressed size in bytes.</summary>
+    public long Size { get; } = size;
+
+    /// <summary>The size as every screen shows it.</summary>
+    public string SizeText { get; } = sizeText;
+
+    /// <summary>Whether the saved zip holds this file; every file is ticked at first.</summary>
+    [ObservableProperty]
+    public partial bool IsIncluded { get; set; } = true;
 }

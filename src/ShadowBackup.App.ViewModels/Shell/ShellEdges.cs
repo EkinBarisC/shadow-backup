@@ -101,11 +101,61 @@ public sealed record AppAbout(string Version, string LicensePath, string? Notice
 /// <summary>Asks the user to confirm an action, in a dialog owned by the app's window.</summary>
 public interface IConfirmations
 {
+    /// <summary>Shows <paramref name="confirmation"/> and returns the button the user chose, and whether they ticked its acknowledgment.</summary>
+    Task<ConfirmationResult> AskAsync(Confirmation confirmation);
+
     /// <summary>
     /// Whether the user confirmed: <paramref name="title"/> and <paramref name="text"/>, with a <paramref name="confirm"/>
     /// button and a <paramref name="cancel"/> button (the default).
     /// </summary>
-    Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel);
+    async Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel) =>
+        (await AskAsync(new Confirmation(title, text, confirm, cancel)).ConfigureAwait(true)).Confirmed;
+}
+
+/// <summary>
+/// A confirmation dialog. The title says what will happen; each button names its action (the copy rule: no question).
+/// </summary>
+/// <param name="Title">What will happen.</param>
+/// <param name="Text">The effect, in a sentence or two.</param>
+/// <param name="Confirm">The primary button: the action.</param>
+/// <param name="Cancel">The close button: leaves everything as it is.</param>
+public sealed record Confirmation(string Title, string Text, string Confirm, string Cancel)
+{
+    /// <summary>A quieter paragraph under <see cref="Text"/>; <see langword="null"/> for none.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>
+    /// A check box the user must tick before <see cref="Confirm"/> is enabled ("I know this repository's password");
+    /// <see langword="null"/> for none.
+    /// </summary>
+    public string? Acknowledgment { get; init; }
+
+    /// <summary>A second action between <see cref="Confirm"/> and <see cref="Cancel"/> ("Update now"); <see langword="null"/> for none.</summary>
+    public string? Alternative { get; init; }
+
+    /// <summary>The button Enter presses: the safe one (<see cref="ConfirmationChoice.Cancel"/>) unless the dialog says otherwise.</summary>
+    public ConfirmationChoice Default { get; init; } = ConfirmationChoice.Cancel;
+}
+
+/// <summary>The button the user chose in a <see cref="Confirmation"/>.</summary>
+public enum ConfirmationChoice
+{
+    /// <summary>The close button, or the dialog was dismissed.</summary>
+    Cancel,
+
+    /// <summary>The primary button.</summary>
+    Confirm,
+
+    /// <summary>The second action button.</summary>
+    Alternative,
+}
+
+/// <summary>What the user chose in a <see cref="Confirmation"/>.</summary>
+/// <param name="Choice">The button.</param>
+/// <param name="Acknowledged">Whether the acknowledgment was ticked (always <see langword="false"/> without one).</param>
+public sealed record ConfirmationResult(ConfirmationChoice Choice, bool Acknowledged)
+{
+    public bool Confirmed => Choice == ConfirmationChoice.Confirm;
 }
 
 /// <summary>File and folder pickers, owned by the app's window.</summary>

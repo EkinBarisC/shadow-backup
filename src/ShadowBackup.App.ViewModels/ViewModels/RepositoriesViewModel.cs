@@ -24,6 +24,9 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     /// <summary>The share of packs an on-demand data verify reads, as the default maintenance schedule does.</summary>
     public const double DataSampleShare = 0.05;
 
+    /// <summary>How many recent verify and prune runs each repository lists.</summary>
+    public const int RecentMaintenanceCount = 3;
+
     private readonly ServiceSession _session;
     private readonly IStrings _strings;
     private readonly IPickers _pickers;
@@ -97,11 +100,25 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     public partial RecoveryKeyViewModel? RecoveryKey { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConfirmForgetKey))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmForgetKeyCommand))]
     public partial RepositoryItem? PendingForgetKey { get; private set; }
 
     /// <summary>What forgetting <see cref="PendingForgetKey"/>'s key stops, to confirm.</summary>
     [ObservableProperty]
     public partial string ForgetKeyConfirmation { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// The user ticked "I know this repository's password or recovery key": without it the key is not forgotten, so
+    /// nobody locks themselves out of their backups by accident.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConfirmForgetKey))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmForgetKeyCommand))]
+    public partial bool ForgetKeyAcknowledged { get; set; }
+
+    /// <summary>Whether "Forget key" may run: a key is pending and the user acknowledged knowing the password or recovery key.</summary>
+    public bool CanConfirmForgetKey => PendingForgetKey is not null && ForgetKeyAcknowledged;
 
     /// <summary>The repository being unlocked with its password.</summary>
     [ObservableProperty]
@@ -175,6 +192,10 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
             ErrorMessage = string.Empty;
             Sync(reply.Repositories);
+            foreach (var repository in reply.Repositories)
+            {
+                await LoadRecentMaintenanceAsync(repository.Id).ConfigureAwait(true);
+            }
         }
         catch (RpcException ex)
         {
@@ -220,12 +241,21 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     public void CloseRecoveryKey() => RecoveryKey = null;
 
-    /// <summary>"Forget key": asks the user what it stops, then forgets the stored key.</summary>
+    /// <summary>
+    /// "Forget key": a dialog says what it stops, and "Forget key" stays disabled until the user ticks that they know
+    /// the password or recovery key; then the stored key is forgotten.
+    /// </summary>
     [RelayCommand]
     private async Task ForgetKeyAsync(RepositoryItem repository)
     {
         RequestForgetKey(repository);
-        if (await ConfirmAsync("Repositories_ForgetKeyTitle", ForgetKeyConfirmation, "Repositories_ForgetKeyConfirm").ConfigureAwait(true))
+        var answer = await _confirmations.AskAsync(new Confirmation(
+            _strings.Text("Repositories_ForgetKeyTitle"), ForgetKeyConfirmation, _strings.Text("Repositories_ForgetKeyConfirm"), _strings.Text("Repositories_Cancel"))
+        {
+            Acknowledgment = _strings.Text("Repositories_ForgetKeyAcknowledgment"),
+        }).ConfigureAwait(true);
+        ForgetKeyAcknowledged = answer.Acknowledged;
+        if (answer.Confirmed && CanConfirmForgetKey)
         {
             await ConfirmForgetKeyAsync().ConfigureAwait(true);
         }
@@ -239,19 +269,25 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     {
         ArgumentNullException.ThrowIfNull(repository);
         PendingForgetKey = repository;
-        ForgetKeyConfirmation = _strings.Format("Repositories_ForgetKeyConfirmation", repository.Name);
+        ForgetKeyAcknowledged = false;
+        var plans = PlansInto(repository);
+        ForgetKeyConfirmation = plans.Length == 0
+            ? _strings.Format("Repositories_ForgetKeyConfirmation", repository.Destination)
+            : _strings.Format("Repositories_ForgetKeyConfirmation_Plans", repository.Destination, plans);
     }
 
     public void CancelForgetKey()
     {
         PendingForgetKey = null;
+        ForgetKeyAcknowledged = false;
         ForgetKeyConfirmation = string.Empty;
     }
 
-    /// <summary>Forgets the key the user confirmed: the service can no longer open the repository on its own.</summary>
+    /// <summary>Forgets the key the user confirmed and acknowledged: the service can no longer open the repository on its own.</summary>
+    [RelayCommand(CanExecute = nameof(CanConfirmForgetKey))]
     public async Task ConfirmForgetKeyAsync()
     {
-        if (PendingForgetKey is not { } repository)
+        if (!CanConfirmForgetKey || PendingForgetKey is not { } repository)
         {
             return;
         }
@@ -364,6 +400,20 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         }
     }
 
+    /// <summary>Stops the verify or prune in progress on <paramref name="repository"/>; a stopped verify leaves the repository unchanged.</summary>
+    [RelayCommand]
+    public async Task StopAsync(RepositoryItem repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        if (repository.MaintenanceRun is not { } run)
+        {
+            return;
+        }
+
+        await ActAsync(async () => await new Contracts.Runs.RunsClient(_session.Channel).CancelAsync(new CancelRunRequest { RunId = run.Id }).ResponseAsync.ConfigureAwait(true))
+            .ConfigureAwait(true);
+    }
+
     [RelayCommand]
     public void StartChangePassword(RepositoryItem repository)
     {
@@ -407,12 +457,17 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         }
     }
 
-    /// <summary>"Remove": asks the user (the destination's data stays), then removes the registration.</summary>
+    /// <summary>"Remove": a dialog says it leaves the app only and the destination's backups stay, then removes the registration.</summary>
     [RelayCommand]
     private async Task RemoveAsync(RepositoryItem repository)
     {
         RequestRemove(repository);
-        if (await ConfirmAsync("Repositories_RemoveTitle", RemoveConfirmation, "Repositories_RemoveConfirm").ConfigureAwait(true))
+        var answer = await _confirmations.AskAsync(new Confirmation(
+            _strings.Format("Repositories_RemoveTitle", repository.Name), RemoveConfirmation, _strings.Text("Repositories_RemoveConfirm"), _strings.Text("Repositories_Cancel"))
+        {
+            Note = _strings.Text("Repositories_RemoveNote"),
+        }).ConfigureAwait(true);
+        if (answer.Confirmed)
         {
             await ConfirmRemoveAsync().ConfigureAwait(true);
         }
@@ -426,7 +481,10 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     {
         ArgumentNullException.ThrowIfNull(repository);
         PendingRemove = repository;
-        RemoveConfirmation = _strings.Format("Repositories_RemoveConfirmation", repository.Name);
+        var plans = PlansInto(repository);
+        RemoveConfirmation = plans.Length == 0
+            ? _strings.Text("Repositories_RemoveConfirmation")
+            : _strings.Format("Repositories_RemoveConfirmation_Plans", plans);
     }
 
     public void CancelRemove()
@@ -557,6 +615,19 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         Sync(current);
     }
 
+    /// <summary>Reads the repository's recent verify and prune runs into its item.</summary>
+    private async Task LoadRecentMaintenanceAsync(string repositoryId)
+    {
+        var reply = await new Contracts.Runs.RunsClient(_session.Channel).ListAsync(new ListRunsRequest
+        {
+            Repository = repositoryId,
+            Kinds = { RunKind.Verify, RunKind.Prune },
+            Outcomes = { RunStatus.Succeeded, RunStatus.CompletedWithWarnings, RunStatus.Failed, RunStatus.Cancelled, RunStatus.Interrupted },
+            Limit = RecentMaintenanceCount,
+        }).ResponseAsync.ConfigureAwait(true);
+        Repositories.FirstOrDefault(r => r.Id == repositoryId)?.UpdateRecentMaintenance(reply.Runs, _strings, DateTimeOffset.UtcNow);
+    }
+
     private async Task LoadMaintenanceAsync(string repositoryId) =>
         _maintenance[repositoryId] = await Client().GetMaintenanceAsync(new GetMaintenanceRequest { Repository = repositoryId }).ResponseAsync.ConfigureAwait(true);
 
@@ -586,9 +657,24 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
             or ServiceEvent.EventOneofCase.RepositoryAdded
             or ServiceEvent.EventOneofCase.RepositoryChanged
             or ServiceEvent.EventOneofCase.RepositoryRemoved
-            or ServiceEvent.EventOneofCase.RepositoryUsageChanged)
+            or ServiceEvent.EventOneofCase.RepositoryUsageChanged
+            or ServiceEvent.EventOneofCase.RunStarted
+            or ServiceEvent.EventOneofCase.RunEnded)
         {
             Sync();
+        }
+
+        // A verify or prune that ended joins the repository's recent runs.
+        if (change.EventCase is ServiceEvent.EventOneofCase.RunEnded && change.RunEnded is { Kind: RunKind.Verify or RunKind.Prune } ended)
+        {
+            try
+            {
+                await LoadRecentMaintenanceAsync(ended.RepositoryId).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is RpcException or ObjectDisposedException or InvalidOperationException)
+            {
+                // The service went away: the next refresh reads them.
+            }
         }
     }
 
@@ -646,11 +732,19 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
             item.Update(info, _session.Live.Usage.GetValueOrDefault(info.Id), IsAdministrator, _strings);
             item.UpdateMaintenance(_maintenance.GetValueOrDefault(info.Id), _strings);
+            var running = _session.Live.ActiveRuns.Values
+                .Select(live => live.Run)
+                .Where(run => run.RepositoryId == info.Id && run.Kind is RunKind.Verify or RunKind.Prune)
+                .OrderBy(run => run.StartedAt?.ToDateTimeOffset() ?? DateTimeOffset.MaxValue)
+                .FirstOrDefault();
+            item.UpdateMaintenanceRun(running, IsAdministrator, _strings);
         }
     }
 
-    private Task<bool> ConfirmAsync(string titleKey, string text, string confirmKey) =>
-        _confirmations.ConfirmAsync(_strings.Text(titleKey), text, _strings.Text(confirmKey), _strings.Text("Repositories_Cancel"));
+    /// <summary>The names of the plans that write to <paramref name="repository"/>, for the dialogs; empty for none.</summary>
+    private string PlansInto(RepositoryItem repository) => string.Join(
+        _strings.Text("Repositories_PlanSeparator"),
+        _session.Live.Plans.Values.Where(p => p.RepositoryId == repository.Id).Select(p => p.Definition.Name).Order(StringComparer.CurrentCultureIgnoreCase));
 
     private Contracts.Repositories.RepositoriesClient Client() => new(_session.Channel);
 }

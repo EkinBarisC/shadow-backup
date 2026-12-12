@@ -129,20 +129,20 @@ public sealed class ToastNotifier : IDisposable
         OnDriveRunEnded(run);
     }
 
-    /// <summary>A toast for how the run ended, if the user wants one for that outcome.</summary>
+    /// <summary>A toast for how the run ended, if the user wants one for that outcome: "Backup failed" / "Docs · why".</summary>
     private void ShowOutcome(RunInfo run)
     {
         var preferences = Preferences;
-        var subject = Subject(run);
+        var kind = RunText.Kind(_strings, run.Kind);
         var toast = run.Status switch
         {
-            RunStatus.Failed when preferences.RunProblems => (_strings.Format("Toast_RunFailed_Title", subject), ServiceText.ErrorOf(_strings, run)),
-            RunStatus.Interrupted when preferences.RunProblems => (_strings.Format("Toast_RunInterrupted_Title", subject), ServiceText.ErrorOf(_strings, run)),
+            RunStatus.Failed when preferences.RunProblems => (_strings.Format("Toast_RunFailed_Title", kind), ServiceText.ErrorOf(_strings, run)),
+            RunStatus.Interrupted when preferences.RunProblems => (_strings.Format("Toast_RunInterrupted_Title", kind), ServiceText.ErrorOf(_strings, run)),
             RunStatus.CompletedWithWarnings when preferences.RunProblems => (
-                _strings.Format("Toast_RunCompletedWithWarnings_Title", subject),
+                _strings.Format("Toast_RunCompletedWithWarnings_Title", kind),
                 run.WarningCount == 1 ? _strings.Text("Toast_OneWarning_Body") : _strings.Format("Toast_Warnings_Body", run.WarningCount)),
             RunStatus.Succeeded when preferences.RunSucceeded && run.Trigger != RunTrigger.Retention => (
-                _strings.Format("Toast_RunSucceeded_Title", subject), RunText.Summary(_strings, run)),
+                _strings.Format("Toast_RunSucceeded_Title", kind), RunText.Summary(_strings, run)),
             _ => default((string Title, string Body)?),
         };
         if (toast is not { } shown)
@@ -151,15 +151,14 @@ public sealed class ToastNotifier : IDisposable
         }
 
         var activation = AppActivation.ForRun(run.Id).ToString();
-        _notifications.Show(new Toast(shown.Title, shown.Body, activation)
+        _notifications.Show(new Toast(shown.Title, _strings.Format("Toast_RunBody", Subject(run), shown.Body), activation)
         {
             Buttons = [new ToastButton(_strings.Text("Toast_OpenDetails"), activation)],
         });
     }
 
-    /// <summary>"Backup of Docs": the run's kind and its plan, or its repository for a run of no plan.</summary>
-    private string Subject(RunInfo run) =>
-        _strings.Format("Toast_RunSubject", RunText.Kind(_strings, run.Kind), run.PlanName.Length > 0 ? run.PlanName : run.RepositoryName);
+    /// <summary>What the run was about: its plan, or its repository for a run of no plan.</summary>
+    private static string Subject(RunInfo run) => run.PlanName.Length > 0 ? run.PlanName : run.RepositoryName;
 
     /// <summary>
     /// A run on a repository a drive-connect backup used ended: once no run uses the repository and no retention forget

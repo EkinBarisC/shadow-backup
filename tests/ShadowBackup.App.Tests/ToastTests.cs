@@ -40,12 +40,12 @@ public sealed class ToastTests : IDisposable
         var toast = Assert.Single(app.Notifications.Shown);
         var failed = (await service.RunsClient().ListAsync(new ListRunsRequest { Limit = 1 }, cancellationToken: TestContext.Current.CancellationToken)).Runs[0];
         Assert.Equal(RunStatus.Failed, failed.Status);
-        Assert.Equal("Backup of Docs failed", toast.Title);
+        Assert.Equal("Backup failed", toast.Title);
         // The error carries its code: the toast says it in the app's words, not the service's English.
         Assert.Equal(ServiceMessageCodes.SourceMissing, failed.ErrorCode);
-        Assert.Equal($"No folder or file exists at '{source}'.", toast.Body);
+        Assert.Equal($"Docs · No folder or file exists at '{source}'.", toast.Body);
         var button = Assert.Single(toast.Buttons);
-        Assert.Equal("Open details", button.Text);
+        Assert.Equal("Details", button.Text);
 
         await app.OnUi(() => app.Notifications.Click(button));
         await app.UntilAsync(() => app.Activity.Details?.Run?.Id == failed.Id, "the run's details open");
@@ -81,7 +81,7 @@ public sealed class ToastTests : IDisposable
         var reminders = app.Notifications.Shown;
         Assert.Equal(2, reminders.Count);
         Assert.Equal("Docs hasn't been backed up for 7 days", reminders[0].Title);
-        Assert.StartsWith("Its last backup was ", reminders[0].Body, StringComparison.Ordinal);
+        Assert.StartsWith("The last successful backup was ", reminders[0].Body, StringComparison.Ordinal);
         Assert.Equal("Docs hasn't been backed up for 7 days", reminders[1].Title);
         Assert.Equal(new AppActivation(PageKind.Home).ToString(), reminders[0].Activation);
     }
@@ -103,7 +103,7 @@ public sealed class ToastTests : IDisposable
         var toasts = app.Notifications.Shown;
         Assert.Equal(2, toasts.Count);
         Assert.Equal("Backing up to laptop", toasts[0].Title);
-        Assert.Equal("The drive was connected, so Docs is being backed up. Keep it plugged in until it's safe to unplug.", toasts[0].Body);
+        Assert.Equal("Docs · The backup started because the drive was connected. Keep it plugged in until it's safe to unplug.", toasts[0].Body);
         Assert.Equal("laptop is safe to unplug", toasts[1].Title);
         Assert.Equal("The backup finished and nothing else is using the drive.", toasts[1].Body);
 
@@ -143,7 +143,8 @@ public sealed class ToastTests : IDisposable
 
         Assert.Equal((true, false, true, 7.0, true), defaults);
         var toast = Assert.Single(app.Notifications.Shown);
-        Assert.Equal("Backup of Docs succeeded", toast.Title);
+        Assert.Equal("Backup finished", toast.Title);
+        Assert.StartsWith("Docs · ", toast.Body, StringComparison.Ordinal);
         Assert.Equal(new NotificationPreferences { RunProblems = false, RunSucceeded = true }, app.SettingsStore.Load().Notifications);
     }
 

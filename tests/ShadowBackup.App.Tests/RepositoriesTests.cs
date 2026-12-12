@@ -56,7 +56,11 @@ public sealed class RepositoriesTests : IDisposable
         await app.OnUi(() => shown.Copy());
         await app.OnUi(() => shown.SaveAsync());
         await app.OnUi(() => shown.PrintAsync());
-        await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+        await app.OnUi(() =>
+        {
+            shown.IsSavedAcknowledged = true;
+            app.Repositories.CloseRecoveryKey();
+        });
         await app.UntilAsync(() => app.Repositories.Repositories.Count == 1, "the list shows the new repository");
 
         Assert.False(mismatch);
@@ -168,7 +172,11 @@ public sealed class RepositoriesTests : IDisposable
 
             Assert.True(added, await app.OnUi(() => app.Repositories.Add?.ErrorMessage ?? string.Empty));
             Assert.True(isShare);
-            await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+            await app.OnUi(() =>
+            {
+                app.Repositories.RecoveryKey!.IsSavedAcknowledged = true;
+                app.Repositories.CloseRecoveryKey();
+            });
             await app.UntilAsync(() => app.Repositories.Repositories.Count == 1, "the share's repository is listed");
             var item = await app.OnUi(() => app.Repositories.Repositories[0]);
             Assert.Equal(("Network share", true), await app.OnUi(() => (item.Kind, item.Info.HasShareCredential)));
@@ -398,7 +406,11 @@ public sealed class RepositoriesTests : IDisposable
         await app.OnUi(() => app.Repositories.NewRecoveryKeyAsync(item));
         var shown = await app.OnUi(() => app.Repositories.RecoveryKey!);
         var (name, key, explanation) = await app.OnUi(() => (shown.RepositoryName, shown.Key, shown.Explanation));
-        await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+        await app.OnUi(() =>
+        {
+            shown.IsSavedAcknowledged = true;
+            app.Repositories.CloseRecoveryKey();
+        });
 
         Assert.Equal("laptop", name);
         Assert.NotEqual(reply.RecoveryKey, key);
@@ -411,6 +423,85 @@ public sealed class RepositoriesTests : IDisposable
 
         await Assert.ThrowsAsync<RepositoryException>(() => Repository.OpenAsync(new LocalFileSystemBackend(path), Credential.FromRecoveryKey(reply.RecoveryKey), Ct));
         Assert.Null(await app.OnUi(() => app.Repositories.RecoveryKey));
+    }
+
+    [Fact]
+    public async Task Done_stays_disabled_until_the_user_ticks_that_the_recovery_key_is_saved()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        await app.OnUi(() => app.Repositories.NewRecoveryKeyAsync(item));
+        var shown = await app.OnUi(() => app.Repositories.RecoveryKey!);
+        var before = await app.OnUi(() => (shown.CanFinish, app.Repositories.CloseRecoveryKeyCommand.CanExecute(null)));
+        await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+        var stillOpen = await app.OnUi(() => app.Repositories.IsRecoveryKeyOpen);
+        await app.OnUi(() => shown.IsSavedAcknowledged = true);
+        var after = await app.OnUi(() => (shown.CanFinish, app.Repositories.CloseRecoveryKeyCommand.CanExecute(null)));
+        await app.OnUi(() => app.Repositories.CloseRecoveryKeyCommand.Execute(null));
+
+        Assert.Equal((false, false), before);
+        Assert.True(stillOpen);
+        Assert.Equal((true, true), after);
+        Assert.False(await app.OnUi(() => app.Repositories.IsRecoveryKeyOpen));
+    }
+
+    [Fact]
+    public async Task The_recovery_key_shows_in_groups_and_Copy_turns_into_Copied()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        await app.OnUi(() => app.Repositories.NewRecoveryKeyAsync(item));
+        var shown = await app.OnUi(() => app.Repositories.RecoveryKey!);
+        var before = await app.OnUi(() => (shown.IsCopied, shown.CopyText));
+        await app.OnUi(() => shown.Copy());
+        var after = await app.OnUi(() => (shown.IsCopied, shown.CopyText));
+        var (key, groups) = await app.OnUi(() => (shown.Key, shown.Groups));
+
+        Assert.Equal((false, "Copy"), before);
+        Assert.Equal((true, "Copied"), after);
+        Assert.Equal(8, groups.Count);
+        Assert.All(groups, group => Assert.Equal(7, group.Length));
+        Assert.Equal(key, string.Join('-', groups));
+        Assert.Equal(key, app.Clipboard.Text);
+    }
+
+    [Fact]
+    public async Task Changing_the_password_hints_its_strength_and_says_whether_both_entries_match()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+        (string Strength, string Match, bool Matches) Hints() =>
+            (app.Repositories.NewPasswordStrengthText, app.Repositories.PasswordMatchText, app.Repositories.PasswordsMatch);
+
+        await app.OnUi(() => app.Repositories.StartChangePassword(item));
+        var (empty, description) = await app.OnUi(() => (Hints(), app.Repositories.ChangePasswordDescription));
+        await app.OnUi(() => app.Repositories.NewPassword = "abc");
+        var weak = await app.OnUi(Hints);
+        await app.OnUi(() => app.Repositories.NewPassword = "kuzey-fener-1987-incir");
+        await app.OnUi(() => app.Repositories.ConfirmNewPassword = "kuzey-fener");
+        var mismatch = await app.OnUi(Hints);
+        var submitted = await app.OnUi(() => app.Repositories.ConfirmChangePasswordAsync());
+        var error = await app.OnUi(() => app.Repositories.PasswordError);
+        await app.OnUi(() => app.Repositories.ConfirmNewPassword = "kuzey-fener-1987-incir");
+        var match = await app.OnUi(Hints);
+
+        Assert.Equal((string.Empty, string.Empty, false), empty);
+        Assert.Equal(
+            $"{path}. The new password applies on every PC that opens the repository. The recovery key doesn't change.", description);
+        Assert.Equal(("Weak · 3 characters", string.Empty, false), weak);
+        Assert.Equal(("Strong · 22 characters", "The passwords don't match.", false), mismatch);
+        Assert.False(submitted);
+        Assert.Equal("The passwords don't match.", error);
+        Assert.Equal(("Strong · 22 characters", "The two passwords match.", true), match);
     }
 
     [Fact]

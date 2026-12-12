@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
 using ShadowBackup.App.ViewModels;
+using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.Views;
 
@@ -26,6 +27,17 @@ public sealed partial class RepositoriesPage : Page
     public static Visibility PasswordShown(bool createNew, bool useRecoveryKey) => createNew || !useRecoveryKey ? Visibility.Visible : Visibility.Collapsed;
 
     public static Visibility RecoveryKeyShown(bool createNew, bool useRecoveryKey) => !createNew && useRecoveryKey ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The repository's icon: a drive, an external drive or a network share (Segoe Fluent Icons).</summary>
+    public static string GlyphOf(DestinationKind kind) => kind switch
+    {
+        DestinationKind.External => "\uE88E",
+        DestinationKind.Smb => "\uE8CE",
+        _ => "\uEDA2",
+    };
+
+    /// <summary>The status dot "ready": neither a run in progress nor a problem.</summary>
+    public static Visibility ReadyDot(bool running, bool problem) => running || problem ? Visibility.Collapsed : Visibility.Visible;
 
     public static GridLength SideWidth(bool open) => open ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
 

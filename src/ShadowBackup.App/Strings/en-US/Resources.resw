@@ -1566,8 +1566,8 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="SetupNextButton.Content" xml:space="preserve">
     <value>Next</value>
   </data>
-  <data name="Toast_RunSubject" xml:space="preserve">
-    <value>{0} of {1}</value>
+  <data name="Toast_RunBody" xml:space="preserve">
+    <value>{0} · {1}</value>
   </data>
   <data name="Toast_RunFailed_Title" xml:space="preserve">
     <value>{0} failed</value>
@@ -1576,25 +1576,25 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>{0} was interrupted</value>
   </data>
   <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
-    <value>{0} completed with warnings</value>
+    <value>{0} finished with warnings</value>
   </data>
   <data name="Toast_RunSucceeded_Title" xml:space="preserve">
-    <value>{0} succeeded</value>
+    <value>{0} finished</value>
   </data>
   <data name="Toast_OneWarning_Body" xml:space="preserve">
-    <value>1 file or folder could not be backed up. Open the details to see which.</value>
+    <value>1 file or folder was skipped. The details show which.</value>
   </data>
   <data name="Toast_Warnings_Body" xml:space="preserve">
-    <value>{0} files or folders could not be backed up. Open the details to see which.</value>
+    <value>{0} files or folders were skipped. The details show which.</value>
   </data>
   <data name="Toast_OpenDetails" xml:space="preserve">
-    <value>Open details</value>
+    <value>Details</value>
   </data>
   <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
     <value>Backing up to {0}</value>
   </data>
   <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
-    <value>The drive was connected, so {0} is being backed up. Keep it plugged in until it&apos;s safe to unplug.</value>
+    <value>{0} · The backup started because the drive was connected. Keep it plugged in until it&apos;s safe to unplug.</value>
   </data>
   <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
     <value>{0} is safe to unplug</value>
@@ -1606,10 +1606,10 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>{0} hasn&apos;t been backed up for {1} days</value>
   </data>
   <data name="Toast_StaleProtection_Body" xml:space="preserve">
-    <value>Its last backup was {0}. Open Shadow Backup to see why.</value>
+    <value>The last successful backup was {0}. Shadow Backup shows why.</value>
   </data>
   <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
-    <value>It has never been backed up. Open Shadow Backup to see why.</value>
+    <value>It has never been backed up. Shadow Backup shows why.</value>
   </data>
   <data name="Tray_ToolTip" xml:space="preserve">
     <value>Shadow Backup: {0}</value>
@@ -1617,20 +1617,38 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Tray_RunsInProgress" xml:space="preserve">
     <value>{0} runs in progress</value>
   </data>
+  <data name="Tray_Status_Protected" xml:space="preserve">
+    <value>Backups are up to date</value>
+  </data>
+  <data name="Tray_Status_Running" xml:space="preserve">
+    <value>Backing up</value>
+  </data>
+  <data name="Tray_Status_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Tray_Status_NeedsAttention" xml:space="preserve">
+    <value>Something needs attention</value>
+  </data>
+  <data name="Tray_Status_Failed" xml:space="preserve">
+    <value>Backups can&apos;t run</value>
+  </data>
   <data name="Tray_BackUpNow" xml:space="preserve">
     <value>Back up now</value>
   </data>
   <data name="Tray_PauseForAnHour" xml:space="preserve">
-    <value>Pause all plans for 1 hour</value>
+    <value>Pause for 1 hour</value>
   </data>
   <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
-    <value>Pause all plans until tomorrow</value>
+    <value>Pause until tomorrow</value>
   </data>
   <data name="Tray_PausedUntil" xml:space="preserve">
-    <value>All plans paused until {0}</value>
+    <value>Paused until {0}</value>
+  </data>
+  <data name="Tray_PausedDetail" xml:space="preserve">
+    <value>Scheduled backups resume by themselves at that time.</value>
   </data>
   <data name="Tray_ResumeAll" xml:space="preserve">
-    <value>Resume all plans</value>
+    <value>Resume</value>
   </data>
   <data name="Tray_LastBackup_Never" xml:space="preserve">
     <value>Last backup: never</value>

@@ -191,7 +191,25 @@
     <value>Not scheduled</value>
   </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
-    <value>The plan "{0}" will be deleted. Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
+    <value>Its schedule stops and the plan leaves the list. The snapshots it took stay in the repository “{0}” and can be opened from Restore.</value>
+  </data>
+  <data name="Plans_StartingPoint_Daily" xml:space="preserve">
+    <value>Every day at 12:00. 14 daily, 8 weekly and 12 monthly snapshots.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Title" xml:space="preserve">
+    <value>A frequently changing folder</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly" xml:space="preserve">
+    <value>Every hour. 48 hourly and 30 daily snapshots.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Note" xml:space="preserve">
+    <value>Size shows once a folder is chosen</value>
+  </data>
+  <data name="Plans_StartingPoint_Size" xml:space="preserve">
+    <value>{0} on this PC</value>
+  </data>
+  <data name="Plans_Meta" xml:space="preserve">
+    <value>{0} · to {1}</value>
   </data>
   <data name="Retention_Keeps" xml:space="preserve">
     <value>Keeps {0}.</value>
@@ -269,10 +287,10 @@
     <value>Plans</value>
   </data>
   <data name="PlansLastResultLabel.Text" xml:space="preserve">
-    <value>Last backup:</value>
+    <value>Last backup</value>
   </data>
   <data name="PlansNextRunLabel.Text" xml:space="preserve">
-    <value>Next run:</value>
+    <value>Next run</value>
   </data>
   <data name="PlansRunNowButton.Content" xml:space="preserve">
     <value>Back up now</value>
@@ -301,8 +319,29 @@
   <data name="PlansRecentRunsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Recent runs of the plan</value>
   </data>
+  <data name="PlansEmptyTitle.Text" xml:space="preserve">
+    <value>No folders are being backed up</value>
+  </data>
+  <data name="PlansEmptyBody.Text" xml:space="preserve">
+    <value>A plan sets which folders are backed up, to which repository, and how often.</value>
+  </data>
+  <data name="PlansEmptyNewButton.Content" xml:space="preserve">
+    <value>New plan</value>
+  </data>
+  <data name="PlansStartingPointsTitle.Text" xml:space="preserve">
+    <value>Starting points</value>
+  </data>
+  <data name="PlansStartingPointsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Starting points</value>
+  </data>
+  <data name="PlansStartingPointsFooter.Text" xml:space="preserve">
+    <value>Choosing a starting point opens the plan editor filled in; everything can be changed before saving.</value>
+  </data>
+  <data name="PlansKeptLabel.Text" xml:space="preserve">
+    <value>Snapshots</value>
+  </data>
   <data name="Plans_DeleteTitle" xml:space="preserve">
-    <value>This plan will be deleted</value>
+    <value>The “{0}” plan will be deleted</value>
   </data>
   <data name="Plans_DeleteConfirm" xml:space="preserve">
     <value>Delete plan</value>
@@ -408,6 +447,18 @@
   </data>
   <data name="PlanEditorCancelButton.Content" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="PlanEditorBreadcrumb.Content" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="PlanEditorSummaryTitle.Text" xml:space="preserve">
+    <value>With this plan</value>
+  </data>
+  <data name="PlanEditorSummaryRepositoryLabel.Text" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="PlanEditorSummaryNote.Text" xml:space="preserve">
+    <value>Changes apply from the next run. Existing snapshots stay as they are.</value>
   </data>
   <data name="RepositoriesTitle.Text" xml:space="preserve">
     <value>Repositories</value>

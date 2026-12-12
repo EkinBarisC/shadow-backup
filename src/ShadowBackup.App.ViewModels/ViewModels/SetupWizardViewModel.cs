@@ -599,7 +599,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         IReadOnlyList<KnownFolder> folders;
         try
         {
-            folders = await Task.Run(() => _knownFolders.Suggested().Where(folder => HoldsData(folder.Path)).ToList()).ConfigureAwait(true);
+            folders = await Task.Run(() => SourceSuggestions.Of(_knownFolders)).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -623,34 +623,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
     private async Task MeasureAsync(SuggestedSource source)
     {
-        var bytes = await Task.Run(() => SizeOf(source.Path)).ConfigureAwait(true);
+        var bytes = await Task.Run(() => SourceSuggestions.SizeOf(source.Path)).ConfigureAwait(true);
         source.SizeText = SizeText.Of(_strings, bytes);
-    }
-
-    private static bool HoldsData(string path)
-    {
-        try
-        {
-            return Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>The bytes of the files under <paramref name="path"/> that can be read; links are not followed.</summary>
-    private static long SizeOf(string path)
-    {
-        try
-        {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            return new DirectoryInfo(path).EnumerateFiles("*", options).Sum(file => file.Length);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return 0;
-        }
     }
 
     partial void OnSelectedDestinationChanged(DestinationChoice? value)

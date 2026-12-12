@@ -171,6 +171,24 @@ public sealed class RestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_footer_says_how_many_items_are_selected()
+    {
+        await using var service = await StartServiceAsync();
+        await BackUpAsync(service, CreateSource("Documents"));
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the snapshot is shown");
+        Assert.Equal("No items selected", await app.OnUi(() => tree.SelectionText));
+
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(tree.Rows.Single(r => r.Name == "a.txt")));
+        Assert.Equal("1 item selected", await app.OnUi(() => tree.SelectionText));
+
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(tree.Rows[0]));
+        Assert.Equal("3 items selected", await app.OnUi(() => tree.SelectionText));
+    }
+
+    [Fact]
     public async Task The_tree_answers_the_keyboard_like_a_tree()
     {
         await using var service = await StartServiceAsync();

@@ -46,6 +46,7 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         _session.PropertyChanged -= OnSessionChanged;
         _session.Live.Changed -= OnLiveChanged;
         _download?.Cancel();
+        IsUpdatePending = false;
     }
 
     /// <summary>The version of Shadow Backup the service runs; "Unknown" while it is not reached.</summary>
@@ -108,7 +109,19 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     /// <summary>Whether "Update now" is downloading the update (its progress shows, and it can be cancelled).</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(UpdateNowCommand))]
+    [NotifyPropertyChangedFor(nameof(CanCancelUpdate))]
     public partial bool IsDownloading { get; private set; }
+
+    /// <summary>
+    /// Whether the user chose "Update when it finishes": the update starts once no run is in progress. Kept in memory
+    /// only; <see cref="CancelUpdateCommand"/>, "Cancel" in the dialog and leaving the app clear it.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCancelUpdate))]
+    public partial bool IsUpdatePending { get; private set; }
+
+    /// <summary>Whether there is something for <see cref="CancelUpdateCommand"/> to stop: a download, or an update waiting for runs to end.</summary>
+    public bool CanCancelUpdate => IsDownloading || IsUpdatePending;
 
     /// <summary>How much of the update is downloaded, 0 to 100.</summary>
     [ObservableProperty]
@@ -133,26 +146,98 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     public bool HasUpdateNowStatus => UpdateNowStatus.Length > 0;
 
     /// <summary>
-    /// "Update now": warns when runs are in progress (stopping the service ends them Interrupted), has the service
-    /// download and verify the MSI (with progress; <see cref="CancelUpdateCommand"/> stops it), then starts msiexec
-    /// elevated on the service's verified file, logging beside it. A cancelled UAC prompt changes nothing; the MSI's
-    /// Restart Manager closes this app and starts it again, and the session finds the new service.
+    /// "Update now". While runs are in progress it first names them (stopping the service ends them Interrupted) and
+    /// offers "Update when it finishes" (<see cref="IsUpdatePending"/>), "Update now" and "Cancel". Then it has the
+    /// service download and verify the MSI (with progress; <see cref="CancelUpdateCommand"/> stops it), and starts
+    /// msiexec elevated on the service's verified file, logging beside it. A cancelled UAC prompt changes nothing; the
+    /// MSI's Restart Manager closes this app and starts it again, and the session finds the new service.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanUpdateNow))]
     private async Task UpdateNowAsync()
     {
         UpdateNowError = string.Empty;
         UpdateNowStatus = string.Empty;
-        var running = _session.Live.ActiveRuns.Count;
-        if (running > 0 && !await _confirmations.ConfirmAsync(
-                _strings.Text("Settings_UpdateNow_RunsTitle"),
-                running == 1 ? _strings.Text("Settings_UpdateNow_OneRun") : _strings.Format("Settings_UpdateNow_Runs", running),
-                _strings.Text("Settings_UpdateNow_RunsConfirm"),
-                _strings.Text("Settings_UpdateNow_RunsCancel")))
+        IsUpdatePending = false;
+        List<LiveRun> runs = [.. _session.Live.ActiveRuns.Values];
+        if (runs.Count > 0)
+        {
+            switch ((await _confirmations.AskAsync(RunsInProgress(runs))).Choice)
+            {
+                case ConfirmationChoice.Confirm:
+                    IsUpdatePending = true;
+                    UpdateNowStatus = _strings.Text("Settings_UpdateNow_Pending");
+                    StartWhenIdle();
+                    return;
+                case ConfirmationChoice.Cancel:
+                    return;
+                default:
+                    break;
+            }
+        }
+
+        await InstallAsync();
+    }
+
+    /// <summary>The dialog for "Update now" while <paramref name="runs"/> are in progress: one run by name and, when known, its percent.</summary>
+    private Confirmation RunsInProgress(List<LiveRun> runs)
+    {
+        var update = _strings.Text("Settings_UpdateNow_RunsConfirm");
+        var cancel = _strings.Text("Settings_UpdateNow_RunsCancel");
+        if (runs.Count > 1)
+        {
+            return new Confirmation(
+                _strings.Format("Settings_UpdateNow_RunsTitle", runs.Count),
+                _strings.Text("Settings_UpdateNow_Runs"),
+                _strings.Text("Settings_UpdateNow_WhenTheyFinish"),
+                cancel)
+            {
+                Alternative = update,
+                Default = ConfirmationChoice.Confirm,
+            };
+        }
+
+        var (run, progress) = runs[0];
+        var title = run is { Kind: RunKind.Backup, PlanName.Length: > 0 }
+            ? _strings.Format("Settings_UpdateNow_PlanRunTitle", run.PlanName)
+            : _strings.Format("Settings_UpdateNow_RunTitle", HomeRunItem.TitleOf(run, _strings));
+
+        // Only a restore tells how much of its work is done; a backup's progress has no total.
+        double? percent = progress?.Restore is { BytesTotal: > 0 } restore
+            ? Math.Clamp(100.0 * restore.BytesDone / restore.BytesTotal, 0, 100)
+            : null;
+        var text = _strings.Text("Settings_UpdateNow_OneRun");
+        if (percent is { } done)
+        {
+            text = _strings.Format("Settings_UpdateNow_Percent", Math.Floor(done)) + " " + text;
+        }
+
+        return new Confirmation(title, text, _strings.Text("Settings_UpdateNow_WhenItFinishes"), cancel)
+        {
+            Alternative = update,
+            Default = ConfirmationChoice.Confirm,
+            Progress = percent,
+        };
+    }
+
+    /// <summary>Starts the pending update when the live state has no run in progress (and still offers it).</summary>
+    private void StartWhenIdle()
+    {
+        if (!IsUpdatePending || !_session.Live.IsCurrent || _session.Live.ActiveRuns.Count > 0)
         {
             return;
         }
 
+        IsUpdatePending = false;
+        UpdateNowStatus = string.Empty;
+        if (HasAvailableUpdate && !IsDownloading)
+        {
+            _ = InstallAsync();
+        }
+    }
+
+    /// <summary>Downloads the offered update and starts its installer.</summary>
+    private async Task InstallAsync()
+    {
         var (path, version) = await DownloadAsync();
         if (path is null)
         {
@@ -170,9 +255,18 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
 
     private bool CanUpdateNow() => HasAvailableUpdate && !IsDownloading;
 
-    /// <summary>Stops "Update now"'s download.</summary>
+    /// <summary>Stops "Update now"'s download, or forgets an update waiting for runs to end.</summary>
     [RelayCommand]
-    private void CancelUpdate() => _download?.Cancel();
+    private void CancelUpdate()
+    {
+        if (IsUpdatePending)
+        {
+            IsUpdatePending = false;
+            UpdateNowStatus = string.Empty;
+        }
+
+        _download?.Cancel();
+    }
 
     /// <summary>The service's verified MSI and its version; no path when the download failed or was cancelled.</summary>
     private async Task<(string? Path, string Version)> DownloadAsync()
@@ -258,6 +352,11 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         if (e.EventCase is ServiceEvent.EventOneofCase.InitialState or ServiceEvent.EventOneofCase.UpdateStatusChanged)
         {
             Show(_session.Live.Update);
+        }
+
+        if (e.EventCase is ServiceEvent.EventOneofCase.InitialState or ServiceEvent.EventOneofCase.RunEnded)
+        {
+            StartWhenIdle();
         }
     }
 

@@ -133,6 +133,9 @@ public sealed record Confirmation(string Title, string Text, string Confirm, str
     /// <summary>A second action between <see cref="Confirm"/> and <see cref="Cancel"/> ("Update now"); <see langword="null"/> for none.</summary>
     public string? Alternative { get; init; }
 
+    /// <summary>How far the work the dialog is about has come, 0 to 100, shown as a bar under the text; <see langword="null"/> for no bar.</summary>
+    public double? Progress { get; init; }
+
     /// <summary>The button Enter presses: the safe one (<see cref="ConfirmationChoice.Cancel"/>) unless the dialog says otherwise.</summary>
     public ConfirmationChoice Default { get; init; } = ConfirmationChoice.Cancel;
 }

@@ -172,7 +172,7 @@ internal sealed class TestApp : IAsyncDisposable
                 var pickers = new ScriptedPickers();
                 var activity = new ActivityViewModel(session, strings, clipboard, pickers);
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, signInStore, strings, About, launcher, confirmations, installer), activity);
-                var home = new HomeViewModel(session, strings, TimeProvider.System, strings);
+                var home = new HomeViewModel(session, strings, appClock, strings);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 var trayIcon = new RecordingTray();
                 var tray = new TrayViewModel(session, strings, trayIcon, home, settingsStore, appClock, strings);
@@ -256,6 +256,7 @@ internal sealed class TestApp : IAsyncDisposable
         });
         await Ui.InvokeAsync(Toasts.Dispose);
         await Ui.InvokeAsync(Tray.Dispose);
+        await Ui.InvokeAsync(Home.Dispose);
         if (IdleReporter is { } idleReporter)
         {
             await Ui.InvokeAsync(idleReporter.Dispose);

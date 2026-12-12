@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Google.Protobuf.WellKnownTypes;
 
@@ -51,9 +52,20 @@ public sealed record AttentionItem(AttentionKind Kind, string SubjectId, string 
 /// with its owner. It lives as long as the app (the tray shows its status), so it builds its text again when the user
 /// switches the language.
 /// </summary>
-public sealed partial class HomeViewModel : ObservableObject
+public sealed partial class HomeViewModel : ObservableObject, IDisposable
 {
+    /// <summary>How late a plan's backup may be, past its schedule's interval, before Home calls it overdue.</summary>
+    public static readonly TimeSpan OverdueGrace = TimeSpan.FromHours(1);
+
+    /// <summary>How often Home looks at the clock again: relative times and "overdue" change without any service event.</summary>
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>The timeline's length: a backup older than this sits at its end.</summary>
+    private static readonly TimeSpan TimelineLength = TimeSpan.FromDays(7);
+
     private readonly ServiceSession _session;
+    private readonly SynchronizationContext? _ui;
+    private readonly ITimer _tick;
     private readonly IStrings _strings;
     private readonly TimeProvider _time;
 
@@ -69,8 +81,24 @@ public sealed partial class HomeViewModel : ObservableObject
         _session.Live.Changed += (_, _) => Refresh();
         _session.PropertyChanged += OnSessionChanged;
         language.Switched += (_, _) => Refresh();
+        _ui = SynchronizationContext.Current;
+        BackUpNowCommand = new AsyncRelayCommand(BackUpAllAsync);
         Refresh();
+        _tick = time.CreateTimer(_ => OnUi(Refresh), null, TickInterval, TickInterval);
     }
+
+    /// <summary>Where the last successful backup sits on the 7-day timeline, from 0 (now) to 1 (7 days or older).</summary>
+    [ObservableProperty]
+    public partial double TimelinePosition { get; private set; }
+
+    /// <summary>The hero's "Back up now": starts a backup of each of the user's plans.</summary>
+    public IAsyncRelayCommand BackUpNowCommand { get; }
+
+    public void Dispose() => _tick.Dispose();
+
+    private Task BackUpAllAsync() => Task.WhenAll(_session.Live.Plans.Values
+        .Where(plan => CurrentUser.Owns(plan.OwnerSid))
+        .Select(plan => BackUpNowAsync(plan.Id)));
 
     /// <summary>The overall status.</summary>
     [ObservableProperty]
@@ -83,6 +111,34 @@ public sealed partial class HomeViewModel : ObservableObject
     /// <summary>Why the status is what it is.</summary>
     [ObservableProperty]
     public partial string StatusDetail { get; private set; } = string.Empty;
+
+    /// <summary>When the latest successful backup of any plan ended; <see langword="null"/> before the first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTimeline))]
+    public partial DateTimeOffset? LastSuccessAt { get; private set; }
+
+    /// <summary>How long ago <see cref="LastSuccessAt"/> was ("1 h 28 min ago"), or that there is none yet.</summary>
+    [ObservableProperty]
+    public partial string LastSuccessAgo { get; private set; } = string.Empty;
+
+    /// <summary>The hero's detail line: when and which plan, and the next backup; in the first run, when it comes.</summary>
+    [ObservableProperty]
+    public partial string HeroDetail { get; private set; } = string.Empty;
+
+    /// <summary>The earliest next scheduled run of any plan; <see langword="null"/> when none is scheduled.</summary>
+    [ObservableProperty]
+    public partial DateTimeOffset? NextRunAt { get; private set; }
+
+    /// <summary>Plans exist, but none has a backup yet.</summary>
+    [ObservableProperty]
+    public partial bool IsFirstRun { get; private set; }
+
+    /// <summary>A plan's last successful backup is older than its schedule's interval plus a grace.</summary>
+    [ObservableProperty]
+    public partial bool IsOverdue { get; private set; }
+
+    /// <summary>Whether the timeline has a last backup to mark.</summary>
+    public bool HasTimeline => LastSuccessAt is not null;
 
     /// <summary>Why the last "Back up now" or cancel did not happen, as the service said; empty otherwise.</summary>
     [ObservableProperty]
@@ -154,6 +210,28 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
+    private void OnUi(Action action)
+    {
+        if (_ui is null)
+        {
+            action();
+        }
+        else
+        {
+            _ui.Post(_ => action(), null);
+        }
+    }
+
+    /// <summary>
+    /// Whether the plan's last successful backup is older than its schedule allows: the shortest interval of its time
+    /// triggers plus <see cref="OverdueGrace"/>. A plan without a backup yet, or without a time trigger (drive-connect
+    /// or manual only), is never overdue.
+    /// </summary>
+    private static bool IsOverdueAt(PlanInfo plan, DateTimeOffset now) =>
+        plan.LastSucceededAt is { } succeeded
+        && ScheduleInterval.Of(plan.Definition) is { } interval
+        && now - succeeded.ToDateTimeOffset() > interval + OverdueGrace;
+
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ServiceSession.Status))
@@ -167,6 +245,7 @@ public sealed partial class HomeViewModel : ObservableObject
         var live = _session.Live;
         var showsOwner = _session.IsAdministrator;
         var now = _time.GetTimestamp();
+        var wallNow = _time.GetUtcNow();
 
         var plans = live.Plans.Values
             .OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -175,6 +254,7 @@ public sealed partial class HomeViewModel : ObservableObject
         Sync(Plans, plans, plan => plan.Id, item => item.Id, plan => new HomePlanItem(plan.Id, this), (item, plan) => item.Update(
             plan,
             running: live.ActiveRuns.Values.Any(run => run.Run.Kind == RunKind.Backup && run.Run.PlanId == plan.Id),
+            overdue: IsOverdueAt(plan, wallNow),
             showsOwner ? OwnerText.Label(_strings, plan.OwnerSid) : null,
             _strings,
             _time.LocalTimeZone));
@@ -206,18 +286,50 @@ public sealed partial class HomeViewModel : ObservableObject
         HasUpdate = update is not null;
         UpdateText = update?.Text ?? string.Empty;
         ReleaseNotesUrl = update?.ReleaseNotesUrl;
+        RefreshHero(plans, wallNow);
+        var overdue = plans.FirstOrDefault(plan => IsOverdueAt(plan, wallNow));
+        IsOverdue = overdue is not null;
         (Status, StatusDetail) = plans switch
         {
             [] => (ProtectionStatus.NotProtected, _strings.Text("Home_StatusDetail_NoPlans")),
             _ when plans.Any(plan => plan.LastSucceededAt is null) => (ProtectionStatus.NotProtected, _strings.Text("Home_StatusDetail_NeverBackedUp")),
+            _ when overdue is not null => (ProtectionStatus.NeedsAttention, _strings.Format("Home_StatusDetail_Overdue", overdue.Definition.Name)),
             _ when attention.Count > 0 => (ProtectionStatus.NeedsAttention, _strings.Text("Home_StatusDetail_NeedsAttention")),
             _ => (ProtectionStatus.Protected, _strings.Text("Home_StatusDetail_Protected")),
         };
         StatusText = Status switch
         {
             ProtectionStatus.Protected => _strings.Text("Home_Status_Protected"),
+            ProtectionStatus.NeedsAttention when IsOverdue => _strings.Text("Home_Status_Overdue"),
             ProtectionStatus.NeedsAttention => _strings.Text("Home_Status_NeedsAttention"),
+            _ when IsFirstRun => _strings.Text("Home_Status_FirstRun"),
             _ => _strings.Text("Home_Status_NotProtected"),
+        };
+    }
+
+    /// <summary>The hero: the last successful backup across plans, the next run, and the first-run state.</summary>
+    private void RefreshHero(List<PlanInfo> plans, DateTimeOffset now)
+    {
+        var zone = _time.LocalTimeZone;
+        var latest = plans
+            .Where(plan => plan.LastSucceededAt is not null)
+            .MaxBy(plan => plan.LastSucceededAt.ToDateTimeOffset());
+        var next = plans
+            .Where(plan => !plan.Paused && plan.NextRunAt is not null)
+            .MinBy(plan => plan.NextRunAt.ToDateTimeOffset());
+        LastSuccessAt = latest?.LastSucceededAt.ToDateTimeOffset();
+        NextRunAt = next?.NextRunAt.ToDateTimeOffset();
+        IsFirstRun = plans.Count > 0 && latest is null;
+        LastSuccessAgo = LastSuccessAt is { } at ? AgoText.Of(_strings, now - at) : _strings.Text("Home_Hero_NoneYet");
+        TimelinePosition = LastSuccessAt is { } last ? Math.Clamp((now - last) / TimelineLength, 0, 1) : 0;
+        HeroDetail = (latest, next) switch
+        {
+            (null, null) when plans.Count > 0 => _strings.Format("Home_Hero_FirstRunUnscheduled", plans[0].Definition.Name),
+            (null, not null) => _strings.Format("Home_Hero_FirstRun", next.Definition.Name, TimeText.Local(NextRunAt!.Value, zone)),
+            (not null, null) => _strings.Format("Home_Hero_Detail", TimeText.Local(LastSuccessAt!.Value, zone), latest.Definition.Name),
+            (not null, not null) => _strings.Format(
+                "Home_Hero_DetailNext", TimeText.Local(LastSuccessAt!.Value, zone), latest.Definition.Name, TimeText.Local(NextRunAt!.Value, zone)),
+            _ => string.Empty,
         };
     }
 

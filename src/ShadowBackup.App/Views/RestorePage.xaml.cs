@@ -50,6 +50,9 @@ public sealed partial class RestorePage : Page
     /// <summary>A chevron pointing down for an open folder, right for a closed one.</summary>
     public static string Chevron(bool expanded) => expanded ? "" : "";
 
+    /// <summary>A folder or a document icon.</summary>
+    public static string EntryGlyph(bool folder) => folder ? "\uE8B7" : "\uE8A5";
+
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(RestoreViewModel.SelectedRepository) or nameof(RestoreViewModel.SelectedPlan)
@@ -221,9 +224,21 @@ public sealed partial class RestorePage : Page
 
     private void OnLoadMoreClick(object sender, RoutedEventArgs e) => ViewModel.Tree.LoadMoreCommand.Execute(RowOf(sender));
 
+    /// <summary>Shows Browse or Search, as the segmented control in the header says.</summary>
+    private void OnModeChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        var searching = sender.SelectedItem == SearchMode;
+        BrowseView.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+        SearchView.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+        if (searching)
+        {
+            SearchView.FocusQuery();
+        }
+    }
+
     private void OnSearchResultOpened(object? sender, EventArgs e)
     {
-        SearchFlyout.Hide();
+        BrowseMode.IsSelected = true;
         TreeItems.Focus(FocusState.Programmatic);
     }
 

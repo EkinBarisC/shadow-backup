@@ -1187,7 +1187,7 @@
     <value>Var olan bir depoyu bağla</value>
   </data>
   <data name="AddRepositoryPath.Header" xml:space="preserve">
-    <value>Hedef klasör: bir diskteki klasör ya da \\nas\backups\pc gibi bir paylaşım</value>
+    <value>Klasör</value>
   </data>
   <data name="AddRepositoryBrowseButton.Content" xml:space="preserve">
     <value>Gözat…</value>
@@ -1217,10 +1217,100 @@
     <value>Paylaşım parolası</value>
   </data>
   <data name="AddRepositorySaveButton.Content" xml:space="preserve">
-    <value>Ekle</value>
+    <value>Depoyu ekle</value>
   </data>
   <data name="AddRepositoryCancelButton.Content" xml:space="preserve">
     <value>İptal</value>
+  </data>
+  <data name="AddRepositoryBreadcrumb.Content" xml:space="preserve">
+    <value>Depolar</value>
+  </data>
+  <data name="AddRepositoryBreadcrumbHere.Text" xml:space="preserve">
+    <value>Depo ekle</value>
+  </data>
+  <data name="AddRepositoryLocationTitle.Text" xml:space="preserve">
+    <value>Konum</value>
+  </data>
+  <data name="AddRepositoryLocationKind.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Konum türü</value>
+  </data>
+  <data name="AddRepositoryDiskRadio.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bu bilgisayara bağlı disk</value>
+  </data>
+  <data name="AddRepositoryShareRadio.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ağ paylaşımı</value>
+  </data>
+  <data name="AddRepositoryDiskOption.Text" xml:space="preserve">
+    <value>Bu bilgisayara bağlı disk</value>
+  </data>
+  <data name="AddRepositoryDiskOptionNote.Text" xml:space="preserve">
+    <value>USB disk ya da ikinci bir iç disk</value>
+  </data>
+  <data name="AddRepositoryShareOption.Text" xml:space="preserve">
+    <value>Ağ paylaşımı</value>
+  </data>
+  <data name="AddRepositoryShareOptionNote.Text" xml:space="preserve">
+    <value>NAS ya da başka bir bilgisayardaki klasör</value>
+  </data>
+  <data name="AddRepositoryDrives.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Disk</value>
+  </data>
+  <data name="AddRepositorySharePath.Header" xml:space="preserve">
+    <value>Paylaşım yolu</value>
+  </data>
+  <data name="AddRepositoryTestConnectionButton.Content" xml:space="preserve">
+    <value>Bağlantıyı sına</value>
+  </data>
+  <data name="AddRepositoryRepositoryTitle.Text" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="AddRepositoryFoundTitle.Text" xml:space="preserve">
+    <value>Bu konumda bir depo bulundu</value>
+  </data>
+  <data name="AddRepositoryConnectFound.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bu depoya bağlan</value>
+  </data>
+  <data name="AddRepositoryConnectFoundTitle.Text" xml:space="preserve">
+    <value>Bu depoya bağlan</value>
+  </data>
+  <data name="AddRepositoryConnectFoundNote.Text" xml:space="preserve">
+    <value>Anlık görüntüleri Geri yükle’de görünür; planlar yeni yedekleri bu depoya ekler.</value>
+  </data>
+  <data name="AddRepositoryCreateBeside.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Yanına yeni depo oluştur</value>
+  </data>
+  <data name="AddRepositoryCreateBesideTitle.Text" xml:space="preserve">
+    <value>Yanına yeni depo oluştur</value>
+  </data>
+  <data name="AddRepositoryLockTitle.Text" xml:space="preserve">
+    <value>Kilit</value>
+  </data>
+  <data name="AddRepositoryNewPasswordNote.Text" xml:space="preserve">
+    <value>Depo eklenince bir kurtarma anahtarı gösterilir. Parola unutulursa depo yalnızca o anahtarla açılır.</value>
+  </data>
+  <data name="AddRepositoryNameTitle.Text" xml:space="preserve">
+    <value>Ad</value>
+  </data>
+  <data name="AddRepositoryNameNote.Text" xml:space="preserve">
+    <value>Planlarda ve Etkinlik’te bu adla görünür.</value>
+  </data>
+  <data name="AddRepositorySummaryTitle.Text" xml:space="preserve">
+    <value>Eklenecek depo</value>
+  </data>
+  <data name="AddRepositorySummaryLocation.Text" xml:space="preserve">
+    <value>Yer</value>
+  </data>
+  <data name="AddRepositorySummaryKind.Text" xml:space="preserve">
+    <value>Tür</value>
+  </data>
+  <data name="AddRepositorySummaryContents.Text" xml:space="preserve">
+    <value>İçerik</value>
+  </data>
+  <data name="AddRepositorySummaryDiskNote.Text" xml:space="preserve">
+    <value>Disk takılı değilken bu depoya yazan planlar bekler; disk takılınca kendiliğinden çalışır. Planlar bu depoya plan düzenlenirken bağlanır.</value>
+  </data>
+  <data name="AddRepositorySummaryShareNote.Text" xml:space="preserve">
+    <value>Paylaşıma ulaşılamadığında bu depoya yazan planlar bekler ve ağ geri gelince çalışır.</value>
   </data>
   <data name="RecoveryKeyTitle.Text" xml:space="preserve">
     <value>Kurtarma anahtarı</value>
@@ -1314,6 +1404,27 @@
   </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>Parolalar eşleşmiyor.</value>
+  </data>
+  <data name="AddRepository_Drive_HoldsRepository" xml:space="preserve">
+    <value>Zaten bir depo var: {0}. İkinci kopya başka bir diskte olmalı.</value>
+  </data>
+  <data name="AddRepository_Drive_TooSmall" xml:space="preserve">
+    <value>Küçük: yalnızca {0} boş. İlk yedek sığmayabilir.</value>
+  </data>
+  <data name="AddRepository_Summary_NoLocation" xml:space="preserve">
+    <value>Henüz seçilmedi</value>
+  </data>
+  <data name="AddRepository_Summary_New" xml:space="preserve">
+    <value>Yeni, boş depo</value>
+  </data>
+  <data name="AddRepository_Summary_Existing" xml:space="preserve">
+    <value>Var olan depo</value>
+  </data>
+  <data name="AddRepository_FoundText" xml:space="preserve">
+    <value>{0} konumunda bir depo var.</value>
+  </data>
+  <data name="AddRepository_CreateBesideNote" xml:space="preserve">
+    <value>{0} klasöründe boş bir depo. Eski depoya dokunulmaz.</value>
   </data>
   <data name="RecoveryKey_Explanation_New" xml:space="preserve">
     <value>Bu, yeni "{0}" deposunun kurtarma anahtarıdır. Yalnızca şimdi gösterilir: kopyalayın, bir dosyaya kaydedin ya da yazdırın ve güvenli bir yerde saklayın. Parolayı unutursanız yedeklerinizi bu anahtarla açabilirsiniz.</value>

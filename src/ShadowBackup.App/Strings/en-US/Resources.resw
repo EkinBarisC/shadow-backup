@@ -1217,7 +1217,7 @@
     <value>Attach an existing repository</value>
   </data>
   <data name="AddRepositoryPath.Header" xml:space="preserve">
-    <value>Destination folder: a folder on a disk, or a share such as \\nas\backups\pc</value>
+    <value>Folder</value>
   </data>
   <data name="AddRepositoryBrowseButton.Content" xml:space="preserve">
     <value>Browse…</value>
@@ -1247,10 +1247,100 @@
     <value>Share password</value>
   </data>
   <data name="AddRepositorySaveButton.Content" xml:space="preserve">
-    <value>Add</value>
+    <value>Add repository</value>
   </data>
   <data name="AddRepositoryCancelButton.Content" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="AddRepositoryBreadcrumb.Content" xml:space="preserve">
+    <value>Repositories</value>
+  </data>
+  <data name="AddRepositoryBreadcrumbHere.Text" xml:space="preserve">
+    <value>Add a repository</value>
+  </data>
+  <data name="AddRepositoryLocationTitle.Text" xml:space="preserve">
+    <value>Location</value>
+  </data>
+  <data name="AddRepositoryLocationKind.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Location type</value>
+  </data>
+  <data name="AddRepositoryDiskRadio.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Disk connected to this PC</value>
+  </data>
+  <data name="AddRepositoryShareRadio.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Network share</value>
+  </data>
+  <data name="AddRepositoryDiskOption.Text" xml:space="preserve">
+    <value>Disk connected to this PC</value>
+  </data>
+  <data name="AddRepositoryDiskOptionNote.Text" xml:space="preserve">
+    <value>USB disk or a second internal disk</value>
+  </data>
+  <data name="AddRepositoryShareOption.Text" xml:space="preserve">
+    <value>Network share</value>
+  </data>
+  <data name="AddRepositoryShareOptionNote.Text" xml:space="preserve">
+    <value>NAS or a folder on another computer</value>
+  </data>
+  <data name="AddRepositoryDrives.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Disk</value>
+  </data>
+  <data name="AddRepositorySharePath.Header" xml:space="preserve">
+    <value>Share path</value>
+  </data>
+  <data name="AddRepositoryTestConnectionButton.Content" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="AddRepositoryRepositoryTitle.Text" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="AddRepositoryFoundTitle.Text" xml:space="preserve">
+    <value>A repository was found here</value>
+  </data>
+  <data name="AddRepositoryConnectFound.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Connect to this repository</value>
+  </data>
+  <data name="AddRepositoryConnectFoundTitle.Text" xml:space="preserve">
+    <value>Connect to this repository</value>
+  </data>
+  <data name="AddRepositoryConnectFoundNote.Text" xml:space="preserve">
+    <value>Its snapshots appear in Restore; plans add new backups to it.</value>
+  </data>
+  <data name="AddRepositoryCreateBeside.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Create a new repository beside it</value>
+  </data>
+  <data name="AddRepositoryCreateBesideTitle.Text" xml:space="preserve">
+    <value>Create a new repository beside it</value>
+  </data>
+  <data name="AddRepositoryLockTitle.Text" xml:space="preserve">
+    <value>Lock</value>
+  </data>
+  <data name="AddRepositoryNewPasswordNote.Text" xml:space="preserve">
+    <value>A recovery key is shown once the repository is added. If the password is forgotten, only that key opens the repository.</value>
+  </data>
+  <data name="AddRepositoryNameTitle.Text" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AddRepositoryNameNote.Text" xml:space="preserve">
+    <value>Shown with this name in Plans and Activity.</value>
+  </data>
+  <data name="AddRepositorySummaryTitle.Text" xml:space="preserve">
+    <value>Repository to add</value>
+  </data>
+  <data name="AddRepositorySummaryLocation.Text" xml:space="preserve">
+    <value>Location</value>
+  </data>
+  <data name="AddRepositorySummaryKind.Text" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="AddRepositorySummaryContents.Text" xml:space="preserve">
+    <value>Contents</value>
+  </data>
+  <data name="AddRepositorySummaryDiskNote.Text" xml:space="preserve">
+    <value>While the disk is unplugged, plans that write to this repository wait, and run by themselves when it's plugged in. Plans are pointed at this repository in the plan editor.</value>
+  </data>
+  <data name="AddRepositorySummaryShareNote.Text" xml:space="preserve">
+    <value>When the share can't be reached, plans that write here wait and run when the network is back.</value>
   </data>
   <data name="RecoveryKeyTitle.Text" xml:space="preserve">
     <value>Recovery key</value>
@@ -1344,6 +1434,27 @@
   </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>The passwords don't match.</value>
+  </data>
+  <data name="AddRepository_Drive_HoldsRepository" xml:space="preserve">
+    <value>Already holds a repository: {0}. A second copy belongs on another disk.</value>
+  </data>
+  <data name="AddRepository_Drive_TooSmall" xml:space="preserve">
+    <value>Too small: only {0} free. The first backup may not fit.</value>
+  </data>
+  <data name="AddRepository_Summary_NoLocation" xml:space="preserve">
+    <value>Not chosen yet</value>
+  </data>
+  <data name="AddRepository_Summary_New" xml:space="preserve">
+    <value>New, empty repository</value>
+  </data>
+  <data name="AddRepository_Summary_Existing" xml:space="preserve">
+    <value>Existing repository</value>
+  </data>
+  <data name="AddRepository_FoundText" xml:space="preserve">
+    <value>{0} already holds a repository.</value>
+  </data>
+  <data name="AddRepository_CreateBesideNote" xml:space="preserve">
+    <value>An empty repository in {0}. The old one isn't touched.</value>
   </data>
   <data name="RecoveryKey_Explanation_New" xml:space="preserve">
     <value>This is the recovery key of the new repository "{0}". It is shown only now: copy it, save it to a file or print it, and keep it somewhere safe. With it you can open your backups if the password is lost.</value>

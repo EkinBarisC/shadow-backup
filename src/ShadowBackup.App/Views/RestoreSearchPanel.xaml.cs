@@ -14,7 +14,7 @@ namespace ShadowBackup.App.Views;
 /// <summary>
 /// The search panel of the Restore screen. Its filter selections are kept in step with <see cref="RestoreSearch"/> here
 /// (as on the Restore page, no two-way binding to records); Enter in the query searches; opening a result raises
-/// <see cref="ResultOpened"/> so the page can close the flyout and show the browser.
+/// <see cref="ResultOpened"/> so the page can show the browser.
 /// </summary>
 public sealed partial class RestoreSearchPanel : UserControl
 {
@@ -28,7 +28,6 @@ public sealed partial class RestoreSearchPanel : UserControl
         {
             ViewModel.PropertyChanged += OnViewModelChanged;
             SyncSelections();
-            QueryBox.Focus(FocusState.Programmatic);
         };
         Unloaded += (_, _) => ViewModel.PropertyChanged -= OnViewModelChanged;
     }
@@ -37,6 +36,9 @@ public sealed partial class RestoreSearchPanel : UserControl
     public event EventHandler? ResultOpened;
 
     public RestoreSearch ViewModel { get; }
+
+    /// <summary>Puts the keyboard in the query, as the page switches to Search.</summary>
+    public void FocusQuery() => QueryBox.Focus(FocusState.Programmatic);
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {

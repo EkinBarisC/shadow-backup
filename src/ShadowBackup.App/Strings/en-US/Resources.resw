@@ -415,6 +415,12 @@
   <data name="RestoreTitle.Text" xml:space="preserve">
     <value>Restore</value>
   </data>
+  <data name="RestoreBrowseMode.Text" xml:space="preserve">
+    <value>Browse a snapshot</value>
+  </data>
+  <data name="RestoreBrowseMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Browse a snapshot</value>
+  </data>
 
   <!-- Restore (view) -->
   <data name="RestoreRepositoryBox.Header" xml:space="preserve">
@@ -434,6 +440,15 @@
   </data>
   <data name="RestoreTreeItems.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Files and folders in the snapshot</value>
+  </data>
+  <data name="RestoreNameHeading.Text" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="RestoreModifiedHeading.Text" xml:space="preserve">
+    <value>Modified</value>
+  </data>
+  <data name="RestoreSizeHeading.Text" xml:space="preserve">
+    <value>Size</value>
   </data>
   <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Expand or collapse</value>
@@ -511,6 +526,15 @@
   </data>
   <data name="Restore_LoadMore" xml:space="preserve">
     <value>Load more</value>
+  </data>
+  <data name="Restore_Selected_None" xml:space="preserve">
+    <value>No items selected</value>
+  </data>
+  <data name="Restore_Selected_One" xml:space="preserve">
+    <value>1 item selected</value>
+  </data>
+  <data name="Restore_Selected_Many" xml:space="preserve">
+    <value>{0:N0} items selected</value>
   </data>
   <data name="Restore_Conflict_KeepBoth" xml:space="preserve">
     <value>Keep both</value>
@@ -600,7 +624,10 @@
   </data>
 
   <!-- Restore search (view) -->
-  <data name="RestoreSearchOpenButton.Content" xml:space="preserve">
+  <data name="RestoreSearchMode.Text" xml:space="preserve">
+    <value>Search snapshots</value>
+  </data>
+  <data name="RestoreSearchMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Search snapshots</value>
   </data>
   <data name="RestoreSearchQueryBox.Header" xml:space="preserve">
@@ -1162,6 +1189,21 @@
   <data name="RepositoriesRemoveButton.Content" xml:space="preserve">
     <value>Remove</value>
   </data>
+  <data name="RepositoriesStopButton.Content" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="RepositoriesRecentMaintenanceHeader.Text" xml:space="preserve">
+    <value>Recent maintenance</value>
+  </data>
+  <data name="RepositoryMaintenanceProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Maintenance in progress</value>
+  </data>
+  <data name="RepositoryUsageBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Space used on the destination</value>
+  </data>
+  <data name="RepositoryStoredBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Space the repository takes on the destination</value>
+  </data>
   <data name="AddRepositoryTitle.Text" xml:space="preserve">
     <value>Add a repository</value>
   </data>
@@ -1285,8 +1327,11 @@
   <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
     <value>Forget key</value>
   </data>
+  <data name="Repositories_ForgetKeyAcknowledgment" xml:space="preserve">
+    <value>I know this repository's password or recovery key</value>
+  </data>
   <data name="Repositories_RemoveTitle" xml:space="preserve">
-    <value>The repository will be removed from the app</value>
+    <value>{0} will be removed from the app</value>
   </data>
   <data name="Repositories_RemoveConfirm" xml:space="preserve">
     <value>Remove repository</value>
@@ -1339,11 +1384,35 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Repositories_Kind_Smb" xml:space="preserve">
     <value>Network share</value>
   </data>
+  <data name="Repositories_Meta" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
   <data name="Repositories_Key_Stored" xml:space="preserve">
     <value>Key stored</value>
   </data>
   <data name="Repositories_Key_Forgotten" xml:space="preserve">
     <value>Key forgotten: scheduled backups stop until you unlock it</value>
+  </data>
+  <data name="Repositories_Status_Ready" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="Repositories_Status_KeyForgotten" xml:space="preserve">
+    <value>Key forgotten</value>
+  </data>
+  <data name="Repositories_Status_Verifying" xml:space="preserve">
+    <value>Verifying</value>
+  </data>
+  <data name="Repositories_Status_Pruning" xml:space="preserve">
+    <value>Pruning</value>
+  </data>
+  <data name="Repositories_Activity_Verify" xml:space="preserve">
+    <value>Verifying the repository</value>
+  </data>
+  <data name="Repositories_Activity_Prune" xml:space="preserve">
+    <value>Pruning the repository</value>
+  </data>
+  <data name="Repositories_StopNote_Verify" xml:space="preserve">
+    <value>Stopping leaves the repository unchanged; the next verification starts from the beginning.</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>Prune every {0} days</value>
@@ -1367,10 +1436,22 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>Changing a repository's password, removing a repository and editing maintenance schedules need an administrator. Restart the app as administrator to do them.</value>
   </data>
   <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
-    <value>The key of repository "{0}" will be forgotten on this PC. The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.</value>
+    <value>The backups in {0} stay where they are, but this PC can't open the repository until its password or recovery key is entered again.</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirmation_Plans" xml:space="preserve">
+    <value>The backups in {0} stay where they are, but this PC can't open the repository. The plans {1} won't run until its password or recovery key is entered again.</value>
   </data>
   <data name="Repositories_RemoveConfirmation" xml:space="preserve">
-    <value>The repository "{0}" will be removed from this PC. Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.</value>
+    <value>The backups at its destination aren't deleted; the app only stops tracking this repository.</value>
+  </data>
+  <data name="Repositories_RemoveConfirmation_Plans" xml:space="preserve">
+    <value>The backups at its destination aren't deleted; the app only stops tracking this repository. The plans that write to it ({0}) stop working.</value>
+  </data>
+  <data name="Repositories_RemoveNote" xml:space="preserve">
+    <value>The repository can be added again with its password or recovery key.</value>
+  </data>
+  <data name="Repositories_PlanSeparator" xml:space="preserve">
+    <value>, </value>
   </data>
   <data name="Verify_Running" xml:space="preserve">
     <value>Verifying…</value>

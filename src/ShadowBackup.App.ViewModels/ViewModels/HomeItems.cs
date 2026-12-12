@@ -201,7 +201,8 @@ public sealed partial class HomeRunItem : ObservableObject
         }
     }
 
-    private static string TitleOf(RunInfo run, IStrings strings) => run.Kind switch
+    /// <summary>The run in a few words ("Backing up Docs", "Verifying laptop").</summary>
+    internal static string TitleOf(RunInfo run, IStrings strings) => run.Kind switch
     {
         RunKind.Backup when run.PlanName.Length > 0 => strings.Format("Home_Run_PlanBackup", run.PlanName),
         RunKind.Backup => strings.Format("Home_Run_Backup", run.RepositoryName),

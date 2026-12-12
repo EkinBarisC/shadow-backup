@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 using ShadowBackup.App.Shell;
@@ -17,6 +18,13 @@ internal sealed class Confirmations : IConfirmations
         var owner = Owner ?? throw new InvalidOperationException("The dialog has no window to belong to yet.");
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(new TextBlock { Text = confirmation.Text, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("AppDialogBodyTextStyle") });
+        if (confirmation.Progress is { } progress)
+        {
+            var bar = new ProgressBar { Maximum = 100, Value = progress };
+            AutomationProperties.SetName(bar, confirmation.Title);
+            body.Children.Add(bar);
+        }
+
         if (confirmation.Note is { } note)
         {
             body.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("AppCaptionTextStyle") });

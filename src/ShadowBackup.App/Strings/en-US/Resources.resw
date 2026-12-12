@@ -191,7 +191,25 @@
     <value>Not scheduled</value>
   </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
-    <value>The plan "{0}" will be deleted. Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
+    <value>Its schedule stops and the plan leaves the list. The snapshots it took stay in the repository “{0}” and can be opened from Restore.</value>
+  </data>
+  <data name="Plans_StartingPoint_Daily" xml:space="preserve">
+    <value>Every day at 12:00. 14 daily, 8 weekly and 12 monthly snapshots.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Title" xml:space="preserve">
+    <value>A frequently changing folder</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly" xml:space="preserve">
+    <value>Every hour. 48 hourly and 30 daily snapshots.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Note" xml:space="preserve">
+    <value>Size shows once a folder is chosen</value>
+  </data>
+  <data name="Plans_StartingPoint_Size" xml:space="preserve">
+    <value>{0} on this PC</value>
+  </data>
+  <data name="Plans_Meta" xml:space="preserve">
+    <value>{0} · to {1}</value>
   </data>
   <data name="Retention_Keeps" xml:space="preserve">
     <value>Keeps {0}.</value>
@@ -269,10 +287,10 @@
     <value>Plans</value>
   </data>
   <data name="PlansLastResultLabel.Text" xml:space="preserve">
-    <value>Last backup:</value>
+    <value>Last backup</value>
   </data>
   <data name="PlansNextRunLabel.Text" xml:space="preserve">
-    <value>Next run:</value>
+    <value>Next run</value>
   </data>
   <data name="PlansRunNowButton.Content" xml:space="preserve">
     <value>Back up now</value>
@@ -301,8 +319,29 @@
   <data name="PlansRecentRunsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Recent runs of the plan</value>
   </data>
+  <data name="PlansEmptyTitle.Text" xml:space="preserve">
+    <value>No folders are being backed up</value>
+  </data>
+  <data name="PlansEmptyBody.Text" xml:space="preserve">
+    <value>A plan sets which folders are backed up, to which repository, and how often.</value>
+  </data>
+  <data name="PlansEmptyNewButton.Content" xml:space="preserve">
+    <value>New plan</value>
+  </data>
+  <data name="PlansStartingPointsTitle.Text" xml:space="preserve">
+    <value>Starting points</value>
+  </data>
+  <data name="PlansStartingPointsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Starting points</value>
+  </data>
+  <data name="PlansStartingPointsFooter.Text" xml:space="preserve">
+    <value>Choosing a starting point opens the plan editor filled in; everything can be changed before saving.</value>
+  </data>
+  <data name="PlansKeptLabel.Text" xml:space="preserve">
+    <value>Snapshots</value>
+  </data>
   <data name="Plans_DeleteTitle" xml:space="preserve">
-    <value>This plan will be deleted</value>
+    <value>The “{0}” plan will be deleted</value>
   </data>
   <data name="Plans_DeleteConfirm" xml:space="preserve">
     <value>Delete plan</value>
@@ -408,6 +447,18 @@
   </data>
   <data name="PlanEditorCancelButton.Content" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="PlanEditorBreadcrumb.Content" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="PlanEditorSummaryTitle.Text" xml:space="preserve">
+    <value>With this plan</value>
+  </data>
+  <data name="PlanEditorSummaryRepositoryLabel.Text" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="PlanEditorSummaryNote.Text" xml:space="preserve">
+    <value>Changes apply from the next run. Existing snapshots stay as they are.</value>
   </data>
   <data name="RepositoriesTitle.Text" xml:space="preserve">
     <value>Repositories</value>
@@ -1255,6 +1306,21 @@
   <data name="RepositoriesRemoveButton.Content" xml:space="preserve">
     <value>Remove</value>
   </data>
+  <data name="RepositoriesStopButton.Content" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="RepositoriesRecentMaintenanceHeader.Text" xml:space="preserve">
+    <value>Recent maintenance</value>
+  </data>
+  <data name="RepositoryMaintenanceProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Maintenance in progress</value>
+  </data>
+  <data name="RepositoryUsageBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Space used on the destination</value>
+  </data>
+  <data name="RepositoryStoredBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Space the repository takes on the destination</value>
+  </data>
   <data name="AddRepositoryTitle.Text" xml:space="preserve">
     <value>Add a repository</value>
   </data>
@@ -1315,8 +1381,29 @@
   <data name="RecoveryKeyPrintButton.Content" xml:space="preserve">
     <value>Print</value>
   </data>
-  <data name="RecoveryKeyDoneButton.Content" xml:space="preserve">
-    <value>I have kept it</value>
+  <data name="RecoveryKeyDialog.Title" xml:space="preserve">
+    <value>New recovery key</value>
+  </data>
+  <data name="RecoveryKeyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="RecoveryKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Recovery key</value>
+  </data>
+  <data name="RecoveryKeyPrintText.Text" xml:space="preserve">
+    <value>Print</value>
+  </data>
+  <data name="RecoveryKeySaveText.Text" xml:space="preserve">
+    <value>Save to file</value>
+  </data>
+  <data name="RecoveryKeyPrintAction.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Print</value>
+  </data>
+  <data name="RecoveryKeySaveAction.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Save to file</value>
+  </data>
+  <data name="RecoveryKeySavedCheck.Content" xml:space="preserve">
+    <value>The key is saved on paper or in a password manager.</value>
   </data>
   <data name="UnlockTitle.Text" xml:space="preserve">
     <value>Unlock repository</value>
@@ -1330,20 +1417,35 @@
   <data name="UnlockCancelButton.Content" xml:space="preserve">
     <value>Cancel</value>
   </data>
-  <data name="ChangePasswordTitle.Text" xml:space="preserve">
-    <value>Change password</value>
-  </data>
   <data name="ChangePasswordNew.Header" xml:space="preserve">
     <value>New password</value>
   </data>
   <data name="ChangePasswordConfirm.Header" xml:space="preserve">
     <value>New password again</value>
   </data>
-  <data name="ChangePasswordButton.Content" xml:space="preserve">
+  <data name="ChangePasswordDialog.Title" xml:space="preserve">
+    <value>Change repository password</value>
+  </data>
+  <data name="ChangePasswordDialog.PrimaryButtonText" xml:space="preserve">
     <value>Change password</value>
   </data>
-  <data name="ChangePasswordCancelButton.Content" xml:space="preserve">
+  <data name="ChangePasswordDialog.CloseButtonText" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="ChangePasswordReveal.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Show password</value>
+  </data>
+  <data name="ChangePasswordReveal.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show password</value>
+  </data>
+  <data name="ChangePassword_Description" xml:space="preserve">
+    <value>{0}. The new password applies on every PC that opens the repository. The recovery key doesn't change.</value>
+  </data>
+  <data name="ChangePassword_Strength" xml:space="preserve">
+    <value>{0} · {1} characters</value>
+  </data>
+  <data name="ChangePassword_Match" xml:space="preserve">
+    <value>The two passwords match.</value>
   </data>
   <data name="MaintenanceTitle.Text" xml:space="preserve">
     <value>Maintenance schedule</value>
@@ -1378,8 +1480,11 @@
   <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
     <value>Forget key</value>
   </data>
+  <data name="Repositories_ForgetKeyAcknowledgment" xml:space="preserve">
+    <value>I know this repository's password or recovery key</value>
+  </data>
   <data name="Repositories_RemoveTitle" xml:space="preserve">
-    <value>The repository will be removed from the app</value>
+    <value>{0} will be removed from the app</value>
   </data>
   <data name="Repositories_RemoveConfirm" xml:space="preserve">
     <value>Remove repository</value>
@@ -1401,6 +1506,12 @@
   </data>
   <data name="RecoveryKey_Copied" xml:space="preserve">
     <value>Copied to the clipboard.</value>
+  </data>
+  <data name="RecoveryKey_CopyButton" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="RecoveryKey_CopiedButton" xml:space="preserve">
+    <value>Copied</value>
   </data>
   <data name="RecoveryKey_FileName" xml:space="preserve">
     <value>Shadow Backup recovery key - {0}.txt</value>
@@ -1432,11 +1543,35 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Repositories_Kind_Smb" xml:space="preserve">
     <value>Network share</value>
   </data>
+  <data name="Repositories_Meta" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
   <data name="Repositories_Key_Stored" xml:space="preserve">
     <value>Key stored</value>
   </data>
   <data name="Repositories_Key_Forgotten" xml:space="preserve">
     <value>Key forgotten: scheduled backups stop until you unlock it</value>
+  </data>
+  <data name="Repositories_Status_Ready" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="Repositories_Status_KeyForgotten" xml:space="preserve">
+    <value>Key forgotten</value>
+  </data>
+  <data name="Repositories_Status_Verifying" xml:space="preserve">
+    <value>Verifying</value>
+  </data>
+  <data name="Repositories_Status_Pruning" xml:space="preserve">
+    <value>Pruning</value>
+  </data>
+  <data name="Repositories_Activity_Verify" xml:space="preserve">
+    <value>Verifying the repository</value>
+  </data>
+  <data name="Repositories_Activity_Prune" xml:space="preserve">
+    <value>Pruning the repository</value>
+  </data>
+  <data name="Repositories_StopNote_Verify" xml:space="preserve">
+    <value>Stopping leaves the repository unchanged; the next verification starts from the beginning.</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>Prune every {0} days</value>
@@ -1460,10 +1595,22 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>Changing a repository's password, removing a repository and editing maintenance schedules need an administrator. Restart the app as administrator to do them.</value>
   </data>
   <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
-    <value>The key of repository "{0}" will be forgotten on this PC. The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.</value>
+    <value>The backups in {0} stay where they are, but this PC can't open the repository until its password or recovery key is entered again.</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirmation_Plans" xml:space="preserve">
+    <value>The backups in {0} stay where they are, but this PC can't open the repository. The plans {1} won't run until its password or recovery key is entered again.</value>
   </data>
   <data name="Repositories_RemoveConfirmation" xml:space="preserve">
-    <value>The repository "{0}" will be removed from this PC. Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.</value>
+    <value>The backups at its destination aren't deleted; the app only stops tracking this repository.</value>
+  </data>
+  <data name="Repositories_RemoveConfirmation_Plans" xml:space="preserve">
+    <value>The backups at its destination aren't deleted; the app only stops tracking this repository. The plans that write to it ({0}) stop working.</value>
+  </data>
+  <data name="Repositories_RemoveNote" xml:space="preserve">
+    <value>The repository can be added again with its password or recovery key.</value>
+  </data>
+  <data name="Repositories_PlanSeparator" xml:space="preserve">
+    <value>, </value>
   </data>
   <data name="Verify_Running" xml:space="preserve">
     <value>Verifying…</value>
@@ -1497,8 +1644,23 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="CreateDiagnosticsBundleButton.Content" xml:space="preserve">
     <value>Create diagnostics bundle</value>
   </data>
-  <data name="SaveDiagnosticsBundleButton.Content" xml:space="preserve">
-    <value>Save bundle</value>
+  <data name="SettingsThisPcHeader.Text" xml:space="preserve">
+    <value>On this PC</value>
+  </data>
+  <data name="SettingsSupportHeader.Text" xml:space="preserve">
+    <value>Support</value>
+  </data>
+  <data name="DiagnosticsDialog.Title" xml:space="preserve">
+    <value>Diagnostics bundle</value>
+  </data>
+  <data name="DiagnosticsDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Save as zip</value>
+  </data>
+  <data name="DiagnosticsDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="DiagnosticsDialogBody.Text" xml:space="preserve">
+    <value>Only ticked files go into the bundle. None of them contain backed-up file contents, passwords or keys.</value>
   </data>
   <data name="DiagnosticsFilesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Files in the diagnostics bundle</value>
@@ -1514,6 +1676,12 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Diagnostics_CreateFailed" xml:space="preserve">
     <value>Could not create the diagnostics bundle: {0}</value>
+  </data>
+  <data name="Diagnostics_Total_One" xml:space="preserve">
+    <value>{0} file · about {1}</value>
+  </data>
+  <data name="Diagnostics_Total" xml:space="preserve">
+    <value>{0} files · about {1}</value>
   </data>
   <data name="Diagnostics_Saved" xml:space="preserve">
     <value>Saved the diagnostics bundle to {0}</value>
@@ -1659,8 +1827,8 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="SetupNextButton.Content" xml:space="preserve">
     <value>Next</value>
   </data>
-  <data name="Toast_RunSubject" xml:space="preserve">
-    <value>{0} of {1}</value>
+  <data name="Toast_RunBody" xml:space="preserve">
+    <value>{0} · {1}</value>
   </data>
   <data name="Toast_RunFailed_Title" xml:space="preserve">
     <value>{0} failed</value>
@@ -1669,25 +1837,25 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>{0} was interrupted</value>
   </data>
   <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
-    <value>{0} completed with warnings</value>
+    <value>{0} finished with warnings</value>
   </data>
   <data name="Toast_RunSucceeded_Title" xml:space="preserve">
-    <value>{0} succeeded</value>
+    <value>{0} finished</value>
   </data>
   <data name="Toast_OneWarning_Body" xml:space="preserve">
-    <value>1 file or folder could not be backed up. Open the details to see which.</value>
+    <value>1 file or folder was skipped. The details show which.</value>
   </data>
   <data name="Toast_Warnings_Body" xml:space="preserve">
-    <value>{0} files or folders could not be backed up. Open the details to see which.</value>
+    <value>{0} files or folders were skipped. The details show which.</value>
   </data>
   <data name="Toast_OpenDetails" xml:space="preserve">
-    <value>Open details</value>
+    <value>Details</value>
   </data>
   <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
     <value>Backing up to {0}</value>
   </data>
   <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
-    <value>The drive was connected, so {0} is being backed up. Keep it plugged in until it&apos;s safe to unplug.</value>
+    <value>{0} · The backup started because the drive was connected. Keep it plugged in until it&apos;s safe to unplug.</value>
   </data>
   <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
     <value>{0} is safe to unplug</value>
@@ -1699,10 +1867,10 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>{0} hasn&apos;t been backed up for {1} days</value>
   </data>
   <data name="Toast_StaleProtection_Body" xml:space="preserve">
-    <value>Its last backup was {0}. Open Shadow Backup to see why.</value>
+    <value>The last successful backup was {0}. Shadow Backup shows why.</value>
   </data>
   <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
-    <value>It has never been backed up. Open Shadow Backup to see why.</value>
+    <value>It has never been backed up. Shadow Backup shows why.</value>
   </data>
   <data name="Tray_ToolTip" xml:space="preserve">
     <value>Shadow Backup: {0}</value>
@@ -1710,20 +1878,38 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Tray_RunsInProgress" xml:space="preserve">
     <value>{0} runs in progress</value>
   </data>
+  <data name="Tray_Status_Protected" xml:space="preserve">
+    <value>Backups are up to date</value>
+  </data>
+  <data name="Tray_Status_Running" xml:space="preserve">
+    <value>Backing up</value>
+  </data>
+  <data name="Tray_Status_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Tray_Status_NeedsAttention" xml:space="preserve">
+    <value>Something needs attention</value>
+  </data>
+  <data name="Tray_Status_Failed" xml:space="preserve">
+    <value>Backups can&apos;t run</value>
+  </data>
   <data name="Tray_BackUpNow" xml:space="preserve">
     <value>Back up now</value>
   </data>
   <data name="Tray_PauseForAnHour" xml:space="preserve">
-    <value>Pause all plans for 1 hour</value>
+    <value>Pause for 1 hour</value>
   </data>
   <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
-    <value>Pause all plans until tomorrow</value>
+    <value>Pause until tomorrow</value>
   </data>
   <data name="Tray_PausedUntil" xml:space="preserve">
-    <value>All plans paused until {0}</value>
+    <value>Paused until {0}</value>
+  </data>
+  <data name="Tray_PausedDetail" xml:space="preserve">
+    <value>Scheduled backups resume by themselves at that time.</value>
   </data>
   <data name="Tray_ResumeAll" xml:space="preserve">
-    <value>Resume all plans</value>
+    <value>Resume</value>
   </data>
   <data name="Tray_LastBackup_Never" xml:space="preserve">
     <value>Last backup: never</value>

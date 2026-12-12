@@ -10,9 +10,10 @@ using ShadowBackup.Contracts;
 namespace ShadowBackup.App.ViewModels;
 
 /// <summary>
-/// The tray app's icon and menu (<see cref="ITrayShell"/>): the icon shows the overall status (as Home computes it) and
-/// whether a run is in progress; the menu backs up all of the user's plans now, pauses all of them for an hour or until
-/// tomorrow and resumes them, opens the window, and shows the last backup's outcome. "Pause all" is remembered in the
+/// The tray app's icon and menu (<see cref="ITrayShell"/>): the icon's badge shows the overall status (protected, running,
+/// paused, needs attention or failed); the menu's header says that status and the last backup's outcome, or until when
+/// "Pause all" lasts, and its items open the window, back up all of the user's plans now, pause all of them for an hour or
+/// until tomorrow (or resume them while paused), and exit. "Pause all" is remembered in the
 /// app's settings, so the plans resume on time even when the app restarted meanwhile (and at its next start when it was
 /// not running then). Its text follows a language switch at once.
 /// </summary>
@@ -249,12 +250,9 @@ public sealed class TrayViewModel : IDisposable
     {
         var connected = _session.State == ServiceConnectionState.Connected && _session.Live.IsCurrent;
         var runs = connected ? _home.Runs.ToList() : [];
-        var status = !connected ? TrayStatus.Disconnected : _home.Status switch
-        {
-            ProtectionStatus.Protected => TrayStatus.Protected,
-            ProtectionStatus.NeedsAttention => TrayStatus.NeedsAttention,
-            _ => TrayStatus.NotProtected,
-        };
+        var mine = connected ? MyPlans() : [];
+        var pausedAll = _settings.Load().PausedAll;
+        var status = StatusOf(connected, runs.Count > 0, pausedAll is not null || (mine.Count > 0 && mine.All(plan => plan.Paused)), mine);
         var text = runs switch
         {
             _ when !connected => ConnectionText.Title(_strings, _session.State),
@@ -263,14 +261,20 @@ public sealed class TrayViewModel : IDisposable
             _ => _home.StatusText,
         };
 
-        var mine = connected ? MyPlans() : [];
-        List<TrayMenuItem> menu =
-        [
-            new(_strings.Text("Tray_BackUpNow"), mine.Count > 0 ? BackUpNowAsync : null),
-        ];
-        if (_settings.Load().PausedAll is { } pausedAll)
+        // The header (two labels): until when "Pause all" lasts, or the status and the last backup.
+        List<TrayMenuItem> menu = pausedAll is not null
+            ? [new(_strings.Format("Tray_PausedUntil", When(pausedAll.Until)), null), new(_strings.Text("Tray_PausedDetail"), null)]
+            : [new(connected ? StatusTitle(status) : ConnectionText.Title(_strings, _session.State), null), new(LastStatus(mine), null)];
+        menu.Add(TrayMenuItem.Separator);
+        menu.Add(new TrayMenuItem(_strings.Text("Tray_Open"), () =>
         {
-            menu.Add(new TrayMenuItem(_strings.Format("Tray_PausedUntil", When(pausedAll.Until)), null));
+            OpenRequested?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }));
+        menu.Add(TrayMenuItem.Separator);
+        menu.Add(new TrayMenuItem(_strings.Text("Tray_BackUpNow"), mine.Count > 0 ? BackUpNowAsync : null));
+        if (pausedAll is not null)
+        {
             menu.Add(new TrayMenuItem(_strings.Text("Tray_ResumeAll"), connected ? ResumeAllAsync : null));
         }
         else
@@ -280,13 +284,6 @@ public sealed class TrayViewModel : IDisposable
         }
 
         menu.Add(TrayMenuItem.Separator);
-        menu.Add(new TrayMenuItem(LastStatus(mine), null));
-        menu.Add(TrayMenuItem.Separator);
-        menu.Add(new TrayMenuItem(_strings.Text("Tray_Open"), () =>
-        {
-            OpenRequested?.Invoke(this, EventArgs.Empty);
-            return Task.CompletedTask;
-        }));
         menu.Add(new TrayMenuItem(_strings.Text("Tray_Exit"), () =>
         {
             ExitRequested?.Invoke(this, EventArgs.Empty);
@@ -294,6 +291,24 @@ public sealed class TrayViewModel : IDisposable
         }));
         return new TrayState(status, runs.Count > 0, _strings.Format("Tray_ToolTip", text), menu);
     }
+
+    /// <summary>
+    /// The badge: failed when the service is not reached; else a run in progress, then a pause, then a failed last backup,
+    /// then what Home says (protected, or something that needs attention).
+    /// </summary>
+    private TrayStatus StatusOf(bool connected, bool running, bool paused, List<PlanInfo> mine) => connected switch
+    {
+        false when _session.State == ServiceConnectionState.Connecting => TrayStatus.Connecting,
+        false => TrayStatus.Failed,
+        _ when running => TrayStatus.Running,
+        _ when paused => TrayStatus.Paused,
+        _ when mine.Any(plan => plan.LastRun is { Status: RunStatus.Failed }) => TrayStatus.Failed,
+        _ when _home.Status == ProtectionStatus.Protected => TrayStatus.Protected,
+        _ => TrayStatus.NeedsAttention,
+    };
+
+    /// <summary>The menu header's title for <paramref name="status"/> ("Backups are up to date").</summary>
+    private string StatusTitle(TrayStatus status) => _strings.Text($"Tray_Status_{status}");
 
     /// <summary>The latest ended backup of the user's plans: which plan, how it ended, and when.</summary>
     private string LastStatus(List<PlanInfo> plans)

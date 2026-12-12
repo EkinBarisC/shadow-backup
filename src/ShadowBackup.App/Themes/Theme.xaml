@@ -73,6 +73,10 @@
             <SolidColorBrush x:Key="AppErrorBarBrush" Color="#FFFDE7E9" />
             <!-- Waiting circles; input rest border -->
             <SolidColorBrush x:Key="AppPendingBrush" Color="#FF8A939C" />
+            <!-- Repository usage bar: the other files on the destination -->
+            <SolidColorBrush x:Key="AppUsageOtherBrush" Color="#FF9AA3AD" />
+            <!-- Neutral icon tile (a repository's icon) -->
+            <SolidColorBrush x:Key="AppNeutralTintBrush" Color="#FFEEF0F2" />
 
             <!-- WinUI controls dressed in the app's colours (high contrast keeps the system's). -->
             <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="AppShellBrush" />
@@ -150,6 +154,10 @@
             <SolidColorBrush x:Key="AppErrorBarBrush" Color="#FF442726" />
             <!-- Waiting circles; input rest border -->
             <SolidColorBrush x:Key="AppPendingBrush" Color="#FF9AA3AD" />
+            <!-- Repository usage bar: the other files on the destination -->
+            <SolidColorBrush x:Key="AppUsageOtherBrush" Color="#FF6E7781" />
+            <!-- Neutral icon tile (a repository's icon) -->
+            <SolidColorBrush x:Key="AppNeutralTintBrush" Color="#FF32363B" />
 
             <!-- WinUI controls dressed in the app's colours (high contrast keeps the system's). -->
             <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="AppShellBrush" />
@@ -201,6 +209,8 @@
             <SolidColorBrush x:Key="AppErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppErrorBarBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="AppPendingBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppUsageOtherBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="AppNeutralTintBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

@@ -66,7 +66,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         _printer = printer;
         _volumes = volumes;
         _knownFolders = knownFolders;
-        Repository = new AddRepositoryViewModel(session, strings, pickers);
+        Repository = new AddRepositoryViewModel(session, strings, pickers, volumes);
         Repository.PropertyChanged += OnRepositoryChanged;
         ExcludePresetChoices = ExcludePresets.Create(strings);
         foreach (var preset in ExcludePresetChoices)

@@ -537,9 +537,6 @@
   <data name="RestoreButton.Content" xml:space="preserve">
     <value>Restore selected</value>
   </data>
-  <data name="RestoreCancelButton.Content" xml:space="preserve">
-    <value>Cancel</value>
-  </data>
   <data name="RestoreOpenFolderButton.Content" xml:space="preserve">
     <value>Open folder</value>
   </data>
@@ -628,6 +625,75 @@
   </data>
   <data name="Restore_Warnings" xml:space="preserve">
     <value>See Activity for {0:N0} warnings.</value>
+  </data>
+  <data name="Restore_Restoring_One" xml:space="preserve">
+    <value>Restoring 1 item</value>
+  </data>
+  <data name="Restore_Restoring" xml:space="preserve">
+    <value>Restoring {0:N0} items</value>
+  </data>
+  <data name="Restore_ProgressDetail" xml:space="preserve">
+    <value>{0} of {1} · {2:N0} of {3:N0} files</value>
+  </data>
+  <data name="Restore_Item_Waiting" xml:space="preserve">
+    <value>Queued</value>
+  </data>
+  <data name="Restore_Item_Running" xml:space="preserve">
+    <value>Writing</value>
+  </data>
+  <data name="Restore_Item_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Restore_Items_Summary" xml:space="preserve">
+    <value>{0:N0} done · {1:N0} in progress · {2:N0} queued</value>
+  </data>
+  <data name="Restore_Result_Restored_One" xml:space="preserve">
+    <value>1 file restored</value>
+  </data>
+  <data name="Restore_Result_Restored_Many" xml:space="preserve">
+    <value>{0:N0} files restored</value>
+  </data>
+  <data name="Restore_Result_AndSkipped" xml:space="preserve">
+    <value>{0}, {1:N0} skipped</value>
+  </data>
+  <data name="RestoreProgressCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="RestoreStopButton.Content" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="RestoreWritingLabel.Text" xml:space="preserve">
+    <value>Writing</value>
+  </data>
+  <data name="RestoreKeepBothNote.Text" xml:space="preserve">
+    <value>If a file with the same name exists, both stay; the restored copy gets a number added to its name, as in “report (1).docx”.</value>
+  </data>
+  <data name="RestoreStopNote.Text" xml:space="preserve">
+    <value>If stopped, files already written stay in place. The restore continues even if the window closes.</value>
+  </data>
+  <data name="RestoreItemsHeading.Text" xml:space="preserve">
+    <value>Items</value>
+  </data>
+  <data name="RestoreResultCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Result</value>
+  </data>
+  <data name="RestoreRestoredLabel.Text" xml:space="preserve">
+    <value>Restored</value>
+  </data>
+  <data name="RestoreSkippedLabel.Text" xml:space="preserve">
+    <value>Skipped</value>
+  </data>
+  <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
+    <value>Restore other files</value>
+  </data>
+  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
+    <value>Skipped</value>
+  </data>
+  <data name="RestoreTryAgainButton.Content" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="RestoreShowInFolderButton.Content" xml:space="preserve">
+    <value>Show in folder</value>
   </data>
   <data name="Restore_Today" xml:space="preserve">
     <value>Today</value>

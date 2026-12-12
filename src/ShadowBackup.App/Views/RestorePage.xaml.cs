@@ -53,6 +53,9 @@ public sealed partial class RestorePage : Page
     /// <summary>A folder or a document icon.</summary>
     public static string EntryGlyph(bool folder) => folder ? "\uE8B7" : "\uE8A5";
 
+    /// <summary>How far the restore is, as the user's language writes a percent ("46%", "%46").</summary>
+    public static string Percent(double progress) => progress.ToString("P0", System.Globalization.CultureInfo.CurrentCulture);
+
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(RestoreViewModel.SelectedRepository) or nameof(RestoreViewModel.SelectedPlan)

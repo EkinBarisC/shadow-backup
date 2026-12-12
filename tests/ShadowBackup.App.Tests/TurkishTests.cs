@@ -43,6 +43,24 @@ public sealed partial class TurkishTests
     }
 
     [Fact]
+    public async Task Home_says_in_Turkish_that_a_plan_without_a_schedule_has_no_backup_yet()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Belgeler")).FullName;
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Belgeler", source, "--repo", "laptop")).ExitCode);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+
+        await app.UntilAsync(() => app.Home.Plans.Count == 1, "Home shows the plan");
+        var hero = await app.OnUi(() => (app.Home.IsFirstRun, app.Home.StatusText, app.Home.LastSuccessAgo, app.Home.HeroDetail, app.Home.Plans[0].StateText));
+
+        Assert.Equal(
+            (true, "Henüz yedek yok", "Henüz yok", "Belgeler planının zamanlanmış çalıştırması yok. İlk yedeği Şimdi yedekle ile alın.", "Bekliyor"),
+            hero);
+    }
+
+    [Fact]
     public async Task Plans_sort_by_the_Turkish_alphabet()
     {
         using var temp = new TempDirectory();

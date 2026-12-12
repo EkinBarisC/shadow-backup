@@ -680,14 +680,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         switch (e.PropertyName)
         {
             case nameof(AddRepositoryViewModel.Password):
-                PasswordStrength = StrengthOf(Repository.Password);
-                PasswordStrengthText = PasswordStrength switch
-                {
-                    PasswordStrength.Weak => _strings.Text("Setup_PasswordStrength_Weak"),
-                    PasswordStrength.Fair => _strings.Text("Setup_PasswordStrength_Fair"),
-                    PasswordStrength.Strong => _strings.Text("Setup_PasswordStrength_Strong"),
-                    _ => string.Empty,
-                };
+                PasswordStrength = PasswordStrengths.Of(Repository.Password);
+                PasswordStrengthText = PasswordStrengths.Name(PasswordStrength, _strings);
                 break;
             case nameof(AddRepositoryViewModel.CreateNew):
                 IsExistingRepository = Repository.AttachExisting;
@@ -701,26 +695,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
                 break;
         }
-    }
-
-    /// <summary>Length counts most; mixing kinds of characters helps a short password. A passphrase of four words is strong.</summary>
-    internal static PasswordStrength StrengthOf(string password)
-    {
-        if (password.Length == 0)
-        {
-            return PasswordStrength.None;
-        }
-
-        var kinds = (password.Any(char.IsLower) ? 1 : 0) + (password.Any(char.IsUpper) ? 1 : 0)
-            + (password.Any(char.IsDigit) ? 1 : 0) + (password.Any(c => !char.IsLetterOrDigit(c)) ? 1 : 0);
-        return password.Length switch
-        {
-            >= 16 => PasswordStrength.Strong,
-            >= 12 when kinds >= 3 => PasswordStrength.Strong,
-            >= 10 => PasswordStrength.Fair,
-            >= 8 when kinds >= 3 => PasswordStrength.Fair,
-            _ => PasswordStrength.Weak,
-        };
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)

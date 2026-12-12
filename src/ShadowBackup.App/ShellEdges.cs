@@ -96,4 +96,11 @@ internal sealed class ShellLauncher : ILauncher
     {
         using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
+
+    public void ShowInFolder(string path)
+    {
+        var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+        start.ArgumentList.Add($"/select,{path}");
+        using var process = Process.Start(start);
+    }
 }

@@ -528,9 +528,6 @@
   <data name="RestoreButton.Content" xml:space="preserve">
     <value>Seçilenleri geri yükle</value>
   </data>
-  <data name="RestoreCancelButton.Content" xml:space="preserve">
-    <value>İptal</value>
-  </data>
   <data name="RestoreOpenFolderButton.Content" xml:space="preserve">
     <value>Klasörü aç</value>
   </data>
@@ -598,6 +595,75 @@
   </data>
   <data name="Restore_Warnings" xml:space="preserve">
     <value>{0:N0} uyarı için Etkinlik ekranına bakın.</value>
+  </data>
+  <data name="Restore_Restoring_One" xml:space="preserve">
+    <value>1 öğe geri yükleniyor</value>
+  </data>
+  <data name="Restore_Restoring" xml:space="preserve">
+    <value>{0:N0} öğe geri yükleniyor</value>
+  </data>
+  <data name="Restore_ProgressDetail" xml:space="preserve">
+    <value>{0} / {1} · {2:N0} / {3:N0} dosya</value>
+  </data>
+  <data name="Restore_Item_Waiting" xml:space="preserve">
+    <value>Sırada</value>
+  </data>
+  <data name="Restore_Item_Running" xml:space="preserve">
+    <value>Yazılıyor</value>
+  </data>
+  <data name="Restore_Item_Done" xml:space="preserve">
+    <value>Bitti</value>
+  </data>
+  <data name="Restore_Items_Summary" xml:space="preserve">
+    <value>{0:N0} bitti · {1:N0} sürüyor · {2:N0} sırada</value>
+  </data>
+  <data name="Restore_Result_Restored_One" xml:space="preserve">
+    <value>1 dosya geri yüklendi</value>
+  </data>
+  <data name="Restore_Result_Restored_Many" xml:space="preserve">
+    <value>{0:N0} dosya geri yüklendi</value>
+  </data>
+  <data name="Restore_Result_AndSkipped" xml:space="preserve">
+    <value>{0}, {1:N0} dosya atlandı</value>
+  </data>
+  <data name="RestoreProgressCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Geri yükleme</value>
+  </data>
+  <data name="RestoreStopButton.Content" xml:space="preserve">
+    <value>Durdur</value>
+  </data>
+  <data name="RestoreWritingLabel.Text" xml:space="preserve">
+    <value>Yazılıyor</value>
+  </data>
+  <data name="RestoreKeepBothNote.Text" xml:space="preserve">
+    <value>Aynı adla bir dosya varsa ikisi de kalır; geri yüklenen kopyanın adına “rapor (1).docx” gibi bir numara eklenir.</value>
+  </data>
+  <data name="RestoreStopNote.Text" xml:space="preserve">
+    <value>Durdurulursa yazılmış dosyalar yerinde kalır. Pencere kapansa da geri yükleme sürer.</value>
+  </data>
+  <data name="RestoreItemsHeading.Text" xml:space="preserve">
+    <value>Öğeler</value>
+  </data>
+  <data name="RestoreResultCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sonuç</value>
+  </data>
+  <data name="RestoreRestoredLabel.Text" xml:space="preserve">
+    <value>Geri yüklenen</value>
+  </data>
+  <data name="RestoreSkippedLabel.Text" xml:space="preserve">
+    <value>Atlanan</value>
+  </data>
+  <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
+    <value>Başka dosya geri yükle</value>
+  </data>
+  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
+    <value>Atlanan</value>
+  </data>
+  <data name="RestoreTryAgainButton.Content" xml:space="preserve">
+    <value>Yeniden dene</value>
+  </data>
+  <data name="RestoreShowInFolderButton.Content" xml:space="preserve">
+    <value>Klasörde göster</value>
   </data>
   <data name="Restore_Today" xml:space="preserve">
     <value>Bugün</value>

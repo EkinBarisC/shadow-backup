@@ -347,9 +347,9 @@ public sealed class PlansTests : IDisposable
         Assert.StartsWith("Succeeded, ", lastResult, StringComparison.Ordinal);
         Assert.Contains(("Backup", "Succeeded", "Docs"), recent);
         Assert.All(recent, r => Assert.Equal("Docs", r.Plan));
-        Assert.Equal("Delete this plan?", title);
+        Assert.Equal("This plan will be deleted", title);
         Assert.Equal(
-            "Delete the plan \"Docs\"? Its snapshots stay in the repository \"laptop\", and you can still restore from them. Its run history is kept too.",
+            "The plan \"Docs\" will be deleted. Its snapshots stay in the repository \"laptop\", and you can still restore from them. Its run history is kept too.",
             confirmation);
         Assert.Equal(2, afterCancel);
         Assert.Null(pendingAfterCancel);

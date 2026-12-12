@@ -43,6 +43,9 @@
   <data name="AppTitle" xml:space="preserve">
     <value>Shadow Backup</value>
   </data>
+  <data name="AppTitleBar.Text" xml:space="preserve">
+    <value>Shadow Backup</value>
+  </data>
 
   <!-- Navigation -->
   <data name="Navigation_Home" xml:space="preserve">
@@ -188,7 +191,7 @@
     <value>Zamanlanmadı</value>
   </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
-    <value>"{0}" planı silinsin mi? Anlık görüntüleri "{1}" deposunda kalır ve onlardan geri yükleme yapmaya devam edebilirsiniz. Çalıştırma geçmişi de saklanır.</value>
+    <value>"{0}" planı silinecek. Anlık görüntüleri "{1}" deposunda kalır ve onlardan geri yükleme yapmaya devam edebilirsiniz. Çalıştırma geçmişi de saklanır.</value>
   </data>
   <data name="Retention_Keeps" xml:space="preserve">
     <value>Saklananlar: {0}.</value>
@@ -299,7 +302,7 @@
     <value>Planın son çalıştırmaları</value>
   </data>
   <data name="Plans_DeleteTitle" xml:space="preserve">
-    <value>Bu plan silinsin mi?</value>
+    <value>Bu plan silinecek</value>
   </data>
   <data name="Plans_DeleteConfirm" xml:space="preserve">
     <value>Planı sil</value>
@@ -1247,16 +1250,16 @@
     <value>İptal</value>
   </data>
   <data name="Repositories_ForgetKeyTitle" xml:space="preserve">
-    <value>Anahtar unutulsun mu?</value>
+    <value>Depo anahtarı bu bilgisayardan silinecek</value>
   </data>
   <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
     <value>Anahtarı unut</value>
   </data>
   <data name="Repositories_RemoveTitle" xml:space="preserve">
-    <value>Depo kaldırılsın mı?</value>
+    <value>Depo uygulamadan kaldırılacak</value>
   </data>
   <data name="Repositories_RemoveConfirm" xml:space="preserve">
-    <value>Kaldır</value>
+    <value>Depoyu kaldır</value>
   </data>
   <data name="Repositories_Cancel" xml:space="preserve">
     <value>İptal</value>
@@ -1334,10 +1337,10 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Bir deponun parolasını değiştirmek, depoyu kaldırmak ve bakım zamanlamalarını düzenlemek için yönetici olmak gerekir. Bunları yapmak için uygulamayı yönetici olarak yeniden başlatın.</value>
   </data>
   <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
-    <value>"{0}" deposunun anahtarı unutulsun mu? Hizmet depoyu artık kendiliğinden açamaz: planlarının zamanlanmış yedeklemeleri ve bakımı, depoyu parolasıyla yeniden açana kadar durur. İçindeki yedekler olduğu gibi kalır.</value>
+    <value>"{0}" deposunun anahtarı bu bilgisayarda unutulacak. Hizmet depoyu artık kendiliğinden açamaz: planlarının zamanlanmış yedeklemeleri ve bakımı, depoyu parolasıyla yeniden açana kadar durur. İçindeki yedekler olduğu gibi kalır.</value>
   </data>
   <data name="Repositories_RemoveConfirmation" xml:space="preserve">
-    <value>"{0}" deposu bu bilgisayardan kaldırılsın mı? Planları çalışmayı bırakır, ancak hedefteki yedeklere dokunulmaz: depoyu parolasıyla yeniden ekleyebilirsiniz.</value>
+    <value>"{0}" deposu bu bilgisayardan kaldırılacak. Planları çalışmayı bırakır, ancak hedefteki yedeklere dokunulmaz: depoyu parolasıyla yeniden ekleyebilirsiniz.</value>
   </data>
   <data name="Verify_Running" xml:space="preserve">
     <value>Doğrulanıyor…</value>
@@ -1399,7 +1402,7 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Tanılama paketi kaydedilemedi: {0}: {1}</value>
   </data>
   <data name="Setup_Step_Destination" xml:space="preserve">
-    <value>Yedekleriniz nereye kaydedilsin?</value>
+    <value>Yedeklerin yeri</value>
   </data>
   <data name="Setup_Step_Password" xml:space="preserve">
     <value>Bir parola seçin</value>
@@ -1408,10 +1411,10 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Kurtarma anahtarınızı saklayın</value>
   </data>
   <data name="Setup_Step_Sources" xml:space="preserve">
-    <value>Neler yedeklensin?</value>
+    <value>Yedeklenecek klasörler</value>
   </data>
   <data name="Setup_Step_Schedule" xml:space="preserve">
-    <value>Yedeklemeler ne zaman yapılsın?</value>
+    <value>Yedekleme sıklığı</value>
   </data>
   <data name="Setup_Step_FirstBackup" xml:space="preserve">
     <value>İlk yedeklemeniz</value>
@@ -2021,7 +2024,7 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Üçüncü taraf bildirimlerini görüntüle</value>
   </data>
   <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
-    <value>Bir çalışma sürerken güncellensin mi?</value>
+    <value>Şimdi güncellemek süren çalışmaları durdurur</value>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
     <value>1 çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır. Bitmesini bekleyip sonra güncelleyebilirsiniz.</value>

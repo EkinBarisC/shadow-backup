@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The app's colours: one theme dictionary per Windows theme (light, dark, high contrast), each with the same App*
+    keys. Views take colours only through {ThemeResource App...Brush} (or WinUI's system brushes); this is the one file
+    where colours are written out (the hard-coded-colour check skips it). High contrast maps every key to a Windows
+    high-contrast system colour.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- The accent feeds the system accent keys, so WinUI controls (accent buttons, toggles, check boxes) use it. Light
+         controls fill with Dark1, dark ones with Light2; high contrast uses the system highlight instead. -->
+    <Color x:Key="SystemAccentColor">#FF0B6E5E</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF0B6E5E</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF08594C</Color>
+    <Color x:Key="SystemAccentColorDark3">#FF05453B</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF2E9A85</Color>
+    <Color x:Key="SystemAccentColorLight2">#FF4FC3A8</Color>
+    <Color x:Key="SystemAccentColorLight3">#FF7FD6C1</Color>
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- Title bar and navigation pane -->
+            <SolidColorBrush x:Key="AppShellBrush" Color="#FFEDF0F2" />
+            <!-- Content area the cards sit on -->
+            <SolidColorBrush x:Key="AppCanvasBrush" Color="#FFF8F9FA" />
+            <!-- Hairline on the content area's top and left -->
+            <SolidColorBrush x:Key="AppContentBorderBrush" Color="#FFE0E4E8" />
+            <!-- Cards, dialogs, menus -->
+            <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFFFF" />
+            <!-- Card hairline -->
+            <SolidColorBrush x:Key="AppCardBorderBrush" Color="#FFE3E6EA" />
+            <!-- Rows and section rules inside a card -->
+            <SolidColorBrush x:Key="AppDividerBrush" Color="#FFEEF0F2" />
+            <!-- Selected navigation item and list row -->
+            <SolidColorBrush x:Key="AppSelectedBrush" Color="#FFDEE3E8" />
+            <!-- Progress and usage bar track -->
+            <SolidColorBrush x:Key="AppTrackBrush" Color="#FFE8EBEE" />
+            <!-- Dialog hairline -->
+            <SolidColorBrush x:Key="AppDialogBorderBrush" Color="#FFD5DAE0" />
+            <!-- Dialog button band -->
+            <SolidColorBrush x:Key="AppDialogFooterBrush" Color="#FFF1F3F5" />
+            <!-- Headings and default text -->
+            <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#FF1A1C1F" />
+            <!-- Labels, captions, counters -->
+            <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#FF4E5660" />
+            <!-- Descriptions and list values -->
+            <SolidColorBrush x:Key="AppTextBodyBrush" Color="#FF3A424B" />
+            <!-- Disabled text -->
+            <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF5D6670" />
+            <!-- Primary action and the protected state only -->
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#FF0B6E5E" />
+            <!-- Text and glyphs on the accent -->
+            <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+            <!-- Success dots and circles -->
+            <SolidColorBrush x:Key="AppSuccessBrush" Color="#FF0F7B3F" />
+            <!-- Success pill and tag text -->
+            <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#FF0F5A33" />
+            <!-- Success tag and icon tile -->
+            <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#FFE3F1EA" />
+            <!-- Warning dots and circles -->
+            <SolidColorBrush x:Key="AppWarningBrush" Color="#FF9D5D00" />
+            <!-- Warning pill and tag text -->
+            <SolidColorBrush x:Key="AppWarningTextBrush" Color="#FF6E4100" />
+            <!-- Warning tag -->
+            <SolidColorBrush x:Key="AppWarningTintBrush" Color="#FFFCEFD9" />
+            <!-- Warning bar -->
+            <SolidColorBrush x:Key="AppWarningBarBrush" Color="#FFFFF4CE" />
+            <!-- Error dots and circles -->
+            <SolidColorBrush x:Key="AppErrorBrush" Color="#FFC42B1C" />
+            <!-- Error bar (the error tint) -->
+            <SolidColorBrush x:Key="AppErrorBarBrush" Color="#FFFDE7E9" />
+            <!-- Waiting circles; input rest border -->
+            <SolidColorBrush x:Key="AppPendingBrush" Color="#FF8A939C" />
+
+            <!-- WinUI controls dressed in the app's colours (high contrast keeps the system's). -->
+            <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="AppShellBrush" />
+            <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="AppShellBrush" />
+            <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="AppShellBrush" />
+            <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="AppCanvasBrush" />
+            <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="AppContentBorderBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="AppSelectedBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="AppSelectedBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="AppSelectedBrush" />
+            <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="AppAccentBrush" />
+            <StaticResource x:Key="InfoBarWarningSeverityBackgroundBrush" ResourceKey="AppWarningBarBrush" />
+            <StaticResource x:Key="InfoBarErrorSeverityBackgroundBrush" ResourceKey="AppErrorBarBrush" />
+            <StaticResource x:Key="InfoBarWarningSeverityIconBackground" ResourceKey="AppWarningBrush" />
+            <StaticResource x:Key="InfoBarErrorSeverityIconBackground" ResourceKey="AppErrorBrush" />
+            <StaticResource x:Key="InfoBarSuccessSeverityIconBackground" ResourceKey="AppSuccessBrush" />
+            <StaticResource x:Key="InfoBarSuccessSeverityBackgroundBrush" ResourceKey="AppSuccessTintBrush" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="AppDialogFooterBrush" />
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="AppCardBrush" />
+            <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="AppDialogBorderBrush" />
+            <StaticResource x:Key="ProgressBarForeground" ResourceKey="AppAccentBrush" />
+            <StaticResource x:Key="ProgressBarBackground" ResourceKey="AppTrackBrush" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <!-- Title bar and navigation pane -->
+            <SolidColorBrush x:Key="AppShellBrush" Color="#FF1B1E21" />
+            <!-- Content area the cards sit on -->
+            <SolidColorBrush x:Key="AppCanvasBrush" Color="#FF202326" />
+            <!-- Hairline on the content area's top and left -->
+            <SolidColorBrush x:Key="AppContentBorderBrush" Color="#FF2C3035" />
+            <!-- Cards, dialogs, menus -->
+            <SolidColorBrush x:Key="AppCardBrush" Color="#FF272A2E" />
+            <!-- Card hairline -->
+            <SolidColorBrush x:Key="AppCardBorderBrush" Color="#FF34383D" />
+            <!-- Rows and section rules inside a card -->
+            <SolidColorBrush x:Key="AppDividerBrush" Color="#FF32363B" />
+            <!-- Selected navigation item and list row -->
+            <SolidColorBrush x:Key="AppSelectedBrush" Color="#FF30353A" />
+            <!-- Progress and usage bar track -->
+            <SolidColorBrush x:Key="AppTrackBrush" Color="#FF3A3E43" />
+            <!-- Dialog hairline -->
+            <SolidColorBrush x:Key="AppDialogBorderBrush" Color="#FF474C52" />
+            <!-- Dialog button band -->
+            <SolidColorBrush x:Key="AppDialogFooterBrush" Color="#FF25282C" />
+            <!-- Headings and default text -->
+            <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#FFE6E8EB" />
+            <!-- Labels, captions, counters -->
+            <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#FFA7AFB8" />
+            <!-- Descriptions and list values -->
+            <SolidColorBrush x:Key="AppTextBodyBrush" Color="#FFC4CAD1" />
+            <!-- Disabled text -->
+            <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF8F98A1" />
+            <!-- Primary action and the protected state only -->
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4FC3A8" />
+            <!-- Text and glyphs on the accent -->
+            <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FF0C1A17" />
+            <!-- Success dots and circles -->
+            <SolidColorBrush x:Key="AppSuccessBrush" Color="#FF5FC48A" />
+            <!-- Success pill and tag text -->
+            <SolidColorBrush x:Key="AppSuccessTextBrush" Color="#FF8FDCAA" />
+            <!-- Success tag and icon tile -->
+            <SolidColorBrush x:Key="AppSuccessTintBrush" Color="#FF1D3A2B" />
+            <!-- Warning dots and circles -->
+            <SolidColorBrush x:Key="AppWarningBrush" Color="#FFE3A646" />
+            <!-- Warning pill and tag text -->
+            <SolidColorBrush x:Key="AppWarningTextBrush" Color="#FFF2C772" />
+            <!-- Warning tag -->
+            <SolidColorBrush x:Key="AppWarningTintBrush" Color="#FF3D2F17" />
+            <!-- Warning bar -->
+            <SolidColorBrush x:Key="AppWarningBarBrush" Color="#FF433519" />
+            <!-- Error dots and circles -->
+            <SolidColorBrush x:Key="AppErrorBrush" Color="#FFFF99A4" />
+            <!-- Error bar (the error tint) -->
+            <SolidColorBrush x:Key="AppErrorBarBrush" Color="#FF442726" />
+            <!-- Waiting circles; input rest border -->
+            <SolidColorBrush x:Key="AppPendingBrush" Color="#FF9AA3AD" />
+
+            <!-- WinUI controls dressed in the app's colours (high contrast keeps the system's). -->
+            <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="AppShellBrush" />
+            <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="AppShellBrush" />
+            <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="AppShellBrush" />
+            <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="AppCanvasBrush" />
+            <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="AppContentBorderBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="AppSelectedBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="AppSelectedBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="AppSelectedBrush" />
+            <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="AppAccentBrush" />
+            <StaticResource x:Key="InfoBarWarningSeverityBackgroundBrush" ResourceKey="AppWarningBarBrush" />
+            <StaticResource x:Key="InfoBarErrorSeverityBackgroundBrush" ResourceKey="AppErrorBarBrush" />
+            <StaticResource x:Key="InfoBarWarningSeverityIconBackground" ResourceKey="AppWarningBrush" />
+            <StaticResource x:Key="InfoBarErrorSeverityIconBackground" ResourceKey="AppErrorBrush" />
+            <StaticResource x:Key="InfoBarSuccessSeverityIconBackground" ResourceKey="AppSuccessBrush" />
+            <StaticResource x:Key="InfoBarSuccessSeverityBackgroundBrush" ResourceKey="AppSuccessTintBrush" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="AppDialogFooterBrush" />
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="AppCardBrush" />
+            <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="AppDialogBorderBrush" />
+            <StaticResource x:Key="ProgressBarForeground" ResourceKey="AppAccentBrush" />
+            <StaticResource x:Key="ProgressBarBackground" ResourceKey="AppTrackBrush" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="AppShellBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppCanvasBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppContentBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AppTrackBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="AppDialogBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppDialogFooterBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppTextBodyBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AppSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppSuccessTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppSuccessTintBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppWarningTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppWarningTintBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppWarningBarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AppErrorBarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AppPendingBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

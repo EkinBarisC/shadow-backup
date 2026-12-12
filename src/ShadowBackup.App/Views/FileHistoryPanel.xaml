@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  File history: a file's distinct versions, oldest first, with "restore this version" (the Restore screen's options) and
-  "open" (a copy in the temp folder, opened in its default app). Hosted by the Restore screen in a flyout.
+  File history: the file, its distinct versions oldest first as a horizontal strip, and "restore this version" (the
+  Restore screen's options) and "open" (a copy in the temp folder, opened in its default app). Hosted by the Restore
+  screen in a flyout.
 -->
 <UserControl
     x:Class="ShadowBackup.App.Views.FileHistoryPanel"
@@ -10,37 +11,75 @@
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
 
-    <StackPanel MinWidth="320" MaxWidth="440" Spacing="8">
-        <TextBlock x:Uid="FileHistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-        <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Path, Mode=OneWay}" />
+    <StackPanel MinWidth="360" MaxWidth="720" Padding="4" Spacing="16">
+        <!-- The file: an icon tile, the title and its path. -->
+        <Grid ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border
+                Width="40"
+                Height="40"
+                VerticalAlignment="Top"
+                Background="{ThemeResource AppSuccessTintBrush}"
+                CornerRadius="8">
+                <FontIcon FontSize="18" Foreground="{ThemeResource AppTextBodyBrush}" Glyph="&#xE8A5;" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock
+                    x:Uid="FileHistoryTitle"
+                    FontSize="18"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource AppTextPrimaryBrush}"
+                    TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.History.Path, Mode=OneWay}" />
+            </StackPanel>
+        </Grid>
+
         <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <ProgressRing x:Uid="FileHistoryLoadingRing" Width="16" Height="16" IsActive="{x:Bind ViewModel.History.IsLoading, Mode=OneWay}" />
-            <TextBlock x:Uid="FileHistoryIndexBuilding" Grid.Column="1" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.History.IndexBuilding, Mode=OneWay}" />
+            <TextBlock
+                x:Uid="FileHistoryIndexBuilding"
+                Grid.Column="1"
+                Style="{StaticResource AppCaptionTextStyle}"
+                Visibility="{x:Bind ViewModel.History.IndexBuilding, Mode=OneWay}" />
         </Grid>
-        <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Error, Mode=OneWay}" />
+        <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.History.Error, Mode=OneWay}" />
+
+        <!-- The versions, oldest first, side by side; the selected one is the one the buttons act on. -->
         <ListView
             x:Name="VersionList"
             x:Uid="FileHistoryVersionList"
-            MaxHeight="360"
             ItemsSource="{x:Bind ViewModel.History.Versions}"
             SelectionMode="Single"
+            ScrollViewer.HorizontalScrollBarVisibility="Auto"
+            ScrollViewer.HorizontalScrollMode="Enabled"
+            ScrollViewer.VerticalScrollBarVisibility="Disabled"
+            ScrollViewer.VerticalScrollMode="Disabled"
             SelectionChanged="OnVersionChanged">
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:FileVersionItem">
-                    <StackPanel Padding="0,4" AutomationProperties.Name="{x:Bind Description}">
-                        <TextBlock Text="{x:Bind ModifiedText}" />
-                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind DetailsText}" />
+                    <StackPanel MinWidth="96" Padding="2,10" Spacing="6" AutomationProperties.Name="{x:Bind Description}">
+                        <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind ModifiedText}" />
+                        <TextBlock FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" Text="{x:Bind DetailsText}" />
                     </StackPanel>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
-        <StackPanel Orientation="Horizontal" Spacing="8">
+
+        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
             <Button x:Uid="FileHistoryRestoreButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.RestoreVersionCommand}" />
             <Button x:Uid="FileHistoryOpenButton" Command="{x:Bind ViewModel.OpenVersionCommand}" />
-        </StackPanel>
+        </local:WrapPanel>
     </StackPanel>
 </UserControl>

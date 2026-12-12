@@ -817,6 +817,84 @@
   <data name="Home_Attention_KeyForgotten" xml:space="preserve">
     <value>The service no longer holds the key of repository {0}, so its plans cannot run. Add the repository again with its password.</value>
   </data>
+  <data name="Home_Status_FirstRun" xml:space="preserve">
+    <value>No backup yet</value>
+  </data>
+  <data name="Home_Status_Overdue" xml:space="preserve">
+    <value>Your backup is overdue</value>
+  </data>
+  <data name="Home_StatusDetail_Overdue" xml:space="preserve">
+    <value>The last backup of {0} is older than its schedule allows.</value>
+  </data>
+  <data name="Home_Hero_NoneYet" xml:space="preserve">
+    <value>None yet</value>
+  </data>
+  <data name="Home_Hero_Detail" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Home_Hero_DetailNext" xml:space="preserve">
+    <value>{0} · {1} · next backup {2}</value>
+  </data>
+  <data name="Home_Hero_FirstRun" xml:space="preserve">
+    <value>The {0} plan runs for the first time {1}. The first backup can take a few hours; later ones copy only what changed.</value>
+  </data>
+  <data name="Home_Hero_FirstRunUnscheduled" xml:space="preserve">
+    <value>The {0} plan has no scheduled run. Back up now makes its first backup.</value>
+  </data>
+  <data name="Home_Ago_JustNow" xml:space="preserve">
+    <value>just now</value>
+  </data>
+  <data name="Home_Ago_Minutes" xml:space="preserve">
+    <value>{0} min ago</value>
+  </data>
+  <data name="Home_Ago_Hours" xml:space="preserve">
+    <value>{0} h ago</value>
+  </data>
+  <data name="Home_Ago_HoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min ago</value>
+  </data>
+  <data name="Home_Ago_OneDay" xml:space="preserve">
+    <value>1 day ago</value>
+  </data>
+  <data name="Home_Ago_Days" xml:space="preserve">
+    <value>{0} days ago</value>
+  </data>
+  <data name="Home_PlanState_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Home_PlanState_Running" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="Home_PlanState_Waiting" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="HomeHeroLabel.Text" xml:space="preserve">
+    <value>Last successful backup</value>
+  </data>
+  <data name="HomeHeroBackUpNowButton.Content" xml:space="preserve">
+    <value>Back up now</value>
+  </data>
+  <data name="HomeHeroActivityButton.Content" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="HomeHeroEditPlanButton.Content" xml:space="preserve">
+    <value>Edit plan</value>
+  </data>
+  <data name="HomeTimelineTarget.Text" xml:space="preserve">
+    <value>Target: within 24 hours</value>
+  </data>
+  <data name="HomeTimelineOverdue.Text" xml:space="preserve">
+    <value>Overdue</value>
+  </data>
+  <data name="HomeTimelineStale.Text" xml:space="preserve">
+    <value>Stale</value>
+  </data>
+  <data name="HomeTimelineEnd.Text" xml:space="preserve">
+    <value>7 days</value>
+  </data>
+  <data name="HomeTimelineEmpty.Text" xml:space="preserve">
+    <value>The timeline fills in after the first backup.</value>
+  </data>
 
   <!-- Settings -->
   <data name="SettingsTitle.Text" xml:space="preserve">

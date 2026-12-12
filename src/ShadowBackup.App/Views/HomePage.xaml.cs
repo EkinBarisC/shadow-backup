@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 
 using ShadowBackup.App.ViewModels;
 
@@ -7,6 +9,8 @@ namespace ShadowBackup.App.Views;
 
 public sealed partial class HomePage : Page
 {
+    private ShellViewModel? _shell;
+
     public HomePage()
     {
         ViewModel = App.Services.GetRequiredService<HomeViewModel>();
@@ -15,11 +19,56 @@ public sealed partial class HomePage : Page
 
     public HomeViewModel ViewModel { get; }
 
-    /// <summary>The overall status's InfoBar severity: its icon and colour, which repeat what its title says.</summary>
-    public static InfoBarSeverity SeverityOf(ProtectionStatus status) => status switch
+    /// <summary>Shown unless <paramref name="value"/> holds.</summary>
+    public static Visibility VisibleUnless(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>The overall status's dot, which repeats what its sentence says.</summary>
+    public static Style DotStyleOf(ProtectionStatus status) => StyleNamed(status switch
     {
-        ProtectionStatus.Protected => InfoBarSeverity.Success,
-        ProtectionStatus.NeedsAttention => InfoBarSeverity.Warning,
-        _ => InfoBarSeverity.Error,
-    };
+        ProtectionStatus.Protected => "AppStatusDotOkStyle",
+        ProtectionStatus.NeedsAttention => "AppStatusDotWaitingStyle",
+        _ => "AppStatusDotErrorStyle",
+    });
+
+    /// <summary>A plan row's dot: done (success), running (accent) or waiting (warning).</summary>
+    public static Style DotStyleOf(HomePlanState state) => StyleNamed(state switch
+    {
+        HomePlanState.Done => "AppStatusDotOkStyle",
+        HomePlanState.Running => "AppStatusDotStyle",
+        _ => "AppStatusDotWaitingStyle",
+    });
+
+    /// <summary>A plan row's state text, in the colour of its dot.</summary>
+    public static Style TextStyleOf(HomePlanState state) => StyleNamed(state switch
+    {
+        HomePlanState.Done => "AppStatusOkTextStyle",
+        HomePlanState.Running => "AppStatusTextStyle",
+        _ => "AppStatusWaitingTextStyle",
+    });
+
+    /// <summary>The timeline's share before the last-backup mark.</summary>
+    public static GridLength Before(double position) => new(Math.Max(position, 0.0001), GridUnitType.Star);
+
+    /// <summary>The timeline's share after the last-backup mark.</summary>
+    public static GridLength After(double position) => new(Math.Max(1 - position, 0.0001), GridUnitType.Star);
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _shell = e?.Parameter as ShellViewModel;
+    }
+
+    private static Style StyleNamed(string key) => (Style)Application.Current.Resources[key];
+
+    private void OnActivity(object sender, RoutedEventArgs e) => Show(PageKind.Activity);
+
+    private void OnEditPlan(object sender, RoutedEventArgs e) => Show(PageKind.Plans);
+
+    private void Show(PageKind page)
+    {
+        if (_shell is not null)
+        {
+            _shell.CurrentPage = page;
+        }
+    }
 }

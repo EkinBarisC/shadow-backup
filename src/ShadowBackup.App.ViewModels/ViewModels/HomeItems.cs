@@ -116,13 +116,12 @@ public sealed partial class HomePlanItem : ObservableObject
     }
 }
 
-/// <summary>A run in progress on Home: what it does, its live progress (files, bytes, speed, current path) and cancel.</summary>
+/// <summary>
+/// A run in progress on Home: what it does, when it started, its live progress as separate values for the metric row
+/// (scanned, changed, written, speed; percent where the progress has a total), the current path, and stop.
+/// </summary>
 public sealed partial class HomeRunItem : ObservableObject
 {
-    private long? _lastBytes;
-    private TimeSpan _lastAt;
-    private double? _bytesPerSecond;
-
     internal HomeRunItem(string id, HomeViewModel home)
     {
         Id = id;
@@ -134,6 +133,10 @@ public sealed partial class HomeRunItem : ObservableObject
     /// <summary>What the run does ("Backing up Documents").</summary>
     [ObservableProperty]
     public partial string Title { get; private set; } = string.Empty;
+
+    /// <summary>When it started ("Started at 6/1/2026 1:51 PM").</summary>
+    [ObservableProperty]
+    public partial string StartedText { get; private set; } = string.Empty;
 
     /// <summary>Whose run it is, in words; shown to administrators.</summary>
     [ObservableProperty]
@@ -153,7 +156,61 @@ public sealed partial class HomeRunItem : ObservableObject
     [ObservableProperty]
     public partial string BytesText { get; private set; } = string.Empty;
 
-    /// <summary>How fast it goes now, in words; empty until it is known.</summary>
+    /// <summary>How far it is, from 0 to 1; <see langword="null"/> when its progress has no total (a backup's does not).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPercent), nameof(PercentValue))]
+    public partial double? Percent { get; private set; }
+
+    /// <summary>Whether <see cref="Percent"/> is known; the view hides the percent and shows a busy bar otherwise.</summary>
+    public bool HasPercent => Percent is not null;
+
+    /// <summary><see cref="Percent"/> from 0 to 100, for the progress bar; 0 when unknown.</summary>
+    public double PercentValue => (Percent ?? 0) * 100;
+
+    /// <summary><see cref="Percent"/> in words ("62%"); empty when unknown.</summary>
+    [ObservableProperty]
+    public partial string PercentText { get; private set; } = string.Empty;
+
+    /// <summary>Files gone through so far: read, or reused unchanged from the last snapshot.</summary>
+    [ObservableProperty]
+    public partial long ScannedFiles { get; private set; }
+
+    /// <summary>Bytes of file content gone through so far: read, or reused unchanged.</summary>
+    [ObservableProperty]
+    public partial long ScannedBytes { get; private set; }
+
+    /// <summary>What it went through, in words ("1,240 files · 46.5 GB").</summary>
+    [ObservableProperty]
+    public partial string ScannedText { get; private set; } = string.Empty;
+
+    /// <summary>Bytes of changed or new content a backup read; <see langword="null"/> for a run that has none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChanged))]
+    public partial long? ChangedBytes { get; private set; }
+
+    public bool HasChanged => ChangedBytes is not null;
+
+    [ObservableProperty]
+    public partial string ChangedText { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Bytes written so far: a restore's; <see langword="null"/> for a backup, whose live progress does not say what it
+    /// added to the repository.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWritten))]
+    public partial long? WrittenBytes { get; private set; }
+
+    public bool HasWritten => WrittenBytes is not null;
+
+    [ObservableProperty]
+    public partial string WrittenText { get; private set; } = string.Empty;
+
+    /// <summary>The average speed since it started, in bytes per second; <see langword="null"/> until it is known.</summary>
+    [ObservableProperty]
+    public partial double? BytesPerSecond { get; private set; }
+
+    /// <summary><see cref="BytesPerSecond"/> in words ("85 MB/s"); empty until it is known.</summary>
     [ObservableProperty]
     public partial string SpeedText { get; private set; } = string.Empty;
 
@@ -161,20 +218,21 @@ public sealed partial class HomeRunItem : ObservableObject
     [ObservableProperty]
     public partial string CurrentPath { get; private set; } = string.Empty;
 
-    /// <summary>The accessible name of its cancel button, which says which run.</summary>
+    /// <summary>The accessible name of its stop button, which says which run.</summary>
     [ObservableProperty]
     public partial string CancelName { get; private set; } = string.Empty;
 
     /// <summary>Asks the service to cancel the run.</summary>
     public IAsyncRelayCommand CancelCommand { get; }
 
-    internal void Update(LiveRun live, string? owner, IStrings strings, TimeSpan now)
+    internal void Update(LiveRun live, string? owner, IStrings strings, DateTimeOffset now, TimeZoneInfo zone)
     {
         var run = live.Run;
         Owner = owner ?? string.Empty;
         ShowsOwner = owner is not null;
         Title = TitleOf(run, strings);
         CancelName = strings.Format("Home_CancelRun_Name", Title);
+        StartedText = run.StartedAt is null ? string.Empty : strings.Format("Home_Run_Started", TimeText.Local(run.StartedAt, zone));
         var (files, bytes, path) = live.Progress switch
         {
             { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: var backup } => (backup.Files, backup.BytesRead, backup.CurrentPath),
@@ -186,19 +244,24 @@ public sealed partial class HomeRunItem : ObservableObject
         BytesText = strings.Format("Home_Run_Bytes", SizeText.Of(strings, bytes));
         CurrentPath = path;
 
-        // The speed between two progress reports, smoothed so it does not jump with every file.
-        if (_lastBytes is { } lastBytes && bytes > lastBytes && now > _lastAt)
+        (ScannedBytes, ChangedBytes, WrittenBytes, Percent) = live.Progress switch
         {
-            var sample = (bytes - lastBytes) / (now - _lastAt).TotalSeconds;
-            _bytesPerSecond = _bytesPerSecond is { } speed ? (speed + sample) / 2 : sample;
-            SpeedText = strings.Format("Home_Run_Speed", SizeText.Of(strings, (long)_bytesPerSecond.Value));
-        }
+            { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: var backup } =>
+                (backup.BytesRead + backup.BytesReused, backup.BytesRead, (long?)null, (double?)null),
+            { ProgressCase: RunProgressEvent.ProgressOneofCase.Restore, Restore: var restore } =>
+                (restore.BytesDone, (long?)null, restore.BytesDone, restore.BytesTotal > 0 ? Math.Clamp((double)restore.BytesDone / restore.BytesTotal, 0, 1) : null),
+            _ => (0L, (long?)null, (long?)null, (double?)null),
+        };
+        ScannedFiles = files;
+        ScannedText = strings.Format("Home_Run_Scanned", FilesText, SizeText.Of(strings, ScannedBytes));
+        ChangedText = ChangedBytes is { } changed ? SizeText.Of(strings, changed) : string.Empty;
+        WrittenText = WrittenBytes is { } written ? SizeText.Of(strings, written) : string.Empty;
+        PercentText = Percent is { } percent ? strings.Format("Home_Run_Percent", Math.Floor(percent * 100)) : string.Empty;
 
-        if (_lastBytes != bytes)
-        {
-            _lastBytes = bytes;
-            _lastAt = now;
-        }
+        // The average since it started: steadier than the speed between two reports, which jumps with every file.
+        var elapsed = run.StartedAt is null ? TimeSpan.Zero : now - run.StartedAt.ToDateTimeOffset();
+        BytesPerSecond = elapsed >= TimeSpan.FromSeconds(1) && bytes > 0 ? Math.Round(bytes / elapsed.TotalSeconds, 1) : null;
+        SpeedText = BytesPerSecond is { } speed ? strings.Format("Home_Run_Speed", SizeText.Of(strings, (long)speed)) : string.Empty;
     }
 
     private static string TitleOf(RunInfo run, IStrings strings) => run.Kind switch

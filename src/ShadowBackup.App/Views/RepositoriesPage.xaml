@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Repositories: the list (destination, usage, key, maintenance, owner for administrators) beside one side pane at a time:
-  the add form, a recovery key shown once, unlock, change password or the maintenance form. Forget key and remove ask
-  through a dialog. Administrator-only actions are disabled for others, with "Restart as administrator".
+  the add form, unlock or the maintenance form. A new recovery key, change password, forget key and remove are
+  dialogs. Administrator-only actions are disabled for others, with "Restart as administrator".
 -->
 <Page
     x:Class="ShadowBackup.App.Views.RepositoriesPage"
@@ -153,25 +153,6 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- A recovery key, shown once. -->
-                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsRecoveryKeyOpen, Mode=OneWay}">
-                    <TextBlock x:Uid="RecoveryKeyTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Explanation, Mode=OneWay, FallbackValue=''}" />
-                    <TextBlock
-                        FontFamily="Consolas"
-                        FontSize="28"
-                        IsTextSelectionEnabled="True"
-                        TextWrapping="Wrap"
-                        Text="{x:Bind ViewModel.RecoveryKey.Key, Mode=OneWay, FallbackValue=''}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="RecoveryKeyCopyButton" Command="{x:Bind ViewModel.RecoveryKey.CopyCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                        <Button x:Uid="RecoveryKeySaveButton" Command="{x:Bind ViewModel.RecoveryKey.SaveCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                        <Button x:Uid="RecoveryKeyPrintButton" Command="{x:Bind ViewModel.RecoveryKey.PrintCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                    </StackPanel>
-                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Status, Mode=OneWay, FallbackValue=''}" />
-                    <Button x:Uid="RecoveryKeyDoneButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.CloseRecoveryKeyCommand}" />
-                </StackPanel>
-
                 <!-- Unlock with the password. -->
                 <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsUnlockOpen, Mode=OneWay}">
                     <TextBlock x:Uid="UnlockTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
@@ -181,19 +162,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Uid="UnlockButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmUnlockCommand}" />
                         <Button x:Uid="UnlockCancelButton" Command="{x:Bind ViewModel.CancelUnlockCommand}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Change password (administrators). -->
-                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsChangePasswordOpen, Mode=OneWay}">
-                    <TextBlock x:Uid="ChangePasswordTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.PendingChangePassword.Name, Mode=OneWay, FallbackValue=''}" />
-                    <PasswordBox x:Uid="ChangePasswordNew" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
-                    <PasswordBox x:Uid="ChangePasswordConfirm" Password="{x:Bind ViewModel.ConfirmNewPassword, Mode=TwoWay}" />
-                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="ChangePasswordButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmChangePasswordCommand}" />
-                        <Button x:Uid="ChangePasswordCancelButton" Command="{x:Bind ViewModel.CancelChangePasswordCommand}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -215,5 +183,28 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- A recovery key, shown once: Done only once the user ticked that it is saved. -->
+        <ContentDialog
+            x:Name="RecoveryKeyDialog"
+            x:Uid="RecoveryKeyDialog"
+            Closing="OnRecoveryKeyDialogClosing"
+            DefaultButton="Primary"
+            IsPrimaryButtonEnabled="{x:Bind ViewModel.RecoveryKey.CanFinish, Mode=OneWay, FallbackValue=False}"
+            Style="{StaticResource AppDialogStyle}">
+            <local:RecoveryKeyView Width="512" ViewModel="{x:Bind ViewModel.RecoveryKey, Mode=OneWay}" />
+        </ContentDialog>
+
+        <!-- Change password (administrators). -->
+        <ContentDialog
+            x:Name="ChangePasswordDialog"
+            x:Uid="ChangePasswordDialog"
+            Closing="OnChangePasswordDialogClosing"
+            DefaultButton="Primary"
+            IsPrimaryButtonEnabled="{x:Bind ViewModel.PasswordsMatch, Mode=OneWay}"
+            PrimaryButtonClick="OnChangePasswordPrimaryClick"
+            Style="{StaticResource AppDialogStyle}">
+            <local:ChangePasswordView Width="412" />
+        </ContentDialog>
     </Grid>
 </Page>

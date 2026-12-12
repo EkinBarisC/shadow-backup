@@ -64,7 +64,16 @@ public sealed partial class SnapshotTree : ObservableObject
 
     /// <summary>How many rows are checked.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectionText))]
     public partial int CheckedCount { get; private set; }
+
+    /// <summary>The checked rows, as the browser's footer says them ("No items selected", "3 items selected").</summary>
+    public string SelectionText => CheckedCount switch
+    {
+        0 => _strings.Text("Restore_Selected_None"),
+        1 => _strings.Text("Restore_Selected_One"),
+        var count => _strings.Format("Restore_Selected_Many", count),
+    };
 
     /// <summary>
     /// The paths to restore: every checked row whose folder is not itself checked (a checked folder takes in all of its

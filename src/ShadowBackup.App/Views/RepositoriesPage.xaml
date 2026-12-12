@@ -10,7 +10,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
-    <Grid Padding="24" ColumnSpacing="24" RowSpacing="12">
+    <Grid Padding="40,28,40,32" ColumnSpacing="24" RowSpacing="18">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" />
             <ColumnDefinition Width="{x:Bind local:RepositoriesPage.SideWidth(ViewModel.IsSidePanelOpen), Mode=OneWay}" />
@@ -19,20 +19,24 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBlock x:Uid="RepositoriesTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
-
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
-            <Button x:Uid="RepositoriesAddButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.StartAddCommand}" />
-            <Button x:Uid="RepositoriesRefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
-        </StackPanel>
+        <!-- Header: the title, with Refresh and Add repository on the right. -->
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Uid="RepositoriesTitle" Style="{StaticResource AppPageTitleTextStyle}" />
+            <Button x:Uid="RepositoriesRefreshButton" Grid.Column="1" VerticalAlignment="Center" Command="{x:Bind ViewModel.RefreshCommand}" />
+            <Button x:Uid="RepositoriesAddButton" Grid.Column="2" VerticalAlignment="Center" Command="{x:Bind ViewModel.StartAddCommand}" />
+        </Grid>
 
         <!-- Why the administrator-only actions are disabled, and how to get them. -->
         <InfoBar
-            Grid.Row="2"
+            Grid.Row="1"
             IsClosable="False"
             IsOpen="{x:Bind ViewModel.NeedsAdministrator, Mode=OneWay}"
             Severity="Informational"
@@ -43,66 +47,177 @@
         </InfoBar>
 
         <TextBlock
-            Grid.Row="3"
-            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            Grid.Row="2"
+            Foreground="{ThemeResource AppErrorBrush}"
             TextWrapping="Wrap"
             local:Live.Region="Assertive"
             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
-        <!-- The repositories, by name. -->
-        <ListView
-            x:Uid="RepositoriesList"
-            Grid.Row="4"
-            ItemsSource="{x:Bind ViewModel.Repositories}"
-            SelectionMode="None">
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="vm:RepositoryItem">
-                    <StackPanel Padding="0,8" Spacing="4" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Name, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind Kind, Mode=OneWay}" />
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
-                        </StackPanel>
-                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" Text="{x:Bind Destination, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind UsageText, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind LogicalText, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind KeyText, Mode=OneWay}" />
-                        <Grid ColumnSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Uid="RepositoriesMaintenanceLabel" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind MaintenanceText, Mode=OneWay}" TextWrapping="Wrap" />
-                        </Grid>
-                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button x:Uid="RepositoriesVerifyButton" Command="{x:Bind Actions.VerifyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesVerifyDataButton" Command="{x:Bind Actions.VerifyDataCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesUnlockButton" Command="{x:Bind Actions.StartUnlockCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesForgetKeyButton" Command="{x:Bind Actions.ForgetKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesNewRecoveryKeyButton" Command="{x:Bind Actions.NewRecoveryKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
-                        </local:WrapPanel>
-                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button x:Uid="RepositoriesChangePasswordButton" Command="{x:Bind Actions.StartChangePasswordCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesMaintenanceButton" Command="{x:Bind Actions.EditMaintenanceCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                        </local:WrapPanel>
-                        <ProgressBar x:Uid="RepositoryVerifyProgressBar" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
-                        <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind VerifyResult, Mode=OneWay}" />
-                        <ItemsControl ItemsSource="{x:Bind VerifyProblems}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+        <!-- The repositories, by name: one card each. -->
+        <ScrollViewer Grid.Row="3">
+            <ItemsControl x:Uid="RepositoriesList" IsTabStop="False" ItemsSource="{x:Bind ViewModel.Repositories}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="18" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RepositoryItem">
+                        <Border Style="{StaticResource AppCardStyle}" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}">
+                            <StackPanel Spacing="18">
+
+                                <!-- Header: icon tile, name and destination, status pill. -->
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border
+                                        Width="40"
+                                        Height="40"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource AppNeutralTintBrush}"
+                                        CornerRadius="8">
+                                        <FontIcon
+                                            FontSize="18"
+                                            Foreground="{ThemeResource AppTextBodyBrush}"
+                                            Glyph="{x:Bind local:RepositoriesPage.GlyphOf(DestinationKind), Mode=OneWay}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Style="{StaticResource AppSectionHeaderTextStyle}" FontSize="18" Text="{x:Bind Name, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" IsTextSelectionEnabled="True" Text="{x:Bind Meta, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Style="{StaticResource AppStatusPillPanelStyle}">
+                                        <Ellipse Style="{StaticResource AppStatusDotOkStyle}" Visibility="{x:Bind local:RepositoriesPage.ReadyDot(IsMaintenanceRunning, HasProblem), Mode=OneWay}" />
+                                        <Ellipse Style="{StaticResource AppStatusDotStyle}" Visibility="{x:Bind IsMaintenanceRunning, Mode=OneWay}" />
+                                        <Ellipse Style="{StaticResource AppStatusDotWaitingStyle}" Visibility="{x:Bind HasProblem, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppStatusTextStyle}" local:Live.Region="Polite" Text="{x:Bind StatusText, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Usage: the repository's share of the destination over everything used on it. -->
+                                <StackPanel Style="{StaticResource AppProgressRowStyle}">
+                                    <Grid>
+                                        <ProgressBar
+                                            x:Uid="RepositoryUsageBar"
+                                            Style="{StaticResource AppProgressBarStyle}"
+                                            Foreground="{ThemeResource AppUsageOtherBrush}"
+                                            Maximum="1"
+                                            Value="{x:Bind UsedShare, Mode=OneWay}" />
+                                        <ProgressBar
+                                            Style="{StaticResource AppProgressBarStyle}"
+                                            x:Uid="RepositoryStoredBar"
+                                            Background="Transparent"
+                                            Maximum="1"
+                                            Value="{x:Bind StoredShare, Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource AppProgressCaptionTextStyle}" Text="{x:Bind UsageText, Mode=OneWay}" />
+                                    <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind LogicalText, Mode=OneWay}" />
+                                </StackPanel>
+
+                                <!-- Key and maintenance schedule. -->
+                                <Grid ColumnSpacing="24">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="RecoveryKeyTitle" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind KeyText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="RepositoriesMaintenanceLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind MaintenanceText, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- A verify or prune in progress, whoever started it. The service's progress events carry no
+                                     percent or amount read for these runs, so the bar is indeterminate and no steps are listed. -->
+                                <StackPanel Style="{StaticResource AppProgressRowStyle}" Visibility="{x:Bind IsMaintenanceRunning, Mode=OneWay}">
+                                    <TextBlock Style="{StaticResource AppSectionHeaderTextStyle}" Text="{x:Bind ActivityText, Mode=OneWay}" />
+                                    <ProgressBar
+                                        x:Uid="RepositoryMaintenanceProgressBar"
+                                        Style="{StaticResource AppProgressBarStyle}"
+                                        IsIndeterminate="{x:Bind IsMaintenanceRunning, Mode=OneWay}" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            x:Uid="RepositoriesStopButton"
+                                            Command="{x:Bind Actions.StopCommand}"
+                                            CommandParameter="{x:Bind}"
+                                            IsEnabled="{x:Bind CanStop, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind StopNote, Mode=OneWay}" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Actions. -->
+                                <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                                    <Button x:Uid="RepositoriesVerifyButton" Command="{x:Bind Actions.VerifyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesVerifyDataButton" Command="{x:Bind Actions.VerifyDataCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesUnlockButton" Command="{x:Bind Actions.StartUnlockCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesForgetKeyButton" Command="{x:Bind Actions.ForgetKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesNewRecoveryKeyButton" Command="{x:Bind Actions.NewRecoveryKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesChangePasswordButton" Command="{x:Bind Actions.StartChangePasswordCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesMaintenanceButton" Command="{x:Bind Actions.EditMaintenanceCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                                </local:WrapPanel>
+
+                                <!-- The last on-demand verify from this screen. -->
+                                <StackPanel Spacing="4">
+                                    <ProgressBar x:Uid="RepositoryVerifyProgressBar" Style="{StaticResource AppProgressBarStyle}" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
+                                    <TextBlock Style="{StaticResource AppBodyTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyResult, Mode=OneWay}" />
+                                    <ItemsControl IsTabStop="False" ItemsSource="{x:Bind VerifyProblems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- Recent verify and prune runs, newest first. -->
+                                <StackPanel Spacing="10" Visibility="{x:Bind HasRecentMaintenance, Mode=OneWay}">
+                                    <Border Style="{StaticResource AppDividerStyle}" />
+                                    <TextBlock x:Uid="RepositoriesRecentMaintenanceHeader" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                    <ItemsControl IsTabStop="False" ItemsSource="{x:Bind RecentMaintenance}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RunRow">
+                                                <Grid ColumnSpacing="16">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="3*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind Kind}" />
+                                                    <TextBlock Grid.Column="1" Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind StartedAt}" />
+                                                    <StackPanel Grid.Column="2" Spacing="2">
+                                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind Outcome}" />
+                                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Summary}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
 
         <!-- The side pane: one of the forms below at a time. -->
-        <ScrollViewer Grid.Row="0" Grid.RowSpan="5" Grid.Column="1">
+        <ScrollViewer Grid.Row="0" Grid.RowSpan="4" Grid.Column="1">
             <StackPanel Spacing="12">
 
                 <!-- Add: create new or attach existing. -->

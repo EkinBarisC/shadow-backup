@@ -1132,6 +1132,21 @@
   <data name="RepositoriesRemoveButton.Content" xml:space="preserve">
     <value>Kaldır</value>
   </data>
+  <data name="RepositoriesStopButton.Content" xml:space="preserve">
+    <value>Durdur</value>
+  </data>
+  <data name="RepositoriesRecentMaintenanceHeader.Text" xml:space="preserve">
+    <value>Bu deponun son işleri</value>
+  </data>
+  <data name="RepositoryMaintenanceProgressBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bakım sürüyor</value>
+  </data>
+  <data name="RepositoryUsageBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hedefte kullanılan alan</value>
+  </data>
+  <data name="RepositoryStoredBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Deponun hedefte kapladığı alan</value>
+  </data>
   <data name="AddRepositoryTitle.Text" xml:space="preserve">
     <value>Depo ekle</value>
   </data>
@@ -1255,14 +1270,17 @@
   <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
     <value>Anahtarı unut</value>
   </data>
+  <data name="Repositories_ForgetKeyAcknowledgment" xml:space="preserve">
+    <value>Bu deponun parolasını ya da kurtarma anahtarını biliyorum</value>
+  </data>
   <data name="Repositories_RemoveTitle" xml:space="preserve">
-    <value>Depo uygulamadan kaldırılacak</value>
+    <value>{0} uygulamadan kaldırılacak</value>
   </data>
   <data name="Repositories_RemoveConfirm" xml:space="preserve">
     <value>Depoyu kaldır</value>
   </data>
   <data name="Repositories_Cancel" xml:space="preserve">
-    <value>İptal</value>
+    <value>Vazgeç</value>
   </data>
   <data name="AddRepository_PathMissing" xml:space="preserve">
     <value>Hedef klasörü seçin.</value>
@@ -1309,11 +1327,35 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Repositories_Kind_Smb" xml:space="preserve">
     <value>Ağ paylaşımı</value>
   </data>
+  <data name="Repositories_Meta" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
   <data name="Repositories_Key_Stored" xml:space="preserve">
     <value>Anahtar saklanıyor</value>
   </data>
   <data name="Repositories_Key_Forgotten" xml:space="preserve">
     <value>Anahtar unutuldu: kilidini açana kadar zamanlanmış yedeklemeler durur</value>
+  </data>
+  <data name="Repositories_Status_Ready" xml:space="preserve">
+    <value>Hazır</value>
+  </data>
+  <data name="Repositories_Status_KeyForgotten" xml:space="preserve">
+    <value>Anahtar silindi</value>
+  </data>
+  <data name="Repositories_Status_Verifying" xml:space="preserve">
+    <value>Doğrulanıyor</value>
+  </data>
+  <data name="Repositories_Status_Pruning" xml:space="preserve">
+    <value>Budanıyor</value>
+  </data>
+  <data name="Repositories_Activity_Verify" xml:space="preserve">
+    <value>Depo doğrulanıyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune" xml:space="preserve">
+    <value>Depo budanıyor</value>
+  </data>
+  <data name="Repositories_StopNote_Verify" xml:space="preserve">
+    <value>Durdurulursa depo değişmez; sonraki doğrulama baştan başlar.</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>{0} günde bir budama</value>
@@ -1337,10 +1379,22 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Bir deponun parolasını değiştirmek, depoyu kaldırmak ve bakım zamanlamalarını düzenlemek için yönetici olmak gerekir. Bunları yapmak için uygulamayı yönetici olarak yeniden başlatın.</value>
   </data>
   <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
-    <value>"{0}" deposunun anahtarı bu bilgisayarda unutulacak. Hizmet depoyu artık kendiliğinden açamaz: planlarının zamanlanmış yedeklemeleri ve bakımı, depoyu parolasıyla yeniden açana kadar durur. İçindeki yedekler olduğu gibi kalır.</value>
+    <value>{0} deposundaki yedekler yerinde kalır, ama parola ya da kurtarma anahtarı yeniden girilene kadar bu bilgisayar depoyu açamaz.</value>
+  </data>
+  <data name="Repositories_ForgetKeyConfirmation_Plans" xml:space="preserve">
+    <value>{0} deposundaki yedekler yerinde kalır, ama bu bilgisayar depoyu açamaz. {1} planları, parola ya da kurtarma anahtarı yeniden girilene kadar çalışmaz.</value>
   </data>
   <data name="Repositories_RemoveConfirmation" xml:space="preserve">
-    <value>"{0}" deposu bu bilgisayardan kaldırılacak. Planları çalışmayı bırakır, ancak hedefteki yedeklere dokunulmaz: depoyu parolasıyla yeniden ekleyebilirsiniz.</value>
+    <value>Hedefteki yedekler silinmez; uygulama yalnızca bu depoyu tanımayı bırakır.</value>
+  </data>
+  <data name="Repositories_RemoveConfirmation_Plans" xml:space="preserve">
+    <value>Hedefteki yedekler silinmez; uygulama yalnızca bu depoyu tanımayı bırakır. Bu depoya yazan planlar ({0}) çalışmaz.</value>
+  </data>
+  <data name="Repositories_RemoveNote" xml:space="preserve">
+    <value>Depo, parolası ya da kurtarma anahtarıyla yeniden eklenebilir.</value>
+  </data>
+  <data name="Repositories_PlanSeparator" xml:space="preserve">
+    <value>, </value>
   </data>
   <data name="Verify_Running" xml:space="preserve">
     <value>Doğrulanıyor…</value>

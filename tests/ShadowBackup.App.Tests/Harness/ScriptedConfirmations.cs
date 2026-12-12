@@ -2,47 +2,46 @@ using ShadowBackup.App.Shell;
 
 namespace ShadowBackup.App.Tests.Harness;
 
-/// <summary>The confirmation dialog shell edge: answers with <see cref="Answer"/> and records what it asked.</summary>
+/// <summary>The confirmation dialog shell edge: answers with <see cref="Choice"/> and records what it asked.</summary>
 internal sealed class ScriptedConfirmations : IConfirmations
 {
-    private readonly List<(string Title, string Text)> _asked = [];
-    private readonly List<(string Confirm, string Cancel)> _buttons = [];
+    private readonly List<Confirmation> _requests = [];
 
-    /// <summary>Whether the user confirms; yes unless a test says otherwise.</summary>
-    public bool Answer { get; set; } = true;
+    /// <summary>The button the user presses; the primary one unless a test says otherwise.</summary>
+    public ConfirmationChoice Choice { get; set; } = ConfirmationChoice.Confirm;
+
+    /// <summary>Whether the user confirms (<see cref="Choice"/> is the primary button).</summary>
+    public bool Answer
+    {
+        get => Choice == ConfirmationChoice.Confirm;
+        set => Choice = value ? ConfirmationChoice.Confirm : ConfirmationChoice.Cancel;
+    }
+
+    /// <summary>Whether the user ticks a dialog's acknowledgment; yes unless a test says otherwise.</summary>
+    public bool Acknowledges { get; set; } = true;
+
+    /// <summary>Each dialog, oldest first.</summary>
+    public IReadOnlyList<Confirmation> Requests
+    {
+        get
+        {
+            lock (_requests)
+            {
+                return [.. _requests];
+            }
+        }
+    }
 
     /// <summary>Each dialog's title and text, oldest first.</summary>
-    public IReadOnlyList<(string Title, string Text)> Asked
-    {
-        get
-        {
-            lock (_asked)
-            {
-                return [.. _asked];
-            }
-        }
-    }
+    public IReadOnlyList<(string Title, string Text)> Asked => [.. Requests.Select(r => (r.Title, r.Text))];
 
-    /// <summary>Each dialog's confirm and cancel button texts, oldest first.</summary>
-    public IReadOnlyList<(string Confirm, string Cancel)> Buttons
+    public Task<ConfirmationResult> AskAsync(Confirmation confirmation)
     {
-        get
+        lock (_requests)
         {
-            lock (_asked)
-            {
-                return [.. _buttons];
-            }
-        }
-    }
-
-    public Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel)
-    {
-        lock (_asked)
-        {
-            _asked.Add((title, text));
-            _buttons.Add((confirm, cancel));
+            _requests.Add(confirmation);
         }
 
-        return Task.FromResult(Answer);
+        return Task.FromResult(new ConfirmationResult(Choice, confirmation.Acknowledgment is not null && Acknowledges));
     }
 }

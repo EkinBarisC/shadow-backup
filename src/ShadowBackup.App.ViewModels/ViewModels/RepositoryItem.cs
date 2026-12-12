@@ -10,7 +10,8 @@ namespace ShadowBackup.App.ViewModels;
 
 /// <summary>
 /// One repository of the Repositories list, in words: destination, usage, whether the key is stored, maintenance
-/// schedule, its owner for an administrator, which of its actions the user may take, and its last on-demand verify.
+/// schedule, its owner for an administrator, which of its actions the user may take, its last on-demand verify, a
+/// verify or prune in progress (from the event feed, whoever started it) and its recent verify and prune runs.
 /// </summary>
 public sealed partial class RepositoryItem : ObservableObject
 {
@@ -43,6 +44,13 @@ public sealed partial class RepositoryItem : ObservableObject
     [ObservableProperty]
     public partial string Kind { get; private set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial DestinationKind DestinationKind { get; private set; }
+
+    /// <summary>The card's meta line: the destination and its kind.</summary>
+    [ObservableProperty]
+    public partial string Meta { get; private set; } = string.Empty;
+
     /// <summary>What its backups take and the destination's free space.</summary>
     [ObservableProperty]
     public partial string UsageText { get; private set; } = string.Empty;
@@ -53,6 +61,48 @@ public sealed partial class RepositoryItem : ObservableObject
 
     [ObservableProperty]
     public partial bool IsNearlyFull { get; private set; }
+
+    /// <summary>How much of the destination is used, from 0 to 1 (its usage bar); 0 when unknown.</summary>
+    [ObservableProperty]
+    public partial double UsedShare { get; private set; }
+
+    /// <summary>How much of the destination the repository takes, from 0 to 1 (the usage bar's first segment); 0 when unknown.</summary>
+    [ObservableProperty]
+    public partial double StoredShare { get; private set; }
+
+    /// <summary>The status pill: "Verifying" or "Pruning" while one runs, else whether the key is stored ("Ready", "Key forgotten").</summary>
+    [ObservableProperty]
+    public partial string StatusText { get; private set; } = string.Empty;
+
+    /// <summary>Whether the status is a problem the user must act on (the key is forgotten).</summary>
+    [ObservableProperty]
+    public partial bool HasProblem { get; private set; }
+
+    /// <summary>The verify or prune of this repository in progress; <see langword="null"/> when none runs.</summary>
+    public RunInfo? MaintenanceRun { get; private set; }
+
+    /// <summary>Whether a verify or prune of this repository is in progress (its progress block shows).</summary>
+    [ObservableProperty]
+    public partial bool IsMaintenanceRunning { get; private set; }
+
+    /// <summary>What the run in progress does ("Verifying the repository"); empty when none runs.</summary>
+    [ObservableProperty]
+    public partial string ActivityText { get; private set; } = string.Empty;
+
+    /// <summary>What stopping the run in progress does; empty when none runs or there is nothing to reassure about.</summary>
+    [ObservableProperty]
+    public partial string StopNote { get; private set; } = string.Empty;
+
+    /// <summary>Stop: the run's owner or an administrator, as the service authorizes Runs.Cancel.</summary>
+    [ObservableProperty]
+    public partial bool CanStop { get; private set; }
+
+    /// <summary>Its recent verify and prune runs, newest first.</summary>
+    public ObservableCollection<RunRow> RecentMaintenance { get; } = [];
+
+    /// <summary>Whether it has recent verify or prune runs to list.</summary>
+    [ObservableProperty]
+    public partial bool HasRecentMaintenance { get; private set; }
 
     /// <summary>Whether the service holds its key, and what it means when not.</summary>
     [ObservableProperty]
@@ -109,9 +159,13 @@ public sealed partial class RepositoryItem : ObservableObject
             DestinationKind.Smb => "Repositories_Kind_Smb",
             _ => "Repositories_Kind_Local",
         });
+        DestinationKind = info.DestinationKind;
+        Meta = strings.Format("Repositories_Meta", info.Path, Kind);
         UsageText = ViewModels.UsageText.Summary(strings, usage);
         LogicalText = ViewModels.UsageText.Logical(strings, usage);
         IsNearlyFull = ViewModels.UsageText.IsNearlyFull(usage);
+        UsedShare = usage is { TotalBytes: > 0 } ? Math.Clamp(1 - ((double)usage.FreeBytes / usage.TotalBytes), 0, 1) : 0;
+        StoredShare = usage is { TotalBytes: > 0 } ? Math.Clamp((double)usage.StoredBytes / usage.TotalBytes, 0, 1) : 0;
         KeyText = strings.Text(info.KeyStored ? "Repositories_Key_Stored" : "Repositories_Key_Forgotten");
         Owner = isAdministrator ? OwnerText.Label(strings, info.OwnerSid) : string.Empty;
         ShowsOwner = isAdministrator;
@@ -123,6 +177,39 @@ public sealed partial class RepositoryItem : ObservableObject
         CanUnlock = !info.KeyStored;
         CanVerify = info.KeyStored;
         CanAdminister = isAdministrator;
+        UpdateStatus(isAdministrator, strings);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="run"/>, a verify or prune of this repository in progress (<see langword="null"/> for none).
+    /// Its percent and the amount read are not shown: the service's progress events carry them for backups and restores only.
+    /// </summary>
+    internal void UpdateMaintenanceRun(RunInfo? run, bool isAdministrator, IStrings strings)
+    {
+        MaintenanceRun = run;
+        IsMaintenanceRunning = run is not null;
+        ActivityText = run is null ? string.Empty : strings.Text(run.Kind == RunKind.Prune ? "Repositories_Activity_Prune" : "Repositories_Activity_Verify");
+        StopNote = run is { Kind: RunKind.Verify } ? strings.Text("Repositories_StopNote_Verify") : string.Empty;
+        UpdateStatus(isAdministrator, strings);
+    }
+
+    internal void UpdateRecentMaintenance(IEnumerable<RunInfo> runs, IStrings strings, DateTimeOffset now)
+    {
+        RecentMaintenance.ReplaceWith(runs.Select(run => new RunRow(run, strings, now)));
+        HasRecentMaintenance = RecentMaintenance.Count > 0;
+    }
+
+    private void UpdateStatus(bool isAdministrator, IStrings strings)
+    {
+        CanStop = MaintenanceRun is { } run && (isAdministrator || CurrentUser.Owns(run.OwnerSid));
+        HasProblem = MaintenanceRun is null && !Info.KeyStored;
+        StatusText = strings.Text(MaintenanceRun switch
+        {
+            { Kind: RunKind.Prune } => "Repositories_Status_Pruning",
+            not null => "Repositories_Status_Verifying",
+            null when !Info.KeyStored => "Repositories_Status_KeyForgotten",
+            _ => "Repositories_Status_Ready",
+        });
     }
 
     internal void UpdateMaintenance(MaintenanceInfo? maintenance, IStrings strings)

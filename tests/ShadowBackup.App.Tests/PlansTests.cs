@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 
+using ShadowBackup.App.Shell;
 using ShadowBackup.App.Tests.Harness;
 using ShadowBackup.App.ViewModels;
 using ShadowBackup.Contracts;
@@ -445,11 +446,11 @@ public sealed class PlansTests : IDisposable
 
         await app.OnUi(() => app.Plans.Plans.Single().Actions.DeleteCommand.ExecuteAsync(app.Plans.Plans.Single()));
         var (title, text) = app.Confirmations.Asked[^1];
-        var buttons = app.Confirmations.Buttons[^1];
+        var request = app.Confirmations.Requests[^1];
 
         Assert.Equal("The “Docs” plan will be deleted", title);
         Assert.Equal("Its schedule stops and the plan leaves the list. The snapshots it took stay in the repository “laptop” and can be opened from Restore.", text);
-        Assert.Equal(("Delete plan", "Keep plan"), buttons);
+        Assert.Equal(("Delete plan", "Keep plan", ConfirmationChoice.Cancel), (request.Confirm, request.Cancel, request.Default));
         Assert.Equal(["Docs"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
         Assert.Equal(["Docs"], (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Select(p => p.Definition.Name));
         Assert.Null(await app.OnUi(() => app.Plans.PendingDelete));

@@ -50,6 +50,13 @@ internal static partial class ResourceChecks
         return offences;
     }
 
+    /// <summary>
+    /// The keys whose text asks the user a question (ends with "?"): the UI states what will happen and names the action
+    /// on its buttons instead. A "?" inside a sentence (a wildcard) passes.
+    /// </summary>
+    public static IReadOnlyList<string> Questions(IReadOnlyDictionary<string, string> resources) =>
+        [.. resources.Where(entry => entry.Value.TrimEnd().EndsWith('?')).Select(entry => entry.Key)];
+
     private static List<string> Placeholders(string value) =>
         [.. Placeholder().Matches(value).Select(match => "{" + match.Groups[1].Value + "}").Distinct().Order(StringComparer.Ordinal)];
 

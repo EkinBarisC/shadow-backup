@@ -21,6 +21,16 @@ internal static class AppSources
     /// <summary>Every XAML file of the app.</summary>
     public static IEnumerable<string> XamlFiles => SourceFiles(AppDirectory, "*.xaml");
 
+    /// <summary>
+    /// The app's theme dictionaries (light, dark and high contrast): the one XAML file where colours are written out,
+    /// for every other file to take through <c>{ThemeResource}</c>.
+    /// </summary>
+    public static string ThemeFile { get; } = Path.Combine(AppDirectory, "Themes", "Theme.xaml");
+
+    /// <summary>Every XAML file of the app but <see cref="ThemeFile"/>: views, controls and shared styles.</summary>
+    public static IEnumerable<string> ViewXamlFiles =>
+        XamlFiles.Where(file => !string.Equals(Path.GetFullPath(file), Path.GetFullPath(ThemeFile), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Every C# file of the ViewModels project.</summary>
     public static IEnumerable<string> ViewModelFiles => SourceFiles(ViewModelsDirectory, "*.cs");
 

@@ -203,7 +203,7 @@ public sealed class RepositoriesTests : IDisposable
         await app.UntilAsync(() => item.Info.KeyStored, "the list shows the key stored again");
 
         Assert.Equal(
-            "Forget the key of repository \"laptop\"? The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.",
+            "The key of repository \"laptop\" will be forgotten on this PC. The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.",
             explanation);
         Assert.Equal(("Key forgotten: scheduled backups stop until you unlock it", true, false, false), forgotten);
         Assert.False(storedAfterForget);
@@ -418,7 +418,7 @@ public sealed class RepositoriesTests : IDisposable
         Assert.Equal((14u, 0u, 60u, 10u, true), (schedule.Schedule.PruneEveryDays, schedule.Schedule.VerifyEveryDays, schedule.Schedule.DataVerifyEveryDays, schedule.Schedule.DataVerifyPercent, schedule.Schedule.NotOnBattery));
         Assert.Equal("Prune every 14 days, read 10% of the data every 60 days, not on battery", await app.OnUi(() => item.MaintenanceText));
         Assert.Equal(
-            "Remove the repository \"laptop\" from this PC? Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.",
+            "The repository \"laptop\" will be removed from this PC. Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.",
             removeConfirmation);
         Assert.Empty(await ListAsync(service));
         Assert.True(File.Exists(Path.Combine(path, "config")));

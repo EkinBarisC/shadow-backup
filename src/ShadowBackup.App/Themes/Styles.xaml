@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The app's shared styles, so screens do not restyle controls one by one. Colours come from Theme.xaml through
+    {ThemeResource App...Brush}. Later screens add styles here, inside the section for their kind of control.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Page: the content column every screen sits in (padding 28 40 32), and its title (28/600 Display). -->
+    <Style x:Key="AppPageStyle" TargetType="StackPanel">
+        <Setter Property="Padding" Value="40,28,40,32" />
+        <Setter Property="Spacing" Value="18" />
+        <Setter Property="MaxWidth" Value="1040" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style x:Key="AppPageTitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Display" />
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Card: white with a hairline border and 8 px corners on the canvas. The primary card (hero, main card) is
+         roomier; the compact one is for editors, settings and lists. -->
+    <Style x:Key="AppCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AppCardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AppCardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="28,22" />
+    </Style>
+
+    <Style x:Key="AppCompactCardStyle" TargetType="Border" BasedOn="{StaticResource AppCardStyle}">
+        <Setter Property="Padding" Value="22,18" />
+    </Style>
+
+    <!-- A muted card (a paused plan): the canvas colour, same border. -->
+    <Style x:Key="AppMutedCardStyle" TargetType="Border" BasedOn="{StaticResource AppCardStyle}">
+        <Setter Property="Background" Value="{ThemeResource AppCanvasBrush}" />
+    </Style>
+
+    <!-- Divider: a 1 px rule between rows inside a card. -->
+    <Style x:Key="AppDividerStyle" TargetType="Border">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{ThemeResource AppDividerBrush}" />
+    </Style>
+
+    <!-- Section header inside a card: the title (16/600) on the left, a counter (AppSectionCounterTextStyle) on the right. -->
+    <Style x:Key="AppSectionHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="AppSectionCounterTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+    </Style>
+
+    <!-- Body text in a card (descriptions, list values) and captions (labels, meta lines). -->
+    <Style x:Key="AppBodyTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppTextBodyBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="AppCaptionTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Status pill: an 8 px dot and its text (600), 8 apart; the text always says the state, the dot only repeats it.
+         Use AppStatusPillPanelStyle on a horizontal StackPanel holding an Ellipse (one of the dot styles) and a
+         TextBlock (the matching text style). -->
+    <Style x:Key="AppStatusPillPanelStyle" TargetType="StackPanel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="8" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="AppStatusDotStyle" TargetType="Ellipse">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{ThemeResource AppAccentBrush}" />
+    </Style>
+
+    <Style x:Key="AppStatusDotOkStyle" TargetType="Ellipse" BasedOn="{StaticResource AppStatusDotStyle}">
+        <Setter Property="Fill" Value="{ThemeResource AppSuccessBrush}" />
+    </Style>
+
+    <Style x:Key="AppStatusDotWaitingStyle" TargetType="Ellipse" BasedOn="{StaticResource AppStatusDotStyle}">
+        <Setter Property="Fill" Value="{ThemeResource AppWarningBrush}" />
+    </Style>
+
+    <Style x:Key="AppStatusDotErrorStyle" TargetType="Ellipse" BasedOn="{StaticResource AppStatusDotStyle}">
+        <Setter Property="Fill" Value="{ThemeResource AppErrorBrush}" />
+    </Style>
+
+    <Style x:Key="AppStatusTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="AppStatusOkTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppStatusTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppSuccessTextBrush}" />
+    </Style>
+
+    <Style x:Key="AppStatusWaitingTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppStatusTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppWarningTextBrush}" />
+    </Style>
+
+    <!-- Metric: a label (14/400, secondary) over its value (14/600), 4 apart; AppMetricLargeValueTextStyle for result counts. -->
+    <Style x:Key="AppMetricPanelStyle" TargetType="StackPanel">
+        <Setter Property="Spacing" Value="4" />
+    </Style>
+
+    <Style x:Key="AppMetricLabelTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="AppMetricValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="AppMetricLargeValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppMetricValueTextStyle}">
+        <Setter Property="FontSize" Value="20" />
+    </Style>
+
+    <!-- Warning bar: an InfoBar (Warning or Error severity, colours from Theme.xaml), 6 px corners, full width; a stack of
+         bars is 8 apart above the page title. -->
+    <Style x:Key="AppWarningBarStyle" TargetType="InfoBar">
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="IsClosable" Value="True" />
+    </Style>
+
+    <!-- Progress row: an 8 px bar (accent on the track), with its caption (current file or "x / y") below in body text. -->
+    <Style x:Key="AppProgressBarStyle" TargetType="ProgressBar">
+        <Setter Property="MinHeight" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Foreground" Value="{ThemeResource AppAccentBrush}" />
+        <Setter Property="Background" Value="{ThemeResource AppTrackBrush}" />
+    </Style>
+
+    <Style x:Key="AppProgressRowStyle" TargetType="StackPanel">
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+
+    <Style x:Key="AppProgressCaptionTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodyTextStyle}" />
+
+    <!-- Dialog: a ContentDialog with 8 px corners; the body on the card colour, the button band on the dialog footer
+         colour (Theme.xaml). The default button is the safe one on destructive dialogs. -->
+    <Style x:Key="AppDialogStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
+
+    <Style x:Key="AppDialogBodyTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodyTextStyle}">
+        <Setter Property="LineHeight" Value="21" />
+    </Style>
+</ResourceDictionary>

@@ -85,7 +85,7 @@ public sealed class UpdateNowTests : IDisposable
         await backup;
 
         var (title, text) = Assert.Single(app.Confirmations.Asked);
-        Assert.Equal("Update while a run is in progress?", title);
+        Assert.Equal("Updating now stops the runs in progress", title);
         Assert.Equal(
             "1 run is in progress. Updating stops the service, so it ends as Interrupted; the next backup reuses what it already stored. You can wait until it ends and update then.",
             text);

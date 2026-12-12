@@ -43,6 +43,9 @@
   <data name="AppTitle" xml:space="preserve">
     <value>Shadow Backup</value>
   </data>
+  <data name="AppTitleBar.Text" xml:space="preserve">
+    <value>Shadow Backup</value>
+  </data>
 
   <!-- Navigation -->
   <data name="Navigation_Home" xml:space="preserve">
@@ -188,7 +191,7 @@
     <value>Not scheduled</value>
   </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
-    <value>Delete the plan "{0}"? Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
+    <value>The plan "{0}" will be deleted. Its snapshots stay in the repository "{1}", and you can still restore from them. Its run history is kept too.</value>
   </data>
   <data name="Retention_Keeps" xml:space="preserve">
     <value>Keeps {0}.</value>
@@ -299,7 +302,7 @@
     <value>Recent runs of the plan</value>
   </data>
   <data name="Plans_DeleteTitle" xml:space="preserve">
-    <value>Delete this plan?</value>
+    <value>This plan will be deleted</value>
   </data>
   <data name="Plans_DeleteConfirm" xml:space="preserve">
     <value>Delete plan</value>
@@ -1277,16 +1280,16 @@
     <value>Cancel</value>
   </data>
   <data name="Repositories_ForgetKeyTitle" xml:space="preserve">
-    <value>Forget the key?</value>
+    <value>The repository key will be deleted from this PC</value>
   </data>
   <data name="Repositories_ForgetKeyConfirm" xml:space="preserve">
     <value>Forget key</value>
   </data>
   <data name="Repositories_RemoveTitle" xml:space="preserve">
-    <value>Remove the repository?</value>
+    <value>The repository will be removed from the app</value>
   </data>
   <data name="Repositories_RemoveConfirm" xml:space="preserve">
-    <value>Remove</value>
+    <value>Remove repository</value>
   </data>
   <data name="Repositories_Cancel" xml:space="preserve">
     <value>Cancel</value>
@@ -1364,10 +1367,10 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>Changing a repository's password, removing a repository and editing maintenance schedules need an administrator. Restart the app as administrator to do them.</value>
   </data>
   <data name="Repositories_ForgetKeyConfirmation" xml:space="preserve">
-    <value>Forget the key of repository "{0}"? The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.</value>
+    <value>The key of repository "{0}" will be forgotten on this PC. The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.</value>
   </data>
   <data name="Repositories_RemoveConfirmation" xml:space="preserve">
-    <value>Remove the repository "{0}" from this PC? Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.</value>
+    <value>The repository "{0}" will be removed from this PC. Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.</value>
   </data>
   <data name="Verify_Running" xml:space="preserve">
     <value>Verifying…</value>
@@ -1429,7 +1432,7 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>Could not save the diagnostics bundle to {0}: {1}</value>
   </data>
   <data name="Setup_Step_Destination" xml:space="preserve">
-    <value>Where should your backups go?</value>
+    <value>Where backups go</value>
   </data>
   <data name="Setup_Step_Password" xml:space="preserve">
     <value>Choose a password</value>
@@ -1438,10 +1441,10 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>Keep your recovery key</value>
   </data>
   <data name="Setup_Step_Sources" xml:space="preserve">
-    <value>What should be backed up?</value>
+    <value>Folders to back up</value>
   </data>
   <data name="Setup_Step_Schedule" xml:space="preserve">
-    <value>When should backups run?</value>
+    <value>How often to back up</value>
   </data>
   <data name="Setup_Step_FirstBackup" xml:space="preserve">
     <value>Your first backup</value>
@@ -2021,7 +2024,7 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>View third-party notices</value>
   </data>
   <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
-    <value>Update while a run is in progress?</value>
+    <value>Updating now stops the runs in progress</value>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
     <value>1 run is in progress. Updating stops the service, so it ends as Interrupted; the next backup reuses what it already stored. You can wait until it ends and update then.</value>

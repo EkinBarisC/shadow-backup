@@ -1404,8 +1404,23 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="CreateDiagnosticsBundleButton.Content" xml:space="preserve">
     <value>Create diagnostics bundle</value>
   </data>
-  <data name="SaveDiagnosticsBundleButton.Content" xml:space="preserve">
-    <value>Save bundle</value>
+  <data name="SettingsThisPcHeader.Text" xml:space="preserve">
+    <value>On this PC</value>
+  </data>
+  <data name="SettingsSupportHeader.Text" xml:space="preserve">
+    <value>Support</value>
+  </data>
+  <data name="DiagnosticsDialog.Title" xml:space="preserve">
+    <value>Diagnostics bundle</value>
+  </data>
+  <data name="DiagnosticsDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Save as zip</value>
+  </data>
+  <data name="DiagnosticsDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="DiagnosticsDialogBody.Text" xml:space="preserve">
+    <value>Only ticked files go into the bundle. None of them contain backed-up file contents, passwords or keys.</value>
   </data>
   <data name="DiagnosticsFilesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Files in the diagnostics bundle</value>
@@ -1421,6 +1436,12 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Diagnostics_CreateFailed" xml:space="preserve">
     <value>Could not create the diagnostics bundle: {0}</value>
+  </data>
+  <data name="Diagnostics_Total_One" xml:space="preserve">
+    <value>{0} file · about {1}</value>
+  </data>
+  <data name="Diagnostics_Total" xml:space="preserve">
+    <value>{0} files · about {1}</value>
   </data>
   <data name="Diagnostics_Saved" xml:space="preserve">
     <value>Saved the diagnostics bundle to {0}</value>

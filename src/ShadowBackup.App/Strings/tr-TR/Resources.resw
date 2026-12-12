@@ -406,6 +406,12 @@
   <data name="RestoreTitle.Text" xml:space="preserve">
     <value>Geri yükle</value>
   </data>
+  <data name="RestoreBrowseMode.Text" xml:space="preserve">
+    <value>Anlık görüntüye gözat</value>
+  </data>
+  <data name="RestoreBrowseMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Anlık görüntüye gözat</value>
+  </data>
 
   <!-- Restore (view) -->
   <data name="RestoreRepositoryBox.Header" xml:space="preserve">
@@ -425,6 +431,15 @@
   </data>
   <data name="RestoreTreeItems.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Anlık görüntüdeki dosyalar ve klasörler</value>
+  </data>
+  <data name="RestoreNameHeading.Text" xml:space="preserve">
+    <value>Ad</value>
+  </data>
+  <data name="RestoreModifiedHeading.Text" xml:space="preserve">
+    <value>Değiştirilme</value>
+  </data>
+  <data name="RestoreSizeHeading.Text" xml:space="preserve">
+    <value>Boyut</value>
   </data>
   <data name="RestoreExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Genişlet veya daralt</value>
@@ -481,6 +496,15 @@
   </data>
   <data name="Restore_LoadMore" xml:space="preserve">
     <value>Daha fazla yükle</value>
+  </data>
+  <data name="Restore_Selected_None" xml:space="preserve">
+    <value>Seçili öğe yok</value>
+  </data>
+  <data name="Restore_Selected_One" xml:space="preserve">
+    <value>1 öğe seçili</value>
+  </data>
+  <data name="Restore_Selected_Many" xml:space="preserve">
+    <value>{0:N0} öğe seçili</value>
   </data>
   <data name="Restore_Conflict_KeepBoth" xml:space="preserve">
     <value>İkisini de sakla</value>
@@ -570,7 +594,10 @@
   </data>
 
   <!-- Restore search (view) -->
-  <data name="RestoreSearchOpenButton.Content" xml:space="preserve">
+  <data name="RestoreSearchMode.Text" xml:space="preserve">
+    <value>Anlık görüntülerde ara</value>
+  </data>
+  <data name="RestoreSearchMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Anlık görüntülerde ara</value>
   </data>
   <data name="RestoreSearchQueryBox.Header" xml:space="preserve">

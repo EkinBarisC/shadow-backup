@@ -45,283 +45,472 @@
             IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
             Message="{x:Bind ViewModel.Error, Mode=OneWay}" />
 
-        <!-- Browse: where and when on the left, what and how on the right. -->
-        <Grid x:Name="BrowseView" Grid.Row="2" ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="250" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <!-- Picking what to restore: hidden while a restore runs and while its result is shown. -->
+        <Grid Grid.Row="2" Visibility="{x:Bind ViewModel.IsBrowsing, Mode=OneWay}">
+            <!-- Browse: where and when on the left, what and how on the right. -->
+            <Grid x:Name="BrowseView" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="250" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Snapshot list card: repository, plan, and the timeline grouped by day. -->
-            <Border Style="{StaticResource AppCardStyle}" Padding="0,12">
-                <Grid RowSpacing="8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Padding="16,0,16,8" Spacing="8">
-                        <ComboBox
-                            x:Name="RepositoryBox"
-                            x:Uid="RestoreRepositoryBox"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{x:Bind ViewModel.Repositories}"
-                            SelectionChanged="OnRepositoryChanged" />
-                        <ComboBox
-                            x:Name="PlanBox"
-                            x:Uid="RestorePlanBox"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{x:Bind ViewModel.Plans}"
-                            SelectionChanged="OnPlanChanged" />
-                        <Button x:Uid="RestoreRefreshButton" HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.RefreshCommand}" />
-                    </StackPanel>
-                    <ListView
-                        x:Name="TimelineList"
-                        x:Uid="RestoreTimelineList"
-                        Grid.Row="1"
-                        ItemsSource="{x:Bind TimelineSource.View, Mode=OneWay}"
-                        SelectionMode="Single"
-                        SelectionChanged="OnSnapshotChanged">
-                        <ListView.GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.HeaderTemplate>
-                                    <DataTemplate x:DataType="vm:TimelineDay">
-                                        <TextBlock
-                                            FontSize="12"
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource AppTextSecondaryBrush}"
-                                            Text="{x:Bind Title}" />
-                                    </DataTemplate>
-                                </GroupStyle.HeaderTemplate>
-                            </GroupStyle>
-                        </ListView.GroupStyle>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:TimelineSnapshot">
-                                <Grid Padding="0,6" ColumnSpacing="8" AutomationProperties.Name="{x:Bind Description}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind TimeText}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        HorizontalAlignment="Right"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource AppTextSecondaryBrush}"
-                                        Text="{x:Bind SizeText}"
-                                        TextTrimming="CharacterEllipsis"
-                                        ToolTipService.ToolTip="{x:Bind Description}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </Grid>
-            </Border>
-
-            <!-- Files card: the snapshot as a flattened tree, with the restore options in the footer band. -->
-            <Border Grid.Column="1" Style="{StaticResource AppCardStyle}" Padding="0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <Border Padding="20,14" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,0,0,1">
-                        <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
-                            <!-- File history of the focused file, in a flyout (FileHistoryPanel). -->
-                            <Button x:Uid="RestoreHistoryButton" Command="{x:Bind ViewModel.ShowHistoryCommand}">
-                                <Button.Flyout>
-                                    <Flyout Placement="Bottom">
-                                        <Flyout.FlyoutPresenterStyle>
-                                            <Style TargetType="FlyoutPresenter">
-                                                <Setter Property="MaxWidth" Value="760" />
-                                            </Style>
-                                        </Flyout.FlyoutPresenterStyle>
-                                        <local:FileHistoryPanel />
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                            <ProgressRing
-                                x:Uid="RestoreTreeLoadingRing"
-                                Width="16"
-                                Height="16"
-                                VerticalAlignment="Center"
-                                IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
-                            <TextBlock
-                                x:Uid="RestoreIndexBuilding"
-                                VerticalAlignment="Center"
-                                Style="{StaticResource AppCaptionTextStyle}"
-                                Visibility="{x:Bind ViewModel.Tree.IndexBuilding, Mode=OneWay}" />
-                            <TextBlock
-                                local:Live.Region="Assertive"
-                                VerticalAlignment="Center"
-                                Foreground="{ThemeResource AppErrorBrush}"
-                                TextWrapping="Wrap"
-                                Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />
-                        </local:WrapPanel>
-                    </Border>
-
-                    <!-- Column headings, lined up with the row template's last three columns. -->
-                    <Grid Grid.Row="1" Padding="20,8" ColumnSpacing="10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" MinWidth="150" />
-                            <ColumnDefinition Width="Auto" MinWidth="90" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Uid="RestoreNameHeading" Margin="100,0,0,0" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                        <TextBlock x:Uid="RestoreModifiedHeading" Grid.Column="1" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                        <TextBlock
-                            x:Uid="RestoreSizeHeading"
-                            Grid.Column="2"
-                            HorizontalAlignment="Right"
-                            FontSize="12"
-                            Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                    </Grid>
-
-                    <ItemsView
-                        x:Name="TreeItems"
-                        x:Uid="RestoreTreeItems"
-                        Grid.Row="2"
-                        Padding="8,0"
-                        ItemsSource="{x:Bind ViewModel.Tree.Rows}"
-                        SelectionMode="Single"
-                        SelectionChanged="OnTreeSelectionChanged"
-                        PreviewKeyDown="OnTreeKeyDown">
-                        <ItemsView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:TreeRow">
-                                <ItemContainer AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}" AutomationProperties.Level="{x:Bind local:RestorePage.Level(Depth)}">
-                                    <Grid MinHeight="36" Padding="12,0" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,0,0,1">
-                                        <Grid Padding="{x:Bind local:RestorePage.Indent(Depth)}" ColumnSpacing="10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="28" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" MinWidth="150" />
-                                                <ColumnDefinition Width="Auto" MinWidth="90" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button
-                                                x:Uid="RestoreExpandButton"
-                                                Padding="4"
-                                                Background="Transparent"
-                                                BorderThickness="0"
-                                                IsTabStop="False"
-                                                Tag="{x:Bind}"
-                                                Visibility="{x:Bind IsFolder}"
-                                                Click="OnExpandClick">
-                                                <FontIcon FontSize="12" Glyph="{x:Bind local:RestorePage.Chevron(IsExpanded), Mode=OneWay}" />
-                                            </Button>
-                                            <CheckBox
-                                                Grid.Column="1"
-                                                MinWidth="0"
-                                                IsTabStop="False"
-                                                AutomationProperties.Name="{x:Bind Name}"
-                                                IsChecked="{x:Bind IsChecked, Mode=OneWay}"
-                                                Tag="{x:Bind}"
-                                                Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}"
-                                                Click="OnCheckClick" />
-                                            <FontIcon
-                                                Grid.Column="2"
-                                                FontSize="16"
+                <!-- Snapshot list card: repository, plan, and the timeline grouped by day. -->
+                <Border Style="{StaticResource AppCardStyle}" Padding="0,12">
+                    <Grid RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Padding="16,0,16,8" Spacing="8">
+                            <ComboBox
+                                x:Name="RepositoryBox"
+                                x:Uid="RestoreRepositoryBox"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{x:Bind ViewModel.Repositories}"
+                                SelectionChanged="OnRepositoryChanged" />
+                            <ComboBox
+                                x:Name="PlanBox"
+                                x:Uid="RestorePlanBox"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{x:Bind ViewModel.Plans}"
+                                SelectionChanged="OnPlanChanged" />
+                            <Button x:Uid="RestoreRefreshButton" HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.RefreshCommand}" />
+                        </StackPanel>
+                        <ListView
+                            x:Name="TimelineList"
+                            x:Uid="RestoreTimelineList"
+                            Grid.Row="1"
+                            ItemsSource="{x:Bind TimelineSource.View, Mode=OneWay}"
+                            SelectionMode="Single"
+                            SelectionChanged="OnSnapshotChanged">
+                            <ListView.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate x:DataType="vm:TimelineDay">
+                                            <TextBlock
+                                                FontSize="12"
+                                                FontWeight="SemiBold"
                                                 Foreground="{ThemeResource AppTextSecondaryBrush}"
-                                                Glyph="{x:Bind local:RestorePage.EntryGlyph(IsFolder)}"
-                                                Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
-                                            <TextBlock
-                                                Grid.Column="3"
-                                                VerticalAlignment="Center"
-                                                Foreground="{ThemeResource AppTextPrimaryBrush}"
-                                                Text="{x:Bind Name}"
-                                                TextTrimming="CharacterEllipsis"
-                                                ToolTipService.ToolTip="{x:Bind Name}"
-                                                Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
-                                            <Button Grid.Column="3" Content="{x:Bind Name}" Tag="{x:Bind}" Visibility="{x:Bind IsMore}" Click="OnLoadMoreClick" />
-                                            <Border
-                                                Grid.Column="4"
-                                                Padding="6,1"
-                                                VerticalAlignment="Center"
-                                                Background="{ThemeResource AppSelectedBrush}"
-                                                CornerRadius="4"
-                                                Visibility="{x:Bind IsChanged}">
-                                                <TextBlock
-                                                    x:Uid="RestoreChangedMarker"
-                                                    FontSize="12"
-                                                    FontWeight="SemiBold"
-                                                    Foreground="{ThemeResource AppTextBodyBrush}" />
-                                            </Border>
-                                            <TextBlock
-                                                Grid.Column="5"
-                                                VerticalAlignment="Center"
-                                                Foreground="{ThemeResource AppTextBodyBrush}"
-                                                Text="{x:Bind ModifiedText}" />
-                                            <TextBlock
-                                                Grid.Column="6"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Foreground="{ThemeResource AppTextBodyBrush}"
-                                                Text="{x:Bind SizeText}" />
-                                        </Grid>
+                                                Text="{x:Bind Title}" />
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListView.GroupStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TimelineSnapshot">
+                                    <Grid Padding="0,6" ColumnSpacing="8" AutomationProperties.Name="{x:Bind Description}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind TimeText}" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            HorizontalAlignment="Right"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                            Text="{x:Bind SizeText}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTipService.ToolTip="{x:Bind Description}" />
                                     </Grid>
-                                </ItemContainer>
-                            </DataTemplate>
-                        </ItemsView.ItemTemplate>
-                    </ItemsView>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Grid>
+                </Border>
 
-                    <!-- Footer band: what is selected, where to, conflicts, permissions; progress and the summary. -->
-                    <Border
-                        Grid.Row="3"
-                        Padding="20,14"
-                        Background="{ThemeResource AppCanvasBrush}"
-                        BorderBrush="{ThemeResource AppDividerBrush}"
-                        BorderThickness="0,1,0,0"
-                        CornerRadius="0,0,8,8">
-                        <StackPanel Spacing="10">
+                <!-- Files card: the snapshot as a flattened tree, with the restore options in the footer band. -->
+                <Border Grid.Column="1" Style="{StaticResource AppCardStyle}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Border Padding="20,14" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                            <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                                <!-- File history of the focused file, in a flyout (FileHistoryPanel). -->
+                                <Button x:Uid="RestoreHistoryButton" Command="{x:Bind ViewModel.ShowHistoryCommand}">
+                                    <Button.Flyout>
+                                        <Flyout Placement="Bottom">
+                                            <Flyout.FlyoutPresenterStyle>
+                                                <Style TargetType="FlyoutPresenter">
+                                                    <Setter Property="MaxWidth" Value="760" />
+                                                </Style>
+                                            </Flyout.FlyoutPresenterStyle>
+                                            <local:FileHistoryPanel />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                                <ProgressRing
+                                    x:Uid="RestoreTreeLoadingRing"
+                                    Width="16"
+                                    Height="16"
+                                    VerticalAlignment="Center"
+                                    IsActive="{x:Bind ViewModel.Tree.IsLoading, Mode=OneWay}" />
+                                <TextBlock
+                                    x:Uid="RestoreIndexBuilding"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AppCaptionTextStyle}"
+                                    Visibility="{x:Bind ViewModel.Tree.IndexBuilding, Mode=OneWay}" />
+                                <TextBlock
+                                    local:Live.Region="Assertive"
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource AppErrorBrush}"
+                                    TextWrapping="Wrap"
+                                    Text="{x:Bind ViewModel.Tree.Error, Mode=OneWay}" />
+                            </local:WrapPanel>
+                        </Border>
+
+                        <!-- Column headings, lined up with the row template's last three columns. -->
+                        <Grid Grid.Row="1" Padding="20,8" ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" MinWidth="150" />
+                                <ColumnDefinition Width="Auto" MinWidth="90" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Uid="RestoreNameHeading" Margin="100,0,0,0" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                            <TextBlock x:Uid="RestoreModifiedHeading" Grid.Column="1" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                             <TextBlock
-                                local:Live.Region="Polite"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource AppTextPrimaryBrush}"
-                                Text="{x:Bind ViewModel.Tree.SelectionText, Mode=OneWay}" />
-                            <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
-                                <ToggleSwitch x:Uid="RestoreOriginalSwitch" IsOn="{x:Bind ViewModel.RestoreToOriginalLocation, Mode=TwoWay}" />
-                                <TextBox
-                                    x:Uid="RestoreTargetBox"
-                                    MinWidth="280"
-                                    IsEnabled="{x:Bind local:RestorePage.Not(ViewModel.RestoreToOriginalLocation), Mode=OneWay}"
-                                    Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <Button x:Uid="RestoreBrowseButton" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.PickTargetFolderCommand}" />
-                            </local:WrapPanel>
-                            <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
-                                <ComboBox x:Name="ConflictBox" x:Uid="RestoreConflictBox" ItemsSource="{x:Bind ViewModel.ConflictChoices}" SelectionChanged="OnConflictChanged" />
-                                <ToggleSwitch
-                                    x:Uid="RestorePermissionsSwitch"
-                                    Visibility="{x:Bind ViewModel.CanRestoreSecurityDescriptors, Mode=OneWay}"
-                                    IsOn="{x:Bind ViewModel.RestoreSecurityDescriptors, Mode=TwoWay}" />
-                            </local:WrapPanel>
-                            <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                                x:Uid="RestoreSizeHeading"
+                                Grid.Column="2"
+                                HorizontalAlignment="Right"
+                                FontSize="12"
+                                Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                        </Grid>
+
+                        <ItemsView
+                            x:Name="TreeItems"
+                            x:Uid="RestoreTreeItems"
+                            Grid.Row="2"
+                            Padding="8,0"
+                            ItemsSource="{x:Bind ViewModel.Tree.Rows}"
+                            SelectionMode="Single"
+                            SelectionChanged="OnTreeSelectionChanged"
+                            PreviewKeyDown="OnTreeKeyDown">
+                            <ItemsView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TreeRow">
+                                    <ItemContainer AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}" AutomationProperties.Level="{x:Bind local:RestorePage.Level(Depth)}">
+                                        <Grid MinHeight="36" Padding="12,0" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                                            <Grid Padding="{x:Bind local:RestorePage.Indent(Depth)}" ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="28" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" MinWidth="150" />
+                                                    <ColumnDefinition Width="Auto" MinWidth="90" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button
+                                                    x:Uid="RestoreExpandButton"
+                                                    Padding="4"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    IsTabStop="False"
+                                                    Tag="{x:Bind}"
+                                                    Visibility="{x:Bind IsFolder}"
+                                                    Click="OnExpandClick">
+                                                    <FontIcon FontSize="12" Glyph="{x:Bind local:RestorePage.Chevron(IsExpanded), Mode=OneWay}" />
+                                                </Button>
+                                                <CheckBox
+                                                    Grid.Column="1"
+                                                    MinWidth="0"
+                                                    IsTabStop="False"
+                                                    AutomationProperties.Name="{x:Bind Name}"
+                                                    IsChecked="{x:Bind IsChecked, Mode=OneWay}"
+                                                    Tag="{x:Bind}"
+                                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}"
+                                                    Click="OnCheckClick" />
+                                                <FontIcon
+                                                    Grid.Column="2"
+                                                    FontSize="16"
+                                                    Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                                    Glyph="{x:Bind local:RestorePage.EntryGlyph(IsFolder)}"
+                                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
+                                                <TextBlock
+                                                    Grid.Column="3"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                                    Text="{x:Bind Name}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTipService.ToolTip="{x:Bind Name}"
+                                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
+                                                <Button Grid.Column="3" Content="{x:Bind Name}" Tag="{x:Bind}" Visibility="{x:Bind IsMore}" Click="OnLoadMoreClick" />
+                                                <Border
+                                                    Grid.Column="4"
+                                                    Padding="6,1"
+                                                    VerticalAlignment="Center"
+                                                    Background="{ThemeResource AppSelectedBrush}"
+                                                    CornerRadius="4"
+                                                    Visibility="{x:Bind IsChanged}">
+                                                    <TextBlock
+                                                        x:Uid="RestoreChangedMarker"
+                                                        FontSize="12"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource AppTextBodyBrush}" />
+                                                </Border>
+                                                <TextBlock
+                                                    Grid.Column="5"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource AppTextBodyBrush}"
+                                                    Text="{x:Bind ModifiedText}" />
+                                                <TextBlock
+                                                    Grid.Column="6"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource AppTextBodyBrush}"
+                                                    Text="{x:Bind SizeText}" />
+                                            </Grid>
+                                        </Grid>
+                                    </ItemContainer>
+                                </DataTemplate>
+                            </ItemsView.ItemTemplate>
+                        </ItemsView>
+
+                        <!-- Footer band: what is selected, where to, conflicts, permissions; progress and the summary. -->
+                        <Border
+                            Grid.Row="3"
+                            Padding="20,14"
+                            Background="{ThemeResource AppCanvasBrush}"
+                            BorderBrush="{ThemeResource AppDividerBrush}"
+                            BorderThickness="0,1,0,0"
+                            CornerRadius="0,0,8,8">
+                            <StackPanel Spacing="10">
+                                <TextBlock
+                                    local:Live.Region="Polite"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                    Text="{x:Bind ViewModel.Tree.SelectionText, Mode=OneWay}" />
+                                <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                                    <ToggleSwitch x:Uid="RestoreOriginalSwitch" IsOn="{x:Bind ViewModel.RestoreToOriginalLocation, Mode=TwoWay}" />
+                                    <TextBox
+                                        x:Uid="RestoreTargetBox"
+                                        MinWidth="280"
+                                        IsEnabled="{x:Bind local:RestorePage.Not(ViewModel.RestoreToOriginalLocation), Mode=OneWay}"
+                                        Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button x:Uid="RestoreBrowseButton" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.PickTargetFolderCommand}" />
+                                </local:WrapPanel>
+                                <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                                    <ComboBox x:Name="ConflictBox" x:Uid="RestoreConflictBox" ItemsSource="{x:Bind ViewModel.ConflictChoices}" SelectionChanged="OnConflictChanged" />
+                                    <ToggleSwitch
+                                        x:Uid="RestorePermissionsSwitch"
+                                        Visibility="{x:Bind ViewModel.CanRestoreSecurityDescriptors, Mode=OneWay}"
+                                        IsOn="{x:Bind ViewModel.RestoreSecurityDescriptors, Mode=TwoWay}" />
+                                </local:WrapPanel>
                                 <Button x:Uid="RestoreButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.RestoreCommand}" />
-                                <Button x:Uid="RestoreCancelButton" Command="{x:Bind ViewModel.CancelRestoreCommand}" />
-                                <Button x:Uid="RestoreOpenFolderButton" Command="{x:Bind ViewModel.OpenRestoredFolderCommand}" />
-                            </local:WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Search across snapshots; opening a result shows it in Browse. -->
+            <local:RestoreSearchPanel
+                x:Name="SearchView"
+                Visibility="Collapsed"
+                ResultOpened="OnSearchResultOpened" />
+        </Grid>
+
+        <!-- A restore in progress, then its result: the items, the skipped files with Try again. -->
+        <ScrollViewer Grid.Row="2" Visibility="{x:Bind local:RestorePage.HiddenIf(ViewModel.IsBrowsing), Mode=OneWay}">
+            <StackPanel MaxWidth="900" HorizontalAlignment="Left" Spacing="18">
+
+                <!-- In progress: percent, bytes and files, the file being written, and what keep both and Stop do. -->
+                <Border x:Uid="RestoreProgressCard" Style="{StaticResource AppCardStyle}" Padding="28,24" Visibility="{x:Bind ViewModel.IsRestoring, Mode=OneWay}">
+                    <StackPanel Spacing="20">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.RestoringTitle, Mode=OneWay}" />
+                                <TextBlock
+                                    local:Live.Region="Polite"
+                                    Style="{StaticResource AppMetricLargeValueTextStyle}"
+                                    FontSize="40"
+                                    Text="{x:Bind local:RestorePage.Percent(ViewModel.Progress), Mode=OneWay}" />
+                            </StackPanel>
+                            <Button x:Uid="RestoreStopButton" Grid.Column="1" VerticalAlignment="Top" Command="{x:Bind ViewModel.CancelRestoreCommand}" />
+                        </Grid>
+                        <StackPanel Style="{StaticResource AppProgressRowStyle}">
                             <ProgressBar
                                 x:Uid="RestoreProgressBar"
                                 Style="{StaticResource AppProgressBarStyle}"
                                 Maximum="1"
-                                Value="{x:Bind ViewModel.Progress, Mode=OneWay}"
-                                Visibility="{x:Bind ViewModel.IsRestoring, Mode=OneWay}" />
-                            <TextBlock local:Live.Region="Polite" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
-                            <TextBlock local:Live.Region="Polite" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                                Value="{x:Bind ViewModel.Progress, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource AppProgressCaptionTextStyle}" Text="{x:Bind ViewModel.ProgressDetail, Mode=OneWay}" />
                         </StackPanel>
-                    </Border>
-                </Grid>
-            </Border>
-        </Grid>
+                        <StackPanel Padding="0,16,0,0" Spacing="4" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
+                            <TextBlock x:Uid="RestoreWritingLabel" Style="{StaticResource AppCaptionTextStyle}" />
+                            <TextBlock
+                                FontFamily="Consolas"
+                                FontSize="13"
+                                Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                Text="{x:Bind ViewModel.CurrentFile, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.CurrentFile, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                x:Uid="RestoreKeepBothNote"
+                                Style="{StaticResource AppBodyTextStyle}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ViewModel.IsKeepingBoth, Mode=OneWay}" />
+                            <TextBlock x:Uid="RestoreStopNote" Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
 
-        <!-- Search across snapshots; opening a result shows it in Browse. -->
-        <local:RestoreSearchPanel
-            x:Name="SearchView"
-            Grid.Row="2"
-            Visibility="Collapsed"
-            ResultOpened="OnSearchResultOpened" />
+                <!-- Finished: the headline, the counts, and where the files went. -->
+                <Border x:Uid="RestoreResultCard" Style="{StaticResource AppCardStyle}" Padding="28,24" Visibility="{x:Bind ViewModel.HasResult, Mode=OneWay}">
+                    <StackPanel Spacing="20">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" VerticalAlignment="Top" Background="{ThemeResource AppSuccessTintBrush}" CornerRadius="8">
+                                <FontIcon FontSize="22" AutomationProperties.Name="{x:Bind ViewModel.ResultHeadline, Mode=OneWay}" Foreground="{ThemeResource AppSuccessBrush}" Glyph="&#xE73E;" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock
+                                    local:Live.Region="Polite"
+                                    Style="{StaticResource AppMetricLargeValueTextStyle}"
+                                    FontSize="24"
+                                    TextWrapping="Wrap"
+                                    Text="{x:Bind ViewModel.ResultHeadline, Mode=OneWay}" />
+                                <TextBlock local:Live.Region="Polite" Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Padding="0,16,0,0" ColumnSpacing="24" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                <TextBlock x:Uid="RestoreRestoredLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock Style="{StaticResource AppMetricValueTextStyle}" FontSize="20" Text="{x:Bind ViewModel.RestoredCount, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Style="{StaticResource AppMetricPanelStyle}">
+                                <TextBlock x:Uid="RestoreSkippedLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock
+                                    Style="{StaticResource AppMetricValueTextStyle}"
+                                    FontSize="20"
+                                    Foreground="{ThemeResource AppWarningTextBrush}"
+                                    Text="{x:Bind ViewModel.SkippedCount, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.HasSkipped, Mode=OneWay}" />
+                                <TextBlock
+                                    Style="{StaticResource AppMetricValueTextStyle}"
+                                    FontSize="20"
+                                    Text="{x:Bind ViewModel.SkippedCount, Mode=OneWay}"
+                                    Visibility="{x:Bind local:RestorePage.HiddenIf(ViewModel.HasSkipped), Mode=OneWay}" />
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Uid="RestoreOpenFolderButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.OpenRestoredFolderCommand}" />
+                            <Button x:Uid="RestoreOtherFilesButton" Command="{x:Bind ViewModel.CloseResultCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Skipped: each file, why, and Try again. -->
+                <Border Style="{StaticResource AppCardStyle}" Padding="0" Visibility="{x:Bind ViewModel.HasSkipped, Mode=OneWay}">
+                    <StackPanel>
+                        <TextBlock x:Uid="RestoreSkippedHeading" Margin="24,14,24,10" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.SkippedFiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SkippedFile">
+                                    <Grid Padding="24,12" ColumnSpacing="14" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="20" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <FontIcon VerticalAlignment="Top" FontSize="16" Foreground="{ThemeResource AppWarningBrush}" Glyph="&#xE814;" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock
+                                                FontFamily="Consolas"
+                                                FontSize="13"
+                                                Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                                Text="{x:Bind FullPath}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind FullPath}" />
+                                            <TextBlock Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" Text="{x:Bind Reason}" />
+                                        </StackPanel>
+                                        <Button
+                                            x:Uid="RestoreTryAgainButton"
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.HelpText="{x:Bind FullPath}"
+                                            Command="{x:Bind TryAgainCommand}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Items: each one's state while the restore runs; Show in folder once it is done. -->
+                <Border Style="{StaticResource AppCardStyle}" Padding="0">
+                    <StackPanel>
+                        <Grid Padding="24,14,24,10" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Uid="RestoreItemsHeading" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                            <TextBlock Grid.Column="1" local:Live.Region="Polite" Style="{StaticResource AppSectionCounterTextStyle}" Text="{x:Bind ViewModel.ItemsSummary, Mode=OneWay}" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Items}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RestoreItem">
+                                    <Grid Padding="24,11" ColumnSpacing="14" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="20" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" MinWidth="140" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <FontIcon FontSize="14" Foreground="{ThemeResource AppSuccessBrush}" Glyph="&#xE73E;" Visibility="{x:Bind IsDone, Mode=OneWay}" />
+                                        <ProgressRing
+                                            Width="16"
+                                            Height="16"
+                                            AutomationProperties.Name="{x:Bind StateText, Mode=OneWay}"
+                                            IsActive="{x:Bind IsRunning, Mode=OneWay}"
+                                            Visibility="{x:Bind IsRunning, Mode=OneWay}" />
+                                        <Ellipse
+                                            Width="14"
+                                            Height="14"
+                                            Stroke="{ThemeResource AppPendingBrush}"
+                                            StrokeDashArray="2,2"
+                                            StrokeThickness="1.5"
+                                            Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                            Text="{x:Bind Path}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTipService.ToolTip="{x:Bind FullPath}" />
+                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind StateText, Mode=OneWay}" />
+                                        <HyperlinkButton
+                                            x:Uid="RestoreShowInFolderButton"
+                                            Grid.Column="3"
+                                            Padding="0"
+                                            AutomationProperties.HelpText="{x:Bind FullPath}"
+                                            Command="{x:Bind ShowInFolderCommand}"
+                                            Visibility="{x:Bind IsDone, Mode=OneWay}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Page>

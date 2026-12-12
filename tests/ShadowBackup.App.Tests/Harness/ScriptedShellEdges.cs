@@ -6,6 +6,7 @@ namespace ShadowBackup.App.Tests.Harness;
 internal sealed class RecordingLauncher : ILauncher
 {
     private readonly List<string> _opened = [];
+    private readonly List<string> _shown = [];
 
     /// <summary>Every path opened so far, oldest first.</summary>
     public IReadOnlyList<string> Opened
@@ -19,11 +20,31 @@ internal sealed class RecordingLauncher : ILauncher
         }
     }
 
+    /// <summary>Every path shown in File Explorer so far, oldest first.</summary>
+    public IReadOnlyList<string> Shown
+    {
+        get
+        {
+            lock (_opened)
+            {
+                return [.. _shown];
+            }
+        }
+    }
+
     public void OpenWithDefaultApp(string path)
     {
         lock (_opened)
         {
             _opened.Add(path);
+        }
+    }
+
+    public void ShowInFolder(string path)
+    {
+        lock (_opened)
+        {
+            _shown.Add(path);
         }
     }
 }

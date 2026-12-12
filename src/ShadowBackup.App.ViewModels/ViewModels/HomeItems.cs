@@ -7,6 +7,14 @@ using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.ViewModels;
 
+/// <summary>A plan's row on Home: done (it has a backup), running, or waiting (for its first backup or its conditions).</summary>
+public enum HomePlanState
+{
+    Done,
+    Running,
+    Waiting,
+}
+
 /// <summary>A plan on Home: its last successful backup, its next run, what it waits for, and "Back up now".</summary>
 public sealed partial class HomePlanItem : ObservableObject
 {
@@ -47,6 +55,18 @@ public sealed partial class HomePlanItem : ObservableObject
     [ObservableProperty]
     public partial bool IsRunning { get; private set; }
 
+    /// <summary>Its row's state.</summary>
+    [ObservableProperty]
+    public partial HomePlanState State { get; private set; } = HomePlanState.Waiting;
+
+    /// <summary><see cref="State"/> in words (the row never says it by colour alone).</summary>
+    [ObservableProperty]
+    public partial string StateText { get; private set; } = string.Empty;
+
+    /// <summary>Its last successful backup is older than its schedule's interval plus a grace.</summary>
+    [ObservableProperty]
+    public partial bool IsOverdue { get; private set; }
+
     /// <summary>How its last backup ended; <see langword="null"/> before its first.</summary>
     [ObservableProperty]
     public partial RunStatus? LastRunStatus { get; private set; }
@@ -58,8 +78,9 @@ public sealed partial class HomePlanItem : ObservableObject
     /// <summary>Starts a backup of the plan now.</summary>
     public IAsyncRelayCommand BackUpNowCommand { get; }
 
-    internal void Update(PlanInfo plan, bool running, string? owner, IStrings strings, TimeZoneInfo zone)
+    internal void Update(PlanInfo plan, bool running, bool overdue, string? owner, IStrings strings, TimeZoneInfo zone)
     {
+        IsOverdue = overdue;
         Name = plan.Definition.Name;
         BackUpNowName = strings.Format("Home_BackUpNow_Name", Name);
         Owner = owner ?? string.Empty;
@@ -83,6 +104,15 @@ public sealed partial class HomePlanItem : ObservableObject
         };
         IsRunning = running;
         LastRunStatus = plan.LastRun?.Status;
+        State = running ? HomePlanState.Running
+            : plan.LastSucceededAt is null || plan.WaitingForConditions ? HomePlanState.Waiting
+            : HomePlanState.Done;
+        StateText = strings.Text(State switch
+        {
+            HomePlanState.Done => "Home_PlanState_Done",
+            HomePlanState.Running => "Home_PlanState_Running",
+            _ => "Home_PlanState_Waiting",
+        });
     }
 }
 

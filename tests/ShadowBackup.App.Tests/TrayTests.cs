@@ -40,7 +40,7 @@ public sealed class TrayTests : IDisposable
         TrayState? after = null;
         await app.UntilAsync(() => (after = app.TrayIcon.Current) is { Status: TrayStatus.Protected, RunInProgress: false }, "the tray shows the plan is protected");
 
-        Assert.Equal("Shadow Backup: Not protected", before.ToolTip);
+        Assert.Equal("Shadow Backup: No backup yet", before.ToolTip);
         Assert.Contains(before.Menu, item => item.Text == "Last backup: never" && item.Invoke is null);
         Assert.Equal("Shadow Backup: Backing up Docs", running!.ToolTip);
         Assert.Equal("Shadow Backup: You're protected", after!.ToolTip);

@@ -14,13 +14,16 @@ public sealed partial class MainWindow : Window
 {
     internal MainWindow()
     {
-        ExtendsContentIntoTitleBar = false;
+        // The shell draws its own title bar (logo and name on the shell colour); the caption buttons stay the system's.
+        ExtendsContentIntoTitleBar = true;
     }
 
     /// <summary>Shows <paramref name="shell"/>'s screens in a new content, and the title in <paramref name="strings"/>' language.</summary>
     internal void ShowShell(ShellViewModel shell, IStrings strings)
     {
         Title = strings.Text("AppTitle");
-        Content = new ShellView(shell);
+        var view = new ShellView(shell);
+        Content = view;
+        SetTitleBar(view.TitleBarElement);
     }
 }

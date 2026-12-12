@@ -17,8 +17,9 @@ internal sealed class Confirmations : IConfirmations
         var dialog = new ContentDialog
         {
             XamlRoot = owner.Content.XamlRoot,
+            Style = (Style)Application.Current.Resources["AppDialogStyle"],
             Title = title,
-            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["AppDialogBodyTextStyle"] },
             PrimaryButtonText = confirm,
             CloseButtonText = cancel,
             DefaultButton = ContentDialogButton.Close,

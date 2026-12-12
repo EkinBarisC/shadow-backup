@@ -27,6 +27,16 @@ public sealed record PlanItem
                 : plan.Definition.Triggers.Any(t => t.KindCase == PlanTrigger.KindOneofCase.DriveConnect) ? "Plans_NextRun_DriveConnect"
                 : "Plans_NextRun_None");
         Owner = showOwner ? OwnerText.Label(strings, plan.OwnerSid) : string.Empty;
+        Meta = strings.Format("Plans_Meta", string.Join(", ", plan.Definition.Sources.Select(SourceSuggestions.TitleOf)), Repository);
+        var retention = plan.Definition.Retention ?? new RetentionPolicy();
+        Kept = RetentionText.Summary(
+            strings,
+            retention.HasKeepLast ? retention.KeepLast : double.NaN,
+            retention.HasKeepHourly ? retention.KeepHourly : double.NaN,
+            retention.HasKeepDaily ? retention.KeepDaily : double.NaN,
+            retention.HasKeepWeekly ? retention.KeepWeekly : double.NaN,
+            retention.HasKeepMonthly ? retention.KeepMonthly : double.NaN,
+            retention.HasKeepYearly ? retention.KeepYearly : double.NaN);
     }
 
     /// <summary>The screen whose commands the plan's buttons run, with the plan as their parameter.</summary>
@@ -56,5 +66,19 @@ public sealed record PlanItem
     /// <summary>"Owner: DOMAIN\user", for an administrator; empty for a standard user (every plan is theirs).</summary>
     public string Owner { get; }
 
+    public bool HasOwner => Owner.Length > 0;
+
+    /// <summary>"Documents, Pictures · to laptop": what it backs up and where.</summary>
+    public string Meta { get; }
+
+    /// <summary>What its retention policy keeps, in words.</summary>
+    public string Kept { get; }
+
     public bool IsPaused => Info.Paused;
+
+    /// <summary>Whether it waits for its conditions (a drive, AC power...) rather than running on schedule.</summary>
+    public bool IsWaiting => !Info.Paused && Info.WaitingForConditions;
+
+    /// <summary>Whether it is active: not paused and not waiting.</summary>
+    public bool IsActive => !Info.Paused && !Info.WaitingForConditions;
 }

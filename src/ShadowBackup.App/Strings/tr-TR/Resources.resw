@@ -191,7 +191,25 @@
     <value>Zamanlanmadı</value>
   </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
-    <value>"{0}" planı silinecek. Anlık görüntüleri "{1}" deposunda kalır ve onlardan geri yükleme yapmaya devam edebilirsiniz. Çalıştırma geçmişi de saklanır.</value>
+    <value>Zamanlama durur ve plan listeden kalkar. Planın aldığı anlık görüntüler “{0}” deposunda kalır; Geri yükle’den açılabilir.</value>
+  </data>
+  <data name="Plans_StartingPoint_Daily" xml:space="preserve">
+    <value>Her gün 12:00. 14 günlük, 8 haftalık, 12 aylık anlık görüntü.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Title" xml:space="preserve">
+    <value>Sık değişen bir klasör</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly" xml:space="preserve">
+    <value>Saatte bir. 48 saatlik, 30 günlük anlık görüntü.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Note" xml:space="preserve">
+    <value>Klasör seçilince boyut çıkar</value>
+  </data>
+  <data name="Plans_StartingPoint_Size" xml:space="preserve">
+    <value>Bu bilgisayarda {0}</value>
+  </data>
+  <data name="Plans_Meta" xml:space="preserve">
+    <value>{0} · {1} deposuna</value>
   </data>
   <data name="Retention_Keeps" xml:space="preserve">
     <value>Saklananlar: {0}.</value>
@@ -269,10 +287,10 @@
     <value>Planlar</value>
   </data>
   <data name="PlansLastResultLabel.Text" xml:space="preserve">
-    <value>Son yedekleme:</value>
+    <value>Son yedekleme</value>
   </data>
   <data name="PlansNextRunLabel.Text" xml:space="preserve">
-    <value>Sonraki çalıştırma:</value>
+    <value>Sonraki çalıştırma</value>
   </data>
   <data name="PlansRunNowButton.Content" xml:space="preserve">
     <value>Şimdi yedekle</value>
@@ -301,8 +319,29 @@
   <data name="PlansRecentRunsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Planın son çalıştırmaları</value>
   </data>
+  <data name="PlansEmptyTitle.Text" xml:space="preserve">
+    <value>Hiçbir klasör yedeklenmiyor</value>
+  </data>
+  <data name="PlansEmptyBody.Text" xml:space="preserve">
+    <value>Bir plan, hangi klasörlerin hangi depoya ne sıklıkla yedekleneceğini belirler.</value>
+  </data>
+  <data name="PlansEmptyNewButton.Content" xml:space="preserve">
+    <value>Yeni plan</value>
+  </data>
+  <data name="PlansStartingPointsTitle.Text" xml:space="preserve">
+    <value>Hazır başlangıçlar</value>
+  </data>
+  <data name="PlansStartingPointsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hazır başlangıçlar</value>
+  </data>
+  <data name="PlansStartingPointsFooter.Text" xml:space="preserve">
+    <value>Başlangıç seçilince plan düzenleyicisi dolu açılır; kaydetmeden önce her şey değiştirilebilir.</value>
+  </data>
+  <data name="PlansKeptLabel.Text" xml:space="preserve">
+    <value>Anlık görüntüler</value>
+  </data>
   <data name="Plans_DeleteTitle" xml:space="preserve">
-    <value>Bu plan silinecek</value>
+    <value>“{0}” planı silinecek</value>
   </data>
   <data name="Plans_DeleteConfirm" xml:space="preserve">
     <value>Planı sil</value>
@@ -399,6 +438,18 @@
   </data>
   <data name="PlanEditorCancelButton.Content" xml:space="preserve">
     <value>İptal</value>
+  </data>
+  <data name="PlanEditorBreadcrumb.Content" xml:space="preserve">
+    <value>Planlar</value>
+  </data>
+  <data name="PlanEditorSummaryTitle.Text" xml:space="preserve">
+    <value>Bu planla</value>
+  </data>
+  <data name="PlanEditorSummaryRepositoryLabel.Text" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="PlanEditorSummaryNote.Text" xml:space="preserve">
+    <value>Değişiklikler sonraki çalıştırmadan itibaren geçerli. Mevcut anlık görüntüler olduğu gibi kalır.</value>
   </data>
   <data name="RepositoriesTitle.Text" xml:space="preserve">
     <value>Depolar</value>

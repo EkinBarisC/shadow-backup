@@ -1659,35 +1659,35 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="SetupNextButton.Content" xml:space="preserve">
     <value>İleri</value>
   </data>
-  <data name="Toast_RunSubject" xml:space="preserve">
-    <value>{1}: {0}</value>
+  <data name="Toast_RunBody" xml:space="preserve">
+    <value>{0} · {1}</value>
   </data>
   <data name="Toast_RunFailed_Title" xml:space="preserve">
-    <value>{0} başarısız oldu</value>
+    <value>{0} başarısız</value>
   </data>
   <data name="Toast_RunInterrupted_Title" xml:space="preserve">
     <value>{0} yarıda kesildi</value>
   </data>
   <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
-    <value>{0} uyarılarla tamamlandı</value>
+    <value>{0} uyarılarla bitti</value>
   </data>
   <data name="Toast_RunSucceeded_Title" xml:space="preserve">
-    <value>{0} başarıyla tamamlandı</value>
+    <value>{0} tamamlandı</value>
   </data>
   <data name="Toast_OneWarning_Body" xml:space="preserve">
-    <value>1 dosya ya da klasör yedeklenemedi. Hangisi olduğunu görmek için ayrıntıları açın.</value>
+    <value>1 dosya ya da klasör atlandı. Hangisi olduğu ayrıntılarda.</value>
   </data>
   <data name="Toast_Warnings_Body" xml:space="preserve">
-    <value>{0} dosya ya da klasör yedeklenemedi. Hangileri olduğunu görmek için ayrıntıları açın.</value>
+    <value>{0} dosya ya da klasör atlandı. Hangileri olduğu ayrıntılarda.</value>
   </data>
   <data name="Toast_OpenDetails" xml:space="preserve">
-    <value>Ayrıntıları aç</value>
+    <value>Ayrıntılar</value>
   </data>
   <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
     <value>Yedekleniyor: {0}</value>
   </data>
   <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
-    <value>Sürücü bağlandığı için {0} yedekleniyor. Güvenle çıkarılabilir olana kadar sürücüyü takılı tutun.</value>
+    <value>{0} · Sürücü bağlandığı için yedek başladı. Güvenle çıkarılabilir olana kadar takılı tutun.</value>
   </data>
   <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
     <value>{0} artık güvenle çıkarılabilir</value>
@@ -1699,10 +1699,10 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>{0}: {1} gündür yedeklenmedi</value>
   </data>
   <data name="Toast_StaleProtection_Body" xml:space="preserve">
-    <value>Son yedekleme: {0}. Nedenini görmek için Shadow Backup'ı açın.</value>
+    <value>Son başarılı yedek: {0}. Nedeni Shadow Backup&apos;ta.</value>
   </data>
   <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
-    <value>Hiç yedeklenmedi. Nedenini görmek için Shadow Backup'ı açın.</value>
+    <value>Hiç yedeklenmedi. Nedeni Shadow Backup&apos;ta.</value>
   </data>
   <data name="Tray_ToolTip" xml:space="preserve">
     <value>Shadow Backup: {0}</value>
@@ -1710,20 +1710,38 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Tray_RunsInProgress" xml:space="preserve">
     <value>{0} çalıştırma sürüyor</value>
   </data>
+  <data name="Tray_Status_Protected" xml:space="preserve">
+    <value>Yedekler güncel</value>
+  </data>
+  <data name="Tray_Status_Running" xml:space="preserve">
+    <value>Yedekleniyor</value>
+  </data>
+  <data name="Tray_Status_Paused" xml:space="preserve">
+    <value>Duraklatıldı</value>
+  </data>
+  <data name="Tray_Status_NeedsAttention" xml:space="preserve">
+    <value>Bakılması gereken bir şey var</value>
+  </data>
+  <data name="Tray_Status_Failed" xml:space="preserve">
+    <value>Yedek alınamıyor</value>
+  </data>
   <data name="Tray_BackUpNow" xml:space="preserve">
     <value>Şimdi yedekle</value>
   </data>
   <data name="Tray_PauseForAnHour" xml:space="preserve">
-    <value>Tüm planları 1 saat duraklat</value>
+    <value>1 saat duraklat</value>
   </data>
   <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
-    <value>Tüm planları yarına kadar duraklat</value>
+    <value>Yarına kadar duraklat</value>
   </data>
   <data name="Tray_PausedUntil" xml:space="preserve">
-    <value>Tüm planlar duraklatıldı, sürdürülme zamanı: {0}</value>
+    <value>Duraklatıldı, {0} saatine kadar</value>
+  </data>
+  <data name="Tray_PausedDetail" xml:space="preserve">
+    <value>Zamanlanmış yedekler o saatte kendiliğinden sürer.</value>
   </data>
   <data name="Tray_ResumeAll" xml:space="preserve">
-    <value>Tüm planları sürdür</value>
+    <value>Sürdür</value>
   </data>
   <data name="Tray_LastBackup_Never" xml:space="preserve">
     <value>Son yedekleme: hiç</value>

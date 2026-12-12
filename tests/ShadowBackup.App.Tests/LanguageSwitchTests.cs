@@ -26,7 +26,7 @@ public sealed class LanguageSwitchTests : IDisposable
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         await CreatePlanAsync(service, "Docs");
         await using var app = await TestApp.StartAsync(service);
-        await app.UntilAsync(() => app.Home.Plans.Count == 1 && app.TrayIcon.Current is { Status: TrayStatus.NotProtected }, "Home and the tray know the plan");
+        await app.UntilAsync(() => app.Home.Plans.Count == 1 && app.TrayIcon.Current is { Status: TrayStatus.NeedsAttention }, "Home and the tray know the plan");
         Assert.Equal("Shadow Backup: Not protected", app.TrayIcon.Current!.ToolTip);
 
         await app.OnUi(() => app.Language.Switch(AppLanguage.Turkish));
@@ -37,13 +37,15 @@ public sealed class LanguageSwitchTests : IDisposable
         Assert.Equal($"Shadow Backup: {Turkish.Text("Home_Status_NotProtected")}", tray.ToolTip);
         Assert.Equal(
             [
+                Turkish.Text("Tray_Status_NeedsAttention"),
+                Turkish.Text("Tray_LastBackup_Never"),
+                string.Empty,
+                Turkish.Text("Tray_Open"),
+                string.Empty,
                 Turkish.Text("Tray_BackUpNow"),
                 Turkish.Text("Tray_PauseForAnHour"),
                 Turkish.Text("Tray_PauseUntilTomorrow"),
                 string.Empty,
-                Turkish.Text("Tray_LastBackup_Never"),
-                string.Empty,
-                Turkish.Text("Tray_Open"),
                 Turkish.Text("Tray_Exit"),
             ],
             tray.Menu.Select(item => item.Text));
@@ -56,7 +58,7 @@ public sealed class LanguageSwitchTests : IDisposable
         {
             QueryInstalledService = () => InstalledServiceState.Stopped,
         });
-        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Disconnected } && app.Session.State == ServiceConnectionState.NotRunning, "the tray says the service is not running");
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Failed } && app.Session.State == ServiceConnectionState.NotRunning, "the tray says the service is not running");
 
         await app.OnUi(() => app.Language.Switch(AppLanguage.Turkish));
 

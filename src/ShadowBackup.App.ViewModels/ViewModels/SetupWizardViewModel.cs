@@ -599,7 +599,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         IReadOnlyList<KnownFolder> folders;
         try
         {
-            folders = await Task.Run(() => _knownFolders.Suggested().Where(folder => HoldsData(folder.Path)).ToList()).ConfigureAwait(true);
+            folders = await Task.Run(() => SourceSuggestions.Of(_knownFolders)).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -623,34 +623,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
     private async Task MeasureAsync(SuggestedSource source)
     {
-        var bytes = await Task.Run(() => SizeOf(source.Path)).ConfigureAwait(true);
+        var bytes = await Task.Run(() => SourceSuggestions.SizeOf(source.Path)).ConfigureAwait(true);
         source.SizeText = SizeText.Of(_strings, bytes);
-    }
-
-    private static bool HoldsData(string path)
-    {
-        try
-        {
-            return Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>The bytes of the files under <paramref name="path"/> that can be read; links are not followed.</summary>
-    private static long SizeOf(string path)
-    {
-        try
-        {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            return new DirectoryInfo(path).EnumerateFiles("*", options).Sum(file => file.Length);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return 0;
-        }
     }
 
     partial void OnSelectedDestinationChanged(DestinationChoice? value)
@@ -680,14 +654,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         switch (e.PropertyName)
         {
             case nameof(AddRepositoryViewModel.Password):
-                PasswordStrength = StrengthOf(Repository.Password);
-                PasswordStrengthText = PasswordStrength switch
-                {
-                    PasswordStrength.Weak => _strings.Text("Setup_PasswordStrength_Weak"),
-                    PasswordStrength.Fair => _strings.Text("Setup_PasswordStrength_Fair"),
-                    PasswordStrength.Strong => _strings.Text("Setup_PasswordStrength_Strong"),
-                    _ => string.Empty,
-                };
+                PasswordStrength = PasswordStrengths.Of(Repository.Password);
+                PasswordStrengthText = PasswordStrengths.Name(PasswordStrength, _strings);
                 break;
             case nameof(AddRepositoryViewModel.CreateNew):
                 IsExistingRepository = Repository.AttachExisting;
@@ -701,26 +669,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
                 break;
         }
-    }
-
-    /// <summary>Length counts most; mixing kinds of characters helps a short password. A passphrase of four words is strong.</summary>
-    internal static PasswordStrength StrengthOf(string password)
-    {
-        if (password.Length == 0)
-        {
-            return PasswordStrength.None;
-        }
-
-        var kinds = (password.Any(char.IsLower) ? 1 : 0) + (password.Any(char.IsUpper) ? 1 : 0)
-            + (password.Any(char.IsDigit) ? 1 : 0) + (password.Any(c => !char.IsLetterOrDigit(c)) ? 1 : 0);
-        return password.Length switch
-        {
-            >= 16 => PasswordStrength.Strong,
-            >= 12 when kinds >= 3 => PasswordStrength.Strong,
-            >= 10 => PasswordStrength.Fair,
-            >= 8 when kinds >= 3 => PasswordStrength.Fair,
-            _ => PasswordStrength.Weak,
-        };
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)

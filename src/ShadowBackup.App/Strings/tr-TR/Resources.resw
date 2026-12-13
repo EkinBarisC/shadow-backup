@@ -674,6 +674,9 @@
   <data name="RestoreKeptBothLabel.Text" xml:space="preserve">
     <value>Yanına yazılan</value>
   </data>
+  <data name="RestoreInUseLabel.Text" xml:space="preserve">
+    <value>Kullanımda</value>
+  </data>
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Başka dosya geri yükle</value>
   </data>

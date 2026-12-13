@@ -441,10 +441,10 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Skipped: each file, why, and Try again. -->
+                <!-- Not restored: each file skipped or in use, why, and Try again. -->
                 <Border Style="{StaticResource AppCardStyle}" Padding="0" Visibility="{x:Bind ViewModel.HasNotRestored, Mode=OneWay}">
                     <StackPanel>
-                        <TextBlock x:Uid="RestoreSkippedHeading" Margin="24,14,24,10" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                        <TextBlock x:Uid="RestoreNotRestoredHeading" Margin="24,14,24,10" Style="{StaticResource AppSectionHeaderTextStyle}" />
                         <ItemsControl ItemsSource="{x:Bind ViewModel.SkippedFiles}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SkippedFile">

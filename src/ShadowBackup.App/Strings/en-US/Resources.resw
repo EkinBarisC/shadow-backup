@@ -710,8 +710,8 @@
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Restore other files</value>
   </data>
-  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
-    <value>Skipped</value>
+  <data name="RestoreNotRestoredHeading.Text" xml:space="preserve">
+    <value>Not restored</value>
   </data>
   <data name="RestoreTryAgainButton.Content" xml:space="preserve">
     <value>Try again</value>

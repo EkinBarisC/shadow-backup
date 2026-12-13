@@ -485,6 +485,12 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // The destination check found a repository there: attach it rather than try to create one.
+        if (Repository.HasFoundRepository && string.Equals(Repository.FoundRepositoryPath, Repository.Path.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            Repository.CreateNew = false;
+        }
+
         GoTo(SetupStep.Password);
     }
 
@@ -827,6 +833,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(SourcesTotalText));
+        UpdateNeededBytes();
     }
 
     private void OnSourceChanged(object? sender, PropertyChangedEventArgs e)
@@ -834,7 +841,15 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         if (e.PropertyName is nameof(SuggestedSource.IsSelected) or nameof(SuggestedSource.SizeText))
         {
             OnPropertyChanged(nameof(SourcesTotalText));
+            UpdateNeededBytes();
         }
+    }
+
+    /// <summary>The destination is too small below what the ticked folders hold, once they are all measured.</summary>
+    private void UpdateNeededBytes()
+    {
+        var selected = Sources.Where(source => source.IsSelected).ToList();
+        Repository.NeededBytes = selected.Count > 0 && selected.All(source => source.Bytes is not null) ? selected.Sum(source => source.Bytes!.Value) : null;
     }
 
     private void OnRecoveryKeyChanged(object? sender, PropertyChangedEventArgs e)

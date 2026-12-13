@@ -10,8 +10,8 @@ namespace ShadowBackup.Storage;
 /// </summary>
 public sealed class LocalFileSystemBackend : IStorageBackend
 {
-    private const string TempSuffix = ".sb-tmp";
-    private const string DeletedSuffix = ".sb-deleted";
+    internal const string TempSuffix = ".sb-tmp";
+    internal const string DeletedSuffix = ".sb-deleted";
     private static readonly TimeSpan AbandonedWriteAge = TimeSpan.FromDays(1);
 
     private readonly string _root;

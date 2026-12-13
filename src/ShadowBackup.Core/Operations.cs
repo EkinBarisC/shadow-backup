@@ -111,7 +111,14 @@ public sealed record SourceEntry(string Path, string ReadPath, bool IsFolder);
 /// <param name="BytesRead">Bytes of file content read so far.</param>
 /// <param name="BytesReused">Bytes of file content reused from the Parent snapshot without being read.</param>
 /// <param name="CurrentPath">The file or folder being processed.</param>
-public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long BytesReused, string? CurrentPath);
+public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long BytesReused, string? CurrentPath)
+{
+    /// <summary>
+    /// Bytes added to the Repository so far (packs and index files); the last progress of a run matches
+    /// <see cref="BackupSummary.BytesAdded"/>.
+    /// </summary>
+    public long BytesAdded { get; init; }
+}
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>
 /// <param name="Files">Files stored in the Snapshot.</param>

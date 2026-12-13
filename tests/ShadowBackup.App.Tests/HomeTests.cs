@@ -139,8 +139,35 @@ public sealed class HomeTests : IDisposable
         await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
         gate.Release();
 
-        Assert.Equal((7000L, (long?)6000, (long?)null, "2 files · 6.8 KB", "5.9 KB", string.Empty, false, false, "Started at 6/1/2026 10:00 AM"), started);
+        Assert.Equal((7000L, (long?)6000, (long?)0, "2 files · 6.8 KB", "5.9 KB", string.Empty, false, true, "Started at 6/1/2026 10:00 AM"), started);
         Assert.Equal(((double?)100, "100 bytes/s"), speed);
+    }
+
+    [Fact]
+    public async Task A_running_backup_shows_what_it_has_written_to_the_repository_so_far()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), new string('a', 1000));
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await CliAsync(service, "plan", "create", "Docs", source, "--repo", "laptop");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1, "the run shows what it scanned");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var written = await app.OnUi(() => (run.HasWritten, run.WrittenBytes, run.WrittenText));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+        gate.Release();
+
+        // Packs are written as they fill, so a small backup held mid-run has written nothing to the repository yet.
+        Assert.Equal((true, (long?)0, "0 bytes"), written);
     }
 
     [Fact]

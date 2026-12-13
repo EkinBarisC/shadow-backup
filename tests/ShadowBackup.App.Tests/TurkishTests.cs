@@ -61,6 +61,33 @@ public sealed partial class TurkishTests
     }
 
     [Fact]
+    public async Task A_running_backup_on_Home_says_in_Turkish_what_it_has_written_to_the_repository()
+    {
+        using var temp = new TempDirectory();
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Belgeler")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alpha");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Belgeler", source, "--repo", "laptop")).ExitCode);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.UntilAsync(() => app.Home.Plans.Count == 1, "Home shows the plan");
+
+        await app.OnUi(() => app.Home.Plans[0].BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].HasWritten, "the run shows what it has written");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var written = await app.OnUi(() => run.WrittenText);
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+        gate.Release();
+
+        Assert.Equal("Depoya yazılan", new ReswStrings(AppLanguage.Turkish).Text("HomeRunMetricWritten.Text"));
+        Assert.Equal("0 bayt", written);
+    }
+
+    [Fact]
     public async Task Plans_sort_by_the_Turkish_alphabet()
     {
         using var temp = new TempDirectory();

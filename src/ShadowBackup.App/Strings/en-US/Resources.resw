@@ -635,6 +635,15 @@
   <data name="Restore_ProgressDetail" xml:space="preserve">
     <value>{0} of {1} · {2:N0} of {3:N0} files</value>
   </data>
+  <data name="TimeLeft_Minutes" xml:space="preserve">
+    <value>about {0:N0} minutes left</value>
+  </data>
+  <data name="TimeLeft_OneMinute" xml:space="preserve">
+    <value>about a minute left</value>
+  </data>
+  <data name="TimeLeft_UnderMinute" xml:space="preserve">
+    <value>less than a minute left</value>
+  </data>
   <data name="Restore_Item_Waiting" xml:space="preserve">
     <value>Queued</value>
   </data>

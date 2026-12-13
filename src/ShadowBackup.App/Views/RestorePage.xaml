@@ -343,6 +343,10 @@
                                 Maximum="1"
                                 Value="{x:Bind ViewModel.Progress, Mode=OneWay}" />
                             <TextBlock Style="{StaticResource AppProgressCaptionTextStyle}" Text="{x:Bind ViewModel.ProgressDetail, Mode=OneWay}" />
+                            <TextBlock
+                                local:Live.Region="Polite"
+                                Style="{StaticResource AppProgressCaptionTextStyle}"
+                                Text="{x:Bind ViewModel.TimeLeftText, Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Padding="0,16,0,0" Spacing="4" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
                             <TextBlock x:Uid="RestoreWritingLabel" Style="{StaticResource AppCaptionTextStyle}" />

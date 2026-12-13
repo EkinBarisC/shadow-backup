@@ -45,6 +45,8 @@
     <Compile Include="..\ShadowBackup.Service.Tests\FixedDestinationSpace.cs" Link="Service\FixedDestinationSpace.cs" />
     <!-- Holding the snapshot index back, so the app sees it building. -->
     <Compile Include="..\ShadowBackup.Service.Tests\ClosedIndexingGate.cs" Link="Service\ClosedIndexingGate.cs" />
+    <!-- The tray icon's drawing code (no WinUI in it), so its pixels are tested through the render call the tray uses. -->
+    <Compile Include="..\..\src\ShadowBackup.App\TrayIconArt.cs" Link="App\TrayIconArt.cs" />
     <Using Include="ShadowBackup.Cli" />
     <Using Include="ShadowBackup.Cli.Tests" />
     <Using Include="ShadowBackup.Service" />

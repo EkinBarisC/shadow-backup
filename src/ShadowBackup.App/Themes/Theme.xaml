@@ -51,6 +51,7 @@
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF5D6670" />
             <!-- Primary action, progress, selection, running work and the tray logo in every known state, protected included (success is AppSuccessBrush) -->
             <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
+            <SolidColorBrush x:Key="AppLogoDiskBrush" Color="#FF1C1D2B" />
             <!-- Text and glyphs on the accent -->
             <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
             <!-- Success dots and circles -->
@@ -132,6 +133,7 @@
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF8F98A1" />
             <!-- Primary action, progress, selection, running work and the tray logo in every known state, protected included (success is AppSuccessBrush) -->
             <SolidColorBrush x:Key="AppAccentBrush" Color="#FFA3A6FF" />
+            <SolidColorBrush x:Key="AppLogoDiskBrush" Color="#FF34365A" />
             <!-- Text and glyphs on the accent -->
             <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FF11122B" />
             <!-- Success dots and circles -->
@@ -198,6 +200,7 @@
             <SolidColorBrush x:Key="AppTextBodyBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AppLogoDiskBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="AppSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppSuccessTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

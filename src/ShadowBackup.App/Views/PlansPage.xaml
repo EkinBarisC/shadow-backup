@@ -165,7 +165,7 @@
                                     <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                         <Button x:Uid="PlansRunNowButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind Actions.RunNowCommand}" CommandParameter="{x:Bind}" />
                                         <Button x:Uid="PlansEditButton" Command="{x:Bind Actions.EditCommand}" CommandParameter="{x:Bind}" />
-                                        <Button x:Uid="PlansPauseButton" Command="{x:Bind Actions.PauseCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind local:PlansPage.Hidden(IsPaused)}" />
+                                        <Button x:Uid="PlansPauseButton" Command="{x:Bind Actions.PauseCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind local:BindFunctions.Hidden(IsPaused)}" />
                                         <Button x:Uid="PlansResumeButton" Command="{x:Bind Actions.ResumeCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind IsPaused}" />
                                         <Button x:Uid="PlansRecentRunsButton" Command="{x:Bind Actions.ShowRecentRunsCommand}" CommandParameter="{x:Bind}" />
                                         <Button x:Uid="PlansDeleteButton" Command="{x:Bind Actions.DeleteCommand}" CommandParameter="{x:Bind}" />
@@ -466,7 +466,7 @@
                                     HorizontalAlignment="Stretch"
                                     Style="{StaticResource AccentButtonStyle}"
                                     Command="{x:Bind ViewModel.SaveEditorCommand}"
-                                    IsEnabled="{x:Bind local:PlansPage.Not(ViewModel.Editor.IsSaving), Mode=OneWay, FallbackValue=False}" />
+                                    IsEnabled="{x:Bind local:BindFunctions.Not(ViewModel.Editor.IsSaving), Mode=OneWay, FallbackValue=False}" />
                                 <Button x:Uid="PlanEditorCancelButton" Grid.Column="1" HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.CloseEditorCommand}" />
                             </Grid>
                         </StackPanel>

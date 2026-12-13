@@ -19,12 +19,6 @@ public sealed partial class HomePage : Page
 
     public HomeViewModel ViewModel { get; }
 
-    /// <summary>Shown unless <paramref name="value"/> holds.</summary>
-    public static Visibility VisibleUnless(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
-
-    /// <summary>The negation of <paramref name="value"/>.</summary>
-    public static bool Not(bool value) => !value;
-
     /// <summary>A failed backup or a stopped service is an error bar; a forgotten key or a nearly full destination is a warning.</summary>
     public static InfoBarSeverity SeverityOf(AttentionKind kind) =>
         kind is AttentionKind.FailedRun or AttentionKind.ServiceNotRunning ? InfoBarSeverity.Error : InfoBarSeverity.Warning;
@@ -38,20 +32,10 @@ public sealed partial class HomePage : Page
     });
 
     /// <summary>A plan row's dot: done (success), running (accent) or waiting (warning).</summary>
-    public static Style DotStyleOf(HomePlanState state) => StyleNamed(state switch
-    {
-        HomePlanState.Done => "AppStatusDotOkStyle",
-        HomePlanState.Running => "AppStatusDotStyle",
-        _ => "AppStatusDotWaitingStyle",
-    });
+    public static Style DotStyleOf(HomePlanState state) => StyleNamed(PlanStateStyles(state).Dot);
 
     /// <summary>A plan row's state text, in the colour of its dot.</summary>
-    public static Style TextStyleOf(HomePlanState state) => StyleNamed(state switch
-    {
-        HomePlanState.Done => "AppStatusOkTextStyle",
-        HomePlanState.Running => "AppStatusTextStyle",
-        _ => "AppStatusWaitingTextStyle",
-    });
+    public static Style TextStyleOf(HomePlanState state) => StyleNamed(PlanStateStyles(state).Text);
 
     /// <summary>The timeline's share before the last-backup mark.</summary>
     public static GridLength Before(double position) => new(Math.Max(position, 0.0001), GridUnitType.Star);
@@ -66,6 +50,14 @@ public sealed partial class HomePage : Page
     }
 
     private static Style StyleNamed(string key) => (Style)Application.Current.Resources[key];
+
+    /// <summary>The one map of a plan row's state to its dot's and its text's styles, so the two always agree.</summary>
+    private static (string Dot, string Text) PlanStateStyles(HomePlanState state) => state switch
+    {
+        HomePlanState.Done => ("AppStatusDotOkStyle", "AppStatusOkTextStyle"),
+        HomePlanState.Running => ("AppStatusDotStyle", "AppStatusTextStyle"),
+        _ => ("AppStatusDotWaitingStyle", "AppStatusWaitingTextStyle"),
+    };
 
     private void OnAttentionClosed(InfoBar sender, InfoBarClosedEventArgs args)
     {

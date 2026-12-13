@@ -2710,6 +2710,14 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Settings_UpdateNow_Percent" xml:space="preserve">
     <value>It is {0}% done.</value>
   </data>
+  <data name="Settings_UpdateNow_BackupPercent" xml:space="preserve">
+    <value>The backup is at {0}%.</value>
+    <comment>A backup's percent once its sources are counted, before there is an estimate of the time left. {0} is the percent.</comment>
+  </data>
+  <data name="Settings_UpdateNow_BackupPercentTimeLeft" xml:space="preserve">
+    <value>The backup is at {0}%, {1}.</value>
+    <comment>A backup's percent and about how long is left. {0} is the percent; {1} is the time left (TimeLeft_Minutes and the like).</comment>
+  </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
     <value>Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.</value>
   </data>

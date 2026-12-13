@@ -196,8 +196,37 @@ public sealed partial class TurkishTests
         await app.OnUi(() => restore.SkippedFiles.Single().TryAgainCommand.ExecuteAsync(null));
 
         Assert.Equal("1 dosya geri yüklendi, 1 dosya atlandı", result.ResultHeadline);
-        Assert.StartsWith("Geri yüklenmedi: ", result.Reason, StringComparison.Ordinal);
+        Assert.Equal("Dosya kullanımda olduğu için yazılamadı.", result.Reason);
         Assert.Equal("2 dosya geri yüklendi", await app.OnUi(() => restore.ResultHeadline));
+    }
+
+    [Fact]
+    public async Task The_files_a_restore_writes_alongside_read_in_Turkish()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Belgeler")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alfa");
+        File.WriteAllText(Path.Combine(source, "b.txt"), "beta");
+        using (var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            while (await call.ResponseStream.MoveNext(TestContext.Current.CancellationToken))
+            {
+            }
+        }
+
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        await app.OnUi(() => restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]));
+
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+
+        Assert.Equal("2 dosya geri yüklendi", await app.OnUi(() => restore.ResultHeadline));
+        Assert.Equal(
+            "2 dosya zaten vardı; geri yüklenen kopyalar yanlarına yeni adlarla yazıldı, örneğin ad (1).uzantı.",
+            await app.OnUi(() => restore.KeptBothText));
     }
 
     [Fact]

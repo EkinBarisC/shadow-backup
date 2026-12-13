@@ -80,6 +80,9 @@ public static class WarningCodes
     /// <summary>An entry was not restored. Args: the error.</summary>
     public const string NotRestored = "NotRestored";
 
+    /// <summary>A file was not restored because another program has the existing file open.</summary>
+    public const string FileInUse = "FileInUse";
+
     /// <summary>The repository lock could not be released. Args: the error.</summary>
     public const string LockNotReleased = "LockNotReleased";
 

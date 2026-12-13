@@ -384,12 +384,19 @@
                                     TextWrapping="Wrap"
                                     Text="{x:Bind ViewModel.ResultHeadline, Mode=OneWay}" />
                                 <TextBlock local:Live.Region="Polite" Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                                <TextBlock
+                                    local:Live.Region="Polite"
+                                    Style="{StaticResource AppBodyTextStyle}"
+                                    TextWrapping="Wrap"
+                                    Text="{x:Bind ViewModel.KeptBothText, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.HasKeptBoth, Mode=OneWay}" />
                             </StackPanel>
                         </Grid>
                         <Grid Padding="0,16,0,0" ColumnSpacing="24" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Style="{StaticResource AppMetricPanelStyle}">
                                 <TextBlock x:Uid="RestoreRestoredLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
@@ -408,6 +415,10 @@
                                     FontSize="20"
                                     Text="{x:Bind ViewModel.SkippedCount, Mode=OneWay}"
                                     Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasSkipped), Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind ViewModel.HasKeptBoth, Mode=OneWay}">
+                                <TextBlock x:Uid="RestoreKeptBothLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock Style="{StaticResource AppMetricValueTextStyle}" FontSize="20" Text="{x:Bind ViewModel.KeptBothCount, Mode=OneWay}" />
                             </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="8">

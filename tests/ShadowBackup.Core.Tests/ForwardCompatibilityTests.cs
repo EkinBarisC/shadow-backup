@@ -78,7 +78,7 @@ public sealed class ForwardCompatibilityTests
         var snapshots = await repository.ListSnapshotsAsync(cancellationToken: Ct);
         var listing = await repository.ListTreeAsync(new TreeListRequest(rewritten) { Recursive = true }, Ct);
         var verify = await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct);
-        var forget = await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = null, KeepDaily = null, KeepWeekly = null, KeepMonthly = null }), Ct);
+        var forget = await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = 0, KeepDaily = 0, KeepWeekly = 0, KeepMonthly = 0, KeepYearly = 0 }), Ct);
         var prune = await repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct);
         var afterPrune = await repository.VerifyAsync(new VerifyRequest { ReadData = true }, Ct);
         var restored = await repository.RestoreAsync(new RestoreRequest(rewritten, temp.Combine("restored")), Ct);
@@ -111,7 +111,7 @@ public sealed class ForwardCompatibilityTests
             }
         });
         var before = await TreeBlobsAsync(repository, rewritten);
-        await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = null, KeepDaily = null, KeepWeekly = null, KeepMonthly = null }), Ct);
+        await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = 0, KeepDaily = 0, KeepWeekly = 0, KeepMonthly = 0, KeepYearly = 0 }), Ct);
 
         var prune = await repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct);
 
@@ -219,7 +219,7 @@ public sealed class ForwardCompatibilityTests
         using var temp = new TempDirectory();
         var (repository, _, snapshotId) = await BackUpAsync(temp);
         await RewriteAsync(repository, snapshotId, WithFutureType);
-        await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = null, KeepDaily = null, KeepWeekly = null, KeepMonthly = null }), Ct);
+        await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = 0, KeepDaily = 0, KeepWeekly = 0, KeepMonthly = 0, KeepYearly = 0 }), Ct);
         var packs = await repository.Backend.ListAsync("data/", Ct).ToListAsync(Ct);
 
         var prune = await Assert.ThrowsAsync<RepositoryException>(() => repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct));

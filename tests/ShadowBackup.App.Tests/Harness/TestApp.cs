@@ -205,7 +205,7 @@ internal sealed class TestApp : IAsyncDisposable
                 app.Activity = activity;
                 app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, restoreClock ?? ZonedClock.Istanbul);
                 app.Plans = new PlansViewModel(session, strings, app.Pickers, app.Confirmations, app.KnownFolders);
-                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation, app.Confirmations, app.Volumes);
+                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation, app.Confirmations, app.Volumes, appClock);
                 return app;
             });
 

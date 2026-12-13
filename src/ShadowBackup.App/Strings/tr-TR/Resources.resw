@@ -1804,6 +1804,24 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Repositories_StopNote_Verify" xml:space="preserve">
     <value>Durdurulursa depo değişmez; sonraki doğrulama baştan başlar.</value>
   </data>
+  <data name="Repositories_Verify_ReadingAll" xml:space="preserve">
+    <value>Tüm veriler okunuyor · %{0}</value>
+  </data>
+  <data name="Repositories_Verify_Checking" xml:space="preserve">
+    <value>Paketler denetleniyor · %{0}</value>
+  </data>
+  <data name="Repositories_Verify_Bytes" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Repositories_Verify_NoDamage" xml:space="preserve">
+    <value>Şu ana kadar hasar yok</value>
+  </data>
+  <data name="Repositories_Verify_Problem" xml:space="preserve">
+    <value>1 sorun bulundu</value>
+  </data>
+  <data name="Repositories_Verify_Problems" xml:space="preserve">
+    <value>{0:N0} sorun bulundu</value>
+  </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>{0} günde bir budama</value>
   </data>

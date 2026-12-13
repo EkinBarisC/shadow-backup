@@ -16,6 +16,7 @@ using ShadowBackup.Service.State;
 using CoreBackupProgress = ShadowBackup.BackupProgress;
 using CorePruneProgress = ShadowBackup.PruneProgress;
 using CoreRestoreProgress = ShadowBackup.RestoreProgress;
+using CoreVerifyProgress = ShadowBackup.VerifyProgress;
 using Duration = Google.Protobuf.WellKnownTypes.Duration;
 
 namespace ShadowBackup.Service.Rpc;
@@ -695,6 +696,7 @@ internal sealed partial class RunsRpc(
             },
         },
         CorePruneProgress prune => new RunEvent { PruneProgress = ToProgress(prune) },
+        CoreVerifyProgress verify => new RunEvent { VerifyProgress = ToProgress(verify) },
         _ => throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress)),
     };
 
@@ -709,6 +711,17 @@ internal sealed partial class RunsRpc(
             PrunePhase.Delete => PruneStep.Delete,
             _ => throw new ArgumentOutOfRangeException(nameof(prune), prune.Phase, "Unknown prune step."),
         },
+    };
+
+    /// <summary>A verify's progress, as the contract carries it on the run stream and in the event feed.</summary>
+    internal static Contracts.VerifyProgress ToProgress(CoreVerifyProgress verify) => new()
+    {
+        PacksTotal = verify.Packs,
+        PacksDone = verify.PacksChecked,
+        BytesTotal = verify.BytesTotal,
+        BytesDone = verify.BytesDone,
+        Problems = verify.Problems,
+        ReadData = verify.ReadsData,
     };
 
     private static Contracts.RunWarning ToWarning(RunWarningRecord warning)

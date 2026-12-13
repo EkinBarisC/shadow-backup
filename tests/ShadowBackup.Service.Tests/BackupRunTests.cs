@@ -270,6 +270,27 @@ public sealed partial class BackupRunTests : IDisposable
     }
 
     [Fact]
+    public async Task Progress_carries_the_bytes_added_so_far_which_grow_to_the_summary_bytes_added()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var source = CreateSource("Documents");
+        File.WriteAllBytes(Path.Combine(source, "big.bin"), TestData.Random(100_000, 2));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        var added = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress.BytesAdded).ToList();
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.True(ended.Summary.BytesAdded > 0);
+        Assert.True(added.Count > 1);
+        Assert.Equal(added.Order(), added);
+        Assert.True(added[0] < ended.Summary.BytesAdded);
+        Assert.Equal(ended.Summary.BytesAdded, added[^1]);
+    }
+
+    [Fact]
     public async Task Ctrl_C_while_attached_stops_watching_and_the_run_goes_on()
     {
         var gate = GatedFileSystem.ForFileNamed("slow.bin");

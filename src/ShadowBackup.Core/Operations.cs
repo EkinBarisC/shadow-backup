@@ -261,7 +261,23 @@ public sealed record VerifySummary(int Snapshots, int IndexFiles, int Packs, int
 /// <param name="Packs">Indexed packs to check.</param>
 /// <param name="PacksChecked">Packs checked so far.</param>
 /// <param name="SnapshotsChecked">Snapshots whose trees were checked so far (after all packs).</param>
-public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsChecked);
+public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsChecked)
+{
+    /// <summary>
+    /// Bytes of the packs to read, as the index places their blobs: those whose data is read for a data verify (the
+    /// sampled share), else every indexed pack.
+    /// </summary>
+    public long BytesTotal { get; init; }
+
+    /// <summary>Bytes of those packs checked so far; reaches <see cref="BytesTotal"/> once every pack is checked.</summary>
+    public long BytesDone { get; init; }
+
+    /// <summary>Problems found so far.</summary>
+    public int Problems { get; init; }
+
+    /// <summary>Whether the verify also reads the data of packs (<see cref="VerifyRequest.ReadData"/>).</summary>
+    public bool ReadsData { get; init; }
+}
 
 /// <summary>The result of Verify. Verify never writes to the Repository.</summary>
 /// <param name="Outcome">

@@ -9,6 +9,7 @@ using ShadowBackup.Service.State;
 using CoreBackupProgress = ShadowBackup.BackupProgress;
 using CorePruneProgress = ShadowBackup.PruneProgress;
 using CoreRestoreProgress = ShadowBackup.RestoreProgress;
+using CoreVerifyProgress = ShadowBackup.VerifyProgress;
 
 namespace ShadowBackup.Service.Feed;
 
@@ -230,6 +231,9 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
                 break;
             case CorePruneProgress prune:
                 message.Prune = RunsRpc.ToProgress(prune);
+                break;
+            case CoreVerifyProgress verify:
+                message.Verify = RunsRpc.ToProgress(verify);
                 break;
             default:
                 throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress));

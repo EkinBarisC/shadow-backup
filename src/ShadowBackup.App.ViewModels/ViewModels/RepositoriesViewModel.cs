@@ -35,10 +35,15 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     private readonly IElevation _elevation;
     private readonly IConfirmations _confirmations;
     private readonly IVolumes _volumes;
+    private readonly TimeProvider _time;
     private readonly Dictionary<string, MaintenanceInfo> _maintenance = new(StringComparer.Ordinal);
 
+    /// <summary>About how long each verify in progress has left, by run ID.</summary>
+    private readonly Dictionary<string, TimeLeft> _verifyTimeLeft = new(StringComparer.Ordinal);
+
     public RepositoriesViewModel(
-        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation, IConfirmations confirmations, IVolumes volumes)
+        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation, IConfirmations confirmations, IVolumes volumes,
+        TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
@@ -48,6 +53,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         ArgumentNullException.ThrowIfNull(elevation);
         ArgumentNullException.ThrowIfNull(confirmations);
         ArgumentNullException.ThrowIfNull(volumes);
+        ArgumentNullException.ThrowIfNull(time);
         _session = session;
         _strings = strings;
         _pickers = pickers;
@@ -56,6 +62,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         _elevation = elevation;
         _confirmations = confirmations;
         _volumes = volumes;
+        _time = time;
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnSessionChanged;
         Sync();
@@ -695,6 +702,9 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
     private async void OnLiveChanged(object? sender, ServiceEvent change)
     {
+        // Before any await: the estimate needs the time each progress arrived.
+        TrackVerifyTimeLeft(change);
+
         // A new or changed registration may come with a new maintenance schedule; a new connection may know new ones.
         var schedulesToRead = change.EventCase switch
         {
@@ -739,6 +749,46 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
                 // The service went away: the next refresh reads them.
             }
         }
+    }
+
+    /// <summary>
+    /// Feeds each verify's progress to its time-left estimate (starting again with a new connection's state, dropping it
+    /// when the run ends).
+    /// </summary>
+    private void TrackVerifyTimeLeft(ServiceEvent change)
+    {
+        switch (change.EventCase)
+        {
+            case ServiceEvent.EventOneofCase.InitialState:
+                _verifyTimeLeft.Clear();
+                foreach (var active in change.InitialState.ActiveRuns)
+                {
+                    AddVerifyProgress(active.Progress);
+                }
+
+                break;
+            case ServiceEvent.EventOneofCase.RunProgress:
+                AddVerifyProgress(change.RunProgress);
+                break;
+            case ServiceEvent.EventOneofCase.RunEnded:
+                _verifyTimeLeft.Remove(change.RunEnded.Id);
+                break;
+        }
+    }
+
+    private void AddVerifyProgress(RunProgressEvent? progress)
+    {
+        if (progress is not { ProgressCase: RunProgressEvent.ProgressOneofCase.Verify })
+        {
+            return;
+        }
+
+        if (!_verifyTimeLeft.TryGetValue(progress.RunId, out var timeLeft))
+        {
+            _verifyTimeLeft[progress.RunId] = timeLeft = new TimeLeft(_time);
+        }
+
+        timeLeft.Add(progress.Verify.BytesDone, progress.Verify.BytesTotal);
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
@@ -799,7 +849,8 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
                 .Where(live => live.Run.RepositoryId == info.Id && live.Run.Kind is RunKind.Verify or RunKind.Prune)
                 .OrderBy(live => live.Run.StartedAt?.ToDateTimeOffset() ?? DateTimeOffset.MaxValue)
                 .FirstOrDefault();
-            item.UpdateMaintenanceRun(running, IsAdministrator, _strings);
+            var timeLeft = running is not null && _verifyTimeLeft.TryGetValue(running.Run.Id, out var estimate) ? estimate.Estimate() : null;
+            item.UpdateMaintenanceRun(running, timeLeft, IsAdministrator, _strings);
         }
     }
 

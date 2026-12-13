@@ -12,7 +12,7 @@ namespace ShadowBackup.Service.State;
 /// The repositories registered with the service, and the one way the service opens them: with the DPAPI-protected
 /// master key it stored at registration, so no password is needed (scheduled runs, maintenance).
 /// </summary>
-internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector protector)
+internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector protector, IStorageInterceptor? interceptor = null)
 {
     /// <summary>The registration named <paramref name="nameOrId"/> (its name, case-insensitive, or its ID), if any.</summary>
     public async Task<RepositoryRegistration?> FindAsync(string nameOrId, CancellationToken cancellationToken)
@@ -56,7 +56,7 @@ internal sealed class RegisteredRepositories(StateDbContext db, KeyProtector pro
             try
             {
                 // Always as the service, also inside a restore that impersonates its caller.
-                var repository = await Repository.OpenWithMasterKeyAsync(new ServiceAccountBackend(backend), masterKey, cancellationToken).ConfigureAwait(false);
+                var repository = await Repository.OpenWithMasterKeyAsync(new ServiceAccountBackend(interceptor?.Wrap(backend) ?? backend), masterKey, cancellationToken).ConfigureAwait(false);
                 if (repository.Id != registration.Id)
                 {
                     repository.Dispose();

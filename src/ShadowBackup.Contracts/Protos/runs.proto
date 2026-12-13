@@ -440,6 +440,9 @@ message BackupProgress {
   int64 bytes_read = 3;
   int64 bytes_reused = 4;
   string current_path = 5;
+  // Bytes added to the repository so far (packs and index files, after dedup and compression); 0 until the first
+  // pack is written. The last progress of a run matches BackupSummary.bytes_added.
+  int64 bytes_added = 6;
 }
 
 // A non-fatal problem recorded against a run.

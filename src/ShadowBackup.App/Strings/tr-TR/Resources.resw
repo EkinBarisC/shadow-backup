@@ -1765,6 +1765,21 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Repositories_Activity_Prune" xml:space="preserve">
     <value>Depo budanıyor</value>
   </data>
+  <data name="Repositories_Activity_Prune_Mark" xml:space="preserve">
+    <value>Budama: kullanılan veriler işaretleniyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Plan" xml:space="preserve">
+    <value>Budama: planlanıyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Repack" xml:space="preserve">
+    <value>Budama: yeniden paketleniyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Reindex" xml:space="preserve">
+    <value>Budama: yeniden dizinleniyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Delete" xml:space="preserve">
+    <value>Budama: kullanılmayan veriler siliniyor</value>
+  </data>
   <data name="Repositories_StopNote_Verify" xml:space="preserve">
     <value>Durdurulursa depo değişmez; sonraki doğrulama baştan başlar.</value>
   </data>

@@ -1699,6 +1699,9 @@
   <data name="AddRepository_PathMissing" xml:space="preserve">
     <value>Choose the destination folder.</value>
   </data>
+  <data name="AddRepository_Connected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>The passwords don't match.</value>
   </data>
@@ -2483,7 +2486,7 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
     <value>The destination {0} does not exist.</value>
   </data>
   <data name="Service_DestinationCredentialsRejected" xml:space="preserve">
-    <value>The share {0} did not accept the user name and password.</value>
+    <value>{0}: the share did not accept the user name and password.</value>
   </data>
   <data name="Service_DestinationUnreachable" xml:space="preserve">
     <value>{0} cannot be reached. Check the network and that the server is on.</value>

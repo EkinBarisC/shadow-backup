@@ -198,6 +198,14 @@
                                     <TextBlock x:Uid="AddRepositoryShareHint" Style="{StaticResource AppCaptionTextStyle}" />
                                     <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Repository.ShareUserName, Mode=TwoWay}" />
                                     <PasswordBox x:Uid="AddRepositorySharePassword" Password="{x:Bind ViewModel.Repository.SharePassword, Mode=TwoWay}" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Uid="AddRepositoryTestConnectionButton" Command="{x:Bind ViewModel.Repository.TestConnectionCommand}" />
+                                        <TextBlock Grid.Column="1" local:Live.Region="Polite" VerticalAlignment="Center" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ConnectionResult, Mode=OneWay}" />
+                                    </Grid>
                                 </StackPanel>
                                 <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.DestinationError, Mode=OneWay}" />
                             </StackPanel>

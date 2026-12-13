@@ -411,8 +411,8 @@ message RestoreSummary {
   int64 files = 1;
   int64 dirs = 2;
   int64 bytes_written = 3;
-  // Files left alone by the conflict policy, or not written because another program had them open. Files written
-  // alongside an existing file are not among them: see files_kept_both.
+  // Files left alone by the conflict policy. Files written alongside an existing file are not among them (see
+  // files_kept_both), nor files not written because another program had them open (each has a FileInUse warning).
   int64 files_skipped = 4;
   // Files and folders not restored because their data in the repository is damaged.
   int64 files_failed = 5;

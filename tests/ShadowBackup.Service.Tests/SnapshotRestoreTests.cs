@@ -168,7 +168,7 @@ public sealed partial class SnapshotRestoreTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_held_open_by_another_process_is_skipped_with_the_file_in_use_warning()
+    public async Task A_file_held_open_by_another_process_is_left_as_it_is_with_the_file_in_use_warning_and_not_counted_as_skipped()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
@@ -189,7 +189,7 @@ public sealed partial class SnapshotRestoreTests : IDisposable
         Assert.Equal(Path.Combine("Documents", "a.txt"), warning.Path);
         var ended = events[^1].Ended;
         Assert.Equal(RunStatus.CompletedWithWarnings, ended.Status);
-        Assert.Equal(1, ended.RestoreSummary.FilesSkipped);
+        Assert.Equal(0, ended.RestoreSummary.FilesSkipped);
         Assert.Equal(0, ended.RestoreSummary.FilesFailed);
         Assert.Equal("mine", File.ReadAllText(held));
     }

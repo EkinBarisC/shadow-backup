@@ -209,8 +209,8 @@ public enum ConflictPolicy
 public sealed record RestoreSummary(long Files, long Dirs, long BytesWritten, TimeSpan Duration)
 {
     /// <summary>
-    /// Files not restored because of the conflict policy (or because a folder was in the way), or because another
-    /// program had the existing file open. Files kept both are not among them.
+    /// Files not restored because of the conflict policy (or because a folder was in the way). Files kept both are not
+    /// among them, nor files another program had open (each has a <see cref="WarningCodes.FileInUse"/> warning).
     /// </summary>
     public long FilesSkipped { get; init; }
 

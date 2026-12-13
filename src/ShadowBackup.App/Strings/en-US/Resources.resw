@@ -2482,6 +2482,12 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Service_DestinationMissing" xml:space="preserve">
     <value>The destination {0} does not exist.</value>
   </data>
+  <data name="Service_DestinationCredentialsRejected" xml:space="preserve">
+    <value>The share {0} did not accept the user name and password.</value>
+  </data>
+  <data name="Service_DestinationUnreachable" xml:space="preserve">
+    <value>{0} cannot be reached. Check the network and that the server is on.</value>
+  </data>
   <data name="Service_NewRepositoryNeedsPassword" xml:space="preserve">
     <value>A new repository needs a password.</value>
   </data>

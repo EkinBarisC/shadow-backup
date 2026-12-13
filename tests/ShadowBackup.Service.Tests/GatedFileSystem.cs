@@ -8,9 +8,10 @@ namespace ShadowBackup.Service.Tests;
 /// until the test calls <see cref="Release"/> (or the run is cancelled). It holds a backup in the middle of its run, so a
 /// test can attach to it, cancel it or restart the service under it. Writing an alternate data stream of a gated file
 /// waits the same way, which holds a restore (of a file that has one). Register it in place of the service's
-/// <see cref="IFileSystemMetadata"/>.
+/// <see cref="IFileSystemMetadata"/>. With <paramref name="holdsClassify"/>, inspecting what kind of entry a gated file is
+/// waits too, which holds both the backup's scan and its counting pass before either gets past that file.
 /// </summary>
-internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMetadata
+internal sealed class GatedFileSystem(Func<string, bool> gated, bool holdsClassify = false) : IFileSystemMetadata
 {
     private readonly WindowsFileSystemMetadata _inner = WindowsFileSystemMetadata.Instance;
     private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -19,6 +20,10 @@ internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMet
     /// <summary>Gates the file named <paramref name="fileName"/>, wherever it is.</summary>
     public static GatedFileSystem ForFileNamed(string fileName) =>
         new(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Gates the file named <paramref name="fileName"/>: inspecting it waits, not only reading it.</summary>
+    public static GatedFileSystem HoldingClassifyOf(string fileName) =>
+        new(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase), holdsClassify: true);
 
     /// <summary>Completes when a run first waits at the gate.</summary>
     public Task Reached => _reached.Task;
@@ -41,7 +46,15 @@ internal sealed class GatedFileSystem(Func<string, bool> gated) : IFileSystemMet
 
     public FileMetadata Read(string path) => _inner.Read(path);
 
-    public EntryKind Classify(string path, FileAttributes attributes) => _inner.Classify(path, attributes);
+    public EntryKind Classify(string path, FileAttributes attributes)
+    {
+        if (holdsClassify && gated(path))
+        {
+            WaitAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        return _inner.Classify(path, attributes);
+    }
 
     public byte[]? ReadSecurityDescriptor(string path) => _inner.ReadSecurityDescriptor(path);
 

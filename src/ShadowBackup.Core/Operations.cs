@@ -118,6 +118,18 @@ public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long 
     /// <see cref="BackupSummary.BytesAdded"/>.
     /// </summary>
     public long BytesAdded { get; init; }
+
+    /// <summary>Files the sources hold, as the counting pass alongside the backup found them; 0 until <see cref="CountingFinished"/>.</summary>
+    public long TotalFiles { get; init; }
+
+    /// <summary>
+    /// Bytes of file content the sources hold; 0 until <see cref="CountingFinished"/>. <see cref="BytesRead"/> plus
+    /// <see cref="BytesReused"/> grows to it.
+    /// </summary>
+    public long TotalBytes { get; init; }
+
+    /// <summary>Whether the counting pass finished, so the totals are known; it never does for a run whose count failed.</summary>
+    public bool CountingFinished { get; init; }
 }
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>

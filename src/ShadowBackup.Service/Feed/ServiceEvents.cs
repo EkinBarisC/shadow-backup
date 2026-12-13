@@ -216,6 +216,9 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
                     BytesRead = backup.BytesRead,
                     BytesReused = backup.BytesReused,
                     BytesAdded = backup.BytesAdded,
+                    TotalFiles = backup.TotalFiles,
+                    TotalBytes = backup.TotalBytes,
+                    CountingFinished = backup.CountingFinished,
                     CurrentPath = backup.CurrentPath ?? string.Empty,
                 };
                 break;

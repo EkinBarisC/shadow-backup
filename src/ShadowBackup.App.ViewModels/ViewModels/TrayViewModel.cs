@@ -261,10 +261,14 @@ public sealed class TrayViewModel : IDisposable
             _ => _home.StatusText,
         };
 
-        // The header (two labels): until when "Pause all" lasts, or the status and the last backup.
-        List<TrayMenuItem> menu = pausedAll is not null
-            ? [new(_strings.Format("Tray_PausedUntil", When(pausedAll.Until)), null), new(_strings.Text("Tray_PausedDetail"), null)]
-            : [new(connected ? StatusTitle(status) : ConnectionText.Title(_strings, _session.State), null), new(LastStatus(mine), null)];
+        // The header: until when "Pause all" lasts, or the status and the last backup. Without the service the app knows
+        // neither, so it says only how the connection is and claims nothing about the backups.
+        List<TrayMenuItem> menu = (pausedAll, connected) switch
+        {
+            (not null, _) => [new(_strings.Format("Tray_PausedUntil", When(pausedAll.Until)), null), new(_strings.Text("Tray_PausedDetail"), null)],
+            (null, true) => [new(StatusTitle(status), null), new(LastStatus(mine), null)],
+            _ => [new(ConnectionText.Title(_strings, _session.State), null)],
+        };
         menu.Add(TrayMenuItem.Separator);
         menu.Add(new TrayMenuItem(_strings.Text("Tray_Open"), () =>
         {

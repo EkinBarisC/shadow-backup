@@ -8,8 +8,8 @@ public interface ITrayShell
 }
 
 /// <summary>
-/// What the tray icon shows: the app's icon with no badge (protected, or not known yet while connecting), or with a badge
-/// for running, paused, needs attention or failed.
+/// What the tray icon shows: the app's icon with no badge (protected), dimmed (not known yet while connecting), or with
+/// a badge for running, paused, needs attention or failed.
 /// </summary>
 public enum TrayStatus
 {
@@ -28,8 +28,33 @@ public enum TrayStatus
     /// <summary>A plan's last backup failed, or the service is not reached.</summary>
     Failed,
 
-    /// <summary>The app is reaching the service for the first time, so the status is not known yet: no badge.</summary>
+    /// <summary>The app is reaching the service for the first time, so the status is not known yet: the icon dimmed.</summary>
     Connecting,
+}
+
+/// <summary>How the tray icon marks a <see cref="TrayStatus"/>: the plain icon, a badge in a status colour, or the icon dimmed.</summary>
+public enum TrayBadge
+{
+    /// <summary>The plain app icon: protected.</summary>
+    None,
+
+    /// <summary>A badge in the accent colour: a run in progress.</summary>
+    Running,
+
+    /// <summary>A badge in the pending (neutral) colour: paused.</summary>
+    Paused,
+
+    /// <summary>A badge in the warning colour: something needs the user.</summary>
+    NeedsAttention,
+
+    /// <summary>A badge in the error colour: failed, or the service is not reached.</summary>
+    Failed,
+
+    /// <summary>
+    /// The status is not known yet (connecting): the app icon dimmed to the pending colour with no badge, so it neither
+    /// looks protected nor claims a problem.
+    /// </summary>
+    Unknown,
 }
 
 /// <summary>The tray icon's state and menu.</summary>
@@ -37,7 +62,19 @@ public enum TrayStatus
 /// <param name="RunInProgress">Whether a run is in progress (the icon shows it).</param>
 /// <param name="ToolTip">The icon's tooltip.</param>
 /// <param name="Menu">The menu, top to bottom.</param>
-public sealed record TrayState(TrayStatus Status, bool RunInProgress, string ToolTip, IReadOnlyList<TrayMenuItem> Menu);
+public sealed record TrayState(TrayStatus Status, bool RunInProgress, string ToolTip, IReadOnlyList<TrayMenuItem> Menu)
+{
+    /// <summary>How the icon marks <see cref="Status"/>.</summary>
+    public TrayBadge Badge => Status switch
+    {
+        TrayStatus.Protected => TrayBadge.None,
+        TrayStatus.Running => TrayBadge.Running,
+        TrayStatus.Paused => TrayBadge.Paused,
+        TrayStatus.NeedsAttention => TrayBadge.NeedsAttention,
+        TrayStatus.Failed => TrayBadge.Failed,
+        _ => TrayBadge.Unknown,
+    };
+}
 
 /// <summary>One entry of the tray menu.</summary>
 /// <param name="Text">Its text; empty for a separator.</param>
@@ -103,13 +140,6 @@ public interface IConfirmations
 {
     /// <summary>Shows <paramref name="confirmation"/> and returns the button the user chose, and whether they ticked its acknowledgment.</summary>
     Task<ConfirmationResult> AskAsync(Confirmation confirmation);
-
-    /// <summary>
-    /// Whether the user confirmed: <paramref name="title"/> and <paramref name="text"/>, with a <paramref name="confirm"/>
-    /// button and a <paramref name="cancel"/> button (the default).
-    /// </summary>
-    async Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel) =>
-        (await AskAsync(new Confirmation(title, text, confirm, cancel)).ConfigureAwait(true)).Confirmed;
 }
 
 /// <summary>

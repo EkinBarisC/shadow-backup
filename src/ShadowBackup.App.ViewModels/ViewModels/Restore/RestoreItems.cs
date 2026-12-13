@@ -77,7 +77,7 @@ public sealed partial class SkippedFile : ObservableObject
 {
     private readonly Func<SkippedFile, Task> _tryAgain;
 
-    internal SkippedFile(string path, string target, string reason, string repository, string snapshot, RestoreConflictPolicy conflicts, Func<SkippedFile, Task> tryAgain)
+    internal SkippedFile(string path, string target, string reason, string repository, string snapshot, RestoreOptions options, Func<SkippedFile, Task> tryAgain)
     {
         Path = path;
         Target = target;
@@ -85,7 +85,7 @@ public sealed partial class SkippedFile : ObservableObject
         Reason = reason;
         Repository = repository;
         Snapshot = snapshot;
-        Conflicts = conflicts;
+        Options = options;
         _tryAgain = tryAgain;
     }
 
@@ -104,7 +104,8 @@ public sealed partial class SkippedFile : ObservableObject
 
     internal string Snapshot { get; }
 
-    internal RestoreConflictPolicy Conflicts { get; }
+    /// <summary>The options of the restore that skipped it, as they were when it started.</summary>
+    internal RestoreOptions Options { get; }
 
     /// <summary>Restores this one file again, with the options of the restore that skipped it.</summary>
     [RelayCommand]

@@ -52,6 +52,40 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_tray_icon_is_drawn_in_the_themes_light_and_dark_colours()
+    {
+        var offences = TrayArtChecks.ColourMismatches(File.ReadAllText(AppSources.TrayIconArtFile), File.ReadAllText(AppSources.ThemeFile));
+
+        Assert.True(offences.Count == 0, "Tray icon colours that differ from the theme's brushes:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_tray_colour_check_catches_a_colour_that_drifted_from_the_theme()
+    {
+        const string Art = """
+            private const uint AccentLight = 0x0B6E5E;
+            private const uint AccentDark = 0x4FC3A9;
+            private const uint PendingLight = 0x8A939C;
+            """;
+        const string Theme = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FF0B6E5E" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4FC3A8" />
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+            """;
+
+        Assert.Equal(
+            ["AccentDark = #4FC3A9: AppAccentBrush in Dark is #4FC3A8", "PendingLight = #8A939C: AppPendingBrush in Light is missing"],
+            TrayArtChecks.ColourMismatches(Art, Theme));
+    }
+
+    [Fact]
     public void Every_app_ThemeResource_the_app_uses_is_in_every_theme_dictionary()
     {
         var themes = XamlChecks.ThemeDictionaryKeys(File.ReadAllText(AppSources.ThemeFile));

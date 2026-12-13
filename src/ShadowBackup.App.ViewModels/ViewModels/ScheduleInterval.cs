@@ -2,7 +2,10 @@ using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.ViewModels;
 
-/// <summary>How often a plan's schedule promises a backup: the longest wait between two of its scheduled runs.</summary>
+/// <summary>
+/// How often a plan's schedule promises a backup: the shortest interval across its time triggers, each trigger's
+/// interval being the longest wait between two of its runs.
+/// </summary>
 internal static class ScheduleInterval
 {
     private static readonly TimeSpan Week = TimeSpan.FromDays(7);

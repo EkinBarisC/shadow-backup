@@ -39,6 +39,9 @@ public enum AttentionKind
 
     /// <summary>A repository's destination has little free space left.</summary>
     DestinationNearlyFull,
+
+    /// <summary>The Shadow Backup service is installed but not running, so no backup can run.</summary>
+    ServiceNotRunning,
 }
 
 /// <summary>
@@ -244,11 +247,12 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Whether the plan's last successful backup is older than its schedule allows: the shortest interval of its time
-    /// triggers plus <see cref="OverdueGrace"/>. A plan without a backup yet, or without a time trigger (drive-connect
-    /// or manual only), is never overdue.
+    /// triggers plus <see cref="OverdueGrace"/>. A plan without a backup yet, without a time trigger (drive-connect
+    /// or manual only), or paused (the tray says Paused, so Home must not say Overdue), is never overdue.
     /// </summary>
     private static bool IsOverdueAt(PlanInfo plan, DateTimeOffset now) =>
-        plan.LastSucceededAt is { } succeeded
+        !plan.Paused
+        && plan.LastSucceededAt is { } succeeded
         && ScheduleInterval.Of(plan.Definition) is { } interval
         && now - succeeded.ToDateTimeOffset() > interval + OverdueGrace;
 
@@ -261,6 +265,10 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
                 _dismissed.Clear();
             }
 
+            Refresh();
+        }
+        else if (e.PropertyName == nameof(ServiceSession.State))
+        {
             Refresh();
         }
     }
@@ -360,9 +368,22 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
         };
     }
 
-    /// <summary>Plans whose last backup failed, then repositories whose key the service no longer holds.</summary>
+    /// <summary>
+    /// A stopped service, then plans whose last backup failed, then repositories whose key the service no longer holds
+    /// or whose destination is nearly full.
+    /// </summary>
     private IEnumerable<AttentionItem> AttentionOf(LiveState live)
     {
+        if (_session.State == ServiceConnectionState.NotRunning)
+        {
+            yield return new AttentionItem(
+                AttentionKind.ServiceNotRunning,
+                string.Empty,
+                _strings.Text("Home_Attention_ServiceNotRunning"),
+                _strings.Text("Home_AttentionAction_Service"),
+                PageKind.Settings);
+        }
+
         foreach (var plan in live.Plans.Values.OrderBy(p => p.Definition.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             if (plan.LastRun is { Status: RunStatus.Failed } failed)

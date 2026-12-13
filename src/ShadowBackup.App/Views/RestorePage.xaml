@@ -222,14 +222,14 @@
                                                     AutomationProperties.Name="{x:Bind Name}"
                                                     IsChecked="{x:Bind IsChecked, Mode=OneWay}"
                                                     Tag="{x:Bind}"
-                                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}"
+                                                    Visibility="{x:Bind local:BindFunctions.Hidden(IsMore)}"
                                                     Click="OnCheckClick" />
                                                 <FontIcon
                                                     Grid.Column="2"
                                                     FontSize="16"
                                                     Foreground="{ThemeResource AppTextSecondaryBrush}"
                                                     Glyph="{x:Bind local:RestorePage.EntryGlyph(IsFolder)}"
-                                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
+                                                    Visibility="{x:Bind local:BindFunctions.Hidden(IsMore)}" />
                                                 <TextBlock
                                                     Grid.Column="3"
                                                     VerticalAlignment="Center"
@@ -237,7 +237,7 @@
                                                     Text="{x:Bind Name}"
                                                     TextTrimming="CharacterEllipsis"
                                                     ToolTipService.ToolTip="{x:Bind Name}"
-                                                    Visibility="{x:Bind local:RestorePage.HiddenIf(IsMore)}" />
+                                                    Visibility="{x:Bind local:BindFunctions.Hidden(IsMore)}" />
                                                 <Button Grid.Column="3" Content="{x:Bind Name}" Tag="{x:Bind}" Visibility="{x:Bind IsMore}" Click="OnLoadMoreClick" />
                                                 <Border
                                                     Grid.Column="4"
@@ -289,7 +289,7 @@
                                     <TextBox
                                         x:Uid="RestoreTargetBox"
                                         MinWidth="280"
-                                        IsEnabled="{x:Bind local:RestorePage.Not(ViewModel.RestoreToOriginalLocation), Mode=OneWay}"
+                                        IsEnabled="{x:Bind local:BindFunctions.Not(ViewModel.RestoreToOriginalLocation), Mode=OneWay}"
                                         Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                     <Button x:Uid="RestoreBrowseButton" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.PickTargetFolderCommand}" />
                                 </local:WrapPanel>
@@ -315,7 +315,7 @@
         </Grid>
 
         <!-- A restore in progress, then its result: the items, the skipped files with Try again. -->
-        <ScrollViewer Grid.Row="2" Visibility="{x:Bind local:RestorePage.HiddenIf(ViewModel.IsBrowsing), Mode=OneWay}">
+        <ScrollViewer Grid.Row="2" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.IsBrowsing), Mode=OneWay}">
             <StackPanel MaxWidth="900" HorizontalAlignment="Left" Spacing="18">
 
                 <!-- In progress: percent, bytes and files, the file being written, and what keep both and Stop do. -->
@@ -407,7 +407,7 @@
                                     Style="{StaticResource AppMetricValueTextStyle}"
                                     FontSize="20"
                                     Text="{x:Bind ViewModel.SkippedCount, Mode=OneWay}"
-                                    Visibility="{x:Bind local:RestorePage.HiddenIf(ViewModel.HasSkipped), Mode=OneWay}" />
+                                    Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasSkipped), Mode=OneWay}" />
                             </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="8">

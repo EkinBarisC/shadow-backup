@@ -28,10 +28,17 @@ public sealed class LanguageSwitchTests : IDisposable
         await using var app = await TestApp.StartAsync(service);
         await app.UntilAsync(() => app.Home.Plans.Count == 1 && app.TrayIcon.Current is { Status: TrayStatus.NeedsAttention }, "Home and the tray know the plan");
         Assert.Equal("Shadow Backup: No backup yet", app.TrayIcon.Current!.ToolTip);
+        var english = await app.OnUi(() => (app.Home.StatusText, app.Home.LastSuccessAgo, app.Home.HeroDetail, app.Home.Plans[0].StateText));
 
         await app.OnUi(() => app.Language.Switch(AppLanguage.Turkish));
 
-        Assert.Equal(Turkish.Text("Home_Status_FirstRun"), await app.OnUi(() => app.Home.StatusText));
+        // The redesigned Home: the hero's status, last backup and detail, and each plan row's state.
+        Assert.Equal(
+            ("No backup yet", "None yet", "The Docs plan has no scheduled run. Back up now makes its first backup.", "Waiting"),
+            english);
+        Assert.Equal(
+            ("Henüz yedek yok", "Henüz yok", "Docs planının zamanlanmış çalıştırması yok. İlk yedeği Şimdi yedekle ile alın.", "Bekliyor"),
+            await app.OnUi(() => (app.Home.StatusText, app.Home.LastSuccessAgo, app.Home.HeroDetail, app.Home.Plans[0].StateText)));
         Assert.Equal(Turkish.Text("Home_LastSuccess_Never"), await app.OnUi(() => app.Home.Plans[0].LastSuccess));
         var tray = app.TrayIcon.Current!;
         Assert.Equal($"Shadow Backup: {Turkish.Text("Home_Status_FirstRun")}", tray.ToolTip);

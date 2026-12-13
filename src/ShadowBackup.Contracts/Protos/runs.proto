@@ -478,6 +478,9 @@ message BackupProgress {
   // Whether the counting pass has finished, so total_files and total_bytes are known; false while it runs and for a
   // run whose count failed (the run itself goes on). Set before (bytes_read + bytes_reused) can reach total_bytes.
   bool counting_finished = 9;
+  // Whether the counting pass gave up (an unexpected error), so the totals stay unset for the rest of the run; false
+  // while it counts and once it finished. Set from the first progress after the failure on.
+  bool counting_failed = 10;
 }
 
 // The steps of a prune, in order (docs/format.md §13.3; Core PrunePhase).

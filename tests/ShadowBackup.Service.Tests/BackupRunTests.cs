@@ -354,6 +354,26 @@ public sealed partial class BackupRunTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failure_while_counting_leaves_the_totals_unset_says_counting_failed_and_the_run_Succeeded()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(new CountBreakingFileSystem()));
+        var source = CreateSource("Documents");
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.Equal(0u, ended.Summary.Warnings);
+        var progress = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress).ToList();
+        Assert.NotEmpty(progress);
+        Assert.All(progress, p => Assert.Equal((false, 0L, 0L), (p.CountingFinished, p.TotalFiles, p.TotalBytes)));
+        Assert.True(progress[^1].CountingFailed);
+        Assert.Equal(progress.SkipWhile(p => !p.CountingFailed), progress.Where(p => p.CountingFailed));
+    }
+
+    [Fact]
     public async Task Ctrl_C_while_attached_stops_watching_and_the_run_goes_on()
     {
         var gate = GatedFileSystem.ForFileNamed("slow.bin");

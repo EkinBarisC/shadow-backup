@@ -61,6 +61,9 @@ internal sealed class BackupRun(
     /// <summary>What the counting pass found; <see langword="null"/> until it finished (and for good when it failed).</summary>
     private (long Files, long Bytes)? _totals;
 
+    /// <summary>Whether the counting pass gave up; then <see cref="_totals"/> stays <see langword="null"/>.</summary>
+    private bool _countingFailed;
+
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -144,7 +147,7 @@ internal sealed class BackupRun(
         _writer = writer;
 
         // Alongside the scan, on the same flow (so in background mode too): metadata only, it never fails the run.
-        var counting = Task.Run(() => Count(sources, scope.Token), scope.Token);
+        var counting = Task.Run(() => CountOrGiveUp(sources, scope.Token), scope.Token);
         var files = Channel.CreateBounded<FileJob>(new BoundedChannelOptions(options.Readers * 2) { SingleWriter = true });
         var readers = Enumerable.Range(0, options.Readers).Select(_ => scope.Run(token => ReadFilesAsync(files.Reader, writer, scope, token))).ToArray();
         try
@@ -209,6 +212,33 @@ internal sealed class BackupRun(
         }
     }
 
+    /// <summary>Counts; when the count fails (not cancelled) it says so in the progress at once, and the run goes on.</summary>
+    private void CountOrGiveUp(List<Source> sources, CancellationToken token)
+    {
+        try
+        {
+            Count(sources, token);
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            lock (_lock)
+            {
+                _countingFailed = true;
+                ReportCountEnd(sources);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Reports the last progress again with how the count ended; call it holding the lock.</summary>
+    private void ReportCountEnd(List<Source> sources)
+    {
+        // Before the scan reported anything it is at its first source.
+        _lastProgress = WithTotals(_lastProgress ?? new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, sources[0].Path) { BytesAdded = _writer?.BytesAdded ?? 0 });
+        progress?.Report(_lastProgress);
+    }
+
     /// <summary>
     /// The counting pass: walks the sources as the scan does (same excludes, read gate and entry kinds, links never
     /// followed) but reads metadata only, and never warns (the scan does). It counts what the scan reads: file content
@@ -244,7 +274,6 @@ internal sealed class BackupRun(
 
             foreach (var entry in entries)
             {
-                options.OnCounting?.Invoke(entry.FullName);
                 if (_excludes.IsExcluded(Recorded(entry.FullName)) || !MayCount(entry))
                 {
                     continue;
@@ -270,9 +299,7 @@ internal sealed class BackupRun(
         lock (_lock)
         {
             _totals = (files, bytes);
-            // Before the scan reported anything it is at its first source.
-            _lastProgress = WithTotals(_lastProgress ?? new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, sources[0].Path) { BytesAdded = _writer?.BytesAdded ?? 0 });
-            progress?.Report(_lastProgress);
+            ReportCountEnd(sources);
         }
 
         // A folder is backed up without the streams it cannot list; a file is left out.
@@ -330,9 +357,11 @@ internal sealed class BackupRun(
         }
     }
 
-    /// <summary><paramref name="report"/> with the counted totals, once there are; call it holding the lock.</summary>
+    /// <summary><paramref name="report"/> with the counted totals once there are, or saying the count failed; call it holding the lock.</summary>
     private BackupProgress WithTotals(BackupProgress report) =>
-        _totals is { } totals ? report with { TotalFiles = totals.Files, TotalBytes = totals.Bytes, CountingFinished = true } : report;
+        _totals is { } totals ? report with { TotalFiles = totals.Files, TotalBytes = totals.Bytes, CountingFinished = true }
+        : _countingFailed ? report with { CountingFailed = true }
+        : report;
 
     /// <summary>
     /// Each source becomes a top-level node named after its last path segment (a drive root after its letter). Its

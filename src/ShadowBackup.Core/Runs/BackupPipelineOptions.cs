@@ -35,8 +35,5 @@ internal sealed record BackupPipelineOptions(int Readers, int Hashers, int Seale
 
     private readonly int _indexEveryPacks = DefaultIndexEveryPacks;
 
-    /// <summary>Called with each entry the counting pass comes to (tests make the count fail with it); <see langword="null"/> for none.</summary>
-    public Action<string>? OnCounting { get; init; }
-
     public const int DefaultIndexEveryPacks = 8;
 }

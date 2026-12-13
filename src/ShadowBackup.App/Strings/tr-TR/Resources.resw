@@ -1555,6 +1555,9 @@
   <data name="RecoveryKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Kurtarma anahtarı</value>
   </data>
+  <data name="RecoveryKeyTiles.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kurtarma anahtarı</value>
+  </data>
   <data name="RecoveryKeyPrintText.Text" xml:space="preserve">
     <value>Yazdır</value>
   </data>
@@ -1914,6 +1917,12 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Setup_Destination_SystemWarning" xml:space="preserve">
     <value>Windows bu diskten çalışıyor ve dosyalarınız da büyük olasılıkla bu diskte. Aynı diskteki bir yedek, disk bozulursa sizi korumaz: mümkünse başka bir disk seçin.</value>
   </data>
+  <data name="Setup_Destination_Advice_Removable" xml:space="preserve">
+    <value>Çıkarılabilir disk. Önerilen: asıl dosyalardan ayrı bir disk.</value>
+  </data>
+  <data name="Setup_Destination_Advice_Fixed" xml:space="preserve">
+    <value>Bu bilgisayardaki disk. Bilgisayar kaybolursa yedek de kaybolur.</value>
+  </data>
   <data name="Setup_DestinationMissing" xml:space="preserve">
     <value>Bir sürücü seçin ya da bir ağ paylaşımının yolunu yazın.</value>
   </data>
@@ -1928,6 +1937,15 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Setup_PasswordStrength_Strong" xml:space="preserve">
     <value>Güçlü</value>
+  </data>
+  <data name="Setup_PasswordCheck" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Setup_Password_Match" xml:space="preserve">
+    <value>iki alan eşleşiyor</value>
+  </data>
+  <data name="Setup_Password_Differ" xml:space="preserve">
+    <value>iki alan eşleşmiyor</value>
   </data>
   <data name="Setup_ExistingRepository" xml:space="preserve">
     <value>Bu hedefte zaten Shadow Backup yedekleri var. Bunlara yedeklemeye devam etmek için parolalarını ya da kurtarma anahtarını girin.</value>
@@ -1953,20 +1971,101 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Setup_Schedule_Daily" xml:space="preserve">
     <value>Her gün öğlen</value>
   </data>
+  <data name="Setup_Schedule_Hourly_Description" xml:space="preserve">
+    <value>Her zaman bağlı hedefler için uygun. Yedek hiçbir zaman bir saatten eski olmaz.</value>
+  </data>
+  <data name="Setup_Schedule_Daily_Description" xml:space="preserve">
+    <value>Disk takılıp çıkarılıyor: yedekleme disk bağlandığında ve bağlı kaldıkça her gün yapılır.</value>
+  </data>
   <data name="Setup_ScheduleNote_AlwaysThere" xml:space="preserve">
     <value>Bu hedefe her zaman ulaşılabiliyor, bu yüzden saatte bir yedekleme yapmak yedeklerinizin hiçbir zaman bir saatten eski olmamasını sağlar.</value>
   </data>
   <data name="Setup_ScheduleNote_Removable" xml:space="preserve">
     <value>Bu disk takılıp çıkarılıyor: yedeklemeler diski bağladığınızda ve disk bağlı kaldıkça her gün yapılır.</value>
   </data>
+  <data name="Setup_FileCount" xml:space="preserve">
+    <value>{0:N0}</value>
+  </data>
+  <data name="SetupMetricRead.Text" xml:space="preserve">
+    <value>Okunan</value>
+  </data>
+  <data name="SetupMetricFiles.Text" xml:space="preserve">
+    <value>Dosya</value>
+  </data>
+  <data name="SetupMetricNow.Text" xml:space="preserve">
+    <value>Şu an</value>
+  </data>
   <data name="Setup_PlanName" xml:space="preserve">
     <value>Dosyalarım</value>
+  </data>
+  <data name="Setup_StepNumber" xml:space="preserve">
+    <value>Adım {0} / {1}</value>
+  </data>
+  <data name="Setup_Rail_Destination" xml:space="preserve">
+    <value>Yedeklerin yeri</value>
+  </data>
+  <data name="Setup_Rail_Password" xml:space="preserve">
+    <value>Parola</value>
+  </data>
+  <data name="Setup_Rail_RecoveryKey" xml:space="preserve">
+    <value>Kurtarma anahtarı</value>
+  </data>
+  <data name="Setup_Rail_Sources" xml:space="preserve">
+    <value>Klasörler</value>
+  </data>
+  <data name="Setup_Rail_Schedule" xml:space="preserve">
+    <value>Zamanlama</value>
+  </data>
+  <data name="Setup_Rail_FirstBackup" xml:space="preserve">
+    <value>İlk yedek</value>
+  </data>
+  <data name="Setup_Lead_Destination" xml:space="preserve">
+    <value>Asıl dosyalardan ayrı bir disk, bilgisayar bozulduğunda da yedeği korur.</value>
+  </data>
+  <data name="Setup_Lead_Password" xml:space="preserve">
+    <value>Yedekler bu parolayla şifrelenir. Dosyaları başka bir bilgisayara geri yüklemek için bu parola ya da kurtarma anahtarı gerekir.</value>
+  </data>
+  <data name="Setup_Lead_RecoveryKey" xml:space="preserve">
+    <value>Parola unutulursa yedekler bu anahtarla açılır. Yalnızca şimdi gösterilir: kopyalayıp, kaydedip ya da yazdırıp güvenli bir yerde saklayın.</value>
+  </data>
+  <data name="Setup_Lead_Sources" xml:space="preserve">
+    <value>Dosyalarınız bu klasörlerde. Gerekmeyenlerin işaretini kaldırın.</value>
+  </data>
+  <data name="Setup_Lead_FirstBackup" xml:space="preserve">
+    <value>İlk yedek her şeyi bir kez okur. Sonrakiler yalnızca değişenleri yazar ve birkaç dakika sürer.</value>
+  </data>
+  <data name="Setup_Next" xml:space="preserve">
+    <value>İleri</value>
+  </data>
+  <data name="Setup_StartBackup" xml:space="preserve">
+    <value>Yedeklemeyi başlat</value>
+  </data>
+  <data name="Setup_Close" xml:space="preserve">
+    <value>Kapat</value>
+  </data>
+  <data name="Setup_Summary_KeySaved" xml:space="preserve">
+    <value>Saklandı</value>
+  </data>
+  <data name="Setup_Sources_OneFolder" xml:space="preserve">
+    <value>1 klasör</value>
+  </data>
+  <data name="Setup_Sources_Folders" xml:space="preserve">
+    <value>{0} klasör</value>
+  </data>
+  <data name="Setup_Sources_Total" xml:space="preserve">
+    <value>{0}, {1}</value>
   </data>
   <data name="SetupTitle.Text" xml:space="preserve">
     <value>Shadow Backup'ı kurun</value>
   </data>
+  <data name="SetupStepRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kurulum adımları</value>
+  </data>
   <data name="SetupDestinationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Sürücüler</value>
+  </data>
+  <data name="SetupDriveUsageBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kullanılan alan</value>
   </data>
   <data name="SetupRefreshDrivesButton.Content" xml:space="preserve">
     <value>Sürücüleri yenile</value>
@@ -1980,26 +2079,23 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="SetupSharePath.PlaceholderText" xml:space="preserve">
     <value>\\nas\backups\pc</value>
   </data>
-  <data name="SetupPasswordHint.Text" xml:space="preserve">
-    <value>Yedekleriniz bu parolayla şifrelenir. Dosyalarınızı başka bir bilgisayara geri yüklemek için bu parolaya ya da kurtarma anahtarına ihtiyacınız olacak.</value>
-  </data>
-  <data name="SetupPasswordStrengthLabel.Text" xml:space="preserve">
-    <value>Güç:</value>
-  </data>
   <data name="SetupConfirmation.Header" xml:space="preserve">
     <value>Kurtarma anahtarının grubu</value>
   </data>
-  <data name="SetupSourcesHint.Text" xml:space="preserve">
-    <value>Dosyalarınız bu klasörlerde. İhtiyacınız olmayanların işaretini kaldırın ya da başka bir klasör ekleyin.</value>
-  </data>
-  <data name="SetupExcludesLabel.Text" xml:space="preserve">
+  <data name="SetupExcludesExpander.Header" xml:space="preserve">
     <value>Yedeklemelerin dışında bırakılanlar</value>
   </data>
-  <data name="SetupSchedule.Header" xml:space="preserve">
-    <value>Yedekleme sıklığı</value>
+  <data name="SetupAddFolderButton.Content" xml:space="preserve">
+    <value>Başka bir klasör ekle</value>
   </data>
-  <data name="SetupDriveConnect.Content" xml:space="preserve">
+  <data name="SetupDriveConnect.Header" xml:space="preserve">
     <value>Sürücü bağlandığında da yedekle</value>
+  </data>
+  <data name="SetupDriveConnect.OnContent" xml:space="preserve">
+    <value>Açık</value>
+  </data>
+  <data name="SetupDriveConnect.OffContent" xml:space="preserve">
+    <value>Kapalı</value>
   </data>
   <data name="SetupFirstBackupHint.Text" xml:space="preserve">
     <value>İlk yedeklemeniz yapılıyor. Bu pencereyi kapatabilirsiniz: yedekleme devam eder ve nasıl gittiğini Giriş ekranında görebilirsiniz.</value>
@@ -2009,9 +2105,6 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="SetupBackButton.Content" xml:space="preserve">
     <value>Geri</value>
-  </data>
-  <data name="SetupNextButton.Content" xml:space="preserve">
-    <value>İleri</value>
   </data>
   <data name="Toast_RunBody" xml:space="preserve">
     <value>{0} · {1}</value>

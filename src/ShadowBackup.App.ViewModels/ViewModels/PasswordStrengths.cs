@@ -29,6 +29,13 @@ public static class PasswordStrengths
         };
     }
 
+    /// <summary>Whether a new password was typed twice the same.</summary>
+    public static bool Match(string password, string confirmation)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        return password.Length > 0 && string.Equals(password, confirmation, StringComparison.Ordinal);
+    }
+
     /// <summary>"Weak", "Fair" or "Strong"; empty for no password.</summary>
     public static string Name(PasswordStrength strength, IStrings strings)
     {

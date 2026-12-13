@@ -54,10 +54,17 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
             return;
         }
 
+        _volumesRead = volumes;
+        ShowDrives();
+    }
+
+    /// <summary>Lists <see cref="_volumesRead"/> as drive choices, flagged against what the repositories and <see cref="NeededBytes"/> are now.</summary>
+    private void ShowDrives()
+    {
         var repositories = _session.Live.Repositories.Values.Select(repository => repository.Path).ToList();
-        Drives.ReplaceWith(volumes
+        Drives.ReplaceWith(_volumesRead
             .OrderBy(volume => volume.Root, StringComparer.OrdinalIgnoreCase)
-            .Select(volume => new DriveChoice(volume, repositories.FirstOrDefault(path => DriveChoice.IsOn(path, volume.Root)), _strings)));
+            .Select(volume => new DriveChoice(volume, repositories.FirstOrDefault(path => DriveChoice.IsOn(path, volume.Root)), NeededBytes, _strings)));
     }
 
     /// <summary>The drive the new repository goes on; <see langword="null"/> for none (a share, or a folder picked by hand).</summary>
@@ -282,6 +289,9 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     private string _foundCheckedPath = string.Empty;
     private long? _freeBytes;
 
+    /// <summary>The drives <see cref="RefreshDrivesAsync"/> read last; empty before.</summary>
+    private IReadOnlyList<Volume> _volumesRead = [];
+
     /// <summary>What the folders to back up hold, when known (the setup wizard measures them); the destination is too small below it. Unknown: <see cref="DriveChoice.SmallDriveFloorBytes"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TooSmallText))]
@@ -292,10 +302,10 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     public partial string OtherFilesText { get; private set; } = string.Empty;
 
     /// <summary>"Too small: only {free} free..." when the destination check found less free space than a first backup needs; empty otherwise.</summary>
-    public string TooSmallText =>
-        _freeBytes is not { } free || free >= (NeededBytes ?? DriveChoice.SmallDriveFloorBytes) ? string.Empty
-        : NeededBytes is { } needed ? _strings.Format("AddRepository_TooSmall_ForSources", SizeText.Of(_strings, free), SizeText.Of(_strings, needed))
-        : _strings.Format("AddRepository_Drive_TooSmall", SizeText.Of(_strings, free));
+    public string TooSmallText => _freeBytes is { } free ? DriveChoice.TooSmallText(free, NeededBytes, _strings) : string.Empty;
+
+    /// <summary>The drive cards are flagged against the new size too.</summary>
+    partial void OnNeededBytesChanged(long? value) => ShowDrives();
 
     /// <summary>Runs the destination check on <paramref name="path"/> once it has stayed chosen for <see cref="CheckDelay"/>.</summary>
     private async Task CheckSoonAsync(string path)

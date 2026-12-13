@@ -6,9 +6,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
-    <Grid Padding="24" ColumnSpacing="24" RowSpacing="12">
+    <Grid Padding="40,28,40,32" MaxWidth="1040" HorizontalAlignment="Stretch" ColumnSpacing="16" RowSpacing="16">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="*" />
             <ColumnDefinition Width="{x:Bind local:ActivityPage.DetailsWidth(ViewModel.IsDetailsOpen), Mode=OneWay}" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -18,7 +18,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBlock x:Uid="ActivityTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
+        <TextBlock x:Uid="ActivityTitle" Grid.Row="0" Style="{StaticResource AppPageTitleTextStyle}" />
 
         <!-- Filters, wrapping onto more lines when the window (or the list, beside a run's details) is narrow. -->
         <local:WrapPanel Grid.Row="1" HorizontalSpacing="12" VerticalSpacing="8">
@@ -62,15 +62,16 @@
 
         <TextBlock
             Grid.Row="2"
-            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            Foreground="{ThemeResource AppErrorBrush}"
             TextWrapping="Wrap"
             local:Live.Region="Assertive"
             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
-        <!-- History, newest first; reaching its end loads older runs. -->
+        <!-- History, newest first, in a card; reaching its end loads older runs. Each row: the outcome square, what ran,
+             and on the right when it started and its outcome in the outcome's colour (the text says it too). -->
+        <Border Grid.Row="3" Style="{StaticResource AppCardStyle}" Padding="0,6">
         <ListView
             x:Uid="ActivityRunList"
-            Grid.Row="3"
             IsItemClickEnabled="True"
             ItemClick="OnRunClicked"
             ItemsSource="{x:Bind ViewModel.Runs}"
@@ -78,31 +79,55 @@
             ContainerContentChanging="OnRunShown">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:RunRow">
-                    <StackPanel Padding="0,8" Spacing="2" AutomationProperties.Name="{x:Bind Summary}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Kind}" />
-                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Outcome}" />
-                            <TextBlock Text="{x:Bind Plan}" />
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Trigger}" />
+                    <Grid Padding="8,10" ColumnSpacing="14" AutomationProperties.Name="{x:Bind Summary}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Width="10"
+                            Height="10"
+                            Margin="0,6,0,0"
+                            VerticalAlignment="Top"
+                            CornerRadius="3"
+                            Background="{x:Bind local:ActivityPage.ToneBrush(Tone)}" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Kind}" />
+                                <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Plan}" />
+                            </StackPanel>
+                            <local:WrapPanel HorizontalSpacing="10" VerticalSpacing="2">
+                                <TextBlock Style="{StaticResource AppCaptionTextStyle}" FontSize="12" Text="{x:Bind Trigger}" />
+                                <TextBlock Style="{StaticResource AppCaptionTextStyle}" FontSize="12" Text="{x:Bind Duration}" />
+                                <TextBlock Style="{StaticResource AppCaptionTextStyle}" FontSize="12" Text="{x:Bind Summary}" />
+                            </local:WrapPanel>
+                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" FontSize="12" Text="{x:Bind Explanation}" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind StartedAt}" />
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Duration}" />
-                            <TextBlock Text="{x:Bind Summary}" />
+                        <StackPanel Grid.Column="2" Spacing="2" HorizontalAlignment="Right">
+                            <TextBlock HorizontalAlignment="Right" Foreground="{ThemeResource AppTextBodyBrush}" Text="{x:Bind StartedAt}" />
+                            <TextBlock
+                                HorizontalAlignment="Right"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{x:Bind local:ActivityPage.ToneTextBrush(Tone)}"
+                                Text="{x:Bind Outcome}" />
                         </StackPanel>
-                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Text="{x:Bind Explanation}" />
-                    </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
+        </Border>
 
-        <!-- The run opened from the list. -->
-        <Grid
+        <!-- The run opened from the list, in an aside card. -->
+        <Border
             Grid.Row="0"
             Grid.RowSpan="4"
             Grid.Column="1"
-            RowSpacing="8"
+            Style="{StaticResource AppCardStyle}"
+            Padding="20,18"
             Visibility="{x:Bind ViewModel.IsDetailsOpen, Mode=OneWay}">
+        <Grid RowSpacing="14">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -112,15 +137,33 @@
             </Grid.RowDefinitions>
 
             <StackPanel Grid.Row="0" Spacing="4">
-                <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="4">
-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Details.Run.Kind, Mode=OneWay, FallbackValue=''}" />
-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Details.Run.Outcome, Mode=OneWay, FallbackValue=''}" />
-                    <Button x:Uid="RunDetailsCloseButton" Click="OnCloseDetails" />
-                </local:WrapPanel>
-                <TextBlock local:Live.Region="Polite" IsTextSelectionEnabled="True" TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
-                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.Details.Run.Explanation, Mode=OneWay, FallbackValue=''}" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Outcome tag: its colour and its text. -->
+                    <StackPanel Style="{StaticResource AppStatusPillPanelStyle}" HorizontalAlignment="Left">
+                        <Border
+                            Width="10"
+                            Height="10"
+                            CornerRadius="3"
+                            Background="{x:Bind local:ActivityPage.ToneBrush(ViewModel.Details.Run.Tone), Mode=OneWay, FallbackValue=Transparent}" />
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Foreground="{x:Bind local:ActivityPage.ToneTextBrush(ViewModel.Details.Run.Tone), Mode=OneWay, FallbackValue=Transparent}"
+                            Text="{x:Bind ViewModel.Details.Run.Outcome, Mode=OneWay, FallbackValue=''}" />
+                    </StackPanel>
+                    <Button x:Uid="RunDetailsCloseButton" Grid.Column="1" Click="OnCloseDetails" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind ViewModel.Details.Run.Kind, Mode=OneWay, FallbackValue=''}" />
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind ViewModel.Details.Run.Plan, Mode=OneWay, FallbackValue=''}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource AppBodyTextStyle}" local:Live.Region="Polite" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.Details.Run.Summary, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.Details.Run.Explanation, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock local:Live.Region="Assertive"
-                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    Foreground="{ThemeResource AppErrorBrush}"
                     IsTextSelectionEnabled="True"
                     TextWrapping="Wrap"
                     Text="{x:Bind ViewModel.Details.Error, Mode=OneWay, FallbackValue=''}" />
@@ -128,15 +171,15 @@
 
             <!-- Live progress of a run in progress. -->
             <StackPanel Grid.Row="1" Spacing="4" Visibility="{x:Bind ViewModel.Details.IsRunning, Mode=OneWay, FallbackValue=Collapsed}">
-                <ProgressBar x:Uid="RunDetailsProgressBar" IsIndeterminate="True" />
+                <ProgressBar x:Uid="RunDetailsProgressBar" Style="{StaticResource AppProgressBarStyle}" IsIndeterminate="True" />
                 <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.Details.Progress, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" ToolTipService.ToolTip="{x:Bind ViewModel.Details.CurrentPath, Mode=OneWay, FallbackValue=''}" />
             </StackPanel>
 
             <local:WrapPanel Grid.Row="2" HorizontalSpacing="12" VerticalSpacing="8">
-                <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.Details.WarningCount, Mode=OneWay, FallbackValue=''}" />
-                <Button x:Uid="RunDetailsCopyButton" Command="{x:Bind ViewModel.Details.CopyWarningsCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                <Button x:Uid="RunDetailsExportButton" Command="{x:Bind ViewModel.Details.ExportWarningsCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind ViewModel.Details.WarningCount, Mode=OneWay, FallbackValue=''}" />
+                <Button x:Uid="RunDetailsCopyButton" Command="{x:Bind ViewModel.Details.CopyWarningsCommand, Mode=OneWay, FallbackValue=Transparent}" />
+                <Button x:Uid="RunDetailsExportButton" Command="{x:Bind ViewModel.Details.ExportWarningsCommand, Mode=OneWay, FallbackValue=Transparent}" />
             </local:WrapPanel>
 
             <StackPanel Grid.Row="3" Spacing="4">
@@ -153,12 +196,13 @@
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:RunWarningRow">
                         <StackPanel Padding="0,4">
-                            <TextBlock IsTextSelectionEnabled="True" TextWrapping="Wrap" Text="{x:Bind Path}" />
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" TextWrapping="Wrap" Text="{x:Bind Message}" />
+                            <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{ThemeResource AppTextBodyBrush}" IsTextSelectionEnabled="True" TextWrapping="Wrap" Text="{x:Bind Path}" />
+                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" FontSize="12" IsTextSelectionEnabled="True" Text="{x:Bind Message}" />
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
         </Grid>
+        </Border>
     </Grid>
 </Page>

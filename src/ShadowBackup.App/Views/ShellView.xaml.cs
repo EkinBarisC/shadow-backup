@@ -77,7 +77,8 @@ public sealed partial class ShellView : UserControl
         };
         if (ContentFrame.CurrentSourcePageType != type)
         {
-            ContentFrame.Navigate(type);
+            // A screen that moves to another (Home's "Activity") gets the shell to ask it of.
+            ContentFrame.Navigate(type, ViewModel);
         }
     }
 }

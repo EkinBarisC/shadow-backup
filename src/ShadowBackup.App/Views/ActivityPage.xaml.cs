@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 
 using ShadowBackup.App.ViewModels;
@@ -21,7 +22,29 @@ public sealed partial class ActivityPage : Page
 
     public ActivityViewModel ViewModel { get; }
 
-    public static GridLength DetailsWidth(bool open) => open ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+    public static GridLength DetailsWidth(bool open) => open ? new GridLength(360) : new GridLength(0);
+
+    /// <summary>The fill of a run's outcome square, from the theme.</summary>
+    public static Brush ToneBrush(RunTone tone) => ThemeBrush(tone switch
+    {
+        RunTone.Success => "AppSuccessBrush",
+        RunTone.Warning => "AppWarningBrush",
+        RunTone.Error => "AppErrorBrush",
+        RunTone.Running => "AppAccentBrush",
+        _ => "AppPendingBrush",
+    });
+
+    /// <summary>The colour of a run's outcome text, from the theme.</summary>
+    public static Brush ToneTextBrush(RunTone tone) => ThemeBrush(tone switch
+    {
+        RunTone.Success => "AppSuccessTextBrush",
+        RunTone.Warning => "AppWarningTextBrush",
+        RunTone.Error => "AppErrorBrush",
+        RunTone.Running => "AppAccentBrush",
+        _ => "AppTextBodyBrush",
+    });
+
+    private static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

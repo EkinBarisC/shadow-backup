@@ -26,7 +26,7 @@ public sealed class TrayTests : IDisposable
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         var source = await CreatePlanAsync(service, "Docs");
         await using var app = await TestApp.StartAsync(service);
-        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.NotProtected }, "the tray says nothing is protected yet");
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.NeedsAttention }, "the tray says nothing is protected yet");
         var before = app.TrayIcon.Current!;
 
         File.WriteAllText(Path.Combine(source, "held.txt"), "held");
@@ -40,14 +40,55 @@ public sealed class TrayTests : IDisposable
         TrayState? after = null;
         await app.UntilAsync(() => (after = app.TrayIcon.Current) is { Status: TrayStatus.Protected, RunInProgress: false }, "the tray shows the plan is protected");
 
-        Assert.Equal("Shadow Backup: Not protected", before.ToolTip);
-        Assert.Contains(before.Menu, item => item.Text == "Last backup: never" && item.Invoke is null);
+        Assert.Equal("Shadow Backup: No backup yet", before.ToolTip);
+        Assert.Equal(
+            ["Something needs attention", "Last backup: never", "", "Open Shadow Backup", "", "Back up now", "Pause for 1 hour", "Pause until tomorrow", "", "Exit"],
+            before.Menu.Select(item => item.Text));
+        Assert.Null(before.Menu[0].Invoke);
+        Assert.Null(before.Menu[1].Invoke);
         Assert.Equal("Shadow Backup: Backing up Docs", running!.ToolTip);
+        Assert.Equal(TrayStatus.Running, running.Status);
+        Assert.Equal("Backing up", running.Menu[0].Text);
         Assert.Equal("Shadow Backup: You're protected", after!.ToolTip);
+        Assert.Equal("Backups are up to date", after.Menu[0].Text);
         Assert.Contains(after.Menu, item => item.Text.StartsWith("Last backup: Docs, Succeeded, ", StringComparison.Ordinal) && item.Invoke is null);
 
         await service.StopAsync();
-        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Disconnected }, "the tray shows the service is gone");
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Failed }, "the tray shows the service is gone");
+    }
+
+    [Fact]
+    public async Task The_badge_shows_failed_when_a_plans_last_backup_failed()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Protected }, "the tray says the plan is protected");
+
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Failed, RunInProgress: false }, "the badge shows the failed backup");
+
+        Assert.Equal("Backups can't run", app.TrayIcon.Current!.Menu[0].Text);
+    }
+
+    [Fact]
+    public async Task The_badge_shows_paused_while_pause_all_lasts_and_the_status_again_after_resume()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs", "--every", "1h");
+        await CliAsync(service, "plan", "run", "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Protected }, "the tray says the plan is protected");
+
+        await app.OnUi(() => app.TrayIcon.Item("Pause for 1 hour").Invoke!());
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Paused }, "the badge shows the pause");
+        Assert.StartsWith("Paused until ", app.TrayIcon.Current!.Menu[0].Text, StringComparison.Ordinal);
+        await app.OnUi(() => app.TrayIcon.Item("Resume").Invoke!());
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Protected }, "the badge shows the plan is protected again");
     }
 
     [Fact]
@@ -62,11 +103,11 @@ public sealed class TrayTests : IDisposable
         var start = new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
         var clock = new FakeClock(start, TimeZoneInfo.Utc);
         await using var app = await TestApp.StartAsync(service, clock: clock);
-        await app.UntilAsync(() => app.Session.Live.Plans.Count == 3 && app.TrayIcon.Current?.Status != TrayStatus.Disconnected, "the tray knows the plans");
+        await app.UntilAsync(() => app.Session.Live.Plans.Count == 3 && app.TrayIcon.Current?.Status is TrayStatus.NeedsAttention, "the tray knows the plans");
 
-        await app.OnUi(() => app.TrayIcon.Item("Pause all plans for 1 hour").Invoke!());
+        await app.OnUi(() => app.TrayIcon.Item("Pause for 1 hour").Invoke!());
         var paused = await PausedAsync(service);
-        await app.UntilAsync(() => app.TrayIcon.Current!.Menu.Any(i => i.Text == "Resume all plans"), "the menu offers to resume");
+        await app.UntilAsync(() => app.TrayIcon.Current!.Menu.Any(i => i.Text == "Resume"), "the menu offers to resume");
         var menu = app.TrayIcon.Current!.Menu.Select(i => i.Text).ToList();
         clock.Advance(TimeSpan.FromMinutes(59));
         await Task.Delay(200, Ct);
@@ -75,12 +116,13 @@ public sealed class TrayTests : IDisposable
         await app.UntilAsync(() => app.Session.Live.Plans.Values.Count(p => p.Paused) == 1 && app.SettingsStore.Load().PausedAll is null, "the plans resume after the hour");
 
         Assert.Equal(["Docs", "Music", "Pictures"], paused);
-        Assert.Contains("All plans paused until 11:00 AM", menu);
-        Assert.DoesNotContain("Pause all plans for 1 hour", menu);
+        Assert.Equal(
+            ["Paused until 11:00 AM", "Scheduled backups resume by themselves at that time.", "", "Open Shadow Backup", "", "Back up now", "Resume", "", "Exit"],
+            menu);
         Assert.Equal(["Docs", "Music", "Pictures"], after59Minutes);
         Assert.Equal(["Music"], await PausedAsync(service));
         Assert.Null(app.SettingsStore.Load().PausedAll);
-        await app.UntilAsync(() => app.TrayIcon.Current!.Menu.Any(i => i.Text == "Pause all plans for 1 hour"), "the menu offers to pause again");
+        await app.UntilAsync(() => app.TrayIcon.Current!.Menu.Any(i => i.Text == "Pause for 1 hour"), "the menu offers to pause again");
     }
 
     [Fact]
@@ -90,12 +132,12 @@ public sealed class TrayTests : IDisposable
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         await CreatePlanAsync(service, "Docs", "--every", "1h");
         await using var app = await TestApp.StartAsync(service);
-        await app.UntilAsync(() => app.TrayIcon.Current?.Menu.Any(i => i.Text == "Pause all plans until tomorrow" && i.Invoke is not null) == true, "the tray offers to pause");
+        await app.UntilAsync(() => app.TrayIcon.Current?.Menu.Any(i => i.Text == "Pause until tomorrow" && i.Invoke is not null) == true, "the tray offers to pause");
 
-        await app.OnUi(() => app.TrayIcon.Item("Pause all plans until tomorrow").Invoke!());
+        await app.OnUi(() => app.TrayIcon.Item("Pause until tomorrow").Invoke!());
         var paused = await PausedAsync(service);
         var until = TimeZoneInfo.ConvertTime(app.SettingsStore.Load().PausedAll!.Until, TimeZoneInfo.Local);
-        await app.OnUi(() => app.TrayIcon.Item("Resume all plans").Invoke!());
+        await app.OnUi(() => app.TrayIcon.Item("Resume").Invoke!());
 
         Assert.Equal(["Docs"], paused);
         Assert.Equal(TimeSpan.Zero, until.TimeOfDay);

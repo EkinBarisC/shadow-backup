@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 
+using ShadowBackup.App.Shell;
 using ShadowBackup.App.Tests.Harness;
 using ShadowBackup.Contracts;
 
@@ -64,7 +65,114 @@ public sealed class UpdateNowTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_now_warns_that_runs_in_progress_will_be_interrupted_and_does_nothing_when_the_user_waits()
+    public async Task Update_now_during_a_backup_names_it_and_offers_to_update_when_it_finishes_and_Cancel_does_nothing()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        await using var app = await TestApp.StartAsync(service);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
+        gate.Release();
+        await backup;
+        await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 0, "the runs ended");
+
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        Assert.Equal("The Docs backup is running", dialog.Title);
+        Assert.Equal(
+            "Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.",
+            dialog.Text);
+        Assert.Equal(("Update when it finishes", "Update now", "Cancel"), (dialog.Confirm, dialog.Alternative, dialog.Cancel));
+        Assert.Equal(ConfirmationChoice.Confirm, dialog.Default);
+        Assert.Null(dialog.Progress);
+        Assert.Equal(0, feed.MsiRequests);
+        Assert.Empty(app.InstallerLauncher.Asked);
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsUpdatePending));
+    }
+
+    [Fact]
+    public async Task Update_when_it_finishes_starts_the_update_only_after_the_run_ends()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        await using var app = await TestApp.StartAsync(service);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Confirm;
+
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
+        var waiting = await app.OnUi(() => (app.Settings.Updates.IsUpdatePending, app.Settings.Updates.UpdateNowStatus, app.Settings.Updates.CancelUpdateCommand.CanExecute(null)));
+        var askedWhileRunning = app.InstallerLauncher.Asked.Count;
+        var requestedWhileRunning = feed.MsiRequests;
+        gate.Release();
+        await backup;
+        await app.UntilAsync(() => app.InstallerLauncher.Asked.Count == 1, "the update starts once no run is in progress");
+
+        Assert.True(waiting.IsUpdatePending);
+        Assert.Equal("The update starts when the run in progress finishes.", waiting.UpdateNowStatus);
+        Assert.True(waiting.Item3, "A pending update can be cancelled.");
+        Assert.Equal(0, askedWhileRunning);
+        Assert.Equal(0, requestedWhileRunning);
+        Assert.Single(app.Confirmations.Requests);
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsUpdatePending));
+    }
+
+    [Fact]
+    public async Task Cancel_clears_a_pending_update_so_nothing_starts_when_the_run_ends()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        await using var app = await TestApp.StartAsync(service);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Confirm;
+
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
+        await app.OnUi(() => app.Settings.Updates.CancelUpdateCommand.Execute(null));
+        gate.Release();
+        await backup;
+        await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 0, "the runs ended");
+
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsUpdatePending));
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
+        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
+        Assert.Equal(0, feed.MsiRequests);
+        Assert.Empty(app.InstallerLauncher.Asked);
+    }
+
+    [Fact]
+    public async Task Update_now_in_the_dialog_updates_at_once_while_the_run_goes_on()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        await using var app = await TestApp.StartAsync(service);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Alternative;
+
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
+        var runsAtInstall = app.Session.Live.ActiveRuns.Count;
+        gate.Release();
+        await backup;
+
+        Assert.Single(app.InstallerLauncher.Asked);
+        Assert.Equal(1, runsAtInstall);
+        Assert.False(await app.OnUi(() => app.Settings.Updates.IsUpdatePending));
+    }
+
+    [Fact]
+    public async Task With_several_runs_in_progress_the_dialog_counts_them()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();
         feed.Publish(Release());
@@ -74,24 +182,35 @@ public sealed class UpdateNowTests : IDisposable
         var source = Directory.CreateDirectory(_temp.Combine("Documents")).FullName;
         await File.WriteAllTextAsync(Path.Join(source, "held.txt"), "held", Ct);
         await using var app = await TestApp.StartAsync(service);
+        var first = service.Cli().RunAsync("backup", source, "--repo", "laptop");
+        var second = service.Cli().RunAsync("backup", source, "--repo", "laptop");
+        await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 2, "the app sees both runs");
         await OfferedAsync(app);
-        var backup = service.Cli().RunAsync("backup", source, "--repo", "laptop");
-        await gate.Reached;
-        await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 1, "the app sees the run");
-        app.Confirmations.Answer = false;
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
 
         await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
         gate.Release();
-        await backup;
+        await Task.WhenAll(first, second);
 
-        var (title, text) = Assert.Single(app.Confirmations.Asked);
-        Assert.Equal("Updating now stops the runs in progress", title);
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        Assert.Equal("2 runs are in progress", dialog.Title);
         Assert.Equal(
-            "1 run is in progress. Updating stops the service, so it ends as Interrupted; the next backup reuses what it already stored. You can wait until it ends and update then.",
-            text);
-        Assert.Equal(0, feed.MsiRequests);
-        Assert.Empty(app.InstallerLauncher.Asked);
-        Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
+            "Updating now stops the service, so they end as Interrupted; the next backups reuse what they already stored.",
+            dialog.Text);
+        Assert.Equal(("Update when they finish", "Update now", "Cancel"), (dialog.Confirm, dialog.Alternative, dialog.Cancel));
+    }
+
+    /// <summary>The plan "Docs" backs up, held at its file until <paramref name="gate"/> is released; completes when the run ends.</summary>
+    private async Task<Task> StartHeldPlanBackupAsync(ServiceTestHost service, TestApp app, GatedFileSystem gate)
+    {
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(_temp.Combine("Docs")).FullName;
+        await File.WriteAllTextAsync(Path.Join(source, "held.txt"), "held", Ct);
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Docs", source, "--repo", "laptop")).ExitCode);
+        var run = service.Cli().RunAsync("plan", "run", "Docs");
+        await gate.Reached;
+        await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 1, "the app sees the run");
+        return run;
     }
 
     [Fact]

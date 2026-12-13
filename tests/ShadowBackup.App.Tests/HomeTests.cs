@@ -109,6 +109,85 @@ public sealed class HomeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_running_backup_shows_scanned_changed_and_speed_as_separate_values()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc, ServiceTestHost.ReadLiveThrough(gate));
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), new string('a', 1000));
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+
+        // The second backup reuses the unchanged a.txt, reads the new b.txt, and holds at held.txt.
+        File.WriteAllText(Path.Combine(source, "b.txt"), new string('b', 6000));
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        var docs = await PlanAsync(app, "Docs");
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 2, "the run shows what it scanned");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var started = await app.OnUi(() => (
+            run.ScannedBytes, run.ChangedBytes, run.WrittenBytes, run.ScannedText, run.ChangedText, run.SpeedText, run.HasPercent, run.HasWritten, run.StartedText));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.UntilAsync(() => run.SpeedText.Length > 0, "the run's speed is known once time passed");
+        var speed = await app.OnUi(() => (run.BytesPerSecond, run.SpeedText));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+        gate.Release();
+
+        Assert.Equal((7000L, (long?)6000, (long?)null, "2 files · 6.8 KB", "5.9 KB", string.Empty, false, false, "Started at 6/1/2026 10:00 AM"), started);
+        Assert.Equal(((double?)100, "100 bytes/s"), speed);
+    }
+
+    [Fact]
+    public async Task A_closed_warning_stays_hidden_for_the_session_and_returns_when_the_problem_comes_back()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await PlanAsync(app, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the failed backup shows a warning");
+        var failed = await app.OnUi(() => app.Home.Attention[0]);
+
+        await app.OnUi(() => app.Home.DismissAttention(failed));
+        var closed = await app.OnUi(() => (app.Home.Attention.Count, app.Home.HasAttention, app.Home.Status));
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Plans[0].LastRunStatus == RunStatus.Failed, "the second failure reaches Home");
+        var stillFailing = await app.OnUi(() => app.Home.Attention.Count);
+
+        // The problem goes away and comes back: its warning shows again.
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the successful backup clears the problem");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns with the problem");
+
+        // Closed again, it returns after the app reconnects to the service.
+        await app.OnUi(() => app.Home.DismissAttention(app.Home.Attention[0]));
+        var closedAgain = await app.OnUi(() => app.Home.Attention.Count);
+        await service.StopAsync();
+        await app.UntilAsync(() => app.Shell.IsConnectionProblem, "the app notices the service is gone");
+        await service.StartAgainAsync();
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns after reconnecting");
+
+        Assert.Equal((AttentionKind.FailedRun, "Details", PageKind.Activity), (failed.Kind, failed.ActionText, failed.ActionPage));
+        Assert.Equal((0, false, ProtectionStatus.NeedsAttention), closed);
+        Assert.Equal(0, stillFailing);
+        Assert.Equal(0, closedAgain);
+    }
+
+    [Fact]
     public async Task Back_up_now_of_a_plan_whose_repository_is_gone_shows_the_services_reason()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
@@ -258,6 +337,93 @@ public sealed class HomeTests : IDisposable
         var attention = Assert.Single(await app.OnUi(() => app.Home.Attention.ToList()));
         Assert.Equal(AttentionKind.DestinationNearlyFull, attention.Kind);
         Assert.Equal("The destination of repository laptop is nearly full: 3.0 GB free of 100.0 GB.", attention.Text);
+    }
+
+    [Fact]
+    public async Task A_plan_without_a_backup_yet_shows_the_first_run_state_with_when_it_runs()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        await using var app = await TestApp.StartAsync(service.Host, clock: new FakeClock(June1, TimeZoneInfo.Utc));
+        var docs = await PlanAsync(app, "Docs");
+
+        var hero = await app.OnUi(() => (
+            app.Home.IsFirstRun, app.Home.IsOverdue, app.Home.HasTimeline, app.Home.StatusText,
+            app.Home.LastSuccessAt, app.Home.LastSuccessAgo, app.Home.NextRunAt, app.Home.HeroDetail));
+        var row = await app.OnUi(() => (docs.State, docs.StateText));
+
+        Assert.True(hero.IsFirstRun);
+        Assert.False(hero.IsOverdue);
+        Assert.False(hero.HasTimeline);
+        Assert.Equal("No backup yet", hero.StatusText);
+        Assert.Null(hero.LastSuccessAt);
+        Assert.Equal("None yet", hero.LastSuccessAgo);
+        Assert.Equal(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero), hero.NextRunAt);
+        Assert.Equal(
+            "The Docs plan runs for the first time 6/1/2026 12:00 PM. The first backup can take a few hours; later ones copy only what changed.",
+            hero.HeroDetail);
+        Assert.Equal((HomePlanState.Waiting, "Waiting"), row);
+    }
+
+    [Fact]
+    public async Task Back_up_now_on_the_hero_ends_the_first_run_and_Home_says_when_the_last_backup_was()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => app.Home.BackUpNowCommand.ExecuteAsync(null));
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the first backup makes Home protected");
+        var protectedNow = await app.OnUi(() => (
+            app.Home.IsFirstRun, app.Home.IsOverdue, app.Home.HasTimeline, app.Home.StatusText,
+            app.Home.LastSuccessAt, app.Home.LastSuccessAgo, app.Home.HeroDetail, app.Home.TimelinePosition, docs.State, docs.StateText));
+        clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(28));
+        await app.UntilAsync(() => app.Home.LastSuccessAgo != protectedNow.LastSuccessAgo, "the hero's relative time moves with the clock");
+
+        Assert.Equal(
+            (false, false, true, "You're protected", (DateTimeOffset?)June1, "just now", "6/1/2026 10:00 AM · Docs · next backup 6/1/2026 12:00 PM", 0.0, HomePlanState.Done, "Done"),
+            protectedNow);
+        Assert.Equal("1 h 28 min ago", await app.OnUi(() => app.Home.LastSuccessAgo));
+        Assert.False(await app.OnUi(() => app.Home.IsOverdue));
+    }
+
+    [Fact]
+    public async Task A_daily_plan_is_overdue_once_a_day_and_the_grace_passed_without_a_backup()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the backup makes Home protected");
+        var docs = await PlanAsync(app, "Docs");
+
+        // The service's scheduler stands still, so the 12:00 runs never come; only the app's clock moves.
+        clock.Advance(TimeSpan.FromDays(1));
+        await Task.Delay(200, Ct);
+        var afterADay = await app.OnUi(() => (app.Home.IsOverdue, app.Home.Status, docs.IsOverdue));
+        clock.Advance(TimeSpan.FromHours(2));
+        await app.UntilAsync(() => app.Home.IsOverdue, "Home marks the backup overdue");
+
+        Assert.Equal((false, ProtectionStatus.Protected, false), afterADay);
+        var overdue = await app.OnUi(() => (app.Home.Status, app.Home.StatusText, app.Home.StatusDetail, app.Home.LastSuccessAgo, docs.IsOverdue));
+        Assert.Equal(
+            (ProtectionStatus.NeedsAttention, "Your backup is overdue", "The last backup of Docs is older than its schedule allows.", "1 day ago", true),
+            overdue);
     }
 
     /// <summary>Waits until Home shows the plan named <paramref name="name"/> and returns it.</summary>

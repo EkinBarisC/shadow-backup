@@ -121,6 +121,32 @@ public sealed class UpdateNowTests : IDisposable
     }
 
     [Fact]
+    public async Task For_a_backup_whose_count_failed_the_dialog_gives_no_percent_or_time_left()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(new CountBreakingFileSystem(gate)), feed.Setting);
+        await using var app = await TestApp.StartAsync(service);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await app.UntilAsync(
+            () => app.Session.Live.ActiveRuns.Values.Single().Progress?.Backup is { CountingFailed: true, Files: 1 },
+            "the live state knows the count failed");
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
+        gate.Release();
+        await backup;
+
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        Assert.Equal(
+            "Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.",
+            dialog.Text);
+        Assert.Null(dialog.Progress);
+    }
+
+    [Fact]
     public async Task The_dialog_says_the_backup_percent_and_about_how_long_is_left_as_Home_does()
     {
         await using var feed = await FakeGitHubReleases.StartAsync();

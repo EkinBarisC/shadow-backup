@@ -4,13 +4,14 @@ using ShadowBackup.Windows;
 namespace ShadowBackup.Service.Tests;
 
 /// <summary>
-/// The real Windows file system, except that listing stream sizes fails with an unexpected error. Only a backup's
-/// counting pass lists sizes for new files, so it breaks the count while the scan reads everything as usual.
-/// Register it in place of the service's <see cref="IFileSystemMetadata"/>.
+/// The real Windows file system (or <paramref name="inner"/>, e.g. a <see cref="GatedFileSystem"/> to hold the run),
+/// except that listing stream sizes fails with an unexpected error. Only a backup's counting pass lists sizes for new
+/// files, so it breaks the count while the scan reads everything as usual. Register it in place of the service's
+/// <see cref="IFileSystemMetadata"/>.
 /// </summary>
-internal sealed class CountBreakingFileSystem : IFileSystemMetadata
+internal sealed class CountBreakingFileSystem(IFileSystemMetadata? inner = null) : IFileSystemMetadata
 {
-    private readonly WindowsFileSystemMetadata _inner = WindowsFileSystemMetadata.Instance;
+    private readonly IFileSystemMetadata _inner = inner ?? WindowsFileSystemMetadata.Instance;
 
     public IReadOnlyList<NamedStreamSize> ListStreamSizes(string path) => throw new InvalidOperationException("The count broke.");
 

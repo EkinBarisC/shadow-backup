@@ -109,6 +109,85 @@ public sealed class HomeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_running_backup_shows_scanned_changed_and_speed_as_separate_values()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc, ServiceTestHost.ReadLiveThrough(gate));
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), new string('a', 1000));
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+
+        // The second backup reuses the unchanged a.txt, reads the new b.txt, and holds at held.txt.
+        File.WriteAllText(Path.Combine(source, "b.txt"), new string('b', 6000));
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        var docs = await PlanAsync(app, "Docs");
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 2, "the run shows what it scanned");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var started = await app.OnUi(() => (
+            run.ScannedBytes, run.ChangedBytes, run.WrittenBytes, run.ScannedText, run.ChangedText, run.SpeedText, run.HasPercent, run.HasWritten, run.StartedText));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.UntilAsync(() => run.SpeedText.Length > 0, "the run's speed is known once time passed");
+        var speed = await app.OnUi(() => (run.BytesPerSecond, run.SpeedText));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+        gate.Release();
+
+        Assert.Equal((7000L, (long?)6000, (long?)null, "2 files · 6.8 KB", "5.9 KB", string.Empty, false, false, "Started at 6/1/2026 10:00 AM"), started);
+        Assert.Equal(((double?)100, "100 bytes/s"), speed);
+    }
+
+    [Fact]
+    public async Task A_closed_warning_stays_hidden_for_the_session_and_returns_when_the_problem_comes_back()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await PlanAsync(app, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the failed backup shows a warning");
+        var failed = await app.OnUi(() => app.Home.Attention[0]);
+
+        await app.OnUi(() => app.Home.DismissAttention(failed));
+        var closed = await app.OnUi(() => (app.Home.Attention.Count, app.Home.HasAttention, app.Home.Status));
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Plans[0].LastRunStatus == RunStatus.Failed, "the second failure reaches Home");
+        var stillFailing = await app.OnUi(() => app.Home.Attention.Count);
+
+        // The problem goes away and comes back: its warning shows again.
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the successful backup clears the problem");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns with the problem");
+
+        // Closed again, it returns after the app reconnects to the service.
+        await app.OnUi(() => app.Home.DismissAttention(app.Home.Attention[0]));
+        var closedAgain = await app.OnUi(() => app.Home.Attention.Count);
+        await service.StopAsync();
+        await app.UntilAsync(() => app.Shell.IsConnectionProblem, "the app notices the service is gone");
+        await service.StartAgainAsync();
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns after reconnecting");
+
+        Assert.Equal((AttentionKind.FailedRun, "Details", PageKind.Activity), (failed.Kind, failed.ActionText, failed.ActionPage));
+        Assert.Equal((0, false, ProtectionStatus.NeedsAttention), closed);
+        Assert.Equal(0, stillFailing);
+        Assert.Equal(0, closedAgain);
+    }
+
+    [Fact]
     public async Task Back_up_now_of_a_plan_whose_repository_is_gone_shows_the_services_reason()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);

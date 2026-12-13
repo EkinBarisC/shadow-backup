@@ -41,8 +41,11 @@ public enum AttentionKind
     DestinationNearlyFull,
 }
 
-/// <summary>Something that needs the user, with what it is about (a plan or repository ID) to act on it.</summary>
-public sealed record AttentionItem(AttentionKind Kind, string SubjectId, string Text);
+/// <summary>
+/// Something that needs the user, with what it is about (a plan or repository ID), and its action: a button named
+/// <paramref name="ActionText"/> that opens <paramref name="ActionPage"/>.
+/// </summary>
+public sealed record AttentionItem(AttentionKind Kind, string SubjectId, string Text, string ActionText, PageKind ActionPage);
 
 /// <summary>
 /// Home: whether the user is protected (one overall status), each plan's last successful backup, next run and what it
@@ -68,6 +71,10 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     private readonly ITimer _tick;
     private readonly IStrings _strings;
     private readonly TimeProvider _time;
+
+    // What the user closed this session, by kind and subject. An entry goes once its problem is gone (or the app lost
+    // the service), so the warning shows again when the problem comes back.
+    private readonly HashSet<(AttentionKind Kind, string SubjectId)> _dismissed = [];
 
     public HomeViewModel(ServiceSession session, IStrings strings, TimeProvider time, ILanguageSwitch language)
     {
@@ -162,7 +169,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     /// <summary>The runs in progress, oldest first.</summary>
     public ObservableCollection<HomeRunItem> Runs { get; } = [];
 
-    /// <summary>What needs the user.</summary>
+    /// <summary>What needs the user, less what the user closed this session; each shows as its own warning bar.</summary>
     public ObservableCollection<AttentionItem> Attention { get; } = [];
 
     /// <summary>The repositories with their usage, by name.</summary>
@@ -179,6 +186,19 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     /// <summary>The offered release's page with its release notes; <see langword="null"/> when none is offered.</summary>
     [ObservableProperty]
     public partial Uri? ReleaseNotesUrl { get; private set; }
+
+    /// <summary>
+    /// Hides <paramref name="item"/>'s warning for this session. It shows again once its problem goes away and comes back,
+    /// or after the app reconnects to the service.
+    /// </summary>
+    public void DismissAttention(AttentionItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (_dismissed.Add((item.Kind, item.SubjectId)))
+        {
+            Refresh();
+        }
+    }
 
     /// <summary>Starts a backup of the plan now (its owner's run), and returns once it started.</summary>
     internal async Task BackUpNowAsync(string planId)
@@ -236,6 +256,11 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     {
         if (e.PropertyName == nameof(ServiceSession.Status))
         {
+            if (_session.Status is null)
+            {
+                _dismissed.Clear();
+            }
+
             Refresh();
         }
     }
@@ -244,7 +269,6 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     {
         var live = _session.Live;
         var showsOwner = _session.IsAdministrator;
-        var now = _time.GetTimestamp();
         var wallNow = _time.GetUtcNow();
 
         var plans = live.Plans.Values
@@ -264,7 +288,8 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
             run,
             showsOwner ? OwnerText.Label(_strings, run.Run.OwnerSid) : null,
             _strings,
-            _time.GetElapsedTime(0, now)));
+            wallNow,
+            _time.LocalTimeZone));
         HasRuns = Runs.Count > 0;
 
         var repositories = live.Repositories.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -272,10 +297,12 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
             repository, live.Usage.GetValueOrDefault(repository.Id), _strings));
 
         var attention = AttentionOf(live).ToList();
-        if (!attention.SequenceEqual(Attention))
+        _dismissed.RemoveWhere(key => !attention.Any(item => (item.Kind, item.SubjectId) == key));
+        var shown = attention.Where(item => !_dismissed.Contains((item.Kind, item.SubjectId))).ToList();
+        if (!shown.SequenceEqual(Attention))
         {
             Attention.Clear();
-            foreach (var item in attention)
+            foreach (var item in shown)
             {
                 Attention.Add(item);
             }
@@ -340,7 +367,12 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
         {
             if (plan.LastRun is { Status: RunStatus.Failed } failed)
             {
-                yield return new AttentionItem(AttentionKind.FailedRun, plan.Id, _strings.Format("Home_Attention_Failed", plan.Definition.Name, ServiceText.ErrorOf(_strings, failed)));
+                yield return new AttentionItem(
+                    AttentionKind.FailedRun,
+                    plan.Id,
+                    _strings.Format("Home_Attention_Failed", plan.Definition.Name, ServiceText.ErrorOf(_strings, failed)),
+                    _strings.Text("Home_AttentionAction_Details"),
+                    PageKind.Activity);
             }
         }
 
@@ -348,7 +380,12 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
         {
             if (!repository.KeyStored)
             {
-                yield return new AttentionItem(AttentionKind.KeyForgotten, repository.Id, _strings.Format("Home_Attention_KeyForgotten", repository.Name));
+                yield return new AttentionItem(
+                    AttentionKind.KeyForgotten,
+                    repository.Id,
+                    _strings.Format("Home_Attention_KeyForgotten", repository.Name),
+                    _strings.Text("Home_AttentionAction_Unlock"),
+                    PageKind.Repositories);
             }
 
             if (live.Usage.GetValueOrDefault(repository.Id) is { } usage && UsageText.IsNearlyFull(usage))
@@ -356,7 +393,9 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
                 yield return new AttentionItem(
                     AttentionKind.DestinationNearlyFull,
                     repository.Id,
-                    _strings.Format("Home_Attention_NearlyFull", repository.Name, SizeText.Of(_strings, usage.FreeBytes), SizeText.Of(_strings, usage.TotalBytes)));
+                    _strings.Format("Home_Attention_NearlyFull", repository.Name, SizeText.Of(_strings, usage.FreeBytes), SizeText.Of(_strings, usage.TotalBytes)),
+                    _strings.Text("Home_AttentionAction_Repository"),
+                    PageKind.Repositories);
             }
         }
     }

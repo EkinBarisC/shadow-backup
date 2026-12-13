@@ -279,7 +279,7 @@ public sealed partial class TurkishTests
         var result = await app.OnUi(() => (restore.ResultHeadline, restore.SkippedFiles.Single().Reason));
         await app.OnUi(() => restore.SkippedFiles.Single().TryAgainCommand.ExecuteAsync(null));
 
-        Assert.Equal("1 dosya geri yüklendi, 1 dosya atlandı", result.ResultHeadline);
+        Assert.Equal("1 dosya geri yüklendi, 1 dosya kullanımda", result.ResultHeadline);
         Assert.Equal("Dosya kullanımda olduğu için yazılamadı.", result.Reason);
         Assert.Equal("2 dosya geri yüklendi", await app.OnUi(() => restore.ResultHeadline));
     }

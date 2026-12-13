@@ -107,6 +107,9 @@ public sealed partial class SkippedFile : ObservableObject
     /// <summary>The options of the restore that skipped it, as they were when it started.</summary>
     internal RestoreOptions Options { get; }
 
+    /// <summary>Whether it was not written because another program had it open (counted as in use, not skipped).</summary>
+    internal bool InUse { get; init; }
+
     /// <summary>Restores this one file again, with the options of the restore that skipped it.</summary>
     [RelayCommand]
     private Task TryAgainAsync() => _tryAgain(this);

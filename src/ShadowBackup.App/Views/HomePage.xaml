@@ -76,7 +76,7 @@
                                         x:Uid="HomeRunProgressBar"
                                         Style="{StaticResource AppProgressBarStyle}"
                                         Maximum="100"
-                                        IsIndeterminate="{x:Bind local:HomePage.Not(HasPercent), Mode=OneWay}"
+                                        IsIndeterminate="{x:Bind local:BindFunctions.Not(HasPercent), Mode=OneWay}"
                                         Value="{x:Bind PercentValue, Mode=OneWay}" />
                                     <TextBlock
                                         FontFamily="Cascadia Mono"
@@ -120,7 +120,7 @@
 
 
             <!-- The hero: one sentence of status, the last successful backup as a relative time, and the 7-day timeline. -->
-            <Border Style="{StaticResource AppCardStyle}" Padding="28,24" Visibility="{x:Bind local:HomePage.VisibleUnless(ViewModel.HasRuns), Mode=OneWay}">
+            <Border Style="{StaticResource AppCardStyle}" Padding="28,24" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasRuns), Mode=OneWay}">
                 <StackPanel Spacing="22">
                     <StackPanel Spacing="4">
                         <!-- The status's dot repeats what its sentence says, never replaces it. -->
@@ -149,7 +149,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                             <Button x:Uid="HomeHeroBackUpNowButton" Height="36" Padding="18,0" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.BackUpNowCommand}" />
-                            <Button x:Uid="HomeHeroActivityButton" Height="36" Click="OnActivity" Visibility="{x:Bind local:HomePage.VisibleUnless(ViewModel.IsFirstRun), Mode=OneWay}" />
+                            <Button x:Uid="HomeHeroActivityButton" Height="36" Click="OnActivity" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.IsFirstRun), Mode=OneWay}" />
                             <Button x:Uid="HomeHeroEditPlanButton" Height="36" Click="OnEditPlan" Visibility="{x:Bind ViewModel.IsFirstRun, Mode=OneWay}" />
                         </StackPanel>
                     </Grid>
@@ -190,7 +190,7 @@
                     </StackPanel>
 
                     <!-- First run: an empty track until there is a backup to mark. -->
-                    <StackPanel Spacing="8" Visibility="{x:Bind local:HomePage.VisibleUnless(ViewModel.HasTimeline), Mode=OneWay}">
+                    <StackPanel Spacing="8" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasTimeline), Mode=OneWay}">
                         <Border Height="8" CornerRadius="4" Background="{ThemeResource AppTrackBrush}" />
                         <Grid>
                             <TextBlock x:Uid="HomeTimelineEmpty" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />

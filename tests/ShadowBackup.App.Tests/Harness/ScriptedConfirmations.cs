@@ -10,13 +10,6 @@ internal sealed class ScriptedConfirmations : IConfirmations
     /// <summary>The button the user presses; the primary one unless a test says otherwise.</summary>
     public ConfirmationChoice Choice { get; set; } = ConfirmationChoice.Confirm;
 
-    /// <summary>Whether the user confirms (<see cref="Choice"/> is the primary button).</summary>
-    public bool Answer
-    {
-        get => Choice == ConfirmationChoice.Confirm;
-        set => Choice = value ? ConfirmationChoice.Confirm : ConfirmationChoice.Cancel;
-    }
-
     /// <summary>Whether the user ticks a dialog's acknowledgment; yes unless a test says otherwise.</summary>
     public bool Acknowledges { get; set; } = true;
 
@@ -31,9 +24,6 @@ internal sealed class ScriptedConfirmations : IConfirmations
             }
         }
     }
-
-    /// <summary>Each dialog's title and text, oldest first.</summary>
-    public IReadOnlyList<(string Title, string Text)> Asked => [.. Requests.Select(r => (r.Title, r.Text))];
 
     public Task<ConfirmationResult> AskAsync(Confirmation confirmation)
     {

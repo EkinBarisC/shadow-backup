@@ -55,7 +55,7 @@
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             OpenPaneLength="232"
-            IsEnabled="{x:Bind local:ShellView.Not(Wizard.ViewModel.IsOpen), Mode=OneWay, FallbackValue=True}"
+            IsEnabled="{x:Bind local:BindFunctions.Not(Wizard.ViewModel.IsOpen), Mode=OneWay, FallbackValue=True}"
             SelectionChanged="OnSelectionChanged">
             <NavigationView.MenuItemTemplate>
                 <DataTemplate x:DataType="vm:NavigationItem">

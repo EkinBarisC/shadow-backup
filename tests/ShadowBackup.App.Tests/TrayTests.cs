@@ -58,6 +58,28 @@ public sealed class TrayTests : IDisposable
     }
 
     [Fact]
+    public async Task While_connecting_the_icon_is_neutral_and_claims_nothing()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.TrayIcon.Current is { Status: TrayStatus.Protected }, "the tray says the plan is protected");
+
+        // The first thing the tray showed is from before the app reached the service.
+        var connecting = app.TrayIcon.States[0];
+        var protectedNow = app.TrayIcon.Current!;
+
+        Assert.Equal((TrayStatus.Connecting, TrayBadge.Unknown), (connecting.Status, connecting.Badge));
+        Assert.Equal(TrayBadge.None, protectedNow.Badge);
+        Assert.Equal("Shadow Backup: Connecting to the Shadow Backup service…", connecting.ToolTip);
+        Assert.Equal(
+            ["Connecting to the Shadow Backup service…", "", "Open Shadow Backup", "", "Back up now", "Pause for 1 hour", "Pause until tomorrow", "", "Exit"],
+            connecting.Menu.Select(item => item.Text));
+    }
+
+    [Fact]
     public async Task The_badge_shows_failed_when_a_plans_last_backup_failed()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);

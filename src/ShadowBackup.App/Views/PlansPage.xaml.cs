@@ -18,10 +18,6 @@ public sealed partial class PlansPage : Page
 
     public PlansViewModel ViewModel { get; }
 
-    public static Visibility Hidden(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
-
-    public static bool Not(bool value) => !value;
-
     /// <summary>The editor takes the page's place while it is open.</summary>
     public static Visibility EditorShown(PlansSidePanel side) => side == PlansSidePanel.Editor ? Visibility.Visible : Visibility.Collapsed;
 

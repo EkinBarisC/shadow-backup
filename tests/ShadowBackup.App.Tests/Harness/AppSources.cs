@@ -27,6 +27,9 @@ internal static class AppSources
     /// </summary>
     public static string ThemeFile { get; } = Path.Combine(AppDirectory, "Themes", "Theme.xaml");
 
+    /// <summary>The tray icon's drawing code, whose colours are the theme's (<see cref="ThemeFile"/>).</summary>
+    public static string TrayIconArtFile { get; } = Path.Combine(AppDirectory, "TrayIconArt.cs");
+
     /// <summary>Every XAML file of the app but <see cref="ThemeFile"/>: views, controls and shared styles.</summary>
     public static IEnumerable<string> ViewXamlFiles =>
         XamlFiles.Where(file => !string.Equals(Path.GetFullPath(file), Path.GetFullPath(ThemeFile), StringComparison.OrdinalIgnoreCase));
@@ -39,13 +42,18 @@ internal static class AppSources
         XDocument.Load(path).Root!.Elements("data")
             .ToDictionary(data => (string)data.Attribute("name")!, data => (string?)data.Element("value") ?? string.Empty, StringComparer.Ordinal);
 
-    /// <summary>The C# code-behind of the app's XAML type named <paramref name="className"/> (its <c>x:Class</c>); <see langword="null"/> when there is none.</summary>
+    /// <summary>
+    /// The C# source of the app type named <paramref name="className"/>: the code-behind of the XAML type of that name
+    /// (its <c>x:Class</c>), or the views' file of that name (a static class of functions shared by every view, as
+    /// <c>Views/BindFunctions.cs</c>); <see langword="null"/> when there is none.
+    /// </summary>
     public static string? CodeBehindOf(string className) =>
         XamlFiles
             .Where(file => File.Exists(file + ".cs"))
             .Where(file => ((string?)XDocument.Load(file).Root!.Attribute(XName.Get("Class", "http://schemas.microsoft.com/winfx/2006/xaml")))?.Split('.')[^1] == className)
             .Select(file => File.ReadAllText(file + ".cs"))
-            .FirstOrDefault();
+            .FirstOrDefault()
+        ?? (File.Exists(Path.Combine(AppDirectory, "Views", className + ".cs")) ? File.ReadAllText(Path.Combine(AppDirectory, "Views", className + ".cs")) : null);
 
     /// <summary>
     /// A type the app's code-behind can name by its simple name: the ViewModels', the service contracts' or the

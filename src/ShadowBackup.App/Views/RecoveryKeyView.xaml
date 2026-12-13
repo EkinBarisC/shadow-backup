@@ -15,7 +15,7 @@
         <TextBlock
             Style="{StaticResource AppDialogBodyTextStyle}"
             Text="{x:Bind ViewModel.Explanation, Mode=OneWay, FallbackValue=''}"
-            Visibility="{x:Bind local:ChangePasswordView.Hidden(IsWizardLayout), Mode=OneWay}" />
+            Visibility="{x:Bind local:BindFunctions.Hidden(IsWizardLayout), Mode=OneWay}" />
 
         <!-- The wizard's layout: each group a tile, the one to type back marked with the accent. -->
         <Border
@@ -64,7 +64,7 @@
 
         <Border
             x:Uid="RecoveryKeyBox"
-            Visibility="{x:Bind local:ChangePasswordView.Hidden(IsWizardLayout), Mode=OneWay}"
+            Visibility="{x:Bind local:BindFunctions.Hidden(IsWizardLayout), Mode=OneWay}"
             Padding="18,16"
             Background="{ThemeResource AppSelectedBrush}"
             BorderBrush="{ThemeResource AppCardBorderBrush}"

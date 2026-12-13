@@ -43,10 +43,6 @@ public sealed partial class RestorePage : Page
 
     public static int Level(int depth) => depth + 1;
 
-    public static bool Not(bool value) => !value;
-
-    public static Visibility HiddenIf(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
-
     /// <summary>A chevron pointing down for an open folder, right for a closed one.</summary>
     public static string Chevron(bool expanded) => expanded ? "" : "";
 

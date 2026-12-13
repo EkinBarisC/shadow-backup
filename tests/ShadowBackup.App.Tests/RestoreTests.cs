@@ -467,6 +467,48 @@ public sealed class RestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Try_again_restores_with_the_options_of_the_original_restore_even_after_they_changed()
+    {
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+        await using var service = await ServiceTestHost.StartAsync(services =>
+        {
+            ServiceTestHost.ReadLive(services);
+            RestoreOptionsRecorder.Install(services, asked);
+        });
+        await service.RegisterRepositoryAsync(RepositoryPath, "laptop", Password);
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading && restore.CanRestoreSecurityDescriptors, "the snapshot is shown");
+        await app.OnUi(() =>
+        {
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]);
+            restore.SelectedConflict = restore.ConflictChoices.Single(c => c.Policy == RestoreConflictPolicy.Overwrite);
+            restore.RestoreSecurityDescriptors = true;
+        });
+        var held = new FileStream(Path.Combine(source, "sub", "b.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+        try
+        {
+            await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        }
+        finally
+        {
+            await held.DisposeAsync();
+        }
+
+        var skipped = Assert.Single(await app.OnUi(() => restore.SkippedFiles.ToList()));
+
+        // The user turns the option off before Try again: the retry is still the restore they started.
+        await app.OnUi(() => restore.RestoreSecurityDescriptors = false);
+        await app.OnUi(() => skipped.TryAgainCommand.ExecuteAsync(null));
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal([true, true], asked.ToList());
+        Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(source));
+    }
+
+    [Fact]
     public async Task Only_an_administrator_has_the_option_to_restore_permissions()
     {
         await using var service = await StartServiceAsync();

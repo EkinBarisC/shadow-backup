@@ -17,8 +17,6 @@ public sealed partial class ChangePasswordView : UserControl
 
     public RepositoriesViewModel ViewModel { get; }
 
-    public static Visibility Hidden(bool shown) => shown ? Visibility.Collapsed : Visibility.Visible;
-
     private void OnRevealChanged(object sender, RoutedEventArgs e)
     {
         var mode = RevealButton.IsChecked == true ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;

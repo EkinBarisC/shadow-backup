@@ -295,8 +295,9 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     private async Task DeleteAsync(PlanItem plan)
     {
         RequestDelete(plan);
-        if (await _confirmations.ConfirmAsync(
-            _strings.Format("Plans_DeleteTitle", plan.Name), DeleteConfirmation, _strings.Text("Plans_DeleteConfirm"), _strings.Text("Plans_DeleteCancel")).ConfigureAwait(true))
+        var answer = await _confirmations.AskAsync(new Confirmation(
+            _strings.Format("Plans_DeleteTitle", plan.Name), DeleteConfirmation, _strings.Text("Plans_DeleteConfirm"), _strings.Text("Plans_DeleteCancel"))).ConfigureAwait(true);
+        if (answer.Confirmed)
         {
             await ConfirmDeleteAsync().ConfigureAwait(true);
         }

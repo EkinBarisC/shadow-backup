@@ -11,7 +11,11 @@ public sealed class DriveChoice
     /// <summary>Below this much free space a drive is "too small": what a first backup of a typical user's files takes.</summary>
     public const long SmallDriveFloorBytes = 32L * 1024 * 1024 * 1024;
 
-    internal DriveChoice(Volume volume, string? repositoryPath, IStrings strings)
+    /// <param name="volume">The drive.</param>
+    /// <param name="repositoryPath">The repository of this PC already on it; <see langword="null"/> for none.</param>
+    /// <param name="neededBytes">What the folders to back up hold, when known; the drive is too small below it, else below <see cref="SmallDriveFloorBytes"/>.</param>
+    /// <param name="strings">The UI language.</param>
+    internal DriveChoice(Volume volume, string? repositoryPath, long? neededBytes, IStrings strings)
     {
         Root = volume.Root;
         Label = volume.Label;
@@ -20,11 +24,22 @@ public sealed class DriveChoice
         FreeText = strings.Format("Setup_Destination_Free", SizeText.Of(strings, volume.FreeBytes), SizeText.Of(strings, volume.TotalBytes));
         KindText = strings.Text(volume.IsRemovable ? "Setup_Destination_Removable" : "Setup_Destination_Fixed");
         HoldsRepository = repositoryPath is not null;
-        IsTooSmall = !HoldsRepository && volume.FreeBytes < SmallDriveFloorBytes;
+        var tooSmall = HoldsRepository ? string.Empty : TooSmallText(volume.FreeBytes, neededBytes, strings);
+        IsTooSmall = tooSmall.Length > 0;
         Note = repositoryPath is not null ? strings.Format("AddRepository_Drive_HoldsRepository", repositoryPath)
-            : IsTooSmall ? strings.Format("AddRepository_Drive_TooSmall", SizeText.Of(strings, volume.FreeBytes))
+            : IsTooSmall ? tooSmall
             : KindText;
     }
+
+    /// <summary>
+    /// "Too small: only {free} free…" when <paramref name="freeBytes"/> is below what a first backup needs: the folders to
+    /// back up (<paramref name="neededBytes"/>) when known, else <see cref="SmallDriveFloorBytes"/>; empty when it is not.
+    /// Drives and shares alike.
+    /// </summary>
+    internal static string TooSmallText(long freeBytes, long? neededBytes, IStrings strings) =>
+        freeBytes >= (neededBytes ?? SmallDriveFloorBytes) ? string.Empty
+        : neededBytes is { } needed ? strings.Format("AddRepository_TooSmall_ForSources", SizeText.Of(strings, freeBytes), SizeText.Of(strings, needed))
+        : strings.Format("AddRepository_Drive_TooSmall", SizeText.Of(strings, freeBytes));
 
     /// <summary>The drive's root folder (<c>E:\</c>).</summary>
     public string Root { get; }
@@ -43,7 +58,7 @@ public sealed class DriveChoice
     /// <summary>Its free and total space, in words.</summary>
     public string FreeText { get; }
 
-    /// <summary>Its free space is below <see cref="SmallDriveFloorBytes"/>: the first backup may not fit.</summary>
+    /// <summary>Its free space is below what the folders to back up hold (when known, else <see cref="SmallDriveFloorBytes"/>): the first backup may not fit.</summary>
     public bool IsTooSmall { get; }
 
     /// <summary>A repository of this PC is already on it: a second copy belongs on another disk.</summary>

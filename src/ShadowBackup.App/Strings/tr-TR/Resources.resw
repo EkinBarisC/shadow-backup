@@ -1825,6 +1825,9 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Repositories_Verify_ReadingAll" xml:space="preserve">
     <value>Tüm veriler okunuyor · %{0}</value>
   </data>
+  <data name="Repositories_Verify_ReadingSample" xml:space="preserve">
+    <value>Veriler okunuyor · %{0}</value>
+  </data>
   <data name="Repositories_Verify_Checking" xml:space="preserve">
     <value>Paketler denetleniyor · %{0}</value>
   </data>

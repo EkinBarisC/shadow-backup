@@ -411,8 +411,8 @@ message RestoreSummary {
   int64 files = 1;
   int64 dirs = 2;
   int64 bytes_written = 3;
-  // Files left alone by the conflict policy, or not written because another program had them open. Files written
-  // alongside an existing file are not among them: see files_kept_both.
+  // Files left alone by the conflict policy. Files written alongside an existing file are not among them (see
+  // files_kept_both), nor files not written because another program had them open (each has a FileInUse warning).
   int64 files_skipped = 4;
   // Files and folders not restored because their data in the repository is damaged.
   int64 files_failed = 5;
@@ -446,6 +446,9 @@ message VerifyProgress {
   int32 problems = 5;
   // Whether it also reads the data of packs (a data verify); false for a verify of the structure only.
   bool read_data = 6;
+  // Whether a data verify reads the data of a sample of the packs only (read_data_subset below 1); false when it reads
+  // every pack's data, and for a verify of the structure only.
+  bool reads_sample = 7;
 }
 
 // The numbers a backup records in its snapshot (Core BackupSummary).
@@ -471,12 +474,16 @@ message BackupProgress {
   // Files the sources hold, as a counting pass alongside the backup finds them (same excludes and cloud-file rules);
   // 0 until counting_finished.
   int64 total_files = 7;
-  // Bytes of file content the sources hold; 0 until counting_finished (and 0 when the sources hold no content). The
-  // backup's percent is (bytes_read + bytes_reused) / total_bytes; the last progress of a run that counted reaches it.
+  // Bytes of file content and alternate data streams (of files and folders) the sources hold; 0 until
+  // counting_finished (and 0 when the sources hold no content). The backup's percent is (bytes_read + bytes_reused) /
+  // total_bytes; the last progress of a run that counted reaches it.
   int64 total_bytes = 8;
   // Whether the counting pass has finished, so total_files and total_bytes are known; false while it runs and for a
   // run whose count failed (the run itself goes on). Set before (bytes_read + bytes_reused) can reach total_bytes.
   bool counting_finished = 9;
+  // Whether the counting pass gave up (an unexpected error), so the totals stay unset for the rest of the run; false
+  // while it counts and once it finished. Set from the first progress after the failure on.
+  bool counting_failed = 10;
 }
 
 // The steps of a prune, in order (docs/format.md §13.3; Core PrunePhase).

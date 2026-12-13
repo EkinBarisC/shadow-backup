@@ -55,6 +55,24 @@ public interface IFileSystemMetadata
     /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
     IReadOnlyList<string> ListStreams(string path);
 
+    /// <summary>
+    /// The entry's named <c>$DATA</c> streams as <see cref="ListStreams"/> names them, each with its size, without reading
+    /// their data. The default opens each stream for its length; implementations that list sizes with the names override it.
+    /// </summary>
+    /// <exception cref="IOException">The entry is gone or its streams cannot be listed.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
+    IReadOnlyList<NamedStreamSize> ListStreamSizes(string path)
+    {
+        var sizes = new List<NamedStreamSize>();
+        foreach (var name in ListStreams(path))
+        {
+            using var stream = OpenStream(path, name);
+            sizes.Add(new NamedStreamSize(name, stream.Length));
+        }
+
+        return sizes;
+    }
+
     /// <summary>Opens the named stream <paramref name="name"/> of the entry for reading, sharing it with other readers and writers.</summary>
     /// <exception cref="IOException">The stream is gone or cannot be opened.</exception>
     /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
@@ -79,6 +97,11 @@ public interface IFileSystemMetadata
 /// <param name="Attributes">File attributes.</param>
 /// <param name="FileId">The file system's ID for the file; <see langword="null"/> where the platform does not expose it.</param>
 public sealed record FileMetadata(long Size, DateTimeOffset Created, DateTimeOffset Modified, DateTimeOffset? Changed, FileAttributes Attributes, ulong? FileId);
+
+/// <summary>A named <c>$DATA</c> stream of an entry and its size.</summary>
+/// <param name="Name">The stream name, as <see cref="IFileSystemMetadata.ListStreams"/> gives it.</param>
+/// <param name="Size">Its length in bytes.</param>
+public sealed record NamedStreamSize(string Name, long Size);
 
 /// <summary>What kind of entry a path is, which decides how a backup treats it (ADR 0014).</summary>
 public enum EntryKind

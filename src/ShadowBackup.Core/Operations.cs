@@ -123,13 +123,16 @@ public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long 
     public long TotalFiles { get; init; }
 
     /// <summary>
-    /// Bytes of file content the sources hold; 0 until <see cref="CountingFinished"/>. <see cref="BytesRead"/> plus
+    /// Bytes of file content and alternate data streams (of files and folders) the sources hold; 0 until <see cref="CountingFinished"/>. <see cref="BytesRead"/> plus
     /// <see cref="BytesReused"/> grows to it.
     /// </summary>
     public long TotalBytes { get; init; }
 
     /// <summary>Whether the counting pass finished, so the totals are known; it never does for a run whose count failed.</summary>
     public bool CountingFinished { get; init; }
+
+    /// <summary>Whether the counting pass gave up, so the totals stay unknown for the rest of the run (it goes on).</summary>
+    public bool CountingFailed { get; init; }
 }
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>
@@ -206,8 +209,8 @@ public enum ConflictPolicy
 public sealed record RestoreSummary(long Files, long Dirs, long BytesWritten, TimeSpan Duration)
 {
     /// <summary>
-    /// Files not restored because of the conflict policy (or because a folder was in the way), or because another
-    /// program had the existing file open. Files kept both are not among them.
+    /// Files not restored because of the conflict policy (or because a folder was in the way). Files kept both are not
+    /// among them, nor files another program had open (each has a <see cref="WarningCodes.FileInUse"/> warning).
     /// </summary>
     public long FilesSkipped { get; init; }
 
@@ -289,6 +292,9 @@ public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsCh
 
     /// <summary>Whether the verify also reads the data of packs (<see cref="VerifyRequest.ReadData"/>).</summary>
     public bool ReadsData { get; init; }
+
+    /// <summary>Whether a data verify reads a sample of the packs only (<see cref="VerifyRequest.ReadDataSubset"/> below 1).</summary>
+    public bool ReadsSample { get; init; }
 }
 
 /// <summary>The result of Verify. Verify never writes to the Repository.</summary>

@@ -40,8 +40,9 @@ internal sealed class HeldVerify : IAsyncDisposable
     /// <summary>
     /// The app in <paramref name="language"/>, attached to a verify of "laptop" held after its first pack. With
     /// <paramref name="stray"/>, the repository holds a file that is not a pack, a problem the verify finds before any pack.
+    /// With <paramref name="subset"/> below 1 it reads the data of a sample of the packs, not all of them.
     /// </summary>
-    public static async Task<HeldVerify> StartAsync(TempDirectory temp, string language = AppLanguage.English, bool stray = false)
+    public static async Task<HeldVerify> StartAsync(TempDirectory temp, string language = AppLanguage.English, bool stray = false, double subset = 1)
     {
         var ct = TestContext.Current.CancellationToken;
         var gate = new GatedStorage(packsThrough: 1);
@@ -60,7 +61,7 @@ internal sealed class HeldVerify : IAsyncDisposable
                 File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(repository, "data", "00")).FullName, "stray.tmp"), "stray");
             }
 
-            var call = service.RunsClient().Verify(new StartVerifyRequest { Repository = "laptop", ReadData = true }, cancellationToken: ct);
+            var call = service.RunsClient().Verify(new StartVerifyRequest { Repository = "laptop", ReadData = true, ReadDataSubset = subset }, cancellationToken: ct);
             await gate.Reached.WaitAsync(ct);
             var clock = new FakeClock(DateTimeOffset.UtcNow, ZonedClock.Istanbul.LocalTimeZone);
             var app = await TestApp.StartAsync(service, clock: clock, language: language);

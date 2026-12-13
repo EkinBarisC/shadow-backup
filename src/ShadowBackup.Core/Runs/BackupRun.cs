@@ -211,9 +211,10 @@ internal sealed class BackupRun(
 
     /// <summary>
     /// The counting pass: walks the sources as the scan does (same excludes, read gate and entry kinds, links never
-    /// followed) but reads metadata only, and never warns (the scan does). Once done, every later progress carries the
-    /// totals and they are reported at once. An entry that cannot be inspected is left out, as the scan leaves it out;
-    /// any other failure ends the count without totals.
+    /// followed) but reads metadata only, and never warns (the scan does). It counts what the scan reads: file content
+    /// and the alternate data streams of files and folders (their sizes come from listing them). Once done, every later
+    /// progress carries the totals and they are reported at once. An entry that cannot be inspected is left out, as the
+    /// scan leaves it out; any other failure ends the count without totals.
     /// </summary>
     private void Count(List<Source> sources, CancellationToken token)
     {
@@ -222,19 +223,9 @@ internal sealed class BackupRun(
         var folders = new Stack<DirectoryInfo>();
         foreach (var (_, _, info) in sources)
         {
-            if (!MayCount(info))
+            if (MayCount(info))
             {
-                continue;
-            }
-
-            if (info is DirectoryInfo directory)
-            {
-                folders.Push(directory);
-            }
-            else
-            {
-                files++;
-                bytes += ((FileInfo)info).Length;
+                Add(info);
             }
         }
 
@@ -269,20 +260,9 @@ internal sealed class BackupRun(
                     continue;
                 }
 
-                if (kind is not (EntryKind.Regular or EntryKind.HydratedCloudPlaceholder)
-                    && !(kind == EntryKind.CloudPlaceholder && _includeCloudOnlyFiles))
+                if (IsBackedUp(kind))
                 {
-                    continue;
-                }
-
-                if (entry is DirectoryInfo subdirectory)
-                {
-                    folders.Push(subdirectory);
-                }
-                else
-                {
-                    files++;
-                    bytes += ((FileInfo)entry).Length;
+                    Add(entry);
                 }
             }
         }
@@ -293,6 +273,42 @@ internal sealed class BackupRun(
             // Before the scan reported anything it is at its first source.
             _lastProgress = WithTotals(_lastProgress ?? new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, sources[0].Path) { BytesAdded = _writer?.BytesAdded ?? 0 });
             progress?.Report(_lastProgress);
+        }
+
+        // A folder is backed up without the streams it cannot list; a file is left out.
+        void Add(FileSystemInfo entry)
+        {
+            var streams = StreamBytes(entry.FullName);
+            if (entry is DirectoryInfo directory)
+            {
+                folders.Push(directory);
+                bytes += streams ?? 0;
+            }
+            else if (streams is { } fileStreams)
+            {
+                files++;
+                bytes += ((FileInfo)entry).Length + fileStreams;
+            }
+        }
+    }
+
+    /// <summary>Whether the scan backs up an entry of <paramref name="kind"/> (links aside, which it records, never follows).</summary>
+    private bool IsBackedUp(EntryKind kind) =>
+        kind is EntryKind.Regular or EntryKind.HydratedCloudPlaceholder || (kind == EntryKind.CloudPlaceholder && _includeCloudOnlyFiles);
+
+    /// <summary>
+    /// The size of the entry's alternate data streams that the scan stores (a name it cannot store is skipped), from their
+    /// listing alone; <see langword="null"/> when they cannot be listed.
+    /// </summary>
+    private long? StreamBytes(string path)
+    {
+        try
+        {
+            return fileSystem.ListStreamSizes(path).Where(stream => TreeCodec.IsSafeStreamName(stream.Name)).Sum(stream => stream.Size);
+        }
+        catch (Exception ex) when (IsSourceError(ex))
+        {
+            return null;
         }
     }
 
@@ -405,30 +421,22 @@ internal sealed class BackupRun(
                 continue;
             }
 
-            switch (kind)
+            if (kind is EntryKind.Symlink or EntryKind.Junction)
             {
-                case EntryKind.Symlink or EntryKind.Junction:
-                    if (BackupLink(entry, kind) is { } link)
-                    {
-                        children.Add(Task.FromResult<TreeNode?>(link));
-                    }
+                if (BackupLink(entry, kind) is { } link)
+                {
+                    children.Add(Task.FromResult<TreeNode?>(link));
+                }
 
-                    continue;
-                case EntryKind.Regular or EntryKind.HydratedCloudPlaceholder:
-                    // A hydrated placeholder is read like any file: its content is local, so nothing is downloaded.
-                    break;
-                case EntryKind.CloudPlaceholder when _includeCloudOnlyFiles:
-                    // Opted in: reading it downloads it.
-                    break;
-                case EntryKind.CloudPlaceholder:
-                    Warn(entry.FullName, WarningCodes.SkippedCloudFile, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
-                    continue;
-                case EntryKind.Encrypted:
-                    Warn(entry.FullName, WarningCodes.SkippedEncryptedFile, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
-                    continue;
-                default:
-                    Warn(entry.FullName, WarningCodes.SkippedReparsePoint, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
-                    continue;
+                continue;
+            }
+
+            // A hydrated placeholder is read like any file: its content is local, so nothing is downloaded. A cloud-only
+            // one is read (and so downloaded) only when opted in.
+            if (!IsBackedUp(kind))
+            {
+                WarnSkipped(entry.FullName, kind);
+                continue;
             }
 
             children.Add(entry is DirectoryInfo subdirectory
@@ -438,6 +446,23 @@ internal sealed class BackupRun(
 
         await walk.PendingFolders.WaitAsync(walk.Token).ConfigureAwait(false);
         return FinishDirectoryAsync(name, directory, children, descriptor, streams, walk);
+    }
+
+    /// <summary>Warns that the scan skipped an entry of <paramref name="kind"/>, which it does not back up.</summary>
+    private void WarnSkipped(string path, EntryKind kind)
+    {
+        switch (kind)
+        {
+            case EntryKind.CloudPlaceholder:
+                Warn(path, WarningCodes.SkippedCloudFile, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
+                break;
+            case EntryKind.Encrypted:
+                Warn(path, WarningCodes.SkippedEncryptedFile, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
+                break;
+            default:
+                Warn(path, WarningCodes.SkippedReparsePoint, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+                break;
+        }
     }
 
     private async Task<TreeNode?> FinishDirectoryAsync(
@@ -492,11 +517,13 @@ internal sealed class BackupRun(
                 return Task.FromResult<TreeNode?>(null);
             }
 
+            // Streams reused from the Parent snapshot count as reused at their current size, as the count counts them.
+            var reusedStreams = unchanged is { StreamsKnown: true, Streams.Count: > 0 } ? StreamBytes(file.FullName) ?? 0 : 0;
             Update(
                 () =>
                 {
                     _files++;
-                    _bytesReused += state.Size;
+                    _bytesReused += state.Size + reusedStreams;
                 },
                 file.FullName);
             var node = FileNode(name, state, unchanged.Content, state.Size) with { Streams = unchanged.StreamsKnown ? unchanged.Streams : null };

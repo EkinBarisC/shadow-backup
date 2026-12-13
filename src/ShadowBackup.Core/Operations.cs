@@ -123,7 +123,7 @@ public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long 
     public long TotalFiles { get; init; }
 
     /// <summary>
-    /// Bytes of file content the sources hold; 0 until <see cref="CountingFinished"/>. <see cref="BytesRead"/> plus
+    /// Bytes of file content and alternate data streams (of files and folders) the sources hold; 0 until <see cref="CountingFinished"/>. <see cref="BytesRead"/> plus
     /// <see cref="BytesReused"/> grows to it.
     /// </summary>
     public long TotalBytes { get; init; }

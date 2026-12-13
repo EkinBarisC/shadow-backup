@@ -11,6 +11,12 @@ using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.ViewModels;
 
+/// <summary>
+/// The options of one restore, taken when it starts: Try again of a file it skipped restores with these, not with what
+/// the screen shows by then.
+/// </summary>
+internal sealed record RestoreOptions(RestoreConflictPolicy Conflicts, bool SecurityDescriptors);
+
 /// <summary>A conflict policy as the user picks it.</summary>
 public sealed record ConflictChoice(RestoreConflictPolicy Policy, string Text)
 {
@@ -146,12 +152,12 @@ public sealed partial class RestoreViewModel
             SelectedSnapshot.Paths,
             Tree.CheckedPaths,
             RestoreToOriginalLocation ? null : TargetFolder,
-            SelectedConflict.Policy).ConfigureAwait(true);
+            OptionsWith(SelectedConflict.Policy)).ConfigureAwait(true);
 
     /// <summary>
     /// Restores <paramref name="paths"/> of snapshot <paramref name="snapshot"/> (whose sources are
     /// <paramref name="sources"/>) into <paramref name="target"/>, or where each was backed up from when it is
-    /// <see langword="null"/>; shows progress, then the result or the error. Whether every file was restored.
+    /// <see langword="null"/>, with <paramref name="options"/>; shows progress, then the result or the error. Whether every file was restored.
     /// <paramref name="retrying"/> is the skipped file Try again restores: its result adds to the shown one.
     /// </summary>
     private async Task<bool> RestorePathsAsync(
@@ -160,7 +166,7 @@ public sealed partial class RestoreViewModel
         IReadOnlyList<string> sources,
         IReadOnlyList<string> paths,
         string? target,
-        RestoreConflictPolicy conflicts,
+        RestoreOptions options,
         SkippedFile? retrying = null)
     {
         Error = string.Empty;
@@ -223,7 +229,7 @@ public sealed partial class RestoreViewModel
         }
 
         RestoringTitle = paths.Count == 1 ? _strings.Text("Restore_Restoring_One") : _strings.Format("Restore_Restoring", paths.Count);
-        IsKeepingBoth = conflicts == RestoreConflictPolicy.KeepBoth;
+        IsKeepingBoth = options.Conflicts == RestoreConflictPolicy.KeepBoth;
         UpdateItemsSummary();
         IsRestoring = true;
         var summaries = new List<string>();
@@ -234,7 +240,7 @@ public sealed partial class RestoreViewModel
             {
                 var (into, group) = restores[i];
                 var skipped = new List<RunWarning>();
-                var ended = await RunRestoreAsync(repository, snapshot, into, group, conflicts, items[i], skipped).ConfigureAwait(true);
+                var ended = await RunRestoreAsync(repository, snapshot, into, group, options, items[i], skipped).ConfigureAwait(true);
                 if (ended is null)
                 {
                     return false;
@@ -265,7 +271,7 @@ public sealed partial class RestoreViewModel
                 allRestored &= summary.FilesSkipped + summary.FilesFailed == 0;
                 foreach (var warning in skipped)
                 {
-                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, conflicts, TryAgainAsync));
+                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, options, TryAgainAsync));
                 }
 
                 summaries.Add(Describe(ended, into));
@@ -287,7 +293,11 @@ public sealed partial class RestoreViewModel
         }
     }
 
-    /// <summary>Try again for one skipped file: restores it alone, into where it was to go, with the same conflict policy.</summary>
+    /// <summary>The options a restore that starts now takes: <paramref name="conflicts"/> and the permissions option shown.</summary>
+    private RestoreOptions OptionsWith(RestoreConflictPolicy conflicts) =>
+        new(conflicts, CanRestoreSecurityDescriptors && RestoreSecurityDescriptors);
+
+    /// <summary>Try again for one skipped file: restores it alone, into where it was to go, with the options of its restore.</summary>
     private async Task TryAgainAsync(SkippedFile file)
     {
         if (IsRestoring)
@@ -295,7 +305,7 @@ public sealed partial class RestoreViewModel
             return;
         }
 
-        await RestorePathsAsync(file.Repository, file.Snapshot, [], [file.Path], file.Target, file.Conflicts, file).ConfigureAwait(true);
+        await RestorePathsAsync(file.Repository, file.Snapshot, [], [file.Path], file.Target, file.Options, file).ConfigureAwait(true);
     }
 
     private string Headline()
@@ -353,7 +363,7 @@ public sealed partial class RestoreViewModel
     /// <paramref name="skipped"/>; the run as it ended, or null when the call failed.
     /// </summary>
     private async Task<RunInfo?> RunRestoreAsync(
-        string repository, string snapshot, string target, List<string> paths, RestoreConflictPolicy conflicts, List<RestoreItem> items, List<RunWarning> skipped)
+        string repository, string snapshot, string target, List<string> paths, RestoreOptions options, List<RestoreItem> items, List<RunWarning> skipped)
     {
         var request = new StartRestoreRequest
         {
@@ -361,8 +371,8 @@ public sealed partial class RestoreViewModel
             Snapshot = snapshot,
             Target = target,
             Paths = { paths },
-            Conflicts = conflicts,
-            RestoreSecurityDescriptors = CanRestoreSecurityDescriptors && RestoreSecurityDescriptors,
+            Conflicts = options.Conflicts,
+            RestoreSecurityDescriptors = options.SecurityDescriptors,
         };
         try
         {

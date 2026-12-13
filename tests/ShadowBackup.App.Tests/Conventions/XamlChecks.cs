@@ -437,7 +437,7 @@ internal static class XamlChecks
             .Where(key => key.StartsWith(AppThemeKeyPrefix, StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
-            .Select(key => (key, missing: themes.Where(theme => !theme.Value.Contains(key)).Select(theme => theme.Key).Order(StringComparer.Ordinal).ToList()))
+            .Select(key => (key, missing: ThemesMissing(themes, key)))
             .Where(gap => gap.missing.Count > 0)
             .Select(gap => $"{gap.key}: missing from {string.Join(", ", gap.missing)}")];
 
@@ -445,29 +445,19 @@ internal static class XamlChecks
     /// <c>{ThemeResource App...}</c> references in <paramref name="xaml"/> to a key some theme dictionary lacks, as
     /// "line: element.Property = value: not in Theme, ...".
     /// </summary>
-    public static IEnumerable<string> MissingThemeResources(string xaml, IReadOnlyDictionary<string, IReadOnlySet<string>> themes)
-    {
-        foreach (var element in Parse(xaml).Descendants())
-        {
-            foreach (var attribute in element.Attributes())
-            {
-                foreach (System.Text.RegularExpressions.Match reference in ThemeResourceReference.Matches(attribute.Value))
-                {
-                    var key = reference.Groups[1].Value;
-                    if (!key.StartsWith(AppThemeKeyPrefix, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
+    public static IEnumerable<string> MissingThemeResources(string xaml, IReadOnlyDictionary<string, IReadOnlySet<string>> themes) =>
+        from element in Parse(xaml).Descendants()
+        from attribute in element.Attributes()
+        from reference in ThemeResourceReference.Matches(attribute.Value)
+        let key = reference.Groups[1].Value
+        where key.StartsWith(AppThemeKeyPrefix, StringComparison.Ordinal)
+        let missing = ThemesMissing(themes, key)
+        where missing.Count > 0
+        select $"{Describe(element)}.{attribute.Name.LocalName} = \"{attribute.Value}\": not in {string.Join(", ", missing)}";
 
-                    var missing = themes.Where(theme => !theme.Value.Contains(key)).Select(theme => theme.Key).Order(StringComparer.Ordinal).ToList();
-                    if (missing.Count > 0)
-                    {
-                        yield return $"{Describe(element)}.{attribute.Name.LocalName} = \"{attribute.Value}\": not in {string.Join(", ", missing)}";
-                    }
-                }
-            }
-        }
-    }
+    /// <summary>The themes, by name in order, whose dictionary lacks <paramref name="key"/>.</summary>
+    private static List<string> ThemesMissing(IReadOnlyDictionary<string, IReadOnlySet<string>> themes, string key) =>
+        [.. themes.Where(theme => !theme.Value.Contains(key)).Select(theme => theme.Key).Order(StringComparer.Ordinal)];
 
     private static XDocument Parse(string xaml) => XDocument.Parse(xaml, LoadOptions.SetLineInfo);
 

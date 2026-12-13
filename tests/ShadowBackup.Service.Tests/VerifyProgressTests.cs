@@ -34,6 +34,7 @@ public sealed class VerifyProgressTests : IDisposable
         Assert.True(last.BytesTotal > 0, $"bytes total {last.BytesTotal}");
         Assert.Equal(last.BytesTotal, last.BytesDone);
         Assert.Equal(0, last.Problems);
+        Assert.Equal(readData, last.ReadData);
         Assert.All(progress, p => Assert.InRange(p.BytesDone, 0, p.BytesTotal));
     }
 

@@ -32,12 +32,14 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
     private int _unreferencedPacks;
     private long _bytesTotal;
     private long _bytesDone;
+    private bool _readsData;
 
     public async Task<VerifyResult> RunAsync(VerifyRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.ReadDataSubset, nameof(request));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(request.ReadDataSubset, 1.0, nameof(request));
+        _readsData = request.ReadData;
 
         await VerifyKeyFilesAsync(cancellationToken).ConfigureAwait(false);
         await LoadIndexAsync(cancellationToken).ConfigureAwait(false);
@@ -61,6 +63,7 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
         BytesTotal = _bytesTotal,
         BytesDone = _bytesDone,
         Problems = _problems.Count,
+        ReadsData = _readsData,
     });
 
     /// <summary>A pack's size as its index entries place its blobs (the end of its last blob); its header is not counted.</summary>

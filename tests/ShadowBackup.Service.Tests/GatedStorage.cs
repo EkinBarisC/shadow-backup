@@ -8,17 +8,23 @@ namespace ShadowBackup.Service.Tests;
 
 /// <summary>
 /// Repositories the service opens, except that reading a whole pack after the first <paramref name="packsThrough"/>
-/// waits until the test calls <see cref="Release"/> (or the run is cancelled). Only a verify reads whole packs, so it
-/// holds a verify part-way, after its progress for the packs let through. Register it with <see cref="Hook"/>.
+/// waits until the test lets it through with <see cref="Step"/> or <see cref="Release"/> (or the run is cancelled). Only
+/// a verify reads whole packs, so it holds a verify part-way, after its progress for the packs let through. Register it
+/// with <see cref="Hook"/>.
 /// </summary>
 internal sealed class GatedStorage(int packsThrough) : IStorageInterceptor
 {
+    private readonly Lock _lock = new();
     private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource _moved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _allowed = packsThrough;
     private int _packsRead;
 
     /// <summary>Completes when a run first waits at the gate.</summary>
     public Task Reached => _reached.Task;
+
+    /// <summary>How many packs were read whole (or are waiting to be) so far.</summary>
+    public int PacksRead => Volatile.Read(ref _packsRead);
 
     /// <summary>A <c>configureServices</c> hook: <see cref="ServiceTestHost.ReadLive"/>, with repositories opened through this gate.</summary>
     public Action<IServiceCollection> Hook => services =>
@@ -28,17 +34,50 @@ internal sealed class GatedStorage(int packsThrough) : IStorageInterceptor
         services.AddSingleton<IStorageInterceptor>(this);
     };
 
+    /// <summary>Lets one more pack through; the run then waits at the next.</summary>
+    public void Step() => Move(allowed => allowed + 1);
+
     /// <summary>Lets every waiting and later read through.</summary>
-    public void Release() => _released.TrySetResult();
+    public void Release() => Move(_ => int.MaxValue);
 
     public IStorageBackend Wrap(IStorageBackend backend) => new Gated(backend, this);
 
+    private void Move(Func<int, int> allowed)
+    {
+        TaskCompletionSource moved;
+        lock (_lock)
+        {
+            _allowed = allowed(_allowed);
+            moved = _moved;
+            _moved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        moved.TrySetResult();
+    }
+
     private async Task PassAsync(string name, CancellationToken cancellationToken)
     {
-        if (name.StartsWith("data/", StringComparison.Ordinal) && Interlocked.Increment(ref _packsRead) > packsThrough)
+        if (!name.StartsWith("data/", StringComparison.Ordinal))
         {
+            return;
+        }
+
+        var position = Interlocked.Increment(ref _packsRead);
+        while (true)
+        {
+            Task moved;
+            lock (_lock)
+            {
+                if (position <= _allowed)
+                {
+                    return;
+                }
+
+                moved = _moved.Task;
+            }
+
             _reached.TrySetResult();
-            await _released.Task.WaitAsync(cancellationToken);
+            await moved.WaitAsync(cancellationToken);
         }
     }
 

@@ -261,6 +261,9 @@ public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsCh
 
     /// <summary>Problems found so far.</summary>
     public int Problems { get; init; }
+
+    /// <summary>Whether the verify also reads the data of packs (<see cref="VerifyRequest.ReadData"/>).</summary>
+    public bool ReadsData { get; init; }
 }
 
 /// <summary>The result of Verify. Verify never writes to the Repository.</summary>

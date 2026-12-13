@@ -135,14 +135,23 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- A verify or prune in progress, whoever started it. The service's progress events carry no
-                                     percent or amount read for these runs, so the bar is indeterminate and no steps are listed. -->
+                                <!-- A verify or prune in progress, whoever started it. A verify's progress gives the bar its
+                                     value, the percent, the bytes read, the time left and the problems so far; until it
+                                     reports any (and for a prune) the bar is indeterminate. -->
                                 <StackPanel Style="{StaticResource AppProgressRowStyle}" Visibility="{x:Bind IsMaintenanceRunning, Mode=OneWay}">
                                     <TextBlock Style="{StaticResource AppSectionHeaderTextStyle}" Text="{x:Bind ActivityText, Mode=OneWay}" />
                                     <ProgressBar
                                         x:Uid="RepositoryMaintenanceProgressBar"
                                         Style="{StaticResource AppProgressBarStyle}"
-                                        IsIndeterminate="{x:Bind IsMaintenanceRunning, Mode=OneWay}" />
+                                        Maximum="100"
+                                        IsIndeterminate="{x:Bind IsMaintenanceProgressIndeterminate, Mode=OneWay}"
+                                        Value="{x:Bind VerifyProgressValue, Mode=OneWay}" />
+                                    <StackPanel Spacing="2" Visibility="{x:Bind IsVerifyProgressKnown, Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind VerifyProgressText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind VerifyBytesText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind VerifyTimeLeftText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyProblemsText, Mode=OneWay}" />
+                                    </StackPanel>
                                     <Grid ColumnSpacing="12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />

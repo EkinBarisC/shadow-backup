@@ -242,6 +242,9 @@ internal sealed class RunRecord : IOwned
 
     public long? FilesFailed { get; set; }
 
+    /// <summary>A restore's files written alongside an existing file (keep both); null for restores recorded before it was kept.</summary>
+    public long? FilesKeptBoth { get; set; }
+
     // A verify's findings (Packs checked, PacksDataRead, ProblemsFound); null for other kinds and when it ended before checking.
     public int? Packs { get; set; }
 

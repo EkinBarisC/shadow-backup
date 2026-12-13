@@ -614,6 +614,7 @@ internal sealed partial class RunsRpc(
                     BytesWritten = run.BytesWritten ?? 0,
                     FilesSkipped = run.FilesSkipped ?? 0,
                     FilesFailed = run.FilesFailed ?? 0,
+                    FilesKeptBoth = run.FilesKeptBoth ?? 0,
                     Duration = Duration.FromTimeSpan(TimeSpan.FromMilliseconds(run.DurationMs ?? 0)),
                 };
             }

@@ -33,6 +33,7 @@ internal sealed partial class RepositoriesRpc(
     ServiceEvents events,
     SnapshotIndexer indexer,
     RepositoryUsageMonitor usage,
+    IDestinationSpace space,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -129,15 +130,11 @@ internal sealed partial class RepositoriesRpc(
                     ? new NetworkCredential(s.UserName, s.Password)
                     : await StoredShareCredentialAsync(kind, path, context.CancellationToken).ConfigureAwait(false);
                 using var backend = SmbStorageBackend.Connect(path, shareCredential);
-                ProbeFolder(path);
-            }
-            else
-            {
-                // As the caller, as Add reads or creates a local destination (ADR 0008).
-                WindowsIdentity.RunImpersonated(caller.Identity.AccessToken, () => ProbeFolder(path));
+                return Inspect(path);
             }
 
-            return new CheckDestinationReply { Reachable = true };
+            // As the caller, as Add reads or creates a local destination (ADR 0008).
+            return WindowsIdentity.RunImpersonated(caller.Identity.AccessToken, () => Inspect(path));
         }
         catch (Exception ex) when (Unreachable(ex, path) is { } reply)
         {
@@ -480,6 +477,40 @@ internal sealed partial class RepositoriesRpc(
 
         using var entries = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
         _ = entries.MoveNext();
+    }
+
+    /// <summary>
+    /// The destination check's answer for a destination that can be reached: what it holds, read without a password,
+    /// and the space of its disk or share. Reads only.
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException">Neither the folder nor its parent exists.</exception>
+    private CheckDestinationReply Inspect(string path)
+    {
+        ProbeFolder(path);
+        var contents = DestinationInspector.Inspect(path);
+        var reply = new CheckDestinationReply
+        {
+            Reachable = true,
+            Contents = contents.Kind switch
+            {
+                DestinationContentsKind.Repository => Contracts.DestinationContents.Repository,
+                DestinationContentsKind.OtherFiles => Contracts.DestinationContents.OtherFiles,
+                _ => Contracts.DestinationContents.EmptyOrMissing,
+            },
+            SnapshotCount = contents.SnapshotCount,
+            RepositoryCreated = contents.RepositoryCreated is { } created ? Timestamp.FromDateTimeOffset(created) : null,
+            LastWritten = contents.LastWritten is { } written ? Timestamp.FromDateTimeOffset(written) : null,
+        };
+
+        // A missing folder's disk is its parent's.
+        var measured = Directory.Exists(path) ? path : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+        if (measured is not null && space.Measure(measured) is { } found)
+        {
+            reply.FreeBytes = found.FreeBytes;
+            reply.TotalBytes = found.TotalBytes;
+        }
+
+        return reply;
     }
 
     /// <summary>The destination check's answer for an expected failure to reach <paramref name="path"/>.</summary>

@@ -426,6 +426,31 @@ public sealed class HomeTests : IDisposable
             overdue);
     }
 
+    [Fact]
+    public async Task A_paused_plan_is_never_overdue()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+        await service.CliActAsync("plan", "pause", "Docs");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        await app.UntilAsync(() => app.Session.Live.Plans.Values.All(p => p.Paused), "Home knows the plan is paused");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the backup makes Home protected");
+        var docs = await PlanAsync(app, "Docs");
+
+        // Long past the daily interval plus the grace: a running plan would be overdue by now.
+        clock.Advance(TimeSpan.FromDays(3));
+        await app.UntilAsync(() => app.Home.LastSuccessAgo == "3 days ago", "Home looked at the clock again");
+
+        var paused = await app.OnUi(() => (app.Home.IsOverdue, app.Home.Status, app.Home.StatusText, docs.IsOverdue));
+        Assert.Equal((false, ProtectionStatus.Protected, "You're protected", false), paused);
+    }
+
     /// <summary>Waits until Home shows the plan named <paramref name="name"/> and returns it.</summary>
     private static async Task<HomePlanItem> PlanAsync(TestApp app, string name)
     {

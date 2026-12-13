@@ -244,11 +244,12 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Whether the plan's last successful backup is older than its schedule allows: the shortest interval of its time
-    /// triggers plus <see cref="OverdueGrace"/>. A plan without a backup yet, or without a time trigger (drive-connect
-    /// or manual only), is never overdue.
+    /// triggers plus <see cref="OverdueGrace"/>. A plan without a backup yet, without a time trigger (drive-connect
+    /// or manual only), or paused (the tray says Paused, so Home must not say Overdue), is never overdue.
     /// </summary>
     private static bool IsOverdueAt(PlanInfo plan, DateTimeOffset now) =>
-        plan.LastSucceededAt is { } succeeded
+        !plan.Paused
+        && plan.LastSucceededAt is { } succeeded
         && ScheduleInterval.Of(plan.Definition) is { } interval
         && now - succeeded.ToDateTimeOffset() > interval + OverdueGrace;
 

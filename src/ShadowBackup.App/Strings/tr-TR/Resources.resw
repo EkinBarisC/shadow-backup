@@ -680,8 +680,8 @@
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Başka dosya geri yükle</value>
   </data>
-  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
-    <value>Atlanan</value>
+  <data name="RestoreNotRestoredHeading.Text" xml:space="preserve">
+    <value>Geri yüklenmeyen</value>
   </data>
   <data name="RestoreTryAgainButton.Content" xml:space="preserve">
     <value>Yeniden dene</value>

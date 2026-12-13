@@ -98,7 +98,7 @@ internal static class TrayIconArt
                 pixels[(y * size) + x] = (a << 24) | (r << 16) | (g << 8) | b;
 
                 uint Mix(uint logoChannel, uint badgeChannel) =>
-                    (uint)Math.Round((((logoChannel & 0xFF) * logoHits) + ((badgeChannel & 0xFF) * badgeHits)) / (double)hits);
+                    (uint)Math.Round((((double)(logoChannel & 0xFF) * logoHits) + ((double)(badgeChannel & 0xFF) * badgeHits)) / hits);
             }
         }
 

@@ -11,8 +11,23 @@ public sealed class TrayIconArtTests
 {
     private const uint Transparent = 0;
 
+    /// <summary>Every taskbar (light or not) and size the tests draw at.</summary>
+    private static readonly (bool Light, int Size)[] TaskbarSizes = [(true, 16), (true, 32), (false, 16), (false, 32)];
+
     /// <summary>Every taskbar and size the tests draw at.</summary>
-    public static TheoryData<bool, int> Taskbars => new() { { true, 16 }, { true, 32 }, { false, 16 }, { false, 32 } };
+    public static TheoryData<bool, int> Taskbars
+    {
+        get
+        {
+            var data = new TheoryData<bool, int>();
+            foreach (var (light, size) in TaskbarSizes)
+            {
+                data.Add(light, size);
+            }
+
+            return data;
+        }
+    }
 
     /// <summary>Every badge, at every taskbar and size.</summary>
     public static TheoryData<TrayBadge, bool, int> Badges
@@ -22,7 +37,7 @@ public sealed class TrayIconArtTests
             var data = new TheoryData<TrayBadge, bool, int>();
             foreach (var badge in Enum.GetValues<TrayBadge>())
             {
-                foreach (var (light, size) in new[] { (true, 16), (true, 32), (false, 16), (false, 32) })
+                foreach (var (light, size) in TaskbarSizes)
                 {
                     data.Add(badge, light, size);
                 }
@@ -38,6 +53,8 @@ public sealed class TrayIconArtTests
     {
         var pixels = TrayIconArt.Render(badge, lightTaskbar, size);
 
+        // Not the disk's exact centre (8.5, 8.5): at 16 px that pixel spans (8, 8)-(9, 9), and with a badge its lower-right
+        // corner falls in the badge's transparent ring, so it is not fully opaque. The pixel up-left of it is all disk.
         Assert.Equal(Opaque(Disk(lightTaskbar)), At(pixels, size, 7.9, 7.9));
     }
 

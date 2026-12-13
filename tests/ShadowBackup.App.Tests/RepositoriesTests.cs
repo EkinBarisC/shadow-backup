@@ -279,7 +279,7 @@ public sealed class RepositoriesTests : IDisposable
         await service.RegisterRepositoryAsync(path, "laptop", Password);
         await using var app = await TestApp.StartAsync(service);
         var item = await ItemAsync(app, "laptop");
-        app.Confirmations.Answer = false;
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
 
         await app.OnUi(() => app.Repositories.RemoveCommand.ExecuteAsync(item));
         var dialog = Assert.Single(app.Confirmations.Requests);

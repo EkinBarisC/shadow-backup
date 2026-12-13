@@ -69,7 +69,7 @@
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource AppTextPrimaryBrush}"
                                         Text="{x:Bind NumberText}"
-                                        Visibility="{x:Bind local:ChangePasswordView.Hidden(IsDone), Mode=OneWay}" />
+                                        Visibility="{x:Bind local:BindFunctions.Hidden(IsDone), Mode=OneWay}" />
                                 </Grid>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                     <TextBlock Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Name}" TextWrapping="Wrap" />
@@ -171,7 +171,7 @@
                                                                 Height="6"
                                                                 Maximum="100"
                                                                 Value="{x:Bind UsedPercent}"
-                                                                Visibility="{x:Bind local:ChangePasswordView.Hidden(IsNearlyFull)}" />
+                                                                Visibility="{x:Bind local:BindFunctions.Hidden(IsNearlyFull)}" />
                                                             <ProgressBar
                                                                 x:Uid="SetupDriveUsageBar"
                                                                 Height="6"
@@ -245,7 +245,7 @@
                                         local:Live.Region="Polite"
                                         Text="{x:Bind ViewModel.PasswordCheckText, Mode=OneWay}"
                                         TextWrapping="Wrap"
-                                        Visibility="{x:Bind local:ChangePasswordView.Hidden(ViewModel.PasswordsMatch), Mode=OneWay}" />
+                                        Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.PasswordsMatch), Mode=OneWay}" />
                                 </StackPanel>
                                 <TextBox
                                     x:Uid="AddRepositoryRecoveryKey"
@@ -453,7 +453,7 @@
                         <Button
                             x:Uid="SetupCloseButton"
                             Click="OnClose"
-                            Visibility="{x:Bind local:ChangePasswordView.Hidden(ViewModel.IsFirstBackupStep), Mode=OneWay}" />
+                            Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.IsFirstBackupStep), Mode=OneWay}" />
                         <Button
                             x:Uid="SetupBackButton"
                             Grid.Column="1"

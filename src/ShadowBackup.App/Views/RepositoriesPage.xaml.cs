@@ -39,14 +39,10 @@ public sealed partial class RepositoriesPage : Page
 
     public RepositoriesViewModel ViewModel { get; }
 
-    public static bool Not(bool value) => !value;
-
     public static int ModeIndex(bool createNew) => createNew ? 0 : 1;
 
     /// <summary>The location kind: a connected disk (0) or a network share (1).</summary>
     public static int LocationIndex(bool useShare) => useShare ? 1 : 0;
-
-    public static Visibility Hidden(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>A drive that already holds a repository of this PC is shown dimmed: it can't be chosen.</summary>
     public static double DriveOpacity(bool selectable) => selectable ? 1 : 0.5;

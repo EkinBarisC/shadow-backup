@@ -25,8 +25,6 @@ public sealed partial class ShellView : UserControl
     /// <summary>The window's title bar: the area that drags the window.</summary>
     internal UIElement TitleBarElement => TitleBar;
 
-    public static bool Not(bool value) => !value;
-
     /// <summary>The screens at the top of the navigation pane: all but Settings.</summary>
     private static List<NavigationItem> MainPages(IReadOnlyList<NavigationItem> pages) => [.. pages.Where(item => item.Page != PageKind.Settings)];
 

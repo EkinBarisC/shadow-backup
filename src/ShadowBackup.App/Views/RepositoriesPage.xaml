@@ -12,7 +12,7 @@
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
     <Grid>
-    <Grid Padding="40,28,40,32" ColumnSpacing="24" RowSpacing="18" Visibility="{x:Bind local:RepositoriesPage.Hidden(ViewModel.IsAddOpen), Mode=OneWay}">
+    <Grid Padding="40,28,40,32" ColumnSpacing="24" RowSpacing="18" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.IsAddOpen), Mode=OneWay}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" />
             <ColumnDefinition Width="{x:Bind local:RepositoriesPage.SideWidth(ViewModel.IsSidePanelOpen), Mode=OneWay}" />
@@ -390,7 +390,7 @@
                         <!-- Repository: create or attach; once the location turns out to hold one, connect to it or create a new one beside it. -->
                         <Border Style="{StaticResource AppCompactCardStyle}">
                             <StackPanel Spacing="14">
-                                <StackPanel Spacing="14" Visibility="{x:Bind local:RepositoriesPage.Hidden(ViewModel.Add.HasFoundRepository), Mode=OneWay, FallbackValue=Visible}">
+                                <StackPanel Spacing="14" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.Add.HasFoundRepository), Mode=OneWay, FallbackValue=Visible}">
                                     <TextBlock x:Uid="AddRepositoryRepositoryTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
                                     <RadioButtons x:Uid="AddRepositoryMode" SelectedIndex="{x:Bind local:RepositoriesPage.ModeIndex(ViewModel.Add.CreateNew), Mode=OneWay, FallbackValue=0}" SelectionChanged="OnModeChanged">
                                         <RadioButton x:Uid="AddRepositoryCreateNew" />
@@ -489,7 +489,7 @@
                                     HorizontalAlignment="Stretch"
                                     Style="{StaticResource AccentButtonStyle}"
                                     Command="{x:Bind ViewModel.SaveAddCommand}"
-                                    IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
+                                    IsEnabled="{x:Bind local:BindFunctions.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
                                 <Button x:Uid="AddRepositoryCancelButton" Grid.Column="1" Command="{x:Bind ViewModel.CloseAddCommand}" />
                             </Grid>
                         </StackPanel>

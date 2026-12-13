@@ -312,6 +312,40 @@ public sealed partial class TurkishTests
         Assert.Equal("Bitti", new ReswStrings(AppLanguage.Turkish).Text("RecoveryKeyDialog.PrimaryButtonText"));
     }
 
+    [Fact]
+    public async Task Test_connection_says_connected_and_each_reason_in_Turkish()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.OnUi(() => app.Repositories.StartAdd());
+        var form = await app.OnUi(() => app.Repositories.Add!);
+
+        async Task<string> TestAsync(string path, string userName = "")
+        {
+            await app.OnUi(() =>
+            {
+                form.Path = path;
+                form.ShareUserName = userName;
+                form.SharePassword = userName.Length > 0 ? "wrong" : string.Empty;
+            });
+            await app.OnUi(() => form.TestConnectionCommand.ExecuteAsync(null));
+            return await app.OnUi(() => form.ConnectionResult);
+        }
+
+        var missing = temp.Combine("missing", "repo");
+        Assert.Equal("Bağlandı", await TestAsync(temp.Combine("repo")));
+        Assert.Equal($"{missing} hedefi yok.", await TestAsync(missing));
+
+        var unc = LoopbackShare.UncPathOf(temp.Combine("repo"));
+        Assert.SkipWhen(unc is null, LoopbackShare.SkipReason);
+        Assert.Equal(
+            $"{unc}: paylaşım kullanıcı adını ve parolayı kabul etmedi.",
+            await TestAsync(unc, $"no-such-user-{Guid.NewGuid():N}"[..20]));
+        var noShare = $@"\\localhost\sb-none-{Guid.NewGuid():N}"[..30] + @"\repo";
+        Assert.Equal($"{noShare} konumuna ulaşılamıyor. Ağı ve sunucunun açık olduğunu denetleyin.", await TestAsync(noShare));
+    }
+
     [GeneratedRegex(@"^Duraklatıldı, (\d{2}\.\d{2}\.\d{4} )?\d{2}:\d{2} saatine kadar$")]
     private static partial Regex TurkishPausedUntil();
 

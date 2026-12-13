@@ -377,8 +377,15 @@
                                         <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Add.ShareUserName, Mode=TwoWay, FallbackValue=''}" />
                                         <PasswordBox x:Uid="AddRepositorySharePassword" Grid.Column="1" Password="{x:Bind ViewModel.Add.SharePassword, Mode=TwoWay, FallbackValue=''}" />
                                     </Grid>
-                                    <!-- "Test connection" waits for a share check the service can run on its own (split out of #111); hidden until then. -->
-                                    <Button x:Uid="AddRepositoryTestConnectionButton" Visibility="Collapsed" />
+                                    <!-- "Test connection": the destination check; it says "Connected" or the plain reason. -->
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Uid="AddRepositoryTestConnectionButton" Command="{x:Bind ViewModel.Add.TestConnectionCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                                        <TextBlock Grid.Column="1" local:Live.Region="Polite" VerticalAlignment="Center" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ConnectionResult, Mode=OneWay, FallbackValue=''}" />
+                                    </Grid>
                                     <TextBlock x:Uid="AddRepositoryShareHint" Style="{StaticResource AppCaptionTextStyle}" />
                                     <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ShareError, Mode=OneWay, FallbackValue=''}" />
                                 </StackPanel>

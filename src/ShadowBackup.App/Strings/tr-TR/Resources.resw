@@ -1669,6 +1669,9 @@
   <data name="AddRepository_PathMissing" xml:space="preserve">
     <value>Hedef klasörü seçin.</value>
   </data>
+  <data name="AddRepository_Connected" xml:space="preserve">
+    <value>Bağlandı</value>
+  </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>Parolalar eşleşmiyor.</value>
   </data>
@@ -2422,7 +2425,7 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>{0} hedefi yok.</value>
   </data>
   <data name="Service_DestinationCredentialsRejected" xml:space="preserve">
-    <value>{0} paylaşımı kullanıcı adını ve parolayı kabul etmedi.</value>
+    <value>{0}: paylaşım kullanıcı adını ve parolayı kabul etmedi.</value>
   </data>
   <data name="Service_DestinationUnreachable" xml:space="preserve">
     <value>{0} konumuna ulaşılamıyor. Ağı ve sunucunun açık olduğunu denetleyin.</value>

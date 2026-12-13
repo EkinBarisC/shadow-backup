@@ -166,6 +166,51 @@ public sealed class AddRepositoryTests : IDisposable
         Assert.Equal(oldFiles, Directory.GetFiles(existing, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList());
     }
 
+    [Fact]
+    public async Task Test_connection_says_connected_for_a_reachable_destination_and_the_plain_reason_when_it_is_not()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service);
+        var form = await StartAddAsync(app);
+        var reachable = _temp.Combine("repo");
+        var missing = _temp.Combine("missing", "repo");
+
+        await app.OnUi(() => form.Path = reachable);
+        await app.OnUi(() => form.TestConnectionCommand.ExecuteAsync(null));
+        var connected = await app.OnUi(() => (form.ConnectionResult, form.IsConnected));
+        await app.OnUi(() => form.Path = missing);
+        var cleared = await app.OnUi(() => form.ConnectionResult);
+        await app.OnUi(() => form.TestConnectionCommand.ExecuteAsync(null));
+        var notFound = await app.OnUi(() => (form.ConnectionResult, form.IsConnected));
+
+        Assert.Equal(("Connected", true), connected);
+        Assert.Empty(cleared);
+        Assert.Equal(($"The destination {missing} does not exist.", false), notFound);
+        Assert.False(Directory.Exists(reachable));
+        Assert.Empty(await app.OnUi(() => app.Repositories.Repositories));
+    }
+
+    [Fact]
+    public async Task Test_connection_on_a_share_that_refuses_the_credential_says_so()
+    {
+        var unc = LoopbackShare.UncPathOf(_temp.Combine("repo"));
+        Assert.SkipWhen(unc is null, LoopbackShare.SkipReason);
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service);
+        var form = await StartAddAsync(app);
+
+        await app.OnUi(() =>
+        {
+            form.UseShare = true;
+            form.Path = unc;
+            form.ShareUserName = $"no-such-user-{Guid.NewGuid():N}"[..20];
+            form.SharePassword = "wrong";
+        });
+        await app.OnUi(() => form.TestConnectionCommand.ExecuteAsync(null));
+
+        Assert.Equal(($"{unc}: the share did not accept the user name and password.", false), await app.OnUi(() => (form.ConnectionResult, form.IsConnected)));
+    }
+
     private static async Task<bool> NewPasswordAndSaveAsync(TestApp app, AddRepositoryViewModel form)
     {
         await app.OnUi(() =>

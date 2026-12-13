@@ -463,13 +463,20 @@ internal sealed partial class RepositoriesRpc(
     };
 
     /// <summary>
+    /// The destination folder when it exists, else its parent (where adding a repository creates it); <see langword="null"/>
+    /// for a root that does not exist.
+    /// </summary>
+    private static string? ExistingFolderOrParent(string path) =>
+        Directory.Exists(path) ? path : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+
+    /// <summary>
     /// Lists the destination folder, or, when it does not exist yet, its parent (adding a repository creates the
     /// folder there). Reads only.
     /// </summary>
     /// <exception cref="DirectoryNotFoundException">Neither the folder nor its parent exists.</exception>
     private static void ProbeFolder(string path)
     {
-        var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+        var folder = ExistingFolderOrParent(path);
         if (folder is null || !Directory.Exists(folder))
         {
             throw new DirectoryNotFoundException($"The destination {path} does not exist.");
@@ -503,7 +510,7 @@ internal sealed partial class RepositoriesRpc(
         };
 
         // A missing folder's disk is its parent's.
-        var measured = Directory.Exists(path) ? path : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+        var measured = ExistingFolderOrParent(path);
         if (measured is not null && space.Measure(measured) is { } found)
         {
             reply.FreeBytes = found.FreeBytes;

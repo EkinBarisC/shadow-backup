@@ -271,10 +271,18 @@ public sealed class DestinationCheckTests
         await service.RepositoriesClient().CheckDestinationAsync(new CheckDestinationRequest { Path = path }, cancellationToken: Ct);
 
     /// <summary>Every file and folder under <paramref name="path"/> with its size and last write time.</summary>
+    /// <summary>
+    /// Every entry under <paramref name="path"/> with its size and last write time, read from the entry itself: a folder's
+    /// time in its parent's listing is updated lazily by NTFS, so it can change later without anything being written.
+    /// </summary>
     private static string[] Listing(string path) =>
     [
         .. new DirectoryInfo(path).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)
-            .Select(i => $"{Path.GetRelativePath(path, i.FullName)}|{(i as FileInfo)?.Length}|{i.LastWriteTimeUtc.Ticks}")
+            .Select(i =>
+            {
+                i.Refresh();
+                return $"{Path.GetRelativePath(path, i.FullName)}|{(i as FileInfo)?.Length}|{i.LastWriteTimeUtc.Ticks}";
+            })
             .Order(StringComparer.Ordinal),
     ];
 }

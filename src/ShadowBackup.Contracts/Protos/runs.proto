@@ -196,6 +196,8 @@ message RunEvent {
     VerifyReport verify = 11;
     ForgetReport forget = 12;
     PruneReport prune = 13;
+    // Live progress of a verify; verify (11) is its final report.
+    VerifyProgress verify_progress = 14;
     // The step a prune is on now. Steps arrive in order; a prune with nothing to do stops after Plan.
     PruneProgress prune_progress = 15;
   }
@@ -427,6 +429,23 @@ message RestoreProgress {
   int64 files_done = 3;
   int64 bytes_done = 4;
   string current_path = 5;
+}
+
+// Live progress of a verify (Core VerifyProgress): counts so far out of their totals.
+message VerifyProgress {
+  // Indexed packs to check; 0 until the index is read.
+  int32 packs_total = 1;
+  // Packs checked so far.
+  int32 packs_done = 2;
+  // Bytes of the packs to read: the packs whose data is read for a data verify (the chosen subset), else every pack.
+  // 0 until the index is read.
+  int64 bytes_total = 3;
+  // Bytes of those packs read so far; reaches bytes_total when every pack is checked.
+  int64 bytes_done = 4;
+  // Problems found so far; 0 for none.
+  int32 problems = 5;
+  // Whether it also reads the data of packs (a data verify); false for a verify of the structure only.
+  bool read_data = 6;
 }
 
 // The numbers a backup records in its snapshot (Core BackupSummary).

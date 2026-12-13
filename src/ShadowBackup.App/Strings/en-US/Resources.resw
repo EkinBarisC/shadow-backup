@@ -1849,6 +1849,24 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Repositories_StopNote_Verify" xml:space="preserve">
     <value>Stopping leaves the repository unchanged; the next verification starts from the beginning.</value>
   </data>
+  <data name="Repositories_Verify_ReadingAll" xml:space="preserve">
+    <value>Reading all data · {0}%</value>
+  </data>
+  <data name="Repositories_Verify_Checking" xml:space="preserve">
+    <value>Checking packs · {0}%</value>
+  </data>
+  <data name="Repositories_Verify_Bytes" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Repositories_Verify_NoDamage" xml:space="preserve">
+    <value>No damage so far</value>
+  </data>
+  <data name="Repositories_Verify_Problem" xml:space="preserve">
+    <value>1 problem found</value>
+  </data>
+  <data name="Repositories_Verify_Problems" xml:space="preserve">
+    <value>{0:N0} problems found</value>
+  </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>Prune every {0} days</value>
   </data>

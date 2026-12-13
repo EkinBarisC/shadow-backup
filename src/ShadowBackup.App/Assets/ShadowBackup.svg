@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!--
+    Shadow Backup app icon, the Eclipse tile (32 px and up in ShadowBackup.ico).
+    A dark rounded tile; an indigo corona spills past the disk's upper-left edge (the light comes from the upper left,
+    so the tray badge keeps the bottom right); a faint gloss arc sits on the disk's lower right.
+    16 to 24 px use the flat glyph in ShadowBackup.small.svg. Regenerate the .ico with scripts/New-AppIcon.ps1.
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1D1D2A"/>
+      <stop offset="1" stop-color="#08080D"/>
+    </linearGradient>
+    <radialGradient id="corona" gradientUnits="userSpaceOnUse" cx="124" cy="124" r="92">
+      <stop offset="0.70" stop-color="#F4F4FF"/>
+      <stop offset="0.84" stop-color="#A3A6FF"/>
+      <stop offset="1" stop-color="#A3A6FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="disk" cx="0.38" cy="0.38" r="0.75">
+      <stop offset="0" stop-color="#2E2F42"/>
+      <stop offset="1" stop-color="#0C0C14"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="soften" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <clipPath id="tile-shape">
+      <rect x="12" y="12" width="232" height="232" rx="52"/>
+    </clipPath>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#tile)"/>
+  <g clip-path="url(#tile-shape)">
+    <!-- Wide indigo glow, up-left of the disk. -->
+    <circle cx="116" cy="116" r="84" fill="#4547C2" opacity="0.7" filter="url(#glow)"/>
+    <!-- Corona: #F4F4FF to #A3A6FF to transparent. -->
+    <circle cx="124" cy="124" r="92" fill="url(#corona)" filter="url(#soften)"/>
+    <!-- Thin rim where the light meets the disk's edge. -->
+    <circle cx="135" cy="135" r="75" fill="#F4F4FF"/>
+    <!-- The disk. -->
+    <circle cx="138" cy="138" r="74" fill="url(#disk)"/>
+    <!-- Faint gloss arc on the disk's lower right. -->
+    <path d="M 196.0 166.5 A 64 64 0 0 1 166.5 196.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

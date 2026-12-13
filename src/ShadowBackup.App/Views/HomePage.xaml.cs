@@ -22,6 +22,12 @@ public sealed partial class HomePage : Page
     /// <summary>Shown unless <paramref name="value"/> holds.</summary>
     public static Visibility VisibleUnless(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>The negation of <paramref name="value"/>.</summary>
+    public static bool Not(bool value) => !value;
+
+    /// <summary>A failed backup is an error bar; a forgotten key or a nearly full destination is a warning.</summary>
+    public static InfoBarSeverity SeverityOf(AttentionKind kind) => kind == AttentionKind.FailedRun ? InfoBarSeverity.Error : InfoBarSeverity.Warning;
+
     /// <summary>The overall status's dot, which repeats what its sentence says.</summary>
     public static Style DotStyleOf(ProtectionStatus status) => StyleNamed(status switch
     {
@@ -59,6 +65,22 @@ public sealed partial class HomePage : Page
     }
 
     private static Style StyleNamed(string key) => (Style)Application.Current.Resources[key];
+
+    private void OnAttentionClosed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (sender.DataContext is AttentionItem item)
+        {
+            ViewModel.DismissAttention(item);
+        }
+    }
+
+    private void OnAttentionAction(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AttentionItem item)
+        {
+            Show(item.ActionPage);
+        }
+    }
 
     private void OnActivity(object sender, RoutedEventArgs e) => Show(PageKind.Activity);
 

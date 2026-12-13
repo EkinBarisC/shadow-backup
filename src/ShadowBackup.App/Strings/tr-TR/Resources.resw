@@ -817,14 +817,8 @@
   <data name="HomeStatusHeader.Text" xml:space="preserve">
     <value>Koruma</value>
   </data>
-  <data name="HomeRunsHeader.Text" xml:space="preserve">
-    <value>Devam edenler</value>
-  </data>
   <data name="HomePlansHeader.Text" xml:space="preserve">
     <value>Planlar</value>
-  </data>
-  <data name="HomeAttentionHeader.Text" xml:space="preserve">
-    <value>İlgilenmeniz gerekenler</value>
   </data>
   <data name="HomeNoPlans.Text" xml:space="preserve">
     <value>Henüz bir yedekleme planı oluşturulmadı.</value>
@@ -833,7 +827,7 @@
     <value>Şimdi yedekle</value>
   </data>
   <data name="CancelRunButton.Content" xml:space="preserve">
-    <value>İptal</value>
+    <value>Durdur</value>
   </data>
   <data name="Home_Status_Protected" xml:space="preserve">
     <value>Korunuyorsunuz</value>
@@ -887,7 +881,7 @@
     <value>Şimdi yedekle: {0}</value>
   </data>
   <data name="Home_CancelRun_Name" xml:space="preserve">
-    <value>İptal et: {0}</value>
+    <value>Durdur: {0}</value>
   </data>
   <data name="Owner" xml:space="preserve">
     <value>Sahibi: {0}</value>
@@ -924,6 +918,39 @@
   </data>
   <data name="Home_Run_Speed" xml:space="preserve">
     <value>{0}/sn</value>
+  </data>
+  <data name="Home_Run_Started" xml:space="preserve">
+    <value>Başladı: {0}</value>
+  </data>
+  <data name="Home_Run_Percent" xml:space="preserve">
+    <value>%{0}</value>
+  </data>
+  <data name="Home_Run_Scanned" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HomeRunMetricScanned.Text" xml:space="preserve">
+    <value>Taranan</value>
+  </data>
+  <data name="HomeRunMetricChanged.Text" xml:space="preserve">
+    <value>Değişen</value>
+  </data>
+  <data name="HomeRunMetricWritten.Text" xml:space="preserve">
+    <value>Depoya yazılan</value>
+  </data>
+  <data name="HomeRunMetricSpeed.Text" xml:space="preserve">
+    <value>Hız</value>
+  </data>
+  <data name="HomeRunActivityButton.Content" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+  <data name="Home_AttentionAction_Details" xml:space="preserve">
+    <value>Ayrıntılar</value>
+  </data>
+  <data name="Home_AttentionAction_Unlock" xml:space="preserve">
+    <value>Kilidi aç</value>
+  </data>
+  <data name="Home_AttentionAction_Repository" xml:space="preserve">
+    <value>Depoyu göster</value>
   </data>
   <data name="Home_Attention_Failed" xml:space="preserve">
     <value>{0} planının son yedeklemesi başarısız oldu: {1}</value>

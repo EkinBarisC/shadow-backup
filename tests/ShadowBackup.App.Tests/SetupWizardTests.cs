@@ -336,6 +336,28 @@ public sealed class SetupWizardTests : IDisposable
     }
 
     [Fact]
+    public async Task Test_connection_on_the_wizards_share_says_why_it_cannot_be_reached()
+    {
+        var unc = LoopbackShare.UncPathOf(_temp.Combine("pc"));
+        Assert.SkipWhen(unc is null, LoopbackShare.SkipReason);
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service);
+        var wizard = await OpenAsync(app);
+
+        await app.OnUi(() =>
+        {
+            wizard.UseShare = true;
+            wizard.SharePath = unc;
+            wizard.Repository.ShareUserName = $"no-such-user-{Guid.NewGuid():N}"[..20];
+            wizard.Repository.SharePassword = "wrong";
+        });
+        await app.OnUi(() => wizard.Repository.TestConnectionCommand.ExecuteAsync(null));
+
+        Assert.Equal($"{unc}: the share did not accept the user name and password.", await app.OnUi(() => wizard.Repository.ConnectionResult));
+        Assert.Empty((await service.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories);
+    }
+
+    [Fact]
     public async Task A_share_with_its_credentials_is_the_destination_of_a_first_backup_scheduled_hourly()
     {
         Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);

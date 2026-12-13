@@ -635,6 +635,12 @@
   <data name="Restore_Result_AndSkipped" xml:space="preserve">
     <value>{0}, {1:N0} dosya atlandı</value>
   </data>
+  <data name="Restore_KeptBoth_One" xml:space="preserve">
+    <value>1 dosya zaten vardı; geri yüklenen kopya yanına yeni bir adla yazıldı, örneğin ad (1).uzantı.</value>
+  </data>
+  <data name="Restore_KeptBoth_Many" xml:space="preserve">
+    <value>{0:N0} dosya zaten vardı; geri yüklenen kopyalar yanlarına yeni adlarla yazıldı, örneğin ad (1).uzantı.</value>
+  </data>
   <data name="RestoreProgressCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Geri yükleme</value>
   </data>
@@ -661,6 +667,9 @@
   </data>
   <data name="RestoreSkippedLabel.Text" xml:space="preserve">
     <value>Atlanan</value>
+  </data>
+  <data name="RestoreKeptBothLabel.Text" xml:space="preserve">
+    <value>Yanına yazılan</value>
   </data>
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Başka dosya geri yükle</value>
@@ -1681,6 +1690,9 @@
   <data name="AddRepository_PathMissing" xml:space="preserve">
     <value>Hedef klasörü seçin.</value>
   </data>
+  <data name="AddRepository_Connected" xml:space="preserve">
+    <value>Bağlandı</value>
+  </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>Parolalar eşleşmiyor.</value>
   </data>
@@ -2334,6 +2346,9 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Service_NotRestored" xml:space="preserve">
     <value>Geri yüklenmedi: {0}</value>
   </data>
+  <data name="Service_FileInUse" xml:space="preserve">
+    <value>Dosya kullanımda olduğu için yazılamadı.</value>
+  </data>
   <data name="Service_LockNotReleased" xml:space="preserve">
     <value>Depo kilidi bırakılamadı ve süresi dolana kadar kalacak: {0}</value>
   </data>
@@ -2432,6 +2447,12 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Service_DestinationMissing" xml:space="preserve">
     <value>{0} hedefi yok.</value>
+  </data>
+  <data name="Service_DestinationCredentialsRejected" xml:space="preserve">
+    <value>{0}: paylaşım kullanıcı adını ve parolayı kabul etmedi.</value>
+  </data>
+  <data name="Service_DestinationUnreachable" xml:space="preserve">
+    <value>{0} konumuna ulaşılamıyor. Ağı ve sunucunun açık olduğunu denetleyin.</value>
   </data>
   <data name="Service_NewRepositoryNeedsPassword" xml:space="preserve">
     <value>Yeni bir depo için parola gerekir.</value>

@@ -28,7 +28,7 @@ public sealed partial class RestoreViewModel
 {
     /// <summary>The warnings of a file the restore did not write, which Try again can retry.</summary>
     private static readonly HashSet<string> SkipCodes =
-        [ServiceMessageCodes.NotRestored, ServiceMessageCodes.FileInTheWay, ServiceMessageCodes.FolderInTheWay];
+        [ServiceMessageCodes.NotRestored, ServiceMessageCodes.FileInTheWay, ServiceMessageCodes.FolderInTheWay, ServiceMessageCodes.FileInUse];
 
     /// <summary>How often the time left is worked out again while nothing new arrives (a stall makes it longer).</summary>
     private static readonly TimeSpan TimeLeftInterval = TimeSpan.FromSeconds(2);
@@ -129,6 +129,17 @@ public sealed partial class RestoreViewModel
 
     public bool HasSkipped => SkippedCount > 0;
 
+    /// <summary>Files the last restore wrote alongside an existing file under a free name (<c>name (1).ext</c>); also in <see cref="RestoredCount"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasKeptBoth))]
+    public partial long KeptBothCount { get; private set; }
+
+    public bool HasKeptBoth => KeptBothCount > 0;
+
+    /// <summary>What writing alongside means for the last restore: "2 files were already there, so ... name (1).ext"; empty when none.</summary>
+    [ObservableProperty]
+    public partial string KeptBothText { get; private set; } = string.Empty;
+
     /// <summary>"465 files restored, 1 skipped".</summary>
     [ObservableProperty]
     public partial string ResultHeadline { get; private set; } = string.Empty;
@@ -190,6 +201,7 @@ public sealed partial class RestoreViewModel
             HasResult = false;
             RestoredCount = 0;
             SkippedCount = 0;
+            KeptBothCount = 0;
             SkippedFiles.Clear();
             Items.Clear();
         }
@@ -276,6 +288,7 @@ public sealed partial class RestoreViewModel
 
                 var summary = ended.RestoreSummary ?? new RestoreSummary();
                 RestoredCount += summary.Files;
+                KeptBothCount += summary.FilesKeptBoth;
                 SkippedCount += summary.FilesSkipped + summary.FilesFailed;
                 allRestored &= summary.FilesSkipped + summary.FilesFailed == 0;
                 foreach (var warning in skipped)
@@ -296,6 +309,12 @@ public sealed partial class RestoreViewModel
             CurrentFile = string.Empty;
             UpdateItemsSummary();
             ResultHeadline = Headline();
+            KeptBothText = KeptBothCount switch
+            {
+                0 => string.Empty,
+                1 => _strings.Text("Restore_KeptBoth_One"),
+                _ => _strings.Format("Restore_KeptBoth_Many", KeptBothCount),
+            };
             HasResult = true;
             _runId = null;
             IsRestoring = false;

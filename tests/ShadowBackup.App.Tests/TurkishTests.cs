@@ -280,7 +280,7 @@ public sealed partial class TurkishTests
         await app.OnUi(() => restore.SkippedFiles.Single().TryAgainCommand.ExecuteAsync(null));
 
         Assert.Equal("1 dosya geri yüklendi, 1 dosya atlandı", result.ResultHeadline);
-        Assert.StartsWith("Geri yüklenmedi: ", result.Reason, StringComparison.Ordinal);
+        Assert.Equal("Dosya kullanımda olduğu için yazılamadı.", result.Reason);
         Assert.Equal("2 dosya geri yüklendi", await app.OnUi(() => restore.ResultHeadline));
     }
 
@@ -295,6 +295,35 @@ public sealed partial class TurkishTests
         await held.App.UntilAsync(() => restore.TimeLeftText.Length > 0, "the restore says how long is left");
 
         Assert.Equal("yaklaşık 3 dakika kaldı", await held.App.OnUi(() => restore.TimeLeftText));
+    }
+
+    [Fact]
+    public async Task The_files_a_restore_writes_alongside_read_in_Turkish()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Belgeler")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alfa");
+        File.WriteAllText(Path.Combine(source, "b.txt"), "beta");
+        using (var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            while (await call.ResponseStream.MoveNext(TestContext.Current.CancellationToken))
+            {
+            }
+        }
+
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        await app.OnUi(() => restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]));
+
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+
+        Assert.Equal("2 dosya geri yüklendi", await app.OnUi(() => restore.ResultHeadline));
+        Assert.Equal(
+            "2 dosya zaten vardı; geri yüklenen kopyalar yanlarına yeni adlarla yazıldı, örneğin ad (1).uzantı.",
+            await app.OnUi(() => restore.KeptBothText));
     }
 
     [Fact]
@@ -407,6 +436,40 @@ public sealed partial class TurkishTests
 
         // "Done" is the dialog's own button (its x:Uid resource), enabled once the key is said to be kept.
         Assert.Equal("Bitti", new ReswStrings(AppLanguage.Turkish).Text("RecoveryKeyDialog.PrimaryButtonText"));
+    }
+
+    [Fact]
+    public async Task Test_connection_says_connected_and_each_reason_in_Turkish()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync();
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.OnUi(() => app.Repositories.StartAdd());
+        var form = await app.OnUi(() => app.Repositories.Add!);
+
+        async Task<string> TestAsync(string path, string userName = "")
+        {
+            await app.OnUi(() =>
+            {
+                form.Path = path;
+                form.ShareUserName = userName;
+                form.SharePassword = userName.Length > 0 ? "wrong" : string.Empty;
+            });
+            await app.OnUi(() => form.TestConnectionCommand.ExecuteAsync(null));
+            return await app.OnUi(() => form.ConnectionResult);
+        }
+
+        var missing = temp.Combine("missing", "repo");
+        Assert.Equal("Bağlandı", await TestAsync(temp.Combine("repo")));
+        Assert.Equal($"{missing} hedefi yok.", await TestAsync(missing));
+
+        var unc = LoopbackShare.UncPathOf(temp.Combine("repo"));
+        Assert.SkipWhen(unc is null, LoopbackShare.SkipReason);
+        Assert.Equal(
+            $"{unc}: paylaşım kullanıcı adını ve parolayı kabul etmedi.",
+            await TestAsync(unc, $"no-such-user-{Guid.NewGuid():N}"[..20]));
+        var noShare = $@"\\localhost\sb-none-{Guid.NewGuid():N}"[..30] + @"\repo";
+        Assert.Equal($"{noShare} konumuna ulaşılamıyor. Ağı ve sunucunun açık olduğunu denetleyin.", await TestAsync(noShare));
     }
 
     [GeneratedRegex(@"^Duraklatıldı, (\d{2}\.\d{2}\.\d{4} )?\d{2}:\d{2} saatine kadar$")]

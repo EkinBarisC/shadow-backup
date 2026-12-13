@@ -38,6 +38,7 @@ public static class ServiceMessageCodes
     public const string FileInTheWay = "FileInTheWay";
     public const string FolderInTheWay = "FolderInTheWay";
     public const string NotRestored = "NotRestored";
+    public const string FileInUse = "FileInUse";
     public const string LockNotReleased = "LockNotReleased";
     public const string ReadLiveNotLocal = "ReadLiveNotLocal";
     public const string ReadLive = "ReadLive";
@@ -187,6 +188,12 @@ public static class ServiceMessageCodes
 
     /// <summary>Args: the destination.</summary>
     public const string DestinationMissing = "DestinationMissing";
+
+    /// <summary>The destination check: the share refused the credential (or the computer account). Args: the destination.</summary>
+    public const string DestinationCredentialsRejected = "DestinationCredentialsRejected";
+
+    /// <summary>The destination check: the server or share cannot be reached. Args: the destination.</summary>
+    public const string DestinationUnreachable = "DestinationUnreachable";
 
     public const string NewRepositoryNeedsPassword = "NewRepositoryNeedsPassword";
 

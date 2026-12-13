@@ -1,7 +1,9 @@
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 
 using Grpc.Core;
 
+using ShadowBackup.App.Shell;
 using ShadowBackup.App.Tests.Harness;
 using ShadowBackup.App.ViewModels;
 using ShadowBackup.Contracts;
@@ -55,7 +57,11 @@ public sealed class RepositoriesTests : IDisposable
         await app.OnUi(() => shown.Copy());
         await app.OnUi(() => shown.SaveAsync());
         await app.OnUi(() => shown.PrintAsync());
-        await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+        await app.OnUi(() =>
+        {
+            shown.IsSavedAcknowledged = true;
+            app.Repositories.CloseRecoveryKey();
+        });
         await app.UntilAsync(() => app.Repositories.Repositories.Count == 1, "the list shows the new repository");
 
         Assert.False(mismatch);
@@ -167,7 +173,11 @@ public sealed class RepositoriesTests : IDisposable
 
             Assert.True(added, await app.OnUi(() => app.Repositories.Add?.ErrorMessage ?? string.Empty));
             Assert.True(isShare);
-            await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+            await app.OnUi(() =>
+            {
+                app.Repositories.RecoveryKey!.IsSavedAcknowledged = true;
+                app.Repositories.CloseRecoveryKey();
+            });
             await app.UntilAsync(() => app.Repositories.Repositories.Count == 1, "the share's repository is listed");
             var item = await app.OnUi(() => app.Repositories.Repositories[0]);
             Assert.Equal(("Network share", true), await app.OnUi(() => (item.Kind, item.Info.HasShareCredential)));
@@ -189,6 +199,7 @@ public sealed class RepositoriesTests : IDisposable
 
         await app.OnUi(() => app.Repositories.RequestForgetKey(item));
         var explanation = await app.OnUi(() => app.Repositories.ForgetKeyConfirmation);
+        await app.OnUi(() => app.Repositories.ForgetKeyAcknowledged = true);
         await app.OnUi(() => app.Repositories.ConfirmForgetKeyAsync());
         await app.UntilAsync(() => !item.Info.KeyStored, "the list shows the key forgotten");
         var forgotten = await app.OnUi(() => (item.KeyText, item.CanUnlock, item.CanVerify, item.CanNewRecoveryKey));
@@ -203,7 +214,7 @@ public sealed class RepositoriesTests : IDisposable
         await app.UntilAsync(() => item.Info.KeyStored, "the list shows the key stored again");
 
         Assert.Equal(
-            "Forget the key of repository \"laptop\"? The service will no longer open it on its own: its plans' scheduled backups and its maintenance stop until you unlock it again with its password. The backups in it stay as they are.",
+            $"The backups in {_temp.Combine("repo")} stay where they are, but this PC can't open the repository until its password or recovery key is entered again.",
             explanation);
         Assert.Equal(("Key forgotten: scheduled backups stop until you unlock it", true, false, false), forgotten);
         Assert.False(storedAfterForget);
@@ -213,6 +224,208 @@ public sealed class RepositoriesTests : IDisposable
         Assert.Null(await app.OnUi(() => app.Repositories.PendingUnlock));
         Assert.True((await ListAsync(service)).Single().KeyStored);
         Assert.Equal(("Key stored", false), await app.OnUi(() => (item.KeyText, item.CanUnlock)));
+    }
+
+    [Fact]
+    public async Task Forget_key_stays_disabled_until_the_user_acknowledges_knowing_the_password_or_recovery_key()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        var source = _temp.Combine("Documents");
+        Directory.CreateDirectory(source);
+        await CliAsync(service, "plan", "create", "Docs", source, "--repo", "laptop");
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+        await app.UntilAsync(() => app.Session.Live.Plans.Count == 1, "the app knows the plan");
+
+        // The dialog: the user presses "Forget key" without ticking the acknowledgment (the real dialog keeps it disabled).
+        app.Confirmations.Acknowledges = false;
+        await app.OnUi(() => app.Repositories.ForgetKeyCommand.ExecuteAsync(item));
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        var storedAfterUnacknowledged = (await ListAsync(service)).Single().KeyStored;
+
+        // The ViewModel's own gate.
+        await app.OnUi(() => app.Repositories.RequestForgetKey(item));
+        var before = await app.OnUi(() => app.Repositories.ConfirmForgetKeyCommand.CanExecute(null));
+        await app.OnUi(() => app.Repositories.ConfirmForgetKeyAsync());
+        var storedWhileUnacknowledged = (await ListAsync(service)).Single().KeyStored;
+        await app.OnUi(() => app.Repositories.ForgetKeyAcknowledged = true);
+        var after = await app.OnUi(() => app.Repositories.ConfirmForgetKeyCommand.CanExecute(null));
+        await app.OnUi(() => app.Repositories.CancelForgetKey());
+
+        // Ticked: the key is forgotten.
+        app.Confirmations.Acknowledges = true;
+        await app.OnUi(() => app.Repositories.ForgetKeyCommand.ExecuteAsync(item));
+        await app.UntilAsync(() => !item.Info.KeyStored, "the list shows the key forgotten");
+
+        Assert.Equal("The repository key will be deleted from this PC", dialog.Title);
+        Assert.Equal(
+            $"The backups in {path} stay where they are, but this PC can't open the repository. The plans Docs won't run until its password or recovery key is entered again.",
+            dialog.Text);
+        Assert.Equal("I know this repository's password or recovery key", dialog.Acknowledgment);
+        Assert.Equal(("Forget key", "Cancel", ConfirmationChoice.Cancel), (dialog.Confirm, dialog.Cancel, dialog.Default));
+        Assert.True(storedAfterUnacknowledged);
+        Assert.False(before);
+        Assert.True(storedWhileUnacknowledged);
+        Assert.True(after);
+        Assert.False((await ListAsync(service)).Single().KeyStored);
+    }
+
+    [Fact]
+    public async Task Removing_a_repository_says_it_leaves_the_app_only_and_the_backups_stay()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        await app.OnUi(() => app.Repositories.RemoveCommand.ExecuteAsync(item));
+        var dialog = Assert.Single(app.Confirmations.Requests);
+
+        Assert.Equal("laptop will be removed from the app", dialog.Title);
+        Assert.Equal("The backups at its destination aren't deleted; the app only stops tracking this repository.", dialog.Text);
+        Assert.Equal("The repository can be added again with its password or recovery key.", dialog.Note);
+        Assert.Equal(("Remove repository", "Cancel", ConfirmationChoice.Cancel), (dialog.Confirm, dialog.Cancel, dialog.Default));
+        Assert.Null(dialog.Acknowledgment);
+        Assert.Single(await ListAsync(service));
+        Assert.Null(await app.OnUi(() => app.Repositories.PendingRemove));
+    }
+
+    [Fact]
+    public async Task A_running_verify_shows_on_the_card_and_stop_ends_it()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+        var idle = await app.OnUi(() => (item.IsMaintenanceRunning, item.StatusText));
+
+        // A prune's exclusive lock holds a verify (started outside the app, as the scheduler would) at its start.
+        RunInfo? ended = null;
+        Task watching;
+        using (var repository = await Repository.OpenAsync(new LocalFileSystemBackend(path), Credential.FromPassword(Password), Ct))
+        await using (await repository.LockAsync(exclusive: true, "prune", Ct))
+        {
+            var call = service.RunsClient().Verify(new StartVerifyRequest { Repository = "laptop", LockWaitSeconds = 300 }, cancellationToken: Ct);
+            watching = Task.Run(
+                async () =>
+                {
+                    using (call)
+                    {
+                        while (await call.ResponseStream.MoveNext(Ct))
+                        {
+                            if (call.ResponseStream.Current.EventCase == RunEvent.EventOneofCase.Ended)
+                            {
+                                ended = call.ResponseStream.Current.Ended;
+                            }
+                        }
+                    }
+                },
+                Ct);
+            await app.UntilAsync(() => item.IsMaintenanceRunning, "the card shows the verify");
+            var running = await app.OnUi(() => (item.StatusText, item.ActivityText, item.StopNote, item.CanStop));
+
+            await app.OnUi(() => app.Repositories.StopCommand.ExecuteAsync(item));
+            await watching.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            await app.UntilAsync(() => !item.IsMaintenanceRunning, "the card no longer shows the verify");
+
+            Assert.Equal(("Verifying", "Verifying the repository", "Stopping leaves the repository unchanged; the next verification starts from the beginning.", true), running);
+        }
+
+        Assert.Equal((false, "Ready"), idle);
+        Assert.Equal(RunStatus.Cancelled, ended?.Status);
+        Assert.Equal("Ready", await app.OnUi(() => item.StatusText));
+    }
+
+    [Fact]
+    public async Task A_running_prune_shows_its_current_step_on_the_card()
+    {
+        var hold = new HeldDeletes();
+        await using var service = await ServiceTestHost.StartAsync(hold.Hook);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        var shown = await PruneShowingActivityAsync(service, app, item, hold, "Pruning: reindexing");
+
+        string[] steps =
+        [
+            "Pruning: marking the data in use",
+            "Pruning: planning",
+            "Pruning: repacking",
+            "Pruning: reindexing",
+            "Pruning: deleting unused data",
+        ];
+        var stepsShown = shown.Where(steps.Contains).ToList();
+        Assert.NotEmpty(stepsShown);
+        Assert.Equal(stepsShown.OrderBy(text => Array.IndexOf(steps, text)), stepsShown);
+        Assert.All(shown, text => Assert.True(text.Length == 0 || text == "Pruning the repository" || steps.Contains(text), text));
+        Assert.Equal(string.Empty, await app.OnUi(() => item.ActivityText));
+    }
+
+    /// <summary>
+    /// Backs up twice with a change in between, forgets the older snapshot, and prunes it away outside the app (as the
+    /// scheduler would); returns each activity text the card showed meanwhile. The prune is held before its first delete
+    /// until the card shows <paramref name="reindexing"/>, so the test does not race a prune that ends in an instant.
+    /// </summary>
+    internal static async Task<List<string>> PruneShowingActivityAsync(ServiceTestHost service, TestApp app, RepositoryItem item, HeldDeletes hold, string reindexing)
+    {
+        using var temp = new TempDirectory();
+        var source = Directory.CreateDirectory(temp.Combine("Documents")).FullName;
+        for (var i = 0; i < 2; i++)
+        {
+            File.WriteAllBytes(Path.Combine(source, $"data{i}.bin"), RandomNumberGenerator.GetBytes(200_000));
+            await CliAsync(service, "backup", source, "--repo", "laptop");
+        }
+
+        await CliAsync(service, "forget", "--repo", "laptop", "--keep-last", "1");
+        var shown = new List<string>();
+        await app.OnUi(() => item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RepositoryItem.ActivityText))
+            {
+                shown.Add(item.ActivityText);
+            }
+        });
+
+        hold.Hold();
+        var prune = CliAsync(service, "prune", "--repo", "laptop", "--waste-threshold", "0%");
+        try
+        {
+            // A prune that fails before it deletes ends the wait too, and its failure is thrown below.
+            await Task.WhenAny(hold.Reached, prune).WaitAsync(TestContext.Current.CancellationToken);
+            await app.UntilAsync(() => item.ActivityText == reindexing, $"the card shows {reindexing}");
+        }
+        finally
+        {
+            hold.Release();
+        }
+
+        await prune;
+        await app.UntilAsync(() => item.RecentMaintenance.Any(r => r.Info.Kind == RunKind.Prune), "the card lists the prune");
+        return await app.OnUi(() => shown.ToList());
+    }
+
+    [Fact]
+    public async Task The_card_lists_the_repositorys_recent_verify_and_prune_runs()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await BackUpAsync(service);
+        await CliAsync(service, "verify", "--repo", "laptop");
+        await CliAsync(service, "prune", "--repo", "laptop");
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        await app.OnUi(() => app.Repositories.RefreshAsync());
+        await app.UntilAsync(() => item.RecentMaintenance.Count == 2, "the card lists both maintenance runs");
+        var rows = await app.OnUi(() => item.RecentMaintenance.Select(r => (r.Kind, r.Outcome)).ToList());
+
+        Assert.Equal([("Prune", "Succeeded"), ("Verify", "Succeeded")], rows);
     }
 
     [Fact]
@@ -263,7 +476,11 @@ public sealed class RepositoriesTests : IDisposable
         await app.OnUi(() => app.Repositories.NewRecoveryKeyAsync(item));
         var shown = await app.OnUi(() => app.Repositories.RecoveryKey!);
         var (name, key, explanation) = await app.OnUi(() => (shown.RepositoryName, shown.Key, shown.Explanation));
-        await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+        await app.OnUi(() =>
+        {
+            shown.IsSavedAcknowledged = true;
+            app.Repositories.CloseRecoveryKey();
+        });
 
         Assert.Equal("laptop", name);
         Assert.NotEqual(reply.RecoveryKey, key);
@@ -276,6 +493,85 @@ public sealed class RepositoriesTests : IDisposable
 
         await Assert.ThrowsAsync<RepositoryException>(() => Repository.OpenAsync(new LocalFileSystemBackend(path), Credential.FromRecoveryKey(reply.RecoveryKey), Ct));
         Assert.Null(await app.OnUi(() => app.Repositories.RecoveryKey));
+    }
+
+    [Fact]
+    public async Task Done_stays_disabled_until_the_user_ticks_that_the_recovery_key_is_saved()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        await app.OnUi(() => app.Repositories.NewRecoveryKeyAsync(item));
+        var shown = await app.OnUi(() => app.Repositories.RecoveryKey!);
+        var before = await app.OnUi(() => (shown.CanFinish, app.Repositories.CloseRecoveryKeyCommand.CanExecute(null)));
+        await app.OnUi(() => app.Repositories.CloseRecoveryKey());
+        var stillOpen = await app.OnUi(() => app.Repositories.IsRecoveryKeyOpen);
+        await app.OnUi(() => shown.IsSavedAcknowledged = true);
+        var after = await app.OnUi(() => (shown.CanFinish, app.Repositories.CloseRecoveryKeyCommand.CanExecute(null)));
+        await app.OnUi(() => app.Repositories.CloseRecoveryKeyCommand.Execute(null));
+
+        Assert.Equal((false, false), before);
+        Assert.True(stillOpen);
+        Assert.Equal((true, true), after);
+        Assert.False(await app.OnUi(() => app.Repositories.IsRecoveryKeyOpen));
+    }
+
+    [Fact]
+    public async Task The_recovery_key_shows_in_groups_and_Copy_turns_into_Copied()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        await app.OnUi(() => app.Repositories.NewRecoveryKeyAsync(item));
+        var shown = await app.OnUi(() => app.Repositories.RecoveryKey!);
+        var before = await app.OnUi(() => (shown.IsCopied, shown.CopyText));
+        await app.OnUi(() => shown.Copy());
+        var after = await app.OnUi(() => (shown.IsCopied, shown.CopyText));
+        var (key, groups) = await app.OnUi(() => (shown.Key, shown.Groups));
+
+        Assert.Equal((false, "Copy"), before);
+        Assert.Equal((true, "Copied"), after);
+        Assert.Equal(8, groups.Count);
+        Assert.All(groups, group => Assert.Equal(7, group.Length));
+        Assert.Equal(key, string.Join('-', groups));
+        Assert.Equal(key, app.Clipboard.Text);
+    }
+
+    [Fact]
+    public async Task Changing_the_password_hints_its_strength_and_says_whether_both_entries_match()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        var path = _temp.Combine("repo");
+        await service.RegisterRepositoryAsync(path, "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+        (string Strength, string Match, bool Matches) Hints() =>
+            (app.Repositories.NewPasswordStrengthText, app.Repositories.PasswordMatchText, app.Repositories.PasswordsMatch);
+
+        await app.OnUi(() => app.Repositories.StartChangePassword(item));
+        var (empty, description) = await app.OnUi(() => (Hints(), app.Repositories.ChangePasswordDescription));
+        await app.OnUi(() => app.Repositories.NewPassword = "abc");
+        var weak = await app.OnUi(Hints);
+        await app.OnUi(() => app.Repositories.NewPassword = "kuzey-fener-1987-incir");
+        await app.OnUi(() => app.Repositories.ConfirmNewPassword = "kuzey-fener");
+        var mismatch = await app.OnUi(Hints);
+        var submitted = await app.OnUi(() => app.Repositories.ConfirmChangePasswordAsync());
+        var error = await app.OnUi(() => app.Repositories.PasswordError);
+        await app.OnUi(() => app.Repositories.ConfirmNewPassword = "kuzey-fener-1987-incir");
+        var match = await app.OnUi(Hints);
+
+        Assert.Equal((string.Empty, string.Empty, false), empty);
+        Assert.Equal(
+            $"{path}. The new password applies on every PC that opens the repository. The recovery key doesn't change.", description);
+        Assert.Equal(("Weak · 3 characters", string.Empty, false), weak);
+        Assert.Equal(("Strong · 22 characters", "The passwords don't match.", false), mismatch);
+        Assert.False(submitted);
+        Assert.Equal("The passwords don't match.", error);
+        Assert.Equal(("Strong · 22 characters", "The two passwords match.", true), match);
     }
 
     [Fact]
@@ -418,7 +714,7 @@ public sealed class RepositoriesTests : IDisposable
         Assert.Equal((14u, 0u, 60u, 10u, true), (schedule.Schedule.PruneEveryDays, schedule.Schedule.VerifyEveryDays, schedule.Schedule.DataVerifyEveryDays, schedule.Schedule.DataVerifyPercent, schedule.Schedule.NotOnBattery));
         Assert.Equal("Prune every 14 days, read 10% of the data every 60 days, not on battery", await app.OnUi(() => item.MaintenanceText));
         Assert.Equal(
-            "Remove the repository \"laptop\" from this PC? Its plans stop working, but the backups on its destination are not touched: you can add it again with its password.",
+            "The backups at its destination aren't deleted; the app only stops tracking this repository.",
             removeConfirmation);
         Assert.Empty(await ListAsync(service));
         Assert.True(File.Exists(Path.Combine(path, "config")));
@@ -442,6 +738,12 @@ public sealed class RepositoriesTests : IDisposable
         await app.OnUi(() => app.Repositories.StartAdd());
         await app.OnUi(() => fill(app.Repositories.Add!));
         return await app.OnUi(() => app.Repositories.SaveAddAsync());
+    }
+
+    private static async Task CliAsync(ServiceTestHost service, params string[] args)
+    {
+        var result = await service.Cli().RunAsync(args);
+        Assert.True(result.ExitCode == ExitCode.Success, result.Error);
     }
 
     private static async Task<RepositoryItem> ItemAsync(TestApp app, string name)

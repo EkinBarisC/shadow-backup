@@ -171,6 +171,24 @@ public sealed class RestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_footer_says_how_many_items_are_selected()
+    {
+        await using var service = await StartServiceAsync();
+        await BackUpAsync(service, CreateSource("Documents"));
+        await using var app = await StartAppAsync(service);
+        var tree = app.Restore.Tree;
+        await app.UntilAsync(() => tree.Rows.Count == 1 && !tree.IsLoading, "the snapshot is shown");
+        Assert.Equal("No items selected", await app.OnUi(() => tree.SelectionText));
+
+        await app.OnUi(() => tree.ExpandCommand.ExecuteAsync(null));
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(tree.Rows.Single(r => r.Name == "a.txt")));
+        Assert.Equal("1 item selected", await app.OnUi(() => tree.SelectionText));
+
+        await app.OnUi(() => tree.ToggleCheckedCommand.Execute(tree.Rows[0]));
+        Assert.Equal("3 items selected", await app.OnUi(() => tree.SelectionText));
+    }
+
+    [Fact]
     public async Task The_tree_answers_the_keyboard_like_a_tree()
     {
         await using var service = await StartServiceAsync();
@@ -336,6 +354,9 @@ public sealed class RestoreTests : IDisposable
                 ? $"Restored 1 file (4 bytes) to {target}. 1 file already there was skipped."
                 : $"Restored 2 files (9 bytes) to {target}.",
             await app.OnUi(() => restore.Summary));
+        Assert.Equal(
+            policy == RestoreConflictPolicy.KeepBoth ? (1L, 0L) : policy == RestoreConflictPolicy.Skip ? (0L, 1L) : (0L, 0L),
+            await app.OnUi(() => (restore.KeptBothCount, restore.SkippedCount)));
 
         await app.OnUi(() => restore.OpenRestoredFolderCommand.Execute(null));
         Assert.Equal([target], app.Launcher.Opened);
@@ -360,8 +381,144 @@ public sealed class RestoreTests : IDisposable
 
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
         Assert.Equal(["a.txt=alpha", @"sub\b (1).txt=beta", @"sub\b.txt=beta, edited"], Files(source));
+        Assert.Equal("1 file restored", await app.OnUi(() => restore.ResultHeadline));
+        Assert.Equal((1L, 0L, true), await app.OnUi(() => (restore.KeptBothCount, restore.SkippedCount, restore.HasKeptBoth)));
+        Assert.Equal(
+            "1 file was already there, so the restored copy was written alongside it under a new name, such as name (1).ext.",
+            await app.OnUi(() => restore.KeptBothText));
         await app.OnUi(() => restore.OpenRestoredFolderCommand.Execute(null));
         Assert.Equal([Path.Combine(source, "sub")], app.Launcher.Opened);
+    }
+
+    [Fact]
+    public async Task Each_item_ends_done_and_Show_in_folder_opens_Explorer_at_it()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        await app.OnUi(() => restore.Tree.ToggleExpandedCommand.ExecuteAsync(restore.Tree.Rows[0]));
+        await app.OnUi(() =>
+        {
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "a.txt"));
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows.Single(r => r.Name == "sub"));
+        });
+        Assert.True(await app.OnUi(() => restore.IsBrowsing));
+
+        await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal("Restoring 2 items", await app.OnUi(() => restore.RestoringTitle));
+        Assert.True(await app.OnUi(() => restore.IsKeepingBoth));
+        Assert.Equal(
+            [@"Documents\a.txt: Done", @"Documents\sub: Done"],
+            await app.OnUi(() => restore.Items.Select(i => $"{i.Path}: {i.StateText}").ToList()));
+        Assert.Equal("2 done · 0 in progress · 0 queued", await app.OnUi(() => restore.ItemsSummary));
+        Assert.Equal("2 files restored", await app.OnUi(() => restore.ResultHeadline));
+        Assert.False(await app.OnUi(() => restore.IsBrowsing));
+
+        await app.OnUi(() => restore.Items[1].ShowInFolderCommand.Execute(null));
+        Assert.Equal([Path.Combine(source, "sub")], app.Launcher.Shown);
+
+        // "Restore other files" goes back to the snapshots.
+        await app.OnUi(() => restore.CloseResultCommand.Execute(null));
+        Assert.True(await app.OnUi(() => restore.IsBrowsing));
+    }
+
+    [Fact]
+    public async Task A_file_held_open_is_skipped_with_its_reason_and_Try_again_restores_it_once_it_is_released()
+    {
+        await using var service = await StartServiceAsync();
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "local a");
+        File.WriteAllText(Path.Combine(source, "sub", "b.txt"), "local b");
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading, "the snapshot is shown");
+        await app.OnUi(() =>
+        {
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]);
+            restore.SelectedConflict = restore.ConflictChoices.Single(c => c.Policy == RestoreConflictPolicy.Overwrite);
+        });
+
+        // Another app holds b.txt open: the rest is restored, b.txt is listed with why.
+        var held = new FileStream(Path.Combine(source, "sub", "b.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+        try
+        {
+            await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        }
+        finally
+        {
+            await held.DisposeAsync();
+        }
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.True(await app.OnUi(() => restore.HasResult));
+        // In use is its own count: the headline does not call it skipped.
+        Assert.Equal("1 file restored, 1 in use", await app.OnUi(() => restore.ResultHeadline));
+        Assert.Equal((1L, 0L, 1L), await app.OnUi(() => (restore.RestoredCount, restore.SkippedCount, restore.InUseCount)));
+        Assert.True(await app.OnUi(() => restore.HasInUse));
+
+        // In use is not the conflict policy's skip: the summary does not call it a file already there that was skipped.
+        Assert.DoesNotContain("skipped", await app.OnUi(() => restore.Summary), StringComparison.Ordinal);
+        var skipped = Assert.Single(await app.OnUi(() => restore.SkippedFiles.ToList()));
+        Assert.Equal(Path.Combine(source, "sub", "b.txt"), skipped.FullPath);
+        Assert.Equal("The file is in use and couldn't be written.", skipped.Reason);
+        Assert.Equal(["a.txt=alpha", @"sub\b.txt=local b"], Files(source));
+
+        await app.OnUi(() => skipped.TryAgainCommand.ExecuteAsync(null));
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Empty(await app.OnUi(() => restore.SkippedFiles.ToList()));
+        Assert.Equal("2 files restored", await app.OnUi(() => restore.ResultHeadline));
+        Assert.Equal((0L, 0L), await app.OnUi(() => (restore.SkippedCount, restore.InUseCount)));
+        Assert.False(await app.OnUi(() => restore.HasInUse));
+        Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(source));
+    }
+
+    [Fact]
+    public async Task Try_again_restores_with_the_options_of_the_original_restore_even_after_they_changed()
+    {
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+        await using var service = await ServiceTestHost.StartAsync(services =>
+        {
+            ServiceTestHost.ReadLive(services);
+            RestoreOptionsRecorder.Install(services, asked);
+        });
+        await service.RegisterRepositoryAsync(RepositoryPath, "laptop", Password);
+        var source = CreateSource("Documents");
+        await BackUpAsync(service, source);
+        await using var app = await StartAppAsync(service);
+        var restore = app.Restore;
+        await app.UntilAsync(() => restore.Tree.Rows.Count == 1 && !restore.Tree.IsLoading && restore.CanRestoreSecurityDescriptors, "the snapshot is shown");
+        await app.OnUi(() =>
+        {
+            restore.Tree.ToggleCheckedCommand.Execute(restore.Tree.Rows[0]);
+            restore.SelectedConflict = restore.ConflictChoices.Single(c => c.Policy == RestoreConflictPolicy.Overwrite);
+            restore.RestoreSecurityDescriptors = true;
+        });
+        var held = new FileStream(Path.Combine(source, "sub", "b.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+        try
+        {
+            await app.OnUi(() => restore.RestoreCommand.ExecuteAsync(null));
+        }
+        finally
+        {
+            await held.DisposeAsync();
+        }
+
+        var skipped = Assert.Single(await app.OnUi(() => restore.SkippedFiles.ToList()));
+
+        // The user turns the option off before Try again: the retry is still the restore they started.
+        await app.OnUi(() => restore.RestoreSecurityDescriptors = false);
+        await app.OnUi(() => skipped.TryAgainCommand.ExecuteAsync(null));
+
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
+        Assert.Equal([true, true], asked.ToList());
+        Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(source));
     }
 
     [Fact]
@@ -426,6 +583,26 @@ public sealed class RestoreTests : IDisposable
 
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
         Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(Path.Combine(target, "Documents")));
+    }
+
+    [Fact]
+    public async Task A_slow_restore_says_about_how_long_is_left_once_it_can_tell_and_nothing_after_it_ends()
+    {
+        await using var held = await HeldRestore.StartAsync(_temp);
+        var (app, restore) = (held.App, held.App.Restore);
+
+        // Held at marked.txt with no time passed: progress, but no estimate yet.
+        Assert.NotEqual(string.Empty, await app.OnUi(() => restore.ProgressDetail));
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.TimeLeftText));
+
+        // 100 KB in 20 s, with 1 MB to go.
+        held.Clock.Advance(TimeSpan.FromSeconds(20));
+        await app.UntilAsync(() => restore.TimeLeftText.Length > 0, "the restore says how long is left");
+        Assert.Equal("about 3 minutes left", await app.OnUi(() => restore.TimeLeftText));
+
+        await held.FinishAsync();
+        Assert.True(await app.OnUi(() => restore.HasResult));
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.TimeLeftText));
     }
 
     /// <summary>Every file under <paramref name="folder"/> as "relative path=content", sorted.</summary>

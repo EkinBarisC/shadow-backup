@@ -270,6 +270,110 @@ public sealed partial class BackupRunTests : IDisposable
     }
 
     [Fact]
+    public async Task Progress_carries_the_bytes_added_so_far_which_grow_to_the_summary_bytes_added()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var source = CreateSource("Documents");
+        File.WriteAllBytes(Path.Combine(source, "big.bin"), TestData.Random(100_000, 2));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        var added = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress.BytesAdded).ToList();
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.True(ended.Summary.BytesAdded > 0);
+        Assert.True(added.Count > 1);
+        Assert.Equal(added.Order(), added);
+        Assert.True(added[0] < ended.Summary.BytesAdded);
+        Assert.Equal(ended.Summary.BytesAdded, added[^1]);
+    }
+
+    [Fact]
+    public async Task Progress_carries_the_counted_totals_while_the_backup_is_held_and_they_match_the_summary()
+    {
+        var gate = GatedFileSystem.ForFileNamed("slow.bin");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        var source = CreateSource("Documents");
+        File.WriteAllBytes(Path.Combine(source, "slow.bin"), TestData.Random(100_000, 1));
+        var sizes = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        await NextAsync(call.ResponseStream);
+        await gate.Reached.WaitAsync(Ct);
+        RunEvent counted;
+        do
+        {
+            counted = await NextAsync(call.ResponseStream);
+        }
+        while (counted.EventCase != RunEvent.EventOneofCase.Progress || !counted.Progress.CountingFinished);
+
+        gate.Release();
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        Assert.Equal((3L, sizes), (counted.Progress.TotalFiles, counted.Progress.TotalBytes));
+        Assert.True(counted.Progress.BytesRead + counted.Progress.BytesReused < sizes, "The totals arrive while the run is held.");
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.Equal((ended.Summary.Files, ended.Summary.BytesRead), (counted.Progress.TotalFiles, counted.Progress.TotalBytes));
+        var progress = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress).ToList();
+        Assert.All(progress, p => Assert.Equal((3L, sizes, true), (p.TotalFiles, p.TotalBytes, p.CountingFinished)));
+        Assert.Equal(sizes, progress[^1].BytesRead + progress[^1].BytesReused);
+    }
+
+    [Fact]
+    public async Task The_totals_count_alternate_data_streams_so_the_progress_ends_at_them_on_every_run()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var source = CreateSource("Documents");
+        var marked = Path.Combine(source, "marked.bin");
+        File.WriteAllBytes(marked, TestData.Random(50_000, 3));
+        File.WriteAllBytes(marked + ":Zone.Identifier", TestData.Random(20_000, 4));
+        File.WriteAllBytes(source + ":folder.tag", TestData.Random(10_000, 5));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        foreach (var run in new[] { "first", "unchanged" })
+        {
+            using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+            var events = await ReadToEndAsync(call.ResponseStream);
+
+            var ended = events[^1].Ended;
+            Assert.Equal(RunStatus.Succeeded, ended.Status);
+            var progress = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress).ToList();
+            var last = progress[^1];
+            Assert.True(last.CountingFinished, run);
+            Assert.Equal(last.TotalBytes, last.BytesRead + last.BytesReused);
+            Assert.All(progress.Where(p => p.CountingFinished), p => Assert.True(p.BytesRead + p.BytesReused <= p.TotalBytes, run));
+            if (run == "first")
+            {
+                Assert.Equal(ended.Summary.BytesRead, last.TotalBytes);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_failure_while_counting_leaves_the_totals_unset_says_counting_failed_and_the_run_Succeeded()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(new CountBreakingFileSystem()));
+        var source = CreateSource("Documents");
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.Equal(0u, ended.Summary.Warnings);
+        var progress = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress).ToList();
+        Assert.NotEmpty(progress);
+        Assert.All(progress, p => Assert.Equal((false, 0L, 0L), (p.CountingFinished, p.TotalFiles, p.TotalBytes)));
+        Assert.True(progress[^1].CountingFailed);
+        Assert.Equal(progress.SkipWhile(p => !p.CountingFailed), progress.Where(p => p.CountingFailed));
+    }
+
+    [Fact]
     public async Task Ctrl_C_while_attached_stops_watching_and_the_run_goes_on()
     {
         var gate = GatedFileSystem.ForFileNamed("slow.bin");

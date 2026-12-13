@@ -52,6 +52,27 @@ public sealed class ActivityTests
     }
 
     [Fact]
+    public async Task Each_run_carries_an_outcome_tone_so_failures_stand_out()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await PlantAsync(service,
+            Run(Monday),
+            Run(Monday.AddHours(1), status: RunStatusValue.CompletedWithWarnings),
+            Run(Monday.AddHours(2), status: RunStatusValue.Failed, error: "The repository is gone."),
+            Run(Monday.AddHours(3), status: RunStatusValue.Skipped, trigger: "schedule", error: "The PC is on battery power."),
+            Run(Monday.AddHours(4), status: RunStatusValue.Cancelled),
+            Run(Monday.AddHours(5), status: RunStatusValue.Interrupted, error: "The service stopped."));
+        await using var app = await TestApp.StartAsync(service);
+
+        await app.OnUi(() => app.Activity.RefreshAsync());
+        var rows = await app.OnUi(() => app.Activity.Runs.ToList());
+
+        Assert.Equal(
+            [RunTone.Error, RunTone.Neutral, RunTone.Neutral, RunTone.Error, RunTone.Warning, RunTone.Success],
+            rows.Select(r => r.Tone));
+    }
+
+    [Fact]
     public async Task Scrolling_to_the_end_loads_the_next_page_once_until_the_history_is_all_shown()
     {
         await using var service = await ServiceTestHost.StartAsync();

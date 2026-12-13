@@ -109,6 +109,211 @@ public sealed class HomeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_running_backup_shows_scanned_changed_and_speed_as_separate_values()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc, ServiceTestHost.ReadLiveThrough(gate));
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), new string('a', 1000));
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+
+        // The second backup reuses the unchanged a.txt, reads the new b.txt, and holds at held.txt.
+        File.WriteAllText(Path.Combine(source, "b.txt"), new string('b', 6000));
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        var docs = await PlanAsync(app, "Docs");
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 2 && app.Home.Runs[0].HasPercent, "the run shows what it scanned and its percent once counted");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var started = await app.OnUi(() => (
+            run.ScannedBytes, run.ChangedBytes, run.WrittenBytes, run.ScannedText, run.ChangedText, run.SpeedText, run.PercentText, run.HasWritten, run.StartedText));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.UntilAsync(() => run.SpeedText.Length > 0, "the run's speed is known once time passed");
+        var speed = await app.OnUi(() => (run.BytesPerSecond, run.SpeedText));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+        gate.Release();
+
+        // 7,000 of the 7,004 bytes the sources hold (held.txt is still to read).
+        Assert.Equal((7000L, (long?)6000, (long?)0, "2 files · 6.8 KB", "5.9 KB", string.Empty, "99%", true, "Started at 6/1/2026 10:00 AM"), started);
+        Assert.Equal(((double?)100, "100 bytes/s"), speed);
+    }
+
+    [Fact]
+    public async Task A_running_backup_shows_what_it_has_written_to_the_repository_so_far()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), new string('a', 1000));
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await CliAsync(service, "plan", "create", "Docs", source, "--repo", "laptop");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1, "the run shows what it scanned");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var written = await app.OnUi(() => (run.HasWritten, run.WrittenBytes, run.WrittenText));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+        gate.Release();
+
+        // Packs are written as they fill, so a small backup held mid-run has written nothing to the repository yet.
+        Assert.Equal((true, (long?)0, "0 bytes"), written);
+    }
+
+    [Fact]
+    public async Task A_running_backup_says_Scanning_with_no_percent_until_its_sources_are_counted()
+    {
+        var gate = GatedFileSystem.HoldingClassifyOf("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1, "the run shows what it scanned");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var scanning = await app.OnUi(() => (run.IsScanning, run.HasPercent, run.PercentText, run.TimeLeftText));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the run ends");
+
+        Assert.Equal((true, false, "Scanning…", string.Empty), scanning);
+    }
+
+    [Fact]
+    public async Task A_backup_whose_count_failed_shows_neither_Scanning_nor_a_percent()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(new CountBreakingFileSystem(gate)));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(
+            () => app.Session.Live.ActiveRuns.Values.SingleOrDefault()?.Progress?.Backup is { CountingFailed: true, Files: 1 } && app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1,
+            "the run shows what it scanned after its count failed");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var shown = await app.OnUi(() => (run.IsScanning, run.HasPercent, run.HasPercentText, run.TimeLeftText));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the run ends");
+
+        Assert.Equal((false, false, false, string.Empty), shown);
+    }
+
+    [Fact]
+    public async Task Home_opened_partway_through_a_backup_shows_its_percent_straight_away()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        using var backup = new Contracts.Plans.PlansClient(service.CreateChannel()).Run(new RunPlanRequest { Plan = "Docs" }, cancellationToken: Ct);
+        await gate.Reached.WaitAsync(Ct);
+        while (await backup.ResponseStream.MoveNext(Ct) && !(backup.ResponseStream.Current.Progress is { CountingFinished: true, Files: 1 }))
+        {
+        }
+
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.Home.Runs.Count == 1, "Home shows the run in progress");
+        var first = await app.OnUi(() => (app.Home.Runs[0].HasPercent, app.Home.Runs[0].IsScanning, app.Home.Runs[0].PercentText));
+        gate.Release();
+
+        // "Docs" (4 bytes) of the 8 bytes the sources hold.
+        Assert.Equal((true, false, "50%"), first);
+    }
+
+    [Fact]
+    public async Task A_running_backup_shows_about_how_long_is_left_at_its_recent_rate()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service, liveClock: clock);
+        var docs = await PlanAsync(app, "Docs");
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].HasPercent && app.Home.Runs[0].ScannedFiles == 1, "the run shows its percent once counted");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var counted = await app.OnUi(() => (run.PercentText, run.TimeLeftText));
+
+        // A minute on, the feed says 600 more bytes are done of 6,604: 10 bytes a second, so 6,000 bytes take 10 minutes.
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.OnUi(() => app.Session.Live.Apply(BackupProgressOf(run.Id, done: 604, total: 6604)));
+        var later = await app.OnUi(() => (run.PercentText, run.TimeLeftText, app.Session.Live.TimeLeftOf(run.Id)));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+
+        Assert.Equal(("50%", string.Empty), counted);
+        Assert.Equal(("9%", "about 10 minutes left", (TimeSpan?)TimeSpan.FromMinutes(10)), later);
+    }
+
+    [Fact]
+    public async Task A_closed_warning_stays_hidden_for_the_session_and_returns_when_the_problem_comes_back()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        await using var app = await TestApp.StartAsync(service);
+        await PlanAsync(app, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the failed backup shows a warning");
+        var failed = await app.OnUi(() => app.Home.Attention[0]);
+
+        await app.OnUi(() => app.Home.DismissAttention(failed));
+        var closed = await app.OnUi(() => (app.Home.Attention.Count, app.Home.HasAttention, app.Home.Status));
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Plans[0].LastRunStatus == RunStatus.Failed, "the second failure reaches Home");
+        var stillFailing = await app.OnUi(() => app.Home.Attention.Count);
+
+        // The problem goes away and comes back: its warning shows again.
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the successful backup clears the problem");
+        Directory.Delete(source, recursive: true);
+        Assert.Equal(ExitCode.Failure, (await service.Cli().RunAsync("plan", "run", "Docs")).ExitCode);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns with the problem");
+
+        // Closed again, it returns after the app reconnects to the service.
+        await app.OnUi(() => app.Home.DismissAttention(app.Home.Attention[0]));
+        var closedAgain = await app.OnUi(() => app.Home.Attention.Count);
+        await service.StopAsync();
+        await app.UntilAsync(() => app.Shell.IsConnectionProblem, "the app notices the service is gone");
+        await service.StartAgainAsync();
+        await app.UntilStateAsync(ServiceConnectionState.Connected);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns after reconnecting");
+
+        Assert.Equal((AttentionKind.FailedRun, "Details", PageKind.Activity), (failed.Kind, failed.ActionText, failed.ActionPage));
+        Assert.Equal((0, false, ProtectionStatus.NeedsAttention), closed);
+        Assert.Equal(0, stillFailing);
+        Assert.Equal(0, closedAgain);
+    }
+
+    [Fact]
     public async Task Back_up_now_of_a_plan_whose_repository_is_gone_shows_the_services_reason()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
@@ -259,6 +464,165 @@ public sealed class HomeTests : IDisposable
         Assert.Equal(AttentionKind.DestinationNearlyFull, attention.Kind);
         Assert.Equal("The destination of repository laptop is nearly full: 3.0 GB free of 100.0 GB.", attention.Text);
     }
+
+    [Fact]
+    public async Task A_plan_without_a_backup_yet_shows_the_first_run_state_with_when_it_runs()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        await using var app = await TestApp.StartAsync(service.Host, clock: new FakeClock(June1, TimeZoneInfo.Utc));
+        var docs = await PlanAsync(app, "Docs");
+
+        var hero = await app.OnUi(() => (
+            app.Home.IsFirstRun, app.Home.IsOverdue, app.Home.HasTimeline, app.Home.StatusText,
+            app.Home.LastSuccessAt, app.Home.LastSuccessAgo, app.Home.NextRunAt, app.Home.HeroDetail));
+        var row = await app.OnUi(() => (docs.State, docs.StateText));
+
+        Assert.True(hero.IsFirstRun);
+        Assert.False(hero.IsOverdue);
+        Assert.False(hero.HasTimeline);
+        Assert.Equal("No backup yet", hero.StatusText);
+        Assert.Null(hero.LastSuccessAt);
+        Assert.Equal("None yet", hero.LastSuccessAgo);
+        Assert.Equal(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero), hero.NextRunAt);
+        Assert.Equal(
+            "The Docs plan runs for the first time 6/1/2026 12:00 PM. The first backup can take a few hours; later ones copy only what changed.",
+            hero.HeroDetail);
+        Assert.Equal((HomePlanState.Waiting, "Waiting"), row);
+    }
+
+    [Fact]
+    public async Task Back_up_now_on_the_hero_ends_the_first_run_and_Home_says_when_the_last_backup_was()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => app.Home.BackUpNowCommand.ExecuteAsync(null));
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the first backup makes Home protected");
+        var protectedNow = await app.OnUi(() => (
+            app.Home.IsFirstRun, app.Home.IsOverdue, app.Home.HasTimeline, app.Home.StatusText,
+            app.Home.LastSuccessAt, app.Home.LastSuccessAgo, app.Home.HeroDetail, app.Home.TimelinePosition, docs.State, docs.StateText));
+        clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(28));
+        await app.UntilAsync(() => app.Home.LastSuccessAgo != protectedNow.LastSuccessAgo, "the hero's relative time moves with the clock");
+
+        Assert.Equal(
+            (false, false, true, "You're protected", (DateTimeOffset?)June1, "just now", "6/1/2026 10:00 AM · Docs · next backup 6/1/2026 12:00 PM", 0.0, HomePlanState.Done, "Done"),
+            protectedNow);
+        Assert.Equal("1 h 28 min ago", await app.OnUi(() => app.Home.LastSuccessAgo));
+        Assert.False(await app.OnUi(() => app.Home.IsOverdue));
+    }
+
+    [Fact]
+    public async Task A_daily_plan_is_overdue_once_a_day_and_the_grace_passed_without_a_backup()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the backup makes Home protected");
+        var docs = await PlanAsync(app, "Docs");
+
+        // The service's scheduler stands still, so the 12:00 runs never come; only the app's clock moves.
+        clock.Advance(TimeSpan.FromDays(1));
+        await Task.Delay(200, Ct);
+        var afterADay = await app.OnUi(() => (app.Home.IsOverdue, app.Home.Status, docs.IsOverdue));
+        clock.Advance(TimeSpan.FromHours(2));
+        await app.UntilAsync(() => app.Home.IsOverdue, "Home marks the backup overdue");
+
+        Assert.Equal((false, ProtectionStatus.Protected, false), afterADay);
+        var overdue = await app.OnUi(() => (app.Home.Status, app.Home.StatusText, app.Home.StatusDetail, app.Home.LastSuccessAgo, docs.IsOverdue));
+        Assert.Equal(
+            (ProtectionStatus.NeedsAttention, "Your backup is overdue", "The last backup of Docs is older than its schedule allows.", "1 day ago", true),
+            overdue);
+    }
+
+    [Fact]
+    public async Task A_stopped_service_shows_its_own_warning_that_stays_closed_for_the_session_and_returns_when_it_stops_again()
+    {
+        var installed = InstalledServiceState.Running;
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await using var app = await TestApp.StartAsync(service, options => options with { QueryInstalledService = () => installed });
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "Home is protected");
+
+        installed = InstalledServiceState.Stopped;
+        await service.StopAsync();
+        await app.UntilStateAsync(ServiceConnectionState.NotRunning);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "Home warns the service is not running");
+        var stopped = await app.OnUi(() => (app.Home.Attention[0], app.Home.Status));
+
+        await app.OnUi(() => app.Home.DismissAttention(stopped.Item1));
+        var closed = await app.OnUi(() => app.Home.Attention.Count);
+
+        // Back, then stopped again: the warning returns with the problem.
+        installed = InstalledServiceState.Running;
+        await service.StartAgainAsync();
+        await app.UntilAsync(() => app.Session.State == ServiceConnectionState.Connected && app.Home.Status == ProtectionStatus.Protected, "Home is protected again");
+        var connected = await app.OnUi(() => app.Home.Attention.Count);
+        installed = InstalledServiceState.Stopped;
+        await service.StopAsync();
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns when the service stops again");
+
+        Assert.Equal(
+            (AttentionKind.ServiceNotRunning, "The Shadow Backup service is not running, so no backup can run. Start the \"Shadow Backup\" service in Services (services.msc), or restart your PC.", "Show service status", PageKind.Settings),
+            (stopped.Item1.Kind, stopped.Item1.Text, stopped.Item1.ActionText, stopped.Item1.ActionPage));
+        Assert.Equal(ProtectionStatus.NeedsAttention, stopped.Status);
+        Assert.Equal(0, closed);
+        Assert.Equal(0, connected);
+    }
+
+    [Fact]
+    public async Task A_paused_plan_is_never_overdue()
+    {
+        await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);
+        await service.Host.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = _temp.Combine("Docs");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "Docs");
+        await service.CliActAsync("plan", "create", "Docs", source, "--repo", "laptop", "--daily", "12:00");
+        await CliAsync(service.Host, "plan", "run", "Docs");
+        await service.CliActAsync("plan", "pause", "Docs");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service.Host, clock: clock);
+        await app.UntilAsync(() => app.Session.Live.Plans.Values.All(p => p.Paused), "Home knows the plan is paused");
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "the backup makes Home protected");
+        var docs = await PlanAsync(app, "Docs");
+
+        // Long past the daily interval plus the grace: a running plan would be overdue by now.
+        clock.Advance(TimeSpan.FromDays(3));
+        await app.UntilAsync(() => app.Home.LastSuccessAgo == "3 days ago", "Home looked at the clock again");
+
+        var paused = await app.OnUi(() => (app.Home.IsOverdue, app.Home.Status, app.Home.StatusText, docs.IsOverdue));
+        Assert.Equal((false, ProtectionStatus.Protected, "You're protected", false), paused);
+    }
+
+    /// <summary>A backup's progress as the feed reports it once its sources are counted: <paramref name="done"/> of <paramref name="total"/> bytes.</summary>
+    internal static ServiceEvent BackupProgressOf(string runId, long done, long total) => new()
+    {
+        RunProgress = new RunProgressEvent
+        {
+            RunId = runId,
+            Backup = new Contracts.BackupProgress { Files = 1, BytesRead = done, TotalFiles = 2, TotalBytes = total, CountingFinished = true },
+        },
+    };
 
     /// <summary>Waits until Home shows the plan named <paramref name="name"/> and returns it.</summary>
     private static async Task<HomePlanItem> PlanAsync(TestApp app, string name)

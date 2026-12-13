@@ -54,7 +54,7 @@ public sealed partial class RestoreViewModel
 
         var from = chosen.Newest;
         await RestorePathsAsync(
-            repository, from.Id, from.Sources, [from.Path], RestoreToOriginalLocation ? null : TargetFolder, SelectedConflict.Policy).ConfigureAwait(true);
+            repository, from.Id, from.Sources, [from.Path], RestoreToOriginalLocation ? null : TargetFolder, OptionsWith(SelectedConflict.Policy)).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -72,8 +72,10 @@ public sealed partial class RestoreViewModel
 
         var from = chosen.Newest;
         var folder = Path.Combine(VersionsFolder, from.Id[..16]);
-        if (await RestorePathsAsync(repository, from.Id, from.Sources, [from.Path], folder, RestoreConflictPolicy.Overwrite).ConfigureAwait(true))
+        if (await RestorePathsAsync(repository, from.Id, from.Sources, [from.Path], folder, OptionsWith(RestoreConflictPolicy.Overwrite)).ConfigureAwait(true))
         {
+            // A copy in the temp folder is not a restore to report.
+            HasResult = false;
             _launcher.OpenWithDefaultApp(Path.Combine(folder, from.Path));
         }
     }

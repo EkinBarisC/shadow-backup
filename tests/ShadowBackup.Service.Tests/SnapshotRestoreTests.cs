@@ -94,7 +94,7 @@ public sealed partial class SnapshotRestoreTests : IDisposable
         Assert.Equal(ExitCode.Success, result.ExitCode);
         Assert.Equal(string.Empty, result.Error);
         Assert.Equal(
-            $"Restored snapshot {id} to {target}{Environment.NewLine}Files: 2  Folders: 2  Written: 9 B  Skipped: 0  Failed: 0{Environment.NewLine}",
+            $"Restored snapshot {id} to {target}{Environment.NewLine}Files: 2  Folders: 2  Written: 9 B  Skipped: 0  Kept both: 0  Failed: 0{Environment.NewLine}",
             result.Output);
         Assert.Equal("alpha", File.ReadAllText(Path.Combine(target, "Documents", "a.txt")));
         Assert.Equal("beta", File.ReadAllText(Path.Combine(target, "Documents", "sub", "b.txt")));
@@ -112,7 +112,7 @@ public sealed partial class SnapshotRestoreTests : IDisposable
         var runs = await service.Cli().RunAsync("runs");
         var json = JsonDocument.Parse((await service.Cli().RunAsync("runs", "--json")).Output).RootElement[0];
         Assert.Contains("restore", runs.Output, StringComparison.Ordinal);
-        Assert.Contains("2 files, 2 folders, wrote 9 B, 0 skipped, 0 failed, 0 warnings", runs.Output, StringComparison.Ordinal);
+        Assert.Contains("2 files, 2 folders, wrote 9 B, 0 skipped, 0 kept both, 0 failed, 0 warnings", runs.Output, StringComparison.Ordinal);
         Assert.Equal("restore", json.GetProperty("kind").GetString());
         Assert.Equal(target, json.GetProperty("target").GetString());
         Assert.Equal(9, json.GetProperty("restoreSummary").GetProperty("bytesWritten").GetInt64());
@@ -136,11 +136,69 @@ public sealed partial class SnapshotRestoreTests : IDisposable
             "restore", id[..8], "--target", target, "--path", "Documents/a.txt", "--path", "Documents/sub", "--conflict", "skip", "--repo", "laptop");
 
         Assert.Equal(ExitCode.Success, result.ExitCode);
-        Assert.Contains("Files: 1  Folders: 1  Written: 4 B  Skipped: 1  Failed: 0", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Files: 1  Folders: 1  Written: 4 B  Skipped: 1  Kept both: 0  Failed: 0", result.Output, StringComparison.Ordinal);
         Assert.Equal("mine", File.ReadAllText(Path.Combine(target, "Documents", "a.txt")));
         Assert.Equal("beta", File.ReadAllText(Path.Combine(target, "Documents", "sub", "b.txt")));
         var run = (await service.RunsClient().ListAsync(new ListRunsRequest(), cancellationToken: Ct)).Runs[0];
         Assert.Equal(["Documents/a.txt", "Documents/sub"], run.Sources);
+    }
+
+    [Fact]
+    public async Task A_file_kept_both_is_counted_as_written_alongside_and_not_as_skipped()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var id = await BackUpAsync(service, CreateSource("Documents"));
+        var target = _temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        File.WriteAllText(Path.Combine(target, "Documents", "a.txt"), "mine");
+
+        using var call = service.RunsClient().Restore(
+            new StartRestoreRequest { Repository = "laptop", Snapshot = id, Target = target, Conflicts = RestoreConflictPolicy.KeepBoth },
+            cancellationToken: Ct);
+        var ended = (await ReadToEndAsync(call.ResponseStream))[^1].Ended;
+
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.Equal(1, ended.RestoreSummary.FilesKeptBoth);
+        Assert.Equal(0, ended.RestoreSummary.FilesSkipped);
+        Assert.Equal(2, ended.RestoreSummary.Files);
+        Assert.Equal("alpha", File.ReadAllText(Path.Combine(target, "Documents", "a (1).txt")));
+        var recorded = await service.RunsClient().GetAsync(new GetRunRequest { RunId = ended.Id }, cancellationToken: Ct);
+        Assert.Equal(1, recorded.Run.RestoreSummary.FilesKeptBoth);
+
+        // The CLI shows it wherever it shows the other restore counts: attach, the runs list, and runs --json.
+        var attached = await service.Cli().RunAsync("runs", "attach", ended.Id);
+        Assert.Contains("Skipped: 0  Kept both: 1  Failed: 0", attached.Output, StringComparison.Ordinal);
+        Assert.Contains("0 skipped, 1 kept both, 0 failed", (await service.Cli().RunAsync("runs")).Output, StringComparison.Ordinal);
+        var json = JsonDocument.Parse((await service.Cli().RunAsync("runs", "--json")).Output).RootElement[0];
+        Assert.Equal(1, json.GetProperty("restoreSummary").GetProperty("filesKeptBoth").GetInt64());
+    }
+
+    [Fact]
+    public async Task A_file_held_open_by_another_process_is_left_as_it_is_with_the_file_in_use_warning_and_not_counted_as_skipped()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var id = await BackUpAsync(service, CreateSource("Documents"));
+        var target = _temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        var held = Path.Combine(target, "Documents", "a.txt");
+        File.WriteAllText(held, "mine");
+
+        List<RunEvent> events;
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            events = await RestoreAsync(service.RunsClient(), id, target);
+        }
+
+        var warning = Assert.Single(events, e => e.EventCase == RunEvent.EventOneofCase.Warning).Warning;
+        Assert.Equal(ServiceMessageCodes.FileInUse, warning.Code);
+        Assert.Equal(Path.Combine("Documents", "a.txt"), warning.Path);
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.CompletedWithWarnings, ended.Status);
+        Assert.Equal(0, ended.RestoreSummary.FilesSkipped);
+        Assert.Equal(0, ended.RestoreSummary.FilesFailed);
+        Assert.Equal("mine", File.ReadAllText(held));
     }
 
     [Fact]

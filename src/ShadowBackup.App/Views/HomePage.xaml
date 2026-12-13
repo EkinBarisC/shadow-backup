@@ -6,17 +6,206 @@
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
     <ScrollViewer>
-        <StackPanel Padding="24" Spacing="16" MaxWidth="900" HorizontalAlignment="Left">
-            <TextBlock x:Uid="HomeTitle" Style="{StaticResource TitleTextBlockStyle}" />
+        <StackPanel Style="{StaticResource AppPageStyle}" MaxWidth="980" HorizontalAlignment="Left">
+            <!-- What needs the user: one warning bar each, above the title, with its action. Closing one hides it for this session. -->
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Attention}" Visibility="{x:Bind ViewModel.HasAttention, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AttentionItem">
+                        <InfoBar
+                            Style="{StaticResource AppWarningBarStyle}"
+                            IsOpen="True"
+                            Severity="{x:Bind local:HomePage.SeverityOf(Kind)}"
+                            Message="{x:Bind Text}"
+                            local:Live.Region="Polite"
+                            Closed="OnAttentionClosed">
+                            <InfoBar.ActionButton>
+                                <Button HorizontalAlignment="Right" Content="{x:Bind ActionText}" Click="OnAttentionAction" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
-            <!-- One overall status: its icon and colour repeat what its title says, never replace it. -->
-            <InfoBar
-                IsClosable="False"
-                IsOpen="True"
-                local:Live.Region="Polite"
-                Severity="{x:Bind local:HomePage.SeverityOf(ViewModel.Status), Mode=OneWay}"
-                Title="{x:Bind ViewModel.StatusText, Mode=OneWay}"
-                Message="{x:Bind ViewModel.StatusDetail, Mode=OneWay}" />
+            <TextBlock x:Uid="HomeTitle" Style="{StaticResource AppPageTitleTextStyle}" />
+
+            <!-- A run in progress takes the hero's place: what it does, its percent where known, the current file and the metric row. -->
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Runs}" Visibility="{x:Bind ViewModel.HasRuns, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="18" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HomeRunItem">
+                        <Border Style="{StaticResource AppCardStyle}" Padding="28,24" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                            <StackPanel Spacing="20">
+                                <Grid ColumnSpacing="24">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Title, Mode=OneWay}" />
+                                        <!-- The percent once the sources are counted; "Scanning…" until then. -->
+                                        <TextBlock
+                                            local:Live.Region="Polite"
+                                            FontFamily="Segoe UI Variable Display"
+                                            FontSize="40"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                            Text="{x:Bind PercentText, Mode=OneWay}"
+                                            Visibility="{x:Bind HasPercentText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind StartedText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                        <Button
+                                            x:Uid="CancelRunButton"
+                                            Height="36"
+                                            AutomationProperties.Name="{x:Bind CancelName, Mode=OneWay}"
+                                            Command="{x:Bind CancelCommand}" />
+                                        <Button x:Uid="HomeRunActivityButton" Height="36" Click="OnActivity" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="10">
+                                    <ProgressBar
+                                        x:Uid="HomeRunProgressBar"
+                                        Style="{StaticResource AppProgressBarStyle}"
+                                        Maximum="100"
+                                        IsIndeterminate="{x:Bind local:BindFunctions.Not(HasPercent), Mode=OneWay}"
+                                        Value="{x:Bind PercentValue, Mode=OneWay}" />
+                                    <TextBlock
+                                        local:Live.Region="Polite"
+                                        Style="{StaticResource AppBodyTextStyle}"
+                                        Text="{x:Bind TimeLeftText, Mode=OneWay}"
+                                        Visibility="{x:Bind HasTimeLeft, Mode=OneWay}" />
+                                    <TextBlock
+                                        FontFamily="Cascadia Mono"
+                                        FontSize="13"
+                                        Foreground="{ThemeResource AppTextBodyBrush}"
+                                        TextTrimming="CharacterEllipsis"
+                                        Text="{x:Bind CurrentPath, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}" />
+                                </StackPanel>
+
+                                <!-- The metric row: each value on its own; one the progress does not report is left out. -->
+                                <Grid BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="HomeRunMetricScanned" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock local:Live.Region="Polite" Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind ScannedText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind HasChanged, Mode=OneWay}">
+                                        <TextBlock x:Uid="HomeRunMetricChanged" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind ChangedText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind HasWritten, Mode=OneWay}">
+                                        <TextBlock x:Uid="HomeRunMetricWritten" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind WrittenText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="HomeRunMetricSpeed" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind SpeedText, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+
+            <!-- The hero: one sentence of status, the last successful backup as a relative time, and the 7-day timeline. -->
+            <Border Style="{StaticResource AppCardStyle}" Padding="28,24" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasRuns), Mode=OneWay}">
+                <StackPanel Spacing="22">
+                    <StackPanel Spacing="4">
+                        <!-- The status's dot repeats what its sentence says, never replaces it. -->
+                        <StackPanel Style="{StaticResource AppStatusPillPanelStyle}">
+                            <Ellipse Style="{x:Bind local:HomePage.DotStyleOf(ViewModel.Status), Mode=OneWay}" />
+                            <TextBlock local:Live.Region="Polite" Style="{StaticResource AppStatusTextStyle}" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.StatusDetail, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="24" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Uid="HomeHeroLabel" Style="{StaticResource AppCaptionTextStyle}" />
+                            <TextBlock
+                                FontFamily="Segoe UI Variable Display"
+                                FontSize="40"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                TextWrapping="Wrap"
+                                Text="{x:Bind ViewModel.LastSuccessAgo, Mode=OneWay}" />
+                            <TextBlock MaxWidth="560" HorizontalAlignment="Left" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.HeroDetail, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                            <Button x:Uid="HomeHeroBackUpNowButton" Height="36" Padding="18,0" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.BackUpNowCommand}" />
+                            <Button x:Uid="HomeHeroActivityButton" Height="36" Click="OnActivity" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.IsFirstRun), Mode=OneWay}" />
+                            <Button x:Uid="HomeHeroEditPlanButton" Height="36" Click="OnEditPlan" Visibility="{x:Bind ViewModel.IsFirstRun, Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- The timeline: 0 to 7 days, in zones (within target, overdue, stale), with a mark at the last backup. -->
+                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasTimeline, Mode=OneWay}">
+                        <Grid Height="18" AutomationProperties.Name="{x:Bind ViewModel.LastSuccessAgo, Mode=OneWay}">
+                            <Grid Height="8" CornerRadius="4" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="4*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Background="{ThemeResource AppSuccessTintBrush}" />
+                                <Border Grid.Column="1" Background="{ThemeResource AppWarningTintBrush}" />
+                                <Border Grid.Column="2" Background="{ThemeResource AppErrorBarBrush}" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{x:Bind local:HomePage.Before(ViewModel.TimelinePosition), Mode=OneWay}" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="{x:Bind local:HomePage.After(ViewModel.TimelinePosition), Mode=OneWay}" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="1" Width="4" CornerRadius="2" Background="{ThemeResource AppTextPrimaryBrush}" />
+                            </Grid>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="4*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Uid="HomeTimelineTarget" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="HomeTimelineOverdue" Grid.Column="1" Margin="8,0,0,0" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                            <TextBlock x:Uid="HomeTimelineStale" Grid.Column="2" Margin="8,0,0,0" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                            <TextBlock x:Uid="HomeTimelineEnd" Grid.Column="2" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- First run: an empty track until there is a backup to mark. -->
+                    <StackPanel Spacing="8" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasTimeline), Mode=OneWay}">
+                        <Border Height="8" CornerRadius="4" Background="{ThemeResource AppTrackBrush}" />
+                        <Grid>
+                            <TextBlock x:Uid="HomeTimelineEmpty" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                            <TextBlock x:Uid="HomeTimelineTarget" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- A newer version on offer: news, not a problem, so it does not change the status above. -->
             <InfoBar
@@ -36,96 +225,69 @@
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
-            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasAttention, Mode=OneWay}">
-                <TextBlock x:Uid="HomeAttentionHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.Attention}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:AttentionItem">
-                            <TextBlock Margin="0,4" TextWrapping="Wrap" Text="{x:Bind Text}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-
-            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasRuns, Mode=OneWay}">
-                <TextBlock x:Uid="HomeRunsHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.Runs}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:HomeRunItem">
-                            <Grid Margin="0,4" ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title, Mode=OneWay}" />
-                                    <TextBlock Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <TextBlock local:Live.Region="Polite" Text="{x:Bind FilesText, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind BytesText, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" />
-                                    </StackPanel>
-                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{x:Bind CurrentPath, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}" />
-                                    <ProgressBar x:Uid="HomeRunProgressBar" IsIndeterminate="True" />
+            <!-- Each plan's row: done, running or waiting (in words, with a dot that repeats it), its times and "Back up now". -->
+            <Border Style="{StaticResource AppCardStyle}" Padding="0">
+                <StackPanel>
+                    <TextBlock x:Uid="HomePlansHeader" Margin="28,18,28,10" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Plans}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HomePlanItem">
+                                <StackPanel>
+                                    <Border Style="{StaticResource AppDividerStyle}" />
+                                    <Grid Padding="28,14" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind LastSuccess, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind NextRun, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind Waiting, Mode=OneWay}" Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Top" Style="{StaticResource AppStatusPillPanelStyle}">
+                                            <Ellipse Style="{x:Bind local:HomePage.DotStyleOf(State), Mode=OneWay}" />
+                                            <TextBlock Style="{x:Bind local:HomePage.TextStyleOf(State), Mode=OneWay}" Text="{x:Bind StateText, Mode=OneWay}" />
+                                        </StackPanel>
+                                        <Button
+                                            x:Uid="BackUpNowButton"
+                                            Grid.Column="2"
+                                            VerticalAlignment="Top"
+                                            AutomationProperties.Name="{x:Bind BackUpNowName, Mode=OneWay}"
+                                            Command="{x:Bind BackUpNowCommand}" />
+                                    </Grid>
                                 </StackPanel>
-                                <Button
-                                    x:Uid="CancelRunButton"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Top"
-                                    AutomationProperties.Name="{x:Bind CancelName, Mode=OneWay}"
-                                    Command="{x:Bind CancelCommand}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-
-            <TextBlock x:Uid="HomePlansHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <ItemsControl ItemsSource="{x:Bind ViewModel.Plans}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:HomePlanItem">
-                        <Grid Margin="0,4" ColumnSpacing="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="2">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind LastSuccess, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind NextRun, Mode=OneWay}" />
-                                <TextBlock local:Live.Region="Polite" Text="{x:Bind Waiting, Mode=OneWay}" Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
-                            </StackPanel>
-                            <Button
-                                x:Uid="BackUpNowButton"
-                                Grid.Column="1"
-                                VerticalAlignment="Top"
-                                AutomationProperties.Name="{x:Bind BackUpNowName, Mode=OneWay}"
-                                Command="{x:Bind BackUpNowCommand}" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
 
             <!-- Each repository's usage; a nearly full destination is also listed under attention. -->
-            <TextBlock x:Uid="HomeRepositoriesHeader" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <ItemsControl ItemsSource="{x:Bind ViewModel.Repositories}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:HomeRepositoryItem">
-                        <StackPanel Margin="0,4" Spacing="4">
-                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind UsageText, Mode=OneWay}" />
-                            <ProgressBar
-                                MaxWidth="320"
-                                HorizontalAlignment="Left"
-                                Maximum="1"
-                                AutomationProperties.Name="{x:Bind UsageText, Mode=OneWay}"
-                                ShowError="{x:Bind IsNearlyFull, Mode=OneWay}"
-                                Value="{x:Bind UsedShare, Mode=OneWay}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Border Style="{StaticResource AppCardStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Uid="HomeRepositoriesHeader" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Repositories}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HomeRepositoryItem">
+                                <StackPanel Margin="0,4" Spacing="4">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name, Mode=OneWay}" />
+                                    <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind UsageText, Mode=OneWay}" />
+                                    <ProgressBar
+                                        MaxWidth="320"
+                                        HorizontalAlignment="Left"
+                                        Maximum="1"
+                                        AutomationProperties.Name="{x:Bind UsageText, Mode=OneWay}"
+                                        ShowError="{x:Bind IsNearlyFull, Mode=OneWay}"
+                                        Value="{x:Bind UsedShare, Mode=OneWay}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

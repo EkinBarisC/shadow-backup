@@ -7,40 +7,70 @@
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
 
-    <Grid>
+    <Grid Background="{ThemeResource AppShellBrush}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- The title bar (the window's caption buttons draw over its right end): the logo and the app's name. -->
+        <Grid x:Name="TitleBar" Grid.Row="0" Padding="16,0,0,0" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                <Canvas Width="16" Height="16">
+                    <Rectangle Canvas.Left="1" Canvas.Top="1" Width="9" Height="9" RadiusX="2" RadiusY="2" Stroke="{ThemeResource AppAccentBrush}" StrokeThickness="2" />
+                    <Rectangle Canvas.Left="6" Canvas.Top="6" Width="9" Height="9" RadiusX="2" RadiusY="2" Stroke="{ThemeResource AppAccentBrush}" StrokeThickness="2" />
+                </Canvas>
+            </Viewbox>
+            <TextBlock
+                x:Uid="AppTitleBar"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource AppTextPrimaryBrush}"
+                TextWrapping="NoWrap" />
+        </Grid>
+
         <!-- What is wrong with the connection to the service, and what to do about it. -->
         <InfoBar
-            Grid.Row="0"
+            Grid.Row="1"
             IsClosable="False"
             IsOpen="{x:Bind ViewModel.ShowsConnectionBanner, Mode=OneWay}"
             Severity="{x:Bind local:ShellView.SeverityOf(ViewModel.IsConnectionProblem), Mode=OneWay}"
             Title="{x:Bind ViewModel.ConnectionTitle, Mode=OneWay}"
             Message="{x:Bind ViewModel.ConnectionGuidance, Mode=OneWay}" />
 
+        <!-- The left navigation: always open, Settings pinned to the bottom; the screen shown sits on the canvas, with a
+             hairline and a rounded corner at its top left (Theme.xaml dresses the pane and the content area). -->
         <NavigationView
             x:Name="Navigation"
             x:Uid="Navigation"
-            Grid.Row="1"
+            Grid.Row="2"
+            PaneDisplayMode="Left"
+            IsPaneToggleButtonVisible="False"
             IsBackButtonVisible="Collapsed"
-            IsEnabled="{x:Bind local:ShellView.Not(Wizard.ViewModel.IsOpen), Mode=OneWay, FallbackValue=True}"
             IsSettingsVisible="False"
-            MenuItemsSource="{x:Bind ViewModel.Pages}"
+            OpenPaneLength="232"
+            IsEnabled="{x:Bind local:BindFunctions.Not(Wizard.ViewModel.IsOpen), Mode=OneWay, FallbackValue=True}"
             SelectionChanged="OnSelectionChanged">
             <NavigationView.MenuItemTemplate>
                 <DataTemplate x:DataType="vm:NavigationItem">
-                    <NavigationViewItem Content="{x:Bind Title}" Tag="{x:Bind Page}" />
+                    <NavigationViewItem Content="{x:Bind Title}" Tag="{x:Bind Page}">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="{x:Bind local:ShellView.GlyphOf(Page)}" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
                 </DataTemplate>
             </NavigationView.MenuItemTemplate>
             <Frame x:Name="ContentFrame" />
         </NavigationView>
 
-        <!-- The setup wizard, over everything, while it is open (a first start without plans); the pages behind it are
-             disabled meanwhile, so Tab cannot reach controls the wizard covers. -->
-        <local:SetupWizardView x:Name="Wizard" Grid.Row="0" Grid.RowSpan="2" />
+        <!-- The setup wizard, over everything below the title bar, while it is open (a first start without plans); the
+             pages behind it are disabled meanwhile, so Tab cannot reach controls the wizard covers. -->
+        <local:SetupWizardView x:Name="Wizard" Grid.Row="1" Grid.RowSpan="2" />
     </Grid>
 </UserControl>

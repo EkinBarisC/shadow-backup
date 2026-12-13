@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Repositories: the list (destination, usage, key, maintenance, owner for administrators) beside one side pane at a time:
-  the add form, a recovery key shown once, unlock, change password or the maintenance form. Forget key and remove ask
-  through a dialog. Administrator-only actions are disabled for others, with "Restart as administrator".
+  unlock or the maintenance form. A new recovery key, change password, forget key and remove are dialogs. Adding a
+  repository is a page of its own, in place of the list. Administrator-only actions are disabled for others, with
+  "Restart as administrator".
 -->
 <Page
     x:Class="ShadowBackup.App.Views.RepositoriesPage"
@@ -10,7 +11,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
-    <Grid Padding="24" ColumnSpacing="24" RowSpacing="12">
+    <Grid>
+    <Grid Padding="40,28,40,32" ColumnSpacing="24" RowSpacing="18" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.IsAddOpen), Mode=OneWay}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" />
             <ColumnDefinition Width="{x:Bind local:RepositoriesPage.SideWidth(ViewModel.IsSidePanelOpen), Mode=OneWay}" />
@@ -19,20 +21,24 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBlock x:Uid="RepositoriesTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
-
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
-            <Button x:Uid="RepositoriesAddButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.StartAddCommand}" />
-            <Button x:Uid="RepositoriesRefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
-        </StackPanel>
+        <!-- Header: the title, with Refresh and Add repository on the right. -->
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Uid="RepositoriesTitle" Style="{StaticResource AppPageTitleTextStyle}" />
+            <Button x:Uid="RepositoriesRefreshButton" Grid.Column="1" VerticalAlignment="Center" Command="{x:Bind ViewModel.RefreshCommand}" />
+            <Button x:Uid="RepositoriesAddButton" Grid.Column="2" VerticalAlignment="Center" Command="{x:Bind ViewModel.StartAddCommand}" />
+        </Grid>
 
         <!-- Why the administrator-only actions are disabled, and how to get them. -->
         <InfoBar
-            Grid.Row="2"
+            Grid.Row="1"
             IsClosable="False"
             IsOpen="{x:Bind ViewModel.NeedsAdministrator, Mode=OneWay}"
             Severity="Informational"
@@ -43,134 +49,187 @@
         </InfoBar>
 
         <TextBlock
-            Grid.Row="3"
-            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            Grid.Row="2"
+            Foreground="{ThemeResource AppErrorBrush}"
             TextWrapping="Wrap"
             local:Live.Region="Assertive"
             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
-        <!-- The repositories, by name. -->
-        <ListView
-            x:Uid="RepositoriesList"
-            Grid.Row="4"
-            ItemsSource="{x:Bind ViewModel.Repositories}"
-            SelectionMode="None">
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="vm:RepositoryItem">
-                    <StackPanel Padding="0,8" Spacing="4" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Name, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind Kind, Mode=OneWay}" />
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
-                        </StackPanel>
-                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" Text="{x:Bind Destination, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind UsageText, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind LogicalText, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind KeyText, Mode=OneWay}" />
-                        <Grid ColumnSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Uid="RepositoriesMaintenanceLabel" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind MaintenanceText, Mode=OneWay}" TextWrapping="Wrap" />
-                        </Grid>
-                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button x:Uid="RepositoriesVerifyButton" Command="{x:Bind Actions.VerifyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesVerifyDataButton" Command="{x:Bind Actions.VerifyDataCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesUnlockButton" Command="{x:Bind Actions.StartUnlockCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesForgetKeyButton" Command="{x:Bind Actions.ForgetKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesNewRecoveryKeyButton" Command="{x:Bind Actions.NewRecoveryKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
-                        </local:WrapPanel>
-                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button x:Uid="RepositoriesChangePasswordButton" Command="{x:Bind Actions.StartChangePasswordCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesMaintenanceButton" Command="{x:Bind Actions.EditMaintenanceCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                            <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
-                        </local:WrapPanel>
-                        <ProgressBar x:Uid="RepositoryVerifyProgressBar" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
-                        <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind VerifyResult, Mode=OneWay}" />
-                        <ItemsControl ItemsSource="{x:Bind VerifyProblems}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+        <!-- The repositories, by name: one card each. -->
+        <ScrollViewer Grid.Row="3">
+            <ItemsControl x:Uid="RepositoriesList" IsTabStop="False" ItemsSource="{x:Bind ViewModel.Repositories}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="18" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RepositoryItem">
+                        <Border Style="{StaticResource AppCardStyle}" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}">
+                            <StackPanel Spacing="18">
+
+                                <!-- Header: icon tile, name and destination, status pill. -->
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border
+                                        Width="40"
+                                        Height="40"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource AppNeutralTintBrush}"
+                                        CornerRadius="8">
+                                        <FontIcon
+                                            FontSize="18"
+                                            Foreground="{ThemeResource AppTextBodyBrush}"
+                                            Glyph="{x:Bind local:RepositoriesPage.GlyphOf(DestinationKind), Mode=OneWay}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Style="{StaticResource AppSectionHeaderTextStyle}" FontSize="18" Text="{x:Bind Name, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" IsTextSelectionEnabled="True" Text="{x:Bind Meta, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Style="{StaticResource AppStatusPillPanelStyle}">
+                                        <Ellipse Style="{StaticResource AppStatusDotOkStyle}" Visibility="{x:Bind local:RepositoriesPage.ReadyDot(IsMaintenanceRunning, HasProblem), Mode=OneWay}" />
+                                        <Ellipse Style="{StaticResource AppStatusDotStyle}" Visibility="{x:Bind IsMaintenanceRunning, Mode=OneWay}" />
+                                        <Ellipse Style="{StaticResource AppStatusDotWaitingStyle}" Visibility="{x:Bind HasProblem, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppStatusTextStyle}" local:Live.Region="Polite" Text="{x:Bind StatusText, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Usage: the repository's share of the destination over everything used on it. -->
+                                <StackPanel Style="{StaticResource AppProgressRowStyle}">
+                                    <Grid>
+                                        <ProgressBar
+                                            x:Uid="RepositoryUsageBar"
+                                            Style="{StaticResource AppProgressBarStyle}"
+                                            Foreground="{ThemeResource AppUsageOtherBrush}"
+                                            Maximum="1"
+                                            Value="{x:Bind UsedShare, Mode=OneWay}" />
+                                        <ProgressBar
+                                            Style="{StaticResource AppProgressBarStyle}"
+                                            x:Uid="RepositoryStoredBar"
+                                            Background="Transparent"
+                                            Maximum="1"
+                                            Value="{x:Bind StoredShare, Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource AppProgressCaptionTextStyle}" Text="{x:Bind UsageText, Mode=OneWay}" />
+                                    <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind LogicalText, Mode=OneWay}" />
+                                </StackPanel>
+
+                                <!-- Key and maintenance schedule. -->
+                                <Grid ColumnSpacing="24">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="RecoveryKeyTitle" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind KeyText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="RepositoriesMaintenanceLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind MaintenanceText, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- A verify or prune in progress, whoever started it. A verify's progress gives the bar its
+                                     value, the percent, the bytes read, the time left and the problems so far; until it
+                                     reports any, and for a prune (whose title names its step), the bar is indeterminate. -->
+                                <StackPanel Style="{StaticResource AppProgressRowStyle}" Visibility="{x:Bind IsMaintenanceRunning, Mode=OneWay}">
+                                    <TextBlock Style="{StaticResource AppSectionHeaderTextStyle}" Text="{x:Bind ActivityText, Mode=OneWay}" />
+                                    <ProgressBar
+                                        x:Uid="RepositoryMaintenanceProgressBar"
+                                        Style="{StaticResource AppProgressBarStyle}"
+                                        Maximum="100"
+                                        IsIndeterminate="{x:Bind IsMaintenanceProgressIndeterminate, Mode=OneWay}"
+                                        Value="{x:Bind VerifyProgressValue, Mode=OneWay}" />
+                                    <StackPanel Spacing="2" Visibility="{x:Bind IsVerifyProgressKnown, Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyProgressText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind VerifyBytesText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind VerifyTimeLeftText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyProblemsText, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            x:Uid="RepositoriesStopButton"
+                                            Command="{x:Bind Actions.StopCommand}"
+                                            CommandParameter="{x:Bind}"
+                                            IsEnabled="{x:Bind CanStop, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind StopNote, Mode=OneWay}" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Actions. -->
+                                <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                                    <Button x:Uid="RepositoriesVerifyButton" Command="{x:Bind Actions.VerifyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesVerifyDataButton" Command="{x:Bind Actions.VerifyDataCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanVerify, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesUnlockButton" Command="{x:Bind Actions.StartUnlockCommand}" CommandParameter="{x:Bind}" Visibility="{x:Bind CanUnlock, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesForgetKeyButton" Command="{x:Bind Actions.ForgetKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanForgetKey, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesNewRecoveryKeyButton" Command="{x:Bind Actions.NewRecoveryKeyCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanNewRecoveryKey, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesChangePasswordButton" Command="{x:Bind Actions.StartChangePasswordCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesMaintenanceButton" Command="{x:Bind Actions.EditMaintenanceCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                                    <Button x:Uid="RepositoriesRemoveButton" Command="{x:Bind Actions.RemoveCommand}" CommandParameter="{x:Bind}" IsEnabled="{x:Bind CanAdminister, Mode=OneWay}" />
+                                </local:WrapPanel>
+
+                                <!-- The last on-demand verify from this screen. -->
+                                <StackPanel Spacing="4">
+                                    <ProgressBar x:Uid="RepositoryVerifyProgressBar" Style="{StaticResource AppProgressBarStyle}" IsIndeterminate="True" Visibility="{x:Bind IsVerifying, Mode=OneWay}" />
+                                    <TextBlock Style="{StaticResource AppBodyTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyResult, Mode=OneWay}" />
+                                    <ItemsControl IsTabStop="False" ItemsSource="{x:Bind VerifyProblems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- Recent verify and prune runs, newest first. -->
+                                <StackPanel Spacing="10" Visibility="{x:Bind HasRecentMaintenance, Mode=OneWay}">
+                                    <Border Style="{StaticResource AppDividerStyle}" />
+                                    <TextBlock x:Uid="RepositoriesRecentMaintenanceHeader" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                    <ItemsControl IsTabStop="False" ItemsSource="{x:Bind RecentMaintenance}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RunRow">
+                                                <Grid ColumnSpacing="16">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="3*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind Kind}" />
+                                                    <TextBlock Grid.Column="1" Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind StartedAt}" />
+                                                    <StackPanel Grid.Column="2" Spacing="2">
+                                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind Outcome}" />
+                                                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Summary}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
 
         <!-- The side pane: one of the forms below at a time. -->
-        <ScrollViewer Grid.Row="0" Grid.RowSpan="5" Grid.Column="1">
+        <ScrollViewer Grid.Row="0" Grid.RowSpan="4" Grid.Column="1">
             <StackPanel Spacing="12">
-
-                <!-- Add: create new or attach existing. -->
-                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsAddOpen, Mode=OneWay}">
-                    <TextBlock x:Uid="AddRepositoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <RadioButtons x:Uid="AddRepositoryMode" SelectedIndex="{x:Bind local:RepositoriesPage.ModeIndex(ViewModel.Add.CreateNew), Mode=OneWay, FallbackValue=0}" SelectionChanged="OnModeChanged">
-                        <RadioButton x:Uid="AddRepositoryCreateNew" />
-                        <RadioButton x:Uid="AddRepositoryAttach" />
-                    </RadioButtons>
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Uid="AddRepositoryPath" Text="{x:Bind ViewModel.Add.Path, Mode=TwoWay, FallbackValue='', UpdateSourceTrigger=PropertyChanged}" />
-                        <Button x:Uid="AddRepositoryBrowseButton" Grid.Column="1" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.Add.BrowseCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                    </Grid>
-                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PathError, Mode=OneWay, FallbackValue=''}" />
-                    <TextBox x:Uid="AddRepositoryName" Text="{x:Bind ViewModel.Add.Name, Mode=TwoWay, FallbackValue=''}" />
-                    <CheckBox
-                        x:Uid="AddRepositoryUseRecoveryKey"
-                        IsChecked="{x:Bind ViewModel.Add.UseRecoveryKey, Mode=TwoWay, FallbackValue=False}"
-                        Visibility="{x:Bind ViewModel.Add.AttachExisting, Mode=OneWay, FallbackValue=Collapsed}" />
-                    <PasswordBox
-                        x:Uid="AddRepositoryPassword"
-                        Password="{x:Bind ViewModel.Add.Password, Mode=TwoWay, FallbackValue=''}"
-                        Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Add.CreateNew, ViewModel.Add.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
-                    <PasswordBox
-                        x:Uid="AddRepositoryConfirmPassword"
-                        Password="{x:Bind ViewModel.Add.ConfirmPassword, Mode=TwoWay, FallbackValue=''}"
-                        Visibility="{x:Bind ViewModel.Add.CreateNew, Mode=OneWay, FallbackValue=Collapsed}" />
-                    <TextBox
-                        x:Uid="AddRepositoryRecoveryKey"
-                        FontFamily="Consolas"
-                        Text="{x:Bind ViewModel.Add.RecoveryKey, Mode=TwoWay, FallbackValue=''}"
-                        Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Add.CreateNew, ViewModel.Add.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
-                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PasswordError, Mode=OneWay, FallbackValue=''}" />
-                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Add.IsShare, Mode=OneWay, FallbackValue=Collapsed}">
-                        <TextBlock x:Uid="AddRepositoryShareHint" TextWrapping="Wrap" />
-                        <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Add.ShareUserName, Mode=TwoWay, FallbackValue=''}" />
-                        <PasswordBox x:Uid="AddRepositorySharePassword" Password="{x:Bind ViewModel.Add.SharePassword, Mode=TwoWay, FallbackValue=''}" />
-                        <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ShareError, Mode=OneWay, FallbackValue=''}" />
-                    </StackPanel>
-                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="AddRepositorySaveButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.SaveAddCommand}" IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
-                        <Button x:Uid="AddRepositoryCancelButton" Command="{x:Bind ViewModel.CloseAddCommand}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- A recovery key, shown once. -->
-                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsRecoveryKeyOpen, Mode=OneWay}">
-                    <TextBlock x:Uid="RecoveryKeyTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Explanation, Mode=OneWay, FallbackValue=''}" />
-                    <TextBlock
-                        FontFamily="Consolas"
-                        FontSize="28"
-                        IsTextSelectionEnabled="True"
-                        TextWrapping="Wrap"
-                        Text="{x:Bind ViewModel.RecoveryKey.Key, Mode=OneWay, FallbackValue=''}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="RecoveryKeyCopyButton" Command="{x:Bind ViewModel.RecoveryKey.CopyCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                        <Button x:Uid="RecoveryKeySaveButton" Command="{x:Bind ViewModel.RecoveryKey.SaveCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                        <Button x:Uid="RecoveryKeyPrintButton" Command="{x:Bind ViewModel.RecoveryKey.PrintCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                    </StackPanel>
-                    <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Status, Mode=OneWay, FallbackValue=''}" />
-                    <Button x:Uid="RecoveryKeyDoneButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.CloseRecoveryKeyCommand}" />
-                </StackPanel>
 
                 <!-- Unlock with the password. -->
                 <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsUnlockOpen, Mode=OneWay}">
@@ -181,19 +240,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Uid="UnlockButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmUnlockCommand}" />
                         <Button x:Uid="UnlockCancelButton" Command="{x:Bind ViewModel.CancelUnlockCommand}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Change password (administrators). -->
-                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsChangePasswordOpen, Mode=OneWay}">
-                    <TextBlock x:Uid="ChangePasswordTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.PendingChangePassword.Name, Mode=OneWay, FallbackValue=''}" />
-                    <PasswordBox x:Uid="ChangePasswordNew" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
-                    <PasswordBox x:Uid="ChangePasswordConfirm" Password="{x:Bind ViewModel.ConfirmNewPassword, Mode=TwoWay}" />
-                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="ChangePasswordButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmChangePasswordCommand}" />
-                        <Button x:Uid="ChangePasswordCancelButton" Command="{x:Bind ViewModel.CancelChangePasswordCommand}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -213,6 +259,260 @@
                         <Button x:Uid="MaintenanceCancelButton" Command="{x:Bind ViewModel.CloseMaintenanceCommand}" />
                     </StackPanel>
                 </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- A recovery key, shown once: Done only once the user ticked that it is saved. -->
+        <ContentDialog
+            x:Name="RecoveryKeyDialog"
+            x:Uid="RecoveryKeyDialog"
+            Closing="OnRecoveryKeyDialogClosing"
+            DefaultButton="Primary"
+            IsPrimaryButtonEnabled="{x:Bind ViewModel.RecoveryKey.CanFinish, Mode=OneWay, FallbackValue=False}"
+            Style="{StaticResource AppDialogStyle}">
+            <local:RecoveryKeyView Width="512" ViewModel="{x:Bind ViewModel.RecoveryKey, Mode=OneWay}" />
+        </ContentDialog>
+
+        <!-- Change password (administrators). -->
+        <ContentDialog
+            x:Name="ChangePasswordDialog"
+            x:Uid="ChangePasswordDialog"
+            Closing="OnChangePasswordDialogClosing"
+            DefaultButton="Primary"
+            IsPrimaryButtonEnabled="{x:Bind ViewModel.PasswordsMatch, Mode=OneWay}"
+            PrimaryButtonClick="OnChangePasswordPrimaryClick"
+            Style="{StaticResource AppDialogStyle}">
+            <local:ChangePasswordView Width="412" />
+        </ContentDialog>
+    </Grid>
+        <!--
+          Add repository: a page of its own (breadcrumb, title), the form's cards on the left and a summary of the
+          repository to add on the right. The location is a connected disk (from the drive list) or a network share.
+        -->
+        <ScrollViewer Visibility="{x:Bind ViewModel.IsAddOpen, Mode=OneWay}">
+            <StackPanel Style="{StaticResource AppPageStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <HyperlinkButton x:Uid="AddRepositoryBreadcrumb" Padding="0" Command="{x:Bind ViewModel.CloseAddCommand}" />
+                    <FontIcon VerticalAlignment="Center" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" Glyph="&#xE76C;" />
+                    <TextBlock x:Uid="AddRepositoryBreadcrumbHere" VerticalAlignment="Center" Style="{StaticResource AppBodyTextStyle}" />
+                </StackPanel>
+                <TextBlock x:Uid="AddRepositoryTitle" Style="{StaticResource AppPageTitleTextStyle}" />
+
+                <Grid ColumnSpacing="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="300" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="16">
+
+                        <!-- Location: a disk connected to this PC (the drive list) or a network share. -->
+                        <Border Style="{StaticResource AppCompactCardStyle}">
+                            <StackPanel Spacing="14">
+                                <TextBlock x:Uid="AddRepositoryLocationTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                <RadioButtons
+                                    x:Uid="AddRepositoryLocationKind"
+                                    MaxColumns="2"
+                                    SelectedIndex="{x:Bind local:RepositoriesPage.LocationIndex(ViewModel.Add.UseShare), Mode=OneWay, FallbackValue=0}"
+                                    SelectionChanged="OnLocationChanged">
+                                    <RadioButton x:Uid="AddRepositoryDiskRadio">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock x:Uid="AddRepositoryDiskOption" FontWeight="SemiBold" />
+                                            <TextBlock x:Uid="AddRepositoryDiskOptionNote" Style="{StaticResource AppCaptionTextStyle}" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Uid="AddRepositoryShareRadio">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock x:Uid="AddRepositoryShareOption" FontWeight="SemiBold" />
+                                            <TextBlock x:Uid="AddRepositoryShareOptionNote" Style="{StaticResource AppCaptionTextStyle}" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </RadioButtons>
+
+                                <!-- Disk: the connected drives; one already holding a repository of this PC can't be chosen. -->
+                                <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Add.UseDisk, Mode=OneWay, FallbackValue=Collapsed}">
+                                    <Border BorderBrush="{ThemeResource AppCardBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                        <ListView
+                                            x:Uid="AddRepositoryDrives"
+                                            ItemsSource="{x:Bind ViewModel.Add.Drives, Mode=OneWay, FallbackValue={x:Null}}"
+                                            SelectedItem="{x:Bind ViewModel.Add.SelectedDrive, Mode=TwoWay, FallbackValue={x:Null}}"
+                                            SelectionMode="Single">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:DriveChoice">
+                                                    <Grid
+                                                        Padding="0,12"
+                                                        ColumnSpacing="12"
+                                                        AutomationProperties.Name="{x:Bind Name}"
+                                                        AutomationProperties.HelpText="{x:Bind Note}"
+                                                        Opacity="{x:Bind local:RepositoriesPage.DriveOpacity(IsSelectable)}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Spacing="2">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Name}" />
+                                                                <TextBlock Foreground="{ThemeResource AppTextSecondaryBrush}" Text="{x:Bind Label}" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <FontIcon FontSize="12" Foreground="{ThemeResource AppWarningBrush}" Glyph="&#xE7BA;" Visibility="{x:Bind IsTooSmall}" />
+                                                                <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Note}" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind FreeText}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                    </Border>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Uid="AddRepositoryPath" Text="{x:Bind ViewModel.Add.Path, Mode=TwoWay, FallbackValue='', UpdateSourceTrigger=PropertyChanged}" />
+                                        <Button x:Uid="AddRepositoryBrowseButton" Grid.Column="1" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.Add.BrowseCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Share: its path and, when it needs them, its user name and password. -->
+                                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Add.UseShare, Mode=OneWay, FallbackValue=Collapsed}">
+                                    <TextBox x:Uid="AddRepositorySharePath" FontFamily="Consolas" Text="{x:Bind ViewModel.Add.Path, Mode=TwoWay, FallbackValue='', UpdateSourceTrigger=PropertyChanged}" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Add.ShareUserName, Mode=TwoWay, FallbackValue=''}" />
+                                        <PasswordBox x:Uid="AddRepositorySharePassword" Grid.Column="1" Password="{x:Bind ViewModel.Add.SharePassword, Mode=TwoWay, FallbackValue=''}" />
+                                    </Grid>
+                                    <!-- "Test connection": the destination check; it says "Connected" or the plain reason. -->
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Uid="AddRepositoryTestConnectionButton" Command="{x:Bind ViewModel.Add.TestConnectionCommand, Mode=OneWay, FallbackValue={x:Null}}" />
+                                        <TextBlock Grid.Column="1" local:Live.Region="Polite" VerticalAlignment="Center" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ConnectionResult, Mode=OneWay, FallbackValue=''}" />
+                                    </Grid>
+                                    <TextBlock x:Uid="AddRepositoryShareHint" Style="{StaticResource AppCaptionTextStyle}" />
+                                    <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ShareError, Mode=OneWay, FallbackValue=''}" />
+                                </StackPanel>
+
+                                <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PathError, Mode=OneWay, FallbackValue=''}" />
+                                <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.OtherFilesText, Mode=OneWay, FallbackValue=''}" />
+                                <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.TooSmallText, Mode=OneWay, FallbackValue=''}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Repository: create or attach; once the location turns out to hold one, connect to it or create a new one beside it. -->
+                        <Border Style="{StaticResource AppCompactCardStyle}">
+                            <StackPanel Spacing="14">
+                                <StackPanel Spacing="14" Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.Add.HasFoundRepository), Mode=OneWay, FallbackValue=Visible}">
+                                    <TextBlock x:Uid="AddRepositoryRepositoryTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                    <RadioButtons x:Uid="AddRepositoryMode" SelectedIndex="{x:Bind local:RepositoriesPage.ModeIndex(ViewModel.Add.CreateNew), Mode=OneWay, FallbackValue=0}" SelectionChanged="OnModeChanged">
+                                        <RadioButton x:Uid="AddRepositoryCreateNew" />
+                                        <RadioButton x:Uid="AddRepositoryAttach" />
+                                    </RadioButtons>
+                                </StackPanel>
+                                <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Add.HasFoundRepository, Mode=OneWay, FallbackValue=Collapsed}">
+                                    <TextBlock x:Uid="AddRepositoryFoundTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                    <InfoBar IsClosable="False" IsOpen="True" Severity="Informational" Message="{x:Bind ViewModel.Add.FoundRepositoryText, Mode=OneWay, FallbackValue=''}" />
+                                    <RadioButton x:Uid="AddRepositoryConnectFound" GroupName="FoundRepository" IsChecked="{x:Bind ViewModel.Add.ConnectToFound, Mode=TwoWay, FallbackValue=False}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock x:Uid="AddRepositoryConnectFoundTitle" FontWeight="SemiBold" />
+                                            <TextBlock x:Uid="AddRepositoryConnectFoundNote" Style="{StaticResource AppCaptionTextStyle}" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Uid="AddRepositoryCreateBeside" GroupName="FoundRepository" IsChecked="{x:Bind ViewModel.Add.CreateBesideFound, Mode=TwoWay, FallbackValue=False}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock x:Uid="AddRepositoryCreateBesideTitle" FontWeight="SemiBold" />
+                                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.Add.CreateBesideText, Mode=OneWay, FallbackValue=''}" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Lock: the new repository's password (twice), or the existing one's password or recovery key. -->
+                        <Border Style="{StaticResource AppCompactCardStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock x:Uid="AddRepositoryLockTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                <CheckBox
+                                    x:Uid="AddRepositoryUseRecoveryKey"
+                                    IsChecked="{x:Bind ViewModel.Add.UseRecoveryKey, Mode=TwoWay, FallbackValue=False}"
+                                    Visibility="{x:Bind ViewModel.Add.AttachExisting, Mode=OneWay, FallbackValue=Collapsed}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox
+                                        x:Uid="AddRepositoryPassword"
+                                        Password="{x:Bind ViewModel.Add.Password, Mode=TwoWay, FallbackValue=''}"
+                                        Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Add.CreateNew, ViewModel.Add.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
+                                    <PasswordBox
+                                        x:Uid="AddRepositoryConfirmPassword"
+                                        Grid.Column="1"
+                                        Password="{x:Bind ViewModel.Add.ConfirmPassword, Mode=TwoWay, FallbackValue=''}"
+                                        Visibility="{x:Bind ViewModel.Add.CreateNew, Mode=OneWay, FallbackValue=Collapsed}" />
+                                </Grid>
+                                <TextBox
+                                    x:Uid="AddRepositoryRecoveryKey"
+                                    FontFamily="Consolas"
+                                    Text="{x:Bind ViewModel.Add.RecoveryKey, Mode=TwoWay, FallbackValue=''}"
+                                    Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Add.CreateNew, ViewModel.Add.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
+                                <TextBlock x:Uid="AddRepositoryNewPasswordNote" Style="{StaticResource AppCaptionTextStyle}" Visibility="{x:Bind ViewModel.Add.CreateNew, Mode=OneWay, FallbackValue=Collapsed}" />
+                                <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PasswordError, Mode=OneWay, FallbackValue=''}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Name: defaults to the drive's label. -->
+                        <Border Style="{StaticResource AppCompactCardStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock x:Uid="AddRepositoryNameTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                                <TextBox x:Uid="AddRepositoryName" MaxWidth="360" HorizontalAlignment="Left" MinWidth="240" Text="{x:Bind ViewModel.Add.Name, Mode=TwoWay, FallbackValue=''}" />
+                                <TextBlock x:Uid="AddRepositoryNameNote" Style="{StaticResource AppCaptionTextStyle}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- The repository to add: where, what kind, what it holds; then add or cancel. -->
+                    <Border Grid.Column="1" VerticalAlignment="Top" Padding="22,20" Style="{StaticResource AppCardStyle}">
+                        <StackPanel Spacing="16">
+                            <TextBlock x:Uid="AddRepositorySummaryTitle" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                            <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                <TextBlock x:Uid="AddRepositorySummaryLocation" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock FontFamily="Consolas" Style="{StaticResource AppMetricValueTextStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.SummaryLocation, Mode=OneWay, FallbackValue=''}" />
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                <TextBlock x:Uid="AddRepositorySummaryKind" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind ViewModel.Add.SummaryKind, Mode=OneWay, FallbackValue=''}" />
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource AppMetricPanelStyle}">
+                                <TextBlock x:Uid="AddRepositorySummaryContents" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind ViewModel.Add.SummaryContents, Mode=OneWay, FallbackValue=''}" />
+                            </StackPanel>
+                            <Border Style="{StaticResource AppDividerStyle}" />
+                            <TextBlock x:Uid="AddRepositorySummaryDiskNote" Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.Add.UseDisk, Mode=OneWay, FallbackValue=Collapsed}" />
+                            <TextBlock x:Uid="AddRepositorySummaryShareNote" Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.Add.UseShare, Mode=OneWay, FallbackValue=Collapsed}" />
+                            <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.ErrorMessage, Mode=OneWay, FallbackValue=''}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button
+                                    x:Uid="AddRepositorySaveButton"
+                                    HorizontalAlignment="Stretch"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Command="{x:Bind ViewModel.SaveAddCommand}"
+                                    IsEnabled="{x:Bind local:BindFunctions.Not(ViewModel.Add.IsSaving), Mode=OneWay, FallbackValue=True}" />
+                                <Button x:Uid="AddRepositoryCancelButton" Grid.Column="1" Command="{x:Bind ViewModel.CloseAddCommand}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
     </Grid>

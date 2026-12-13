@@ -64,6 +64,7 @@ public sealed partial class RestoreViewModel : ObservableObject, IDisposable
     {
         _session.PropertyChanged -= OnSessionChanged;
         _session.Live.Changed -= OnLiveChanged;
+        _timeLeftTick?.Dispose();
 
         // A refresh or timeline load still in flight finds itself outdated and changes nothing when it completes.
         _refreshVersion++;

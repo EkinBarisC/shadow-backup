@@ -34,7 +34,99 @@ public sealed class StaticCheckTests
     [Fact]
     public void The_app_XAML_uses_theme_resources_only_so_high_contrast_works()
     {
-        AssertNone(file => XamlChecks.HardCodedColours(File.ReadAllText(file)), "Colours not from a {ThemeResource} (high contrast and dark theme need theme brushes)");
+        var offences = AppSources.ViewXamlFiles
+            .SelectMany(file => XamlChecks.HardCodedColours(File.ReadAllText(file)).Select(offence => $"{Path.GetFileName(file)} {offence}"))
+            .ToList();
+
+        Assert.True(offences.Count == 0, "Colours not from a {ThemeResource} (high contrast and dark theme need theme brushes):\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_app_theme_has_light_dark_and_high_contrast_dictionaries_with_the_same_app_keys()
+    {
+        var themes = XamlChecks.ThemeDictionaryKeys(File.ReadAllText(AppSources.ThemeFile));
+
+        Assert.Equal(["Dark", "HighContrast", "Light"], themes.Keys.Order(StringComparer.Ordinal));
+        var gaps = XamlChecks.ThemeKeyGaps(themes);
+        Assert.True(gaps.Count == 0, $"App theme keys missing from a theme dictionary in {AppSources.ThemeFile}:\n" + string.Join('\n', gaps));
+    }
+
+    [Fact]
+    public void The_tray_icon_is_drawn_in_the_themes_light_and_dark_colours()
+    {
+        var offences = TrayArtChecks.ColourMismatches(File.ReadAllText(AppSources.TrayIconArtFile), File.ReadAllText(AppSources.ThemeFile));
+
+        Assert.True(offences.Count == 0, "Tray icon colours that differ from the theme's brushes:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_tray_colour_check_catches_a_colour_that_drifted_from_the_theme()
+    {
+        const string Art = """
+            private const uint AccentLight = 0x0B6E5E;
+            private const uint AccentDark = 0x4FC3A9;
+            private const uint PendingLight = 0x8A939C;
+            """;
+        const string Theme = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FF0B6E5E" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4FC3A8" />
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+            """;
+
+        Assert.Equal(
+            ["AccentDark = #4FC3A9: AppAccentBrush in Dark is #4FC3A8", "PendingLight = #8A939C: AppPendingBrush in Light is missing"],
+            TrayArtChecks.ColourMismatches(Art, Theme));
+    }
+
+    [Fact]
+    public void Every_app_ThemeResource_the_app_uses_is_in_every_theme_dictionary()
+    {
+        var themes = XamlChecks.ThemeDictionaryKeys(File.ReadAllText(AppSources.ThemeFile));
+
+        AssertNone(file => XamlChecks.MissingThemeResources(File.ReadAllText(file), themes), "App ThemeResource keys missing from a theme dictionary");
+    }
+
+    [Fact]
+    public void The_theme_key_check_catches_a_key_missing_from_one_theme_dictionary_and_a_view_using_it()
+    {
+        const string Theme = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                  <Color x:Key="AppCardColor">#FFFFFFFF</Color>
+                  <SolidColorBrush x:Key="AppCardBrush" Color="{ThemeResource AppCardColor}" />
+                  <Color x:Key="SystemAccentColor">#FF0B6E5E</Color>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                  <Color x:Key="AppCardColor">#FF272A2E</Color>
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+            """;
+        const string View = """
+            <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Border Background="{ThemeResource AppCardBrush}" />
+              <Border Background="{ThemeResource AppCardColor}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+              <Border Background="{ThemeResource AppMissingBrush}" />
+            </StackPanel>
+            """;
+
+        var themes = XamlChecks.ThemeDictionaryKeys(Theme);
+
+        Assert.Equal(["AppCardBrush: missing from Dark"], XamlChecks.ThemeKeyGaps(themes));
+        Assert.Equal(
+            [
+                "line 2: <Border>.Background = \"{ThemeResource AppCardBrush}\": not in Dark",
+                "line 4: <Border>.Background = \"{ThemeResource AppMissingBrush}\": not in Dark, Light",
+            ],
+            XamlChecks.MissingThemeResources(View, themes));
     }
 
     [Fact]
@@ -265,6 +357,32 @@ public sealed class StaticCheckTests
         var offences = ResourceChecks.Differences(English, turkish);
 
         Assert.True(offences.Count == 0, $"English ({AppSources.EnglishResources}) and Turkish ({AppSources.TurkishResources}) resources differ:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void No_English_or_Turkish_UI_string_asks_the_user_a_question()
+    {
+        var turkish = AppSources.ReadResources(AppSources.TurkishResources);
+
+        var offences = ResourceChecks.Questions(English).Select(key => $"English {key}")
+            .Concat(ResourceChecks.Questions(turkish).Select(key => $"Turkish {key}"))
+            .ToList();
+
+        Assert.True(offences.Count == 0, "UI strings that ask a question (state what will happen, and name the action on the buttons):\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_question_check_catches_a_string_ending_in_a_question_mark_and_accepts_one_inside_a_sentence()
+    {
+        var resources = new Dictionary<string, string>
+        {
+            ["Title"] = "Delete this plan?",
+            ["Spaced"] = "Planı silinsin mi? ",
+            ["Wildcards"] = "* and ? match any characters.",
+            ["Statement"] = "Delete plan",
+        };
+
+        Assert.Equal(["Title", "Spaced"], ResourceChecks.Questions(resources));
     }
 
     [Fact]
@@ -505,10 +623,16 @@ public sealed class StaticCheckTests
               <TextBlock Text="{x:Bind Greeting}" />
               <TextBlock x:Uid="Greeting" />
               <Button Content="" />
+              <StackPanel.Resources>
+                <Color x:Key="AppCardColor">#FFFFFFFF</Color>
+                <x:String x:Key="Greeting">Hello</x:String>
+              </StackPanel.Resources>
             </StackPanel>
             """;
 
-        Assert.Equal(["line 2: <TextBlock>.Text = \"Hello\"", "line 3: <TextBlock> contains text \"Inline\""], XamlChecks.UserVisibleLiterals(Xaml));
+        Assert.Equal(
+            ["line 2: <TextBlock>.Text = \"Hello\"", "line 3: <TextBlock> contains text \"Inline\"", "line 9: <String> contains text \"Hello\""],
+            XamlChecks.UserVisibleLiterals(Xaml));
         Assert.Equal(["line 5: <TextBlock> x:Uid=\"Greeting\""], XamlChecks.UidsWithoutResources(Xaml, new Dictionary<string, string>()));
     }
 

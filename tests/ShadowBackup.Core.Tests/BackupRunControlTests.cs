@@ -69,6 +69,22 @@ public sealed class BackupRunControlTests
     }
 
     [Fact]
+    public async Task Progress_ends_at_the_counted_totals_which_match_the_summary()
+    {
+        using var temp = new TempDirectory();
+        var source = await ChangeDetectionTests.CreateSourceAsync(temp);
+        var repository = await TestRepository.InitSmallAsync(new InMemoryStorageBackend(), "pw", Ct);
+        var reports = new List<BackupProgress>();
+
+        var backup = await repository.BackupAsync(new BackupRequest([source]), new SyncProgress<BackupProgress>(reports.Add), Ct);
+
+        var last = reports[^1];
+        Assert.Equal((true, backup.Summary.Files, backup.Summary.BytesRead), (last.CountingFinished, last.TotalFiles, last.TotalBytes));
+        Assert.Equal(last.TotalBytes, last.BytesRead + last.BytesReused);
+        Assert.All(reports.Where(r => r.CountingFinished), r => Assert.True(r.BytesRead + r.BytesReused <= r.TotalBytes));
+    }
+
+    [Fact]
     public async Task Cancelling_while_files_are_read_ends_the_run_cancelled_with_no_snapshot_visible()
     {
         using var temp = new TempDirectory();
@@ -77,7 +93,14 @@ public sealed class BackupRunControlTests
         var repository = await TestRepository.InitSmallAsync(backend, "pw", Ct);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
-        var result = await repository.BackupAsync(new BackupRequest([source]), new SyncProgress<BackupProgress>(_ => cts.Cancel()), cts.Token);
+        var result = await repository.BackupAsync(new BackupRequest([source]), new SyncProgress<BackupProgress>(p =>
+        {
+            // The count's report may come before anything is read.
+            if (p.Files + p.BytesRead > 0)
+            {
+                cts.Cancel();
+            }
+        }), cts.Token);
 
         Assert.Equal(RunOutcome.Cancelled, result.Outcome);
         Assert.Null(result.SnapshotId);

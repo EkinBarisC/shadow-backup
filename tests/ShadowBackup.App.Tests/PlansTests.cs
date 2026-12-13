@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 
+using ShadowBackup.App.Shell;
 using ShadowBackup.App.Tests.Harness;
 using ShadowBackup.App.ViewModels;
 using ShadowBackup.Contracts;
@@ -332,12 +333,12 @@ public sealed class PlansTests : IDisposable
         var recent = await app.OnUi(() => app.Plans.RecentRuns.Select(r => (r.Kind, r.Outcome, r.Plan)).ToList());
 
         // "Delete" asks first: declining keeps the plan, confirming deletes it.
-        app.Confirmations.Answer = false;
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
         await app.OnUi(() => Docs().Actions.DeleteCommand.ExecuteAsync(Docs()));
-        var (title, confirmation) = app.Confirmations.Asked[^1];
+        var (title, confirmation) = (app.Confirmations.Requests[^1].Title, app.Confirmations.Requests[^1].Text);
         var afterCancel = (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Count;
         var pendingAfterCancel = await app.OnUi(() => app.Plans.PendingDelete);
-        app.Confirmations.Answer = true;
+        app.Confirmations.Choice = ConfirmationChoice.Confirm;
         await app.OnUi(() => Docs().Actions.DeleteCommand.ExecuteAsync(Docs()));
 
         Assert.Equal(("Paused", "Paused: no scheduled runs", true), paused);
@@ -347,15 +348,112 @@ public sealed class PlansTests : IDisposable
         Assert.StartsWith("Succeeded, ", lastResult, StringComparison.Ordinal);
         Assert.Contains(("Backup", "Succeeded", "Docs"), recent);
         Assert.All(recent, r => Assert.Equal("Docs", r.Plan));
-        Assert.Equal("Delete this plan?", title);
+        Assert.Equal("The “Docs” plan will be deleted", title);
         Assert.Equal(
-            "Delete the plan \"Docs\"? Its snapshots stay in the repository \"laptop\", and you can still restore from them. Its run history is kept too.",
+            "Its schedule stops and the plan leaves the list. The snapshots it took stay in the repository “laptop” and can be opened from Restore.",
             confirmation);
         Assert.Equal(2, afterCancel);
         Assert.Null(pendingAfterCancel);
         Assert.Equal(["Photos"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
         Assert.Equal(["Photos"], (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Select(p => p.Definition.Name));
         Assert.Single((await service.SnapshotsClient().ListAsync(new ListSnapshotsRequest { Repository = "laptop" }, cancellationToken: Ct)).Snapshots);
+    }
+
+    [Fact]
+    public async Task With_no_plans_a_starting_point_from_the_suggested_folders_opens_the_editor_filled_in()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var documents = CreateSource("Documents");
+        var pictures = CreateSource("Pictures");
+        var emptyMusic = _temp.Combine("Music");
+        Directory.CreateDirectory(emptyMusic);
+        await using var app = await TestApp.StartAsync(service);
+        app.KnownFolders.Folders = [new(documents, false), new(emptyMusic, false), new(pictures, true)];
+
+        await app.OnUi(() => app.Plans.RefreshAsync());
+        await app.UntilAsync(() => app.Plans.StartingPoints.Count == 3, "the starting points are listed");
+        var empty = await app.OnUi(() => app.Plans.IsEmpty);
+        var points = await app.OnUi(() => app.Plans.StartingPoints.Select(p => (p.Title, p.Description)).ToList());
+
+        await app.OnUi(() => app.Plans.StartFromAsync(app.Plans.StartingPoints[0]));
+        var editor = await app.OnUi(() => app.Plans.Editor!);
+        var filled = await app.OnUi(() => (
+            editor.IsNew,
+            editor.Name,
+            Sources: editor.Sources.Select(s => s.Path).ToList(),
+            Repository: editor.SelectedRepository?.Title,
+            Triggers: editor.Triggers.Select(t => (t.Kind.Value, t.Time)).ToList(),
+            Retention: (editor.KeepLast, editor.KeepHourly, editor.KeepDaily, editor.KeepWeekly, editor.KeepMonthly, editor.KeepYearly)));
+        var saved = await app.OnUi(() => app.Plans.SaveEditorAsync());
+
+        Assert.True(empty);
+        // The wizard's suggestions: the known folders that hold data. Music is empty, so it is left out.
+        Assert.Equal(
+            [
+                ("Documents", "Every day at 12:00. 14 daily, 8 weekly and 12 monthly snapshots."),
+                ("Pictures", "Every day at 12:00. 14 daily, 8 weekly and 12 monthly snapshots."),
+                ("A frequently changing folder", "Every hour. 48 hourly and 30 daily snapshots."),
+            ],
+            points);
+        Assert.Equal((true, "Documents", "laptop"), (filled.IsNew, filled.Name, filled.Repository));
+        Assert.Equal([documents], filled.Sources);
+        Assert.Equal([(TriggerKind.Daily, TimeSpan.FromHours(12))], filled.Triggers);
+        Assert.Equal((0d, 0d, 14d, 8d, 12d, 0d), filled.Retention);
+        Assert.True(saved);
+        var plan = await GetPlanAsync(service, "Documents");
+        Assert.Equal([documents], plan.Definition.Sources);
+        Assert.False(await app.OnUi(() => app.Plans.IsEmpty));
+    }
+
+    [Fact]
+    public async Task The_frequently_changing_folder_starting_point_asks_for_the_folder_and_backs_it_up_every_hour()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var projects = CreateSource("Projects");
+        await using var app = await TestApp.StartAsync(service);
+        await app.OnUi(() => app.Plans.RefreshAsync());
+        await app.UntilAsync(() => app.Plans.StartingPoints.Count == 1, "the folder-of-your-choice starting point is listed");
+
+        // Cancelling the folder picker opens nothing.
+        await app.OnUi(() => app.Plans.StartFromAsync(app.Plans.StartingPoints[0]));
+        var afterCancel = await app.OnUi(() => app.Plans.Editor);
+        app.Pickers.NextFolders.Enqueue(projects);
+        await app.OnUi(() => app.Plans.StartFromAsync(app.Plans.StartingPoints[0]));
+        var editor = await app.OnUi(() => app.Plans.Editor!);
+        var filled = await app.OnUi(() => (
+            editor.Name,
+            Sources: editor.Sources.Select(s => s.Path).ToList(),
+            Triggers: editor.Triggers.Select(t => (t.Kind.Value, t.Every, t.Unit.Value)).ToList(),
+            Retention: (editor.KeepLast, editor.KeepHourly, editor.KeepDaily, editor.KeepWeekly, editor.KeepMonthly, editor.KeepYearly)));
+
+        Assert.Null(afterCancel);
+        Assert.Equal("Projects", filled.Name);
+        Assert.Equal([projects], filled.Sources);
+        Assert.Equal([(TriggerKind.Interval, 1d, IntervalUnit.Hours)], filled.Triggers);
+        Assert.Equal((0d, 48d, 30d, 0d, 0d, 0d), filled.Retention);
+    }
+
+    [Fact]
+    public async Task The_delete_dialog_names_the_plan_and_keep_plan_leaves_it_in_place()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        await CreatePlanAsync(app, "Docs", CreateSource("Documents"));
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        await app.OnUi(() => app.Plans.Plans.Single().Actions.DeleteCommand.ExecuteAsync(app.Plans.Plans.Single()));
+        var (title, text) = (app.Confirmations.Requests[^1].Title, app.Confirmations.Requests[^1].Text);
+        var request = app.Confirmations.Requests[^1];
+
+        Assert.Equal("The “Docs” plan will be deleted", title);
+        Assert.Equal("Its schedule stops and the plan leaves the list. The snapshots it took stay in the repository “laptop” and can be opened from Restore.", text);
+        Assert.Equal(("Delete plan", "Keep plan", ConfirmationChoice.Cancel), (request.Confirm, request.Cancel, request.Default));
+        Assert.Equal(["Docs"], await app.OnUi(() => app.Plans.Plans.Select(p => p.Name).ToList()));
+        Assert.Equal(["Docs"], (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Select(p => p.Definition.Name));
+        Assert.Null(await app.OnUi(() => app.Plans.PendingDelete));
     }
 
     [Fact]

@@ -10,7 +10,8 @@ namespace ShadowBackup.App.ViewModels;
 
 /// <summary>
 /// One repository of the Repositories list, in words: destination, usage, whether the key is stored, maintenance
-/// schedule, its owner for an administrator, which of its actions the user may take, and its last on-demand verify.
+/// schedule, its owner for an administrator, which of its actions the user may take, its last on-demand verify, a
+/// verify or prune in progress (from the event feed, whoever started it) and its recent verify and prune runs.
 /// </summary>
 public sealed partial class RepositoryItem : ObservableObject
 {
@@ -43,6 +44,13 @@ public sealed partial class RepositoryItem : ObservableObject
     [ObservableProperty]
     public partial string Kind { get; private set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial DestinationKind DestinationKind { get; private set; }
+
+    /// <summary>The card's meta line: the destination and its kind.</summary>
+    [ObservableProperty]
+    public partial string Meta { get; private set; } = string.Empty;
+
     /// <summary>What its backups take and the destination's free space.</summary>
     [ObservableProperty]
     public partial string UsageText { get; private set; } = string.Empty;
@@ -53,6 +61,76 @@ public sealed partial class RepositoryItem : ObservableObject
 
     [ObservableProperty]
     public partial bool IsNearlyFull { get; private set; }
+
+    /// <summary>How much of the destination is used, from 0 to 1 (its usage bar); 0 when unknown.</summary>
+    [ObservableProperty]
+    public partial double UsedShare { get; private set; }
+
+    /// <summary>How much of the destination the repository takes, from 0 to 1 (the usage bar's first segment); 0 when unknown.</summary>
+    [ObservableProperty]
+    public partial double StoredShare { get; private set; }
+
+    /// <summary>The status pill: "Verifying" or "Pruning" while one runs, else whether the key is stored ("Ready", "Key forgotten").</summary>
+    [ObservableProperty]
+    public partial string StatusText { get; private set; } = string.Empty;
+
+    /// <summary>Whether the status is a problem the user must act on (the key is forgotten).</summary>
+    [ObservableProperty]
+    public partial bool HasProblem { get; private set; }
+
+    /// <summary>The verify or prune of this repository in progress; <see langword="null"/> when none runs.</summary>
+    public RunInfo? MaintenanceRun { get; private set; }
+
+    /// <summary>Whether a verify or prune of this repository is in progress (its progress block shows).</summary>
+    [ObservableProperty]
+    public partial bool IsMaintenanceRunning { get; private set; }
+
+    /// <summary>What the run in progress does ("Verifying the repository"); empty when none runs.</summary>
+    [ObservableProperty]
+    public partial string ActivityText { get; private set; } = string.Empty;
+
+    /// <summary>Whether the run in progress has not reported how far it is (a prune, or a verify before its first progress): its bar animates.</summary>
+    [ObservableProperty]
+    public partial bool IsMaintenanceProgressIndeterminate { get; private set; }
+
+    /// <summary>Whether the verify in progress reported how far it is (its bar shows a value, not an animation).</summary>
+    [ObservableProperty]
+    public partial bool IsVerifyProgressKnown { get; private set; }
+
+    /// <summary>How far the verify in progress is, from 0 to 100: the bytes it read out of their total.</summary>
+    [ObservableProperty]
+    public partial double VerifyProgressValue { get; private set; }
+
+    /// <summary>"Reading all data · 42%" (a data verify), "Reading data · 42%" (one of a sample) or "Checking packs · 42%"; empty before any progress.</summary>
+    [ObservableProperty]
+    public partial string VerifyProgressText { get; private set; } = string.Empty;
+
+    /// <summary>"1.2 MB of 3.4 MB": the bytes the verify read out of the total; empty before any progress.</summary>
+    [ObservableProperty]
+    public partial string VerifyBytesText { get; private set; } = string.Empty;
+
+    /// <summary>"No damage so far" or how many problems the verify found so far; empty before any progress.</summary>
+    [ObservableProperty]
+    public partial string VerifyProblemsText { get; private set; } = string.Empty;
+
+    /// <summary>About how long the verify has left ("about 3 minutes left"); empty while there is no estimate.</summary>
+    [ObservableProperty]
+    public partial string VerifyTimeLeftText { get; private set; } = string.Empty;
+
+    /// <summary>What stopping the run in progress does; empty when none runs or there is nothing to reassure about.</summary>
+    [ObservableProperty]
+    public partial string StopNote { get; private set; } = string.Empty;
+
+    /// <summary>Stop: the run's owner or an administrator, as the service authorizes Runs.Cancel.</summary>
+    [ObservableProperty]
+    public partial bool CanStop { get; private set; }
+
+    /// <summary>Its recent verify and prune runs, newest first.</summary>
+    public ObservableCollection<RunRow> RecentMaintenance { get; } = [];
+
+    /// <summary>Whether it has recent verify or prune runs to list.</summary>
+    [ObservableProperty]
+    public partial bool HasRecentMaintenance { get; private set; }
 
     /// <summary>Whether the service holds its key, and what it means when not.</summary>
     [ObservableProperty]
@@ -109,9 +187,13 @@ public sealed partial class RepositoryItem : ObservableObject
             DestinationKind.Smb => "Repositories_Kind_Smb",
             _ => "Repositories_Kind_Local",
         });
+        DestinationKind = info.DestinationKind;
+        Meta = strings.Format("Repositories_Meta", info.Path, Kind);
         UsageText = ViewModels.UsageText.Summary(strings, usage);
         LogicalText = ViewModels.UsageText.Logical(strings, usage);
         IsNearlyFull = ViewModels.UsageText.IsNearlyFull(usage);
+        UsedShare = usage is { TotalBytes: > 0 } ? Math.Clamp(1 - ((double)usage.FreeBytes / usage.TotalBytes), 0, 1) : 0;
+        StoredShare = usage is { TotalBytes: > 0 } ? Math.Clamp((double)usage.StoredBytes / usage.TotalBytes, 0, 1) : 0;
         KeyText = strings.Text(info.KeyStored ? "Repositories_Key_Stored" : "Repositories_Key_Forgotten");
         Owner = isAdministrator ? OwnerText.Label(strings, info.OwnerSid) : string.Empty;
         ShowsOwner = isAdministrator;
@@ -123,6 +205,86 @@ public sealed partial class RepositoryItem : ObservableObject
         CanUnlock = !info.KeyStored;
         CanVerify = info.KeyStored;
         CanAdminister = isAdministrator;
+        UpdateStatus(isAdministrator, strings);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="live"/>, a verify or prune of this repository in progress with its latest progress
+    /// (<see langword="null"/> for none), and for a verify about how long it has left (<paramref name="timeLeft"/>).
+    /// A prune shows the step it is on once it reports one; it has no percent, so its bar stays indeterminate.
+    /// </summary>
+    internal void UpdateMaintenanceRun(LiveRun? live, TimeSpan? timeLeft, bool isAdministrator, IStrings strings)
+    {
+        var run = live?.Run;
+        UpdateVerifyProgress(live?.Progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Verify } progress ? progress.Verify : null, timeLeft, strings);
+        MaintenanceRun = run;
+        IsMaintenanceRunning = run is not null;
+        IsMaintenanceProgressIndeterminate = run is not null && !IsVerifyProgressKnown;
+        ActivityText = run is null ? string.Empty : strings.Text(ActivityKey(run, live?.Progress));
+        StopNote = run is { Kind: RunKind.Verify } ? strings.Text("Repositories_StopNote_Verify") : string.Empty;
+        UpdateStatus(isAdministrator, strings);
+    }
+
+    private static string ActivityKey(RunInfo run, RunProgressEvent? progress) =>
+        run.Kind != RunKind.Prune ? "Repositories_Activity_Verify"
+        : progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Prune } ? progress.Prune.Step switch
+        {
+            PruneStep.Mark => "Repositories_Activity_Prune_Mark",
+            PruneStep.Plan => "Repositories_Activity_Prune_Plan",
+            PruneStep.Repack => "Repositories_Activity_Prune_Repack",
+            PruneStep.Reindex => "Repositories_Activity_Prune_Reindex",
+            PruneStep.Delete => "Repositories_Activity_Prune_Delete",
+            _ => "Repositories_Activity_Prune",
+        }
+        : "Repositories_Activity_Prune";
+
+    private void UpdateVerifyProgress(VerifyProgress? progress, TimeSpan? timeLeft, IStrings strings)
+    {
+        IsVerifyProgressKnown = progress is { PacksTotal: > 0 };
+        if (progress is null)
+        {
+            VerifyProgressValue = 0;
+            VerifyProgressText = VerifyBytesText = VerifyProblemsText = VerifyTimeLeftText = string.Empty;
+            return;
+        }
+
+        var share = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal
+            : progress.PacksTotal > 0 ? (double)progress.PacksDone / progress.PacksTotal
+            : 0;
+        VerifyProgressValue = Math.Clamp(share * 100, 0, 100);
+        var percent = (int)Math.Floor(VerifyProgressValue);
+        VerifyProgressText = strings.Format(progress.ReadsSample ? "Repositories_Verify_ReadingSample" : progress.ReadData ? "Repositories_Verify_ReadingAll" : "Repositories_Verify_Checking", percent);
+        VerifyBytesText = progress.BytesTotal > 0
+            ? strings.Format("Repositories_Verify_Bytes", SizeText.Of(strings, progress.BytesDone), SizeText.Of(strings, progress.BytesTotal))
+            : string.Empty;
+        VerifyProblemsText = progress.Problems switch
+        {
+            0 => strings.Text("Repositories_Verify_NoDamage"),
+            1 => strings.Text("Repositories_Verify_Problem"),
+            var count => strings.Format("Repositories_Verify_Problems", count),
+        };
+
+        // Once every pack is checked only the snapshots' trees are left, which read little: no estimate then.
+        VerifyTimeLeftText = progress.PacksDone < progress.PacksTotal ? TimeLeftText.Of(strings, timeLeft) : string.Empty;
+    }
+
+    internal void UpdateRecentMaintenance(IEnumerable<RunInfo> runs, IStrings strings, DateTimeOffset now)
+    {
+        RecentMaintenance.ReplaceWith(runs.Select(run => new RunRow(run, strings, now)));
+        HasRecentMaintenance = RecentMaintenance.Count > 0;
+    }
+
+    private void UpdateStatus(bool isAdministrator, IStrings strings)
+    {
+        CanStop = MaintenanceRun is { } run && (isAdministrator || CurrentUser.Owns(run.OwnerSid));
+        HasProblem = MaintenanceRun is null && !Info.KeyStored;
+        StatusText = strings.Text(MaintenanceRun switch
+        {
+            { Kind: RunKind.Prune } => "Repositories_Status_Pruning",
+            not null => "Repositories_Status_Verifying",
+            null when !Info.KeyStored => "Repositories_Status_KeyForgotten",
+            _ => "Repositories_Status_Ready",
+        });
     }
 
     internal void UpdateMaintenance(MaintenanceInfo? maintenance, IStrings strings)

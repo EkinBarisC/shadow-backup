@@ -111,7 +111,29 @@ public sealed record SourceEntry(string Path, string ReadPath, bool IsFolder);
 /// <param name="BytesRead">Bytes of file content read so far.</param>
 /// <param name="BytesReused">Bytes of file content reused from the Parent snapshot without being read.</param>
 /// <param name="CurrentPath">The file or folder being processed.</param>
-public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long BytesReused, string? CurrentPath);
+public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long BytesReused, string? CurrentPath)
+{
+    /// <summary>
+    /// Bytes added to the Repository so far (packs and index files); the last progress of a run matches
+    /// <see cref="BackupSummary.BytesAdded"/>.
+    /// </summary>
+    public long BytesAdded { get; init; }
+
+    /// <summary>Files the sources hold, as the counting pass alongside the backup found them; 0 until <see cref="CountingFinished"/>.</summary>
+    public long TotalFiles { get; init; }
+
+    /// <summary>
+    /// Bytes of file content and alternate data streams (of files and folders) the sources hold; 0 until <see cref="CountingFinished"/>. <see cref="BytesRead"/> plus
+    /// <see cref="BytesReused"/> grows to it.
+    /// </summary>
+    public long TotalBytes { get; init; }
+
+    /// <summary>Whether the counting pass finished, so the totals are known; it never does for a run whose count failed.</summary>
+    public bool CountingFinished { get; init; }
+
+    /// <summary>Whether the counting pass gave up, so the totals stay unknown for the rest of the run (it goes on).</summary>
+    public bool CountingFailed { get; init; }
+}
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>
 /// <param name="Files">Files stored in the Snapshot.</param>
@@ -186,8 +208,14 @@ public enum ConflictPolicy
 /// <param name="Duration">Wall-clock duration of the restore.</param>
 public sealed record RestoreSummary(long Files, long Dirs, long BytesWritten, TimeSpan Duration)
 {
-    /// <summary>Files not restored because of the conflict policy (or because a folder was in the way).</summary>
+    /// <summary>
+    /// Files not restored because of the conflict policy (or because a folder was in the way). Files kept both are not
+    /// among them, nor files another program had open (each has a <see cref="WarningCodes.FileInUse"/> warning).
+    /// </summary>
     public long FilesSkipped { get; init; }
+
+    /// <summary>Files written alongside an existing file under a free name (<c>name (1).ext</c>); also counted in <see cref="RestoreSummary.Files"/>.</summary>
+    public long FilesKeptBoth { get; init; }
 
     /// <summary>Files (and folders) not restored because their data in the Repository is damaged. Each has a warning.</summary>
     public long FilesFailed { get; init; }
@@ -248,7 +276,26 @@ public sealed record VerifySummary(int Snapshots, int IndexFiles, int Packs, int
 /// <param name="Packs">Indexed packs to check.</param>
 /// <param name="PacksChecked">Packs checked so far.</param>
 /// <param name="SnapshotsChecked">Snapshots whose trees were checked so far (after all packs).</param>
-public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsChecked);
+public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsChecked)
+{
+    /// <summary>
+    /// Bytes of the packs to read, as the index places their blobs: those whose data is read for a data verify (the
+    /// sampled share), else every indexed pack.
+    /// </summary>
+    public long BytesTotal { get; init; }
+
+    /// <summary>Bytes of those packs checked so far; reaches <see cref="BytesTotal"/> once every pack is checked.</summary>
+    public long BytesDone { get; init; }
+
+    /// <summary>Problems found so far.</summary>
+    public int Problems { get; init; }
+
+    /// <summary>Whether the verify also reads the data of packs (<see cref="VerifyRequest.ReadData"/>).</summary>
+    public bool ReadsData { get; init; }
+
+    /// <summary>Whether a data verify reads a sample of the packs only (<see cref="VerifyRequest.ReadDataSubset"/> below 1).</summary>
+    public bool ReadsSample { get; init; }
+}
 
 /// <summary>The result of Verify. Verify never writes to the Repository.</summary>
 /// <param name="Outcome">

@@ -372,12 +372,15 @@ internal static class XamlChecks
                 yield return $"{Describe(element)}.{attribute.Name.LocalName} = \"{attribute.Value}\"";
             }
 
-            if (element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+            if (!IsColourResource(element) && element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
             {
                 yield return $"{Describe(element)} contains text \"{string.Concat(element.Nodes().OfType<XText>().Select(t => t.Value)).Trim()}\"";
             }
         }
     }
+
+    /// <summary>A keyed <c>&lt;Color&gt;</c> resource: its text is a colour value, not something a user reads.</summary>
+    private static bool IsColourResource(XElement element) => element.Name.LocalName == "Color" && element.Attribute(Xaml + "Key") is not null;
 
     /// <summary>The <c>x:Uid</c>s in <paramref name="xaml"/> with no resource in <paramref name="resources"/>.</summary>
     public static IEnumerable<string> UidsWithoutResources(string xaml, IReadOnlyDictionary<string, string> resources) =>
@@ -408,6 +411,53 @@ internal static class XamlChecks
 
     /// <summary>A value that is not a markup extension (binding, resource) and not empty.</summary>
     private static bool IsLiteral(string value) => !string.IsNullOrWhiteSpace(value) && !value.TrimStart().StartsWith('{');
+
+    /// <summary>The prefix of the app's own theme keys; every other key (WinUI's, the system accent's) is left alone.</summary>
+    private const string AppThemeKeyPrefix = "App";
+
+    private static readonly System.Text.RegularExpressions.Regex ThemeResourceReference =
+        new(@"\{ThemeResource\s+(?:ResourceKey\s*=\s*)?(\w+)\s*\}", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The keys of each theme dictionary (<c>Light</c>, <c>Dark</c>, <c>HighContrast</c>...) in <paramref name="themeXaml"/>, by theme.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlySet<string>> ThemeDictionaryKeys(string themeXaml) =>
+        Parse(themeXaml).Descendants()
+            .Where(element => element.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+            .SelectMany(themes => themes.Elements())
+            .ToDictionary(
+                theme => (string)theme.Attribute(Xaml + "Key")!,
+                theme => (IReadOnlySet<string>)theme.Elements().Select(entry => (string?)entry.Attribute(Xaml + "Key")).OfType<string>().ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal);
+
+    /// <summary>
+    /// The app's theme keys (prefixed <c>App</c>) some theme dictionary lacks, as "key: missing from Theme, ...": a key
+    /// in one theme only falls back to WinUI's default, or fails, in the others.
+    /// </summary>
+    public static IReadOnlyList<string> ThemeKeyGaps(IReadOnlyDictionary<string, IReadOnlySet<string>> themes) =>
+        [.. themes.Values.SelectMany(keys => keys)
+            .Where(key => key.StartsWith(AppThemeKeyPrefix, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Select(key => (key, missing: ThemesMissing(themes, key)))
+            .Where(gap => gap.missing.Count > 0)
+            .Select(gap => $"{gap.key}: missing from {string.Join(", ", gap.missing)}")];
+
+    /// <summary>
+    /// <c>{ThemeResource App...}</c> references in <paramref name="xaml"/> to a key some theme dictionary lacks, as
+    /// "line: element.Property = value: not in Theme, ...".
+    /// </summary>
+    public static IEnumerable<string> MissingThemeResources(string xaml, IReadOnlyDictionary<string, IReadOnlySet<string>> themes) =>
+        from element in Parse(xaml).Descendants()
+        from attribute in element.Attributes()
+        from reference in ThemeResourceReference.Matches(attribute.Value)
+        let key = reference.Groups[1].Value
+        where key.StartsWith(AppThemeKeyPrefix, StringComparison.Ordinal)
+        let missing = ThemesMissing(themes, key)
+        where missing.Count > 0
+        select $"{Describe(element)}.{attribute.Name.LocalName} = \"{attribute.Value}\": not in {string.Join(", ", missing)}";
+
+    /// <summary>The themes, by name in order, whose dictionary lacks <paramref name="key"/>.</summary>
+    private static List<string> ThemesMissing(IReadOnlyDictionary<string, IReadOnlySet<string>> themes, string key) =>
+        [.. themes.Where(theme => !theme.Value.Contains(key)).Select(theme => theme.Key).Order(StringComparer.Ordinal)];
 
     private static XDocument Parse(string xaml) => XDocument.Parse(xaml, LoadOptions.SetLineInfo);
 

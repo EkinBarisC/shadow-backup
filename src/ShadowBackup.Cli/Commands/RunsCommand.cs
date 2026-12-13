@@ -328,6 +328,7 @@ internal static class RunsCommand
             writer.WriteNumber("dirs", restored.Dirs);
             writer.WriteNumber("bytesWritten", restored.BytesWritten);
             writer.WriteNumber("filesSkipped", restored.FilesSkipped);
+            writer.WriteNumber("filesKeptBoth", restored.FilesKeptBoth);
             writer.WriteNumber("filesFailed", restored.FilesFailed);
             writer.WriteNumber("durationMs", (long)(restored.Duration?.ToTimeSpan() ?? TimeSpan.Zero).TotalMilliseconds);
             writer.WriteEndObject();
@@ -423,7 +424,7 @@ internal static class RunsCommand
         {
             var restoreWarnings = run.WarningCount == 1 ? "1 warning" : $"{run.WarningCount} warnings";
             return $"{restored.Files} files, {restored.Dirs} folders, wrote {BackupCommand.Bytes(restored.BytesWritten)}, "
-                + $"{restored.FilesSkipped} skipped, {restored.FilesFailed} failed, {restoreWarnings}";
+                + $"{restored.FilesSkipped} skipped, {restored.FilesKeptBoth} kept both, {restored.FilesFailed} failed, {restoreWarnings}";
         }
 
         if (run.VerifySummary is { } verify)

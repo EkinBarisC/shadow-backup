@@ -1,13 +1,15 @@
 using System.Runtime.InteropServices;
 
+using Microsoft.Win32;
+
 using ShadowBackup.App.Shell;
 
 namespace ShadowBackup.App;
 
 /// <summary>
 /// The notification-area icon (<c>Shell_NotifyIcon</c>) and its menu, on a hidden window of the UI thread (the XAML
-/// message loop pumps it). The icon is drawn per state: a disc in the status colour, with a white centre while a run is
-/// in progress. A left click (or Enter) raises <see cref="Activated"/>; a right click (or the menu key) opens the menu of
+/// message loop pumps it). The icon is drawn per status (<see cref="TrayIconArt"/>): the logo, with a badge for every
+/// status but "protected", in the colours of the taskbar's light or dark theme (followed when it changes). A left click (or Enter) raises <see cref="Activated"/>; a right click (or the menu key) opens the menu of
 /// the last <see cref="TrayState"/>. Windows App SDK has no tray API, hence the Win32 calls.
 /// </summary>
 internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
@@ -22,6 +24,7 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
     private readonly IntPtr _window;
     private readonly uint _taskbarCreated;
     private TrayState? _state;
+    private bool _lightTaskbar = TaskbarIsLight();
     private IntPtr _icon;
     private bool _added;
 
@@ -58,21 +61,31 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         ArgumentNullException.ThrowIfNull(state);
         var previous = _state;
         _state = state;
-        if (previous is null || previous.Status != state.Status || previous.RunInProgress != state.RunInProgress)
+        if (previous is null || previous.Badge != state.Badge)
         {
-            var old = _icon;
-            _icon = DrawIcon(state.Status, state.RunInProgress);
-            Apply(state);
-            if (old != IntPtr.Zero)
-            {
-                _ = DestroyIcon(old);
-            }
+            Redraw(state);
         }
         else
         {
             Apply(state);
         }
     }
+
+    /// <summary>Draws the icon for <paramref name="state"/> again and shows it.</summary>
+    private void Redraw(TrayState state)
+    {
+        var old = _icon;
+        _icon = DrawIcon(state.Badge, _lightTaskbar);
+        Apply(state);
+        if (old != IntPtr.Zero)
+        {
+            _ = DestroyIcon(old);
+        }
+    }
+
+    /// <summary>Whether the taskbar uses the light theme (Settings &gt; Personalization &gt; Colors, "Windows mode").</summary>
+    private static bool TaskbarIsLight() =>
+        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1;
 
     public void Dispose()
     {
@@ -165,6 +178,21 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
             return true;
         }
 
+        if (message == 0x001A) // WM_SETTINGCHANGE: the taskbar may have switched between light and dark.
+        {
+            var light = TaskbarIsLight();
+            if (light != _lightTaskbar)
+            {
+                _lightTaskbar = light;
+                if (_state is { } shown)
+                {
+                    Redraw(shown);
+                }
+            }
+
+            return false;
+        }
+
         if (message != CallbackMessage)
         {
             return false;
@@ -225,17 +253,10 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         }
     }
 
-    /// <summary>A small icon: a disc in the status colour, with a white centre while a run is in progress.</summary>
-    private static IntPtr DrawIcon(TrayStatus status, bool running)
+    /// <summary>A small icon (the system's size for it) marked with <paramref name="badge"/> on a light or dark taskbar.</summary>
+    private static IntPtr DrawIcon(TrayBadge badge, bool lightTaskbar)
     {
         var size = Math.Max(16, GetSystemMetrics(49)); // SM_CXSMICON
-        var color = status switch
-        {
-            TrayStatus.Protected => 0x0F7B0Fu,
-            TrayStatus.NeedsAttention => 0xC19C00u,
-            TrayStatus.NotProtected => 0xC42B1Cu,
-            _ => 0x8A8A8Au,
-        };
         var header = new BitmapInfoHeader
         {
             Size = (uint)sizeof(BitmapInfoHeader),
@@ -247,26 +268,7 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         var screen = GetDC(IntPtr.Zero);
         var colorBitmap = CreateDIBSection(screen, &header, 0, out var bits, IntPtr.Zero, 0);
         _ = ReleaseDC(IntPtr.Zero, screen);
-        var pixels = new Span<uint>((void*)bits, size * size);
-        var center = (size - 1) / 2.0;
-        var outer = size / 2.0 - 0.5;
-        var inner = running ? size / 5.0 : -1;
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var distance = Math.Sqrt(((x - center) * (x - center)) + ((y - center) * (y - center)));
-                var alpha = Math.Clamp(outer - distance + 0.5, 0, 1);
-                var white = Math.Clamp(inner - distance + 0.5, 0, 1);
-                var r = Blend((color >> 16) & 0xFF, white);
-                var g = Blend((color >> 8) & 0xFF, white);
-                var b = Blend(color & 0xFF, white);
-                var a = (uint)Math.Round(alpha * 255);
-
-                // Premultiplied alpha, as icons with an alpha channel expect.
-                pixels[(y * size) + x] = (a << 24) | ((uint)(r * alpha) << 16) | ((uint)(g * alpha) << 8) | (uint)(b * alpha);
-            }
-        }
+        TrayIconArt.Render(badge, lightTaskbar, size).CopyTo(new Span<uint>((void*)bits, size * size));
 
         // An all-zero mask: the colour bitmap's alpha decides what shows.
         var maskBits = new byte[((size + 15) / 16) * 2 * size];
@@ -281,8 +283,6 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         _ = DeleteObject(mask);
         _ = DeleteObject(colorBitmap);
         return icon;
-
-        static double Blend(uint channel, double white) => (channel * (1 - white)) + (255 * white);
     }
 
     private enum NotifyIconMessage : uint

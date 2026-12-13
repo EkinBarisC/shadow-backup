@@ -18,16 +18,17 @@ public sealed partial class PlansPage : Page
 
     public PlansViewModel ViewModel { get; }
 
-    public static Visibility Hidden(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
-
-    public static bool Not(bool value) => !value;
-
+    /// <summary>The editor takes the page's place while it is open.</summary>
     public static Visibility EditorShown(PlansSidePanel side) => side == PlansSidePanel.Editor ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>The recent runs show while no form is open (the form wins: <see cref="PlansViewModel.SidePanel"/>).</summary>
+    /// <summary>The list (or the empty state) shows while the editor is closed.</summary>
+    public static Visibility ListShown(PlansSidePanel side) => side == PlansSidePanel.Editor ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>The recent runs show beside the list while no form is open (the form wins: <see cref="PlansViewModel.SidePanel"/>).</summary>
     public static Visibility RecentRunsShown(PlansSidePanel side) => side == PlansSidePanel.RecentRuns ? Visibility.Visible : Visibility.Collapsed;
 
-    public static GridLength SideWidth(PlansSidePanel side) => side == PlansSidePanel.None ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+    /// <summary>The side column is there only for the recent runs.</summary>
+    public static GridLength SideWidth(PlansSidePanel side) => side == PlansSidePanel.RecentRuns ? new GridLength(380) : new GridLength(0);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

@@ -25,7 +25,7 @@ internal static partial class MaintenanceRuns
     /// </summary>
     public static RunWork Verify(VerifyRequest request, string? ownerSid) => async (repository, run, cancellationToken) =>
     {
-        var result = await repository.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
+        var result = await repository.VerifyAsync(request, run, cancellationToken).ConfigureAwait(false);
         if (result.Problems.Count > 0)
         {
             LogDamageFound(repository.Logger, run.Started.RepositoryName, run.Started.Id, result.Problems.Count, result.Problems[0].Subject, result.Problems[0].Message);
@@ -68,7 +68,7 @@ internal static partial class MaintenanceRuns
 
     public static RunWork Prune(PruneRequest request) => async (repository, run, cancellationToken) =>
     {
-        var result = await repository.PruneAsync(request, cancellationToken).ConfigureAwait(false);
+        var result = await repository.PruneAsync(request, run, cancellationToken).ConfigureAwait(false);
         return new RunEnd(result.Outcome, result.Warnings)
         {
             Error = result.Error,

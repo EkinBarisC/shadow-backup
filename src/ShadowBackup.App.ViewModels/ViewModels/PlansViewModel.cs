@@ -24,6 +24,13 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     private readonly IStrings _strings;
     private readonly IPickers _pickers;
     private readonly IConfirmations _confirmations;
+    private readonly IKnownFolders _knownFolders;
+
+    // Whether the list has loaded once (so an empty list means no plans, not "not loaded yet").
+    private bool _loaded;
+
+    // Whether the starting points were listed (once: the known folders do not change while the app runs).
+    private bool _startingPointsListed;
 
     // Each refresh starts a new generation; replies of older ones are dropped.
     private int _generation;
@@ -32,16 +39,19 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     // it (the end of its last backup) must not bring the row back.
     private readonly HashSet<string> _deletedHere = new(StringComparer.Ordinal);
 
-    public PlansViewModel(ServiceSession session, IStrings strings, IPickers pickers, IConfirmations confirmations)
+    public PlansViewModel(ServiceSession session, IStrings strings, IPickers pickers, IConfirmations confirmations, IKnownFolders knownFolders)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentNullException.ThrowIfNull(pickers);
         ArgumentNullException.ThrowIfNull(confirmations);
+        ArgumentNullException.ThrowIfNull(knownFolders);
         _session = session;
         _strings = strings;
         _pickers = pickers;
         _confirmations = confirmations;
+        _knownFolders = knownFolders;
+        Plans.CollectionChanged += OnPlansChanged;
         _session.PropertyChanged += OnSessionChanged;
         _session.Live.Changed += OnLiveChanged;
     }
@@ -55,6 +65,12 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
 
     /// <summary>The plans the user may see, by name.</summary>
     public ObservableCollection<PlanItem> Plans { get; } = [];
+
+    /// <summary>Whether the user has no plan (the list loaded and is empty): the screen shows the empty state and <see cref="StartingPoints"/>.</summary>
+    public bool IsEmpty => _loaded && Plans.Count == 0;
+
+    /// <summary>Ready-made plans to start from while there is none: each suggested folder, then a folder of the user's choice.</summary>
+    public ObservableCollection<PlanStartingPoint> StartingPoints { get; } = [];
 
     /// <summary>Whether the list shows owners (the user is an administrator, so sees every account's plans).</summary>
     public bool ShowsOwners => _session.IsAdministrator;
@@ -112,8 +128,14 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
             if (generation == _generation)
             {
                 Plans.ReplaceWith(items);
+                _loaded = true;
+                OnPropertyChanged(nameof(IsEmpty));
                 OnPropertyChanged(nameof(ShowsOwners));
                 ErrorMessage = string.Empty;
+                if (items.Count == 0)
+                {
+                    await ListStartingPointsAsync().ConfigureAwait(true);
+                }
             }
         }
         catch (RpcException ex) when (generation == _generation)
@@ -132,6 +154,24 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     /// <summary>Opens the form for a new plan.</summary>
     [RelayCommand]
     public Task NewPlanAsync() => OpenEditorAsync(new PlanEditorViewModel(_session, _strings, _pickers, existing: null));
+
+    /// <summary>
+    /// Opens the form for a new plan filled in from <paramref name="point"/>: its folder (asking for one when it has
+    /// none; nothing opens if the user cancels), schedule and what it keeps.
+    /// </summary>
+    [RelayCommand]
+    public async Task StartFromAsync(PlanStartingPoint point)
+    {
+        ArgumentNullException.ThrowIfNull(point);
+        if ((point.Path ?? await _pickers.PickFolderAsync().ConfigureAwait(true)) is not { } folder)
+        {
+            return;
+        }
+
+        var editor = new PlanEditorViewModel(_session, _strings, _pickers, existing: null);
+        point.Fill(editor, folder);
+        await OpenEditorAsync(editor).ConfigureAwait(true);
+    }
 
     /// <summary>Opens the form on <paramref name="plan"/> as the service has it now.</summary>
     [RelayCommand]
@@ -211,7 +251,7 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(plan);
         PendingDelete = plan;
-        DeleteConfirmation = _strings.Format("Plans_DeleteConfirmation", plan.Name, plan.Repository);
+        DeleteConfirmation = _strings.Format("Plans_DeleteConfirmation", plan.Repository);
     }
 
     public void CancelDelete()
@@ -255,8 +295,9 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
     private async Task DeleteAsync(PlanItem plan)
     {
         RequestDelete(plan);
-        if (await _confirmations.ConfirmAsync(
-            _strings.Text("Plans_DeleteTitle"), DeleteConfirmation, _strings.Text("Plans_DeleteConfirm"), _strings.Text("Plans_DeleteCancel")).ConfigureAwait(true))
+        var answer = await _confirmations.AskAsync(new Confirmation(
+            _strings.Format("Plans_DeleteTitle", plan.Name), DeleteConfirmation, _strings.Text("Plans_DeleteConfirm"), _strings.Text("Plans_DeleteCancel"))).ConfigureAwait(true);
+        if (answer.Confirmed)
         {
             await ConfirmDeleteAsync().ConfigureAwait(true);
         }
@@ -305,6 +346,49 @@ public sealed partial class PlansViewModel : ObservableObject, IDisposable
 
         Plans.ReplaceWith([.. Plans.Select(plan => Item(plan.Info, plan.LastBackup))]);
         OnPropertyChanged(nameof(ShowsOwners));
+    }
+
+    /// <summary>Lists the starting points once: the setup wizard's suggested folders, then a folder of the user's choice; sizes follow.</summary>
+    private async Task ListStartingPointsAsync()
+    {
+        if (_startingPointsListed)
+        {
+            return;
+        }
+
+        _startingPointsListed = true;
+        IReadOnlyList<KnownFolder> folders;
+        try
+        {
+            folders = await Task.Run(() => SourceSuggestions.Of(_knownFolders)).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            folders = [];
+        }
+
+        var points = folders.Select(folder => PlanStartingPoint.Daily(this, _strings, folder.Path)).ToList();
+        StartingPoints.ReplaceWith([.. points, PlanStartingPoint.Hourly(this, _strings)]);
+        foreach (var point in points)
+        {
+            _ = MeasureAsync(point);
+        }
+    }
+
+    private async Task MeasureAsync(PlanStartingPoint point)
+    {
+        var bytes = await Task.Run(() => SourceSuggestions.SizeOf(point.Path!)).ConfigureAwait(true);
+        point.Note = _strings.Format("Plans_StartingPoint_Size", SizeText.Of(_strings, bytes));
+    }
+
+    /// <summary>The last plan went (deleted here or elsewhere): the empty state shows, with its starting points.</summary>
+    private void OnPlansChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        if (IsEmpty)
+        {
+            _ = ListStartingPointsAsync();
+        }
     }
 
     private async Task OpenEditorAsync(PlanEditorViewModel editor)

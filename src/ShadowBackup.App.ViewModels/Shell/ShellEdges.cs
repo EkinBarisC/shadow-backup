@@ -7,20 +7,54 @@ public interface ITrayShell
     void Show(TrayState state);
 }
 
-/// <summary>What the tray icon shows.</summary>
+/// <summary>
+/// What the tray icon shows: the app's icon with no badge (protected), dimmed (not known yet while connecting), or with
+/// a badge for running, paused, needs attention or failed.
+/// </summary>
 public enum TrayStatus
 {
-    /// <summary>Every plan has a backup and nothing needs attention.</summary>
+    /// <summary>Every plan has a backup and nothing needs attention: no badge.</summary>
     Protected,
 
-    /// <summary>Something needs the user (a failed run, a forgotten key).</summary>
+    /// <summary>A run is in progress.</summary>
+    Running,
+
+    /// <summary>The user paused all of their plans ("Pause all"), or every plan of theirs is paused.</summary>
+    Paused,
+
+    /// <summary>Something needs the user: no plan, a plan without any backup yet, a forgotten key, a nearly full disk.</summary>
     NeedsAttention,
 
-    /// <summary>No plan, or a plan without any backup yet.</summary>
-    NotProtected,
+    /// <summary>A plan's last backup failed, or the service is not reached.</summary>
+    Failed,
 
-    /// <summary>The service is not reached, so the status is unknown.</summary>
-    Disconnected,
+    /// <summary>The app is reaching the service for the first time, so the status is not known yet: the icon dimmed.</summary>
+    Connecting,
+}
+
+/// <summary>How the tray icon marks a <see cref="TrayStatus"/>: the plain icon, a badge in a status colour, or the icon dimmed.</summary>
+public enum TrayBadge
+{
+    /// <summary>The plain app icon: protected.</summary>
+    None,
+
+    /// <summary>A badge in the accent colour: a run in progress.</summary>
+    Running,
+
+    /// <summary>A badge in the pending (neutral) colour: paused.</summary>
+    Paused,
+
+    /// <summary>A badge in the warning colour: something needs the user.</summary>
+    NeedsAttention,
+
+    /// <summary>A badge in the error colour: failed, or the service is not reached.</summary>
+    Failed,
+
+    /// <summary>
+    /// The status is not known yet (connecting): the app icon dimmed to the pending colour with no badge, so it neither
+    /// looks protected nor claims a problem.
+    /// </summary>
+    Unknown,
 }
 
 /// <summary>The tray icon's state and menu.</summary>
@@ -28,7 +62,19 @@ public enum TrayStatus
 /// <param name="RunInProgress">Whether a run is in progress (the icon shows it).</param>
 /// <param name="ToolTip">The icon's tooltip.</param>
 /// <param name="Menu">The menu, top to bottom.</param>
-public sealed record TrayState(TrayStatus Status, bool RunInProgress, string ToolTip, IReadOnlyList<TrayMenuItem> Menu);
+public sealed record TrayState(TrayStatus Status, bool RunInProgress, string ToolTip, IReadOnlyList<TrayMenuItem> Menu)
+{
+    /// <summary>How the icon marks <see cref="Status"/>.</summary>
+    public TrayBadge Badge => Status switch
+    {
+        TrayStatus.Protected => TrayBadge.None,
+        TrayStatus.Running => TrayBadge.Running,
+        TrayStatus.Paused => TrayBadge.Paused,
+        TrayStatus.NeedsAttention => TrayBadge.NeedsAttention,
+        TrayStatus.Failed => TrayBadge.Failed,
+        _ => TrayBadge.Unknown,
+    };
+}
 
 /// <summary>One entry of the tray menu.</summary>
 /// <param name="Text">Its text; empty for a separator.</param>
@@ -92,11 +138,57 @@ public sealed record AppAbout(string Version, string LicensePath, string? Notice
 /// <summary>Asks the user to confirm an action, in a dialog owned by the app's window.</summary>
 public interface IConfirmations
 {
+    /// <summary>Shows <paramref name="confirmation"/> and returns the button the user chose, and whether they ticked its acknowledgment.</summary>
+    Task<ConfirmationResult> AskAsync(Confirmation confirmation);
+}
+
+/// <summary>
+/// A confirmation dialog. The title says what will happen; each button names its action (the copy rule: no question).
+/// </summary>
+/// <param name="Title">What will happen.</param>
+/// <param name="Text">The effect, in a sentence or two.</param>
+/// <param name="Confirm">The primary button: the action.</param>
+/// <param name="Cancel">The close button: leaves everything as it is.</param>
+public sealed record Confirmation(string Title, string Text, string Confirm, string Cancel)
+{
+    /// <summary>A quieter paragraph under <see cref="Text"/>; <see langword="null"/> for none.</summary>
+    public string? Note { get; init; }
+
     /// <summary>
-    /// Whether the user confirmed: <paramref name="title"/> and <paramref name="text"/>, with a <paramref name="confirm"/>
-    /// button and a <paramref name="cancel"/> button (the default).
+    /// A check box the user must tick before <see cref="Confirm"/> is enabled ("I know this repository's password");
+    /// <see langword="null"/> for none.
     /// </summary>
-    Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel);
+    public string? Acknowledgment { get; init; }
+
+    /// <summary>A second action between <see cref="Confirm"/> and <see cref="Cancel"/> ("Update now"); <see langword="null"/> for none.</summary>
+    public string? Alternative { get; init; }
+
+    /// <summary>How far the work the dialog is about has come, 0 to 100, shown as a bar under the text; <see langword="null"/> for no bar.</summary>
+    public double? Progress { get; init; }
+
+    /// <summary>The button Enter presses: the safe one (<see cref="ConfirmationChoice.Cancel"/>) unless the dialog says otherwise.</summary>
+    public ConfirmationChoice Default { get; init; } = ConfirmationChoice.Cancel;
+}
+
+/// <summary>The button the user chose in a <see cref="Confirmation"/>.</summary>
+public enum ConfirmationChoice
+{
+    /// <summary>The close button, or the dialog was dismissed.</summary>
+    Cancel,
+
+    /// <summary>The primary button.</summary>
+    Confirm,
+
+    /// <summary>The second action button.</summary>
+    Alternative,
+}
+
+/// <summary>What the user chose in a <see cref="Confirmation"/>.</summary>
+/// <param name="Choice">The button.</param>
+/// <param name="Acknowledged">Whether the acknowledgment was ticked (always <see langword="false"/> without one).</param>
+public sealed record ConfirmationResult(ConfirmationChoice Choice, bool Acknowledged)
+{
+    public bool Confirmed => Choice == ConfirmationChoice.Confirm;
 }
 
 /// <summary>File and folder pickers, owned by the app's window.</summary>
@@ -118,10 +210,13 @@ public interface IClipboard
     void SetText(string text);
 }
 
-/// <summary>Opens a file with the app Windows associates with it.</summary>
+/// <summary>Opens a file with the app Windows associates with it, or shows it in File Explorer.</summary>
 public interface ILauncher
 {
     void OpenWithDefaultApp(string path);
+
+    /// <summary>Opens File Explorer at the folder holding <paramref name="path"/>, with it selected.</summary>
+    void ShowInFolder(string path);
 }
 
 /// <summary>

@@ -24,8 +24,16 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     /// <param name="clipboard">For "copy".</param>
     /// <param name="saveFilePicker">For "save to file".</param>
     /// <param name="printer">For "print".</param>
+    /// <param name="highlightedGroup">The group (from 1) the user is asked to type back, marked among the tiles; 0 for none.</param>
     public RecoveryKeyViewModel(
-        string repositoryName, string key, bool isNewRepository, IStrings strings, IClipboard clipboard, IPickers saveFilePicker, IPrinter printer)
+        string repositoryName,
+        string key,
+        bool isNewRepository,
+        IStrings strings,
+        IClipboard clipboard,
+        IPickers saveFilePicker,
+        IPrinter printer,
+        int highlightedGroup = 0)
     {
         ArgumentNullException.ThrowIfNull(repositoryName);
         ArgumentNullException.ThrowIfNull(key);
@@ -35,6 +43,8 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(printer);
         RepositoryName = repositoryName;
         Key = key;
+        Groups = key.Split('-', StringSplitOptions.RemoveEmptyEntries);
+        Tiles = [.. Groups.Select((text, i) => new RecoveryKeyTile(i + 1, text, i + 1 == highlightedGroup))];
         _strings = strings;
         _clipboard = clipboard;
         _saveFilePicker = saveFilePicker;
@@ -47,6 +57,12 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     /// <summary>The key, in the groups the user types it back in.</summary>
     public string Key { get; }
 
+    /// <summary>The key's groups, for a grid the user reads and copies by hand.</summary>
+    public IReadOnlyList<string> Groups { get; }
+
+    /// <summary>The groups as tiles (the setup wizard's layout), the one to type back marked.</summary>
+    public IReadOnlyList<RecoveryKeyTile> Tiles { get; }
+
     /// <summary>What the key is for, and that it is shown only now.</summary>
     public string Explanation { get; }
 
@@ -58,11 +74,28 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsKept { get; private set; }
 
+    /// <summary>Whether the key went to the clipboard; "Copy" then reads "Copied".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CopyText))]
+    public partial bool IsCopied { get; private set; }
+
+    /// <summary>The copy button's label: "Copy", or "Copied" once it did.</summary>
+    public string CopyText => _strings.Text(IsCopied ? "RecoveryKey_CopiedButton" : "RecoveryKey_CopyButton");
+
+    /// <summary>The user ticked that the key is saved on paper or in a password manager.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    public partial bool IsSavedAcknowledged { get; set; }
+
+    /// <summary>Whether "Done" may close the key: only once the user said it is saved; it is never shown again.</summary>
+    public bool CanFinish => IsSavedAcknowledged;
+
     /// <summary>Puts the key on the clipboard.</summary>
     [RelayCommand]
     public void Copy()
     {
         _clipboard.SetText(Key);
+        IsCopied = true;
         Kept(_strings.Text("RecoveryKey_Copied"));
     }
 
@@ -106,3 +139,6 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
         IsKept = true;
     }
 }
+
+/// <summary>One group of a recovery key, as a tile; <see cref="IsHighlighted"/> marks the group the user types back.</summary>
+public sealed record RecoveryKeyTile(int Number, string Text, bool IsHighlighted);

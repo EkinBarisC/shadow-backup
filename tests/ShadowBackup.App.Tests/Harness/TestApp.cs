@@ -84,7 +84,10 @@ internal sealed class TestApp : IAsyncDisposable
     /// <summary>The tray's idle reports; <see langword="null"/> unless the test gave the session's input.</summary>
     public IdleReporter? IdleReporter { get; private init; }
 
-    /// <summary>The Restore screen (timeline, browser, restore), on a clock in a fixed time zone (<see cref="ZonedClock.Istanbul"/>).</summary>
+    /// <summary>
+    /// The Restore screen (timeline, browser, restore), on a clock in a fixed time zone (<see cref="ZonedClock.Istanbul"/>)
+    /// unless the test gave it its own.
+    /// </summary>
     public RestoreViewModel Restore { get; private set; } = null!;
 
     /// <summary>Repositories: the list, add, key actions, verify and the administrator-only actions.</summary>
@@ -134,10 +137,12 @@ internal sealed class TestApp : IAsyncDisposable
         MemorySettingsStore? settings = null,
         FakeSessionInput? input = null,
         string language = AppLanguage.English,
-        MemorySignInStore? signIn = null)
+        MemorySignInStore? signIn = null,
+        TimeProvider? restoreClock = null,
+        TimeProvider? liveClock = null)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options), clock, settings, input, language, signIn);
+        return StartAsync(configure is null ? options : configure(options), clock, settings, input, language, signIn, restoreClock, liveClock);
     }
 
     /// <summary>
@@ -145,6 +150,8 @@ internal sealed class TestApp : IAsyncDisposable
     /// <paramref name="clock"/> (the system clock when <see langword="null"/>), with the app's <paramref name="settings"/> (new ones when <see langword="null"/>).
     /// With the session's <paramref name="input"/> the tray also sends idle reports, on <paramref name="clock"/>; without, it sends none.
     /// The app runs in <paramref name="language"/>: its resources, and the UI thread's culture for formatting and sorting.
+    /// The Restore screen runs on <paramref name="restoreClock"/> (the system clock in Istanbul when <see langword="null"/>).
+    /// The session's live state times runs' progress (time left) on <paramref name="liveClock"/> (the system clock when <see langword="null"/>).
     /// </summary>
     public static async Task<TestApp> StartAsync(
         ServiceSessionOptions options,
@@ -152,7 +159,9 @@ internal sealed class TestApp : IAsyncDisposable
         MemorySettingsStore? settings = null,
         FakeSessionInput? input = null,
         string language = AppLanguage.English,
-        MemorySignInStore? signIn = null)
+        MemorySignInStore? signIn = null,
+        TimeProvider? restoreClock = null,
+        TimeProvider? liveClock = null)
     {
         var ui = new UiThread(System.Globalization.CultureInfo.GetCultureInfo(language));
         try
@@ -167,12 +176,12 @@ internal sealed class TestApp : IAsyncDisposable
             var appClock = clock ?? TimeProvider.System;
             var started = await ui.InvokeAsync(() =>
             {
-                var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
+                var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance, liveClock);
                 var strings = new TestLanguage(language);
                 var pickers = new ScriptedPickers();
                 var activity = new ActivityViewModel(session, strings, clipboard, pickers);
                 var shell = new ShellViewModel(session, strings, notifications, new SettingsViewModel(session, strings, notifications, settingsStore, signInStore, strings, About, launcher, confirmations, installer), activity);
-                var home = new HomeViewModel(session, strings, TimeProvider.System, strings);
+                var home = new HomeViewModel(session, strings, appClock, strings);
                 var toasts = new ToastNotifier(session, strings, notifications, settingsStore, appClock);
                 var trayIcon = new RecordingTray();
                 var tray = new TrayViewModel(session, strings, trayIcon, home, settingsStore, appClock, strings);
@@ -197,9 +206,9 @@ internal sealed class TestApp : IAsyncDisposable
                 app.Diagnostics = new DiagnosticsViewModel(
                     session, strings, app.Pickers, new AppLogs(app.AppLogsDirectory), TimeProvider.System, NullLogger<DiagnosticsViewModel>.Instance);
                 app.Activity = activity;
-                app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, ZonedClock.Istanbul);
-                app.Plans = new PlansViewModel(session, strings, app.Pickers, app.Confirmations);
-                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation, app.Confirmations);
+                app.Restore = new RestoreViewModel(session, strings, app.Pickers, app.Launcher, restoreClock ?? ZonedClock.Istanbul);
+                app.Plans = new PlansViewModel(session, strings, app.Pickers, app.Confirmations, app.KnownFolders);
+                app.Repositories = new RepositoriesViewModel(session, strings, app.Pickers, clipboard, app.Printer, app.Elevation, app.Confirmations, app.Volumes, appClock);
                 return app;
             });
 
@@ -256,6 +265,7 @@ internal sealed class TestApp : IAsyncDisposable
         });
         await Ui.InvokeAsync(Toasts.Dispose);
         await Ui.InvokeAsync(Tray.Dispose);
+        await Ui.InvokeAsync(Home.Dispose);
         if (IdleReporter is { } idleReporter)
         {
             await Ui.InvokeAsync(idleReporter.Dispose);

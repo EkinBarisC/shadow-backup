@@ -10,6 +10,9 @@ public static class TimeText
     /// <summary>A date and time already in the user's zone ("12/4/2026 3:05 PM").</summary>
     public static string DateTime(DateTimeOffset localTime) => localTime.ToString("g", CultureInfo.CurrentCulture);
 
+    /// <summary>A month and year already in the user's zone ("December 2026").</summary>
+    public static string MonthYear(DateTimeOffset localTime) => localTime.ToString("Y", CultureInfo.CurrentCulture);
+
     /// <summary>A time of day already in the user's zone ("3:05 PM").</summary>
     public static string TimeOfDay(DateTimeOffset localTime) => localTime.ToString("t", CultureInfo.CurrentCulture);
 

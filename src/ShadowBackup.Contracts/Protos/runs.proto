@@ -196,6 +196,8 @@ message RunEvent {
     VerifyReport verify = 11;
     ForgetReport forget = 12;
     PruneReport prune = 13;
+    // The step a prune is on now. Steps arrive in order; a prune with nothing to do stops after Plan.
+    PruneProgress prune_progress = 15;
   }
 }
 
@@ -440,6 +442,27 @@ message BackupProgress {
   int64 bytes_read = 3;
   int64 bytes_reused = 4;
   string current_path = 5;
+}
+
+// The steps of a prune, in order (docs/format.md §13.3; Core PrunePhase).
+enum PruneStep {
+  PRUNE_STEP_UNSPECIFIED = 0;
+  // Reading every snapshot's trees to find the blobs still in use.
+  PRUNE_STEP_MARK = 1;
+  // Working out which packs to delete and which to repack.
+  PRUNE_STEP_PLAN = 2;
+  // Writing the still-used blobs of wasteful packs into new packs.
+  PRUNE_STEP_REPACK = 3;
+  // Writing the one index file that supersedes all the others.
+  PRUNE_STEP_REINDEX = 4;
+  // Deleting superseded index files and packs nothing uses any more.
+  PRUNE_STEP_DELETE = 5;
+}
+
+// Live progress of a prune: the step it is on (Core PruneProgress). There is no percent.
+message PruneProgress {
+  // Never unspecified: a prune always reports its step.
+  PruneStep step = 1;
 }
 
 // A non-fatal problem recorded against a run.

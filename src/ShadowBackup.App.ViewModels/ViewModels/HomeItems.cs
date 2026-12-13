@@ -194,8 +194,8 @@ public sealed partial class HomeRunItem : ObservableObject
     public partial string ChangedText { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Bytes written so far: a restore's; <see langword="null"/> for a backup, whose live progress does not say what it
-    /// added to the repository.
+    /// Bytes written so far: what a backup added to the repository, or what a restore wrote; <see langword="null"/>
+    /// until the run reports progress.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWritten))]
@@ -247,7 +247,7 @@ public sealed partial class HomeRunItem : ObservableObject
         (ScannedBytes, ChangedBytes, WrittenBytes, Percent) = live.Progress switch
         {
             { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: var backup } =>
-                (backup.BytesRead + backup.BytesReused, backup.BytesRead, (long?)null, (double?)null),
+                (backup.BytesRead + backup.BytesReused, backup.BytesRead, backup.BytesAdded, (double?)null),
             { ProgressCase: RunProgressEvent.ProgressOneofCase.Restore, Restore: var restore } =>
                 (restore.BytesDone, (long?)null, restore.BytesDone, restore.BytesTotal > 0 ? Math.Clamp((double)restore.BytesDone / restore.BytesTotal, 0, 1) : null),
             _ => (0L, (long?)null, (long?)null, (double?)null),

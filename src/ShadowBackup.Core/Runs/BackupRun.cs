@@ -56,6 +56,7 @@ internal sealed class BackupRun(
     private Source[] _mapped = [];
     private bool _includeCloudOnlyFiles;
     private BlobWriter? _writer;
+    private BackupProgress? _lastProgress;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
@@ -167,6 +168,7 @@ internal sealed class BackupRun(
             var rootTree = await (await writer.AddAsync(BlobType.Tree, TreeCodec.Encode([.. nodes.OfType<TreeNode>()])).ConfigureAwait(false)).ConfigureAwait(false);
             await Task.WhenAll(readers).ConfigureAwait(false);
             await writer.CompleteAsync().ConfigureAwait(false);
+            ReportBytesAdded(writer.BytesAdded);
             return (rootTree, writer.BytesAdded);
         }
         catch (Exception ex)
@@ -601,7 +603,24 @@ internal sealed class BackupRun(
         lock (_lock)
         {
             change();
-            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath)));
+            _lastProgress = new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath))
+            {
+                BytesAdded = _writer?.BytesAdded ?? 0,
+            };
+            progress?.Report(_lastProgress);
+        }
+    }
+
+    /// <summary>Reports the last progress again with the final bytes added, once the packs and index are written.</summary>
+    private void ReportBytesAdded(long bytesAdded)
+    {
+        lock (_lock)
+        {
+            if (_lastProgress is { } last && last.BytesAdded != bytesAdded)
+            {
+                _lastProgress = last with { BytesAdded = bytesAdded };
+                progress?.Report(_lastProgress);
+            }
         }
     }
 

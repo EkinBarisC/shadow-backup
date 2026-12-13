@@ -205,12 +205,12 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         // percent and time left as Home does (the same formula, and the live state's one estimator per run).
         double? percent = null;
         var text = _strings.Text("Settings_UpdateNow_OneRun");
-        if (progress?.Restore is { BytesTotal: > 0 } restore)
+        if (progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Restore } && RunPercent.Of(progress.Restore) is { } done)
         {
-            percent = Math.Clamp(100.0 * restore.BytesDone / restore.BytesTotal, 0, 100);
+            percent = 100 * done;
             text = _strings.Format("Settings_UpdateNow_Percent", Math.Floor(percent.Value)) + " " + text;
         }
-        else if (progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup } && HomeRunItem.BackupPercent(progress.Backup) is { } fraction)
+        else if (progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup } && RunPercent.Of(progress.Backup) is { } fraction)
         {
             percent = Math.Floor(fraction * 100);
             var left = TimeLeftText.Of(_strings, _session.Live.TimeLeftOf(run.Id));

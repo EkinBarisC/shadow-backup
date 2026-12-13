@@ -419,7 +419,7 @@ public sealed partial class RestoreViewModel
                         break;
                     case RunEvent.EventOneofCase.RestoreProgress:
                         var progress = e.RestoreProgress;
-                        Progress = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal : 0;
+                        Progress = RunPercent.Of(progress) ?? 0;
                         ProgressText = _strings.Format("Restore_Progress", progress.FilesDone, progress.FilesTotal, progress.CurrentPath);
                         ProgressDetail = _strings.Format(
                             "Restore_ProgressDetail",

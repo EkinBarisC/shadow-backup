@@ -86,6 +86,66 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_accent_and_the_text_on_it_read_at_4_5_to_1_in_light_and_dark()
+    {
+        var offences = AccentContrastChecks.ContrastShortfalls(File.ReadAllText(AppSources.ThemeFile));
+
+        Assert.True(offences.Count == 0, "Accent colour pairs below 4.5:1 contrast:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_accent_contrast_check_catches_a_pair_below_4_5_to_1()
+    {
+        const string Theme = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                  <SolidColorBrush x:Key="AppCanvasBrush" Color="#FFF8F9FA" />
+                  <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFFFF" />
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
+                  <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                  <SolidColorBrush x:Key="AppCanvasBrush" Color="#FF202326" />
+                  <SolidColorBrush x:Key="AppCardBrush" Color="#FF272A2E" />
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FFA3A6FF" />
+                  <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+            """;
+
+        Assert.Equal(
+            ["AppTextOnAccentBrush (#FFFFFF) on AppAccentBrush (#A3A6FF) in Dark is 2.22:1"],
+            AccentContrastChecks.ContrastShortfalls(Theme));
+    }
+
+    [Fact]
+    public void The_accent_contrast_check_names_a_missing_brush()
+    {
+        const string Theme = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                  <SolidColorBrush x:Key="AppCanvasBrush" Color="#FFF8F9FA" />
+                  <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFFFF" />
+                  <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
+                  <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+            """;
+
+        Assert.Equal(
+            [
+                "AppTextOnAccentBrush on AppAccentBrush in Dark: a brush is missing",
+                "AppAccentBrush on AppCardBrush in Dark: a brush is missing",
+                "AppAccentBrush on AppCanvasBrush in Dark: a brush is missing",
+            ],
+            AccentContrastChecks.ContrastShortfalls(Theme));
+    }
+
+    [Fact]
     public void Every_app_ThemeResource_the_app_uses_is_in_every_theme_dictionary()
     {
         var themes = XamlChecks.ThemeDictionaryKeys(File.ReadAllText(AppSources.ThemeFile));

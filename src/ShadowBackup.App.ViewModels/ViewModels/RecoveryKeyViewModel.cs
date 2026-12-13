@@ -24,8 +24,16 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
     /// <param name="clipboard">For "copy".</param>
     /// <param name="saveFilePicker">For "save to file".</param>
     /// <param name="printer">For "print".</param>
+    /// <param name="highlightedGroup">The group (from 1) the user is asked to type back, marked among the tiles; 0 for none.</param>
     public RecoveryKeyViewModel(
-        string repositoryName, string key, bool isNewRepository, IStrings strings, IClipboard clipboard, IPickers saveFilePicker, IPrinter printer)
+        string repositoryName,
+        string key,
+        bool isNewRepository,
+        IStrings strings,
+        IClipboard clipboard,
+        IPickers saveFilePicker,
+        IPrinter printer,
+        int highlightedGroup = 0)
     {
         ArgumentNullException.ThrowIfNull(repositoryName);
         ArgumentNullException.ThrowIfNull(key);
@@ -36,6 +44,7 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
         RepositoryName = repositoryName;
         Key = key;
         Groups = key.Split('-', StringSplitOptions.RemoveEmptyEntries);
+        Tiles = [.. Groups.Select((text, i) => new RecoveryKeyTile(i + 1, text, i + 1 == highlightedGroup))];
         _strings = strings;
         _clipboard = clipboard;
         _saveFilePicker = saveFilePicker;
@@ -50,6 +59,9 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
 
     /// <summary>The key's groups, for a grid the user reads and copies by hand.</summary>
     public IReadOnlyList<string> Groups { get; }
+
+    /// <summary>The groups as tiles (the setup wizard's layout), the one to type back marked.</summary>
+    public IReadOnlyList<RecoveryKeyTile> Tiles { get; }
 
     /// <summary>What the key is for, and that it is shown only now.</summary>
     public string Explanation { get; }
@@ -127,3 +139,6 @@ public sealed partial class RecoveryKeyViewModel : ObservableObject
         IsKept = true;
     }
 }
+
+/// <summary>One group of a recovery key, as a tile; <see cref="IsHighlighted"/> marks the group the user types back.</summary>
+public sealed record RecoveryKeyTile(int Number, string Text, bool IsHighlighted);

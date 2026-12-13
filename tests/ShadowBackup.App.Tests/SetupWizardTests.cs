@@ -49,8 +49,9 @@ public sealed class SetupWizardTests : IDisposable
         await app.OnUi(() => wizard.Repository.ConfirmPassword = Password);
         await app.OnUi(() => wizard.NextAsync());
 
-        // The recovery key: shown once, and the wizard goes on only once part of it is typed back.
+        // The recovery key: shown once, and the wizard goes on only once it is marked saved and part of it is typed back.
         var keyStep = await app.OnUi(() => (wizard.Step, wizard.CanGoBack));
+        await app.OnUi(() => wizard.RecoveryKey!.IsSavedAcknowledged = true);
         var key = await app.OnUi(() => wizard.RecoveryKey!.Key);
         var group = await app.OnUi(() => wizard.ConfirmationGroup);
         await app.OnUi(() => wizard.NextAsync());
@@ -263,6 +264,10 @@ public sealed class SetupWizardTests : IDisposable
         await app.UntilAsync(() => wizard.Sources.Count == 1, "the sources are suggested");
         await app.OnUi(() => wizard.NextAsync());
         var schedule = await app.OnUi(() => (wizard.Schedule.Value, wizard.CanRunOnDriveConnect, wizard.RunOnDriveConnect, wizard.ScheduleNote));
+        var cards = await app.OnUi(() => (wizard.IsDaily, wizard.IsHourly, wizard.DailyDescription, wizard.HourlyDescription));
+        await app.OnUi(() => wizard.IsHourly = true);
+        var hourly = await app.OnUi(() => (wizard.Schedule.Value, wizard.IsDaily));
+        await app.OnUi(() => wizard.IsDaily = true);
         await app.OnUi(() => wizard.NextAsync());
         await app.UntilAsync(() => wizard.IsFinished, "the first backup ends");
 
@@ -276,6 +281,11 @@ public sealed class SetupWizardTests : IDisposable
         Assert.Equal(
             (SetupSchedule.Daily, true, true, "This disk comes and goes: backups run when you connect it, and every day while it is connected."),
             schedule);
+        Assert.Equal(
+            (true, false, "The disk gets plugged in and out: backups run when it's connected, and every day while it stays connected.",
+                "Suits a destination that is always connected. The backup is never more than an hour old."),
+            cards);
+        Assert.Equal((SetupSchedule.Hourly, false), hourly);
         var plan = Assert.Single((await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans);
         Assert.Equal(
             [PlanTrigger.KindOneofCase.Daily, PlanTrigger.KindOneofCase.DriveConnect],
@@ -308,6 +318,7 @@ public sealed class SetupWizardTests : IDisposable
         await gate.Reached;
         await app.UntilAsync(() => wizard.CurrentPath.Length > 0, "the wizard shows the backup's progress");
         var live = await app.OnUi(() => (wizard.Step, wizard.IsBackingUp, wizard.IsFinished, wizard.FilesText, wizard.BytesText, wizard.CurrentPath));
+        var metrics = await app.OnUi(() => (wizard.FilesValue, wizard.ReadValue));
         await app.OnUi(() => wizard.Close());
         gate.Release();
         await app.UntilAsync(() => wizard.IsFinished, "the backup ends after the wizard closed");
@@ -316,6 +327,8 @@ public sealed class SetupWizardTests : IDisposable
         Assert.Matches(@"^\d+ files?$", live.FilesText);
         Assert.Matches(@"^([\d,]+ bytes|\d+\.\d KB) read$", live.BytesText);
         Assert.StartsWith(documents, live.CurrentPath, StringComparison.OrdinalIgnoreCase);
+        Assert.Matches(@"^\d+$", metrics.FilesValue);
+        Assert.Matches(@"^([\d,]+ bytes|\d+\.\d KB)$", metrics.ReadValue);
         Assert.False(await app.OnUi(() => wizard.IsOpen));
         Assert.Equal(RunStatus.Succeeded, await app.OnUi(() => wizard.Outcome));
         var plan = Assert.Single((await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans);
@@ -378,6 +391,157 @@ public sealed class SetupWizardTests : IDisposable
     }
 
     [Fact]
+    public async Task The_recovery_key_step_goes_on_only_once_the_key_is_marked_saved_and_its_highlighted_group_is_typed_back()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await using var app = await TestApp.StartAsync(service);
+        app.Volumes.Volumes = [Drive("D", removable: false, system: false)];
+        app.KnownFolders.Folders = [new(Folder("Documents", ("a.txt", "alpha")), false)];
+        var wizard = await OpenAsync(app);
+        await app.OnUi(() => wizard.SelectedDestination = wizard.Destinations[0]);
+        await app.OnUi(() => wizard.NextAsync());
+        await app.OnUi(() =>
+        {
+            wizard.Repository.Password = Password;
+            wizard.Repository.ConfirmPassword = Password;
+        });
+        await app.OnUi(() => wizard.NextAsync());
+
+        var shown = await app.OnUi(() => (wizard.Step, wizard.CanGoNext, wizard.RecoveryKey!.CopyText));
+        var group = await app.OnUi(() => wizard.ConfirmationGroup);
+        var tiles = await app.OnUi(() => wizard.RecoveryKey!.Tiles.Select(t => (t.Text, t.IsHighlighted)).ToList());
+        var key = await app.OnUi(() => wizard.RecoveryKey!.Key);
+        await app.OnUi(() => wizard.RecoveryKey!.Copy());
+        var copied = await app.OnUi(() => wizard.RecoveryKey!.CopyText);
+        await app.OnUi(() => wizard.ConfirmationText = key.Split('-')[group - 1]);
+        await app.OnUi(() => wizard.NextAsync());
+        var unacknowledged = await app.OnUi(() => (wizard.Step, wizard.CanGoNext));
+        await app.OnUi(() => wizard.RecoveryKey!.IsSavedAcknowledged = true);
+        var acknowledged = await app.OnUi(() => wizard.CanGoNext);
+        await app.OnUi(() => wizard.NextAsync());
+
+        Assert.Equal((SetupStep.RecoveryKey, false, "Copy"), shown);
+        Assert.Equal(key.Split('-').Select((text, i) => (text, i + 1 == group)), tiles);
+        Assert.Equal("Copied", copied);
+        Assert.Equal((SetupStep.RecoveryKey, false), unacknowledged);
+        Assert.True(acknowledged);
+        Assert.Equal(SetupStep.Sources, await app.OnUi(() => wizard.Step));
+    }
+
+    [Fact]
+    public async Task The_step_rail_marks_finished_current_and_coming_steps_and_sums_up_each_finished_one()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await using var app = await TestApp.StartAsync(service);
+        var drive = Drive("D", removable: false, system: false);
+        app.Volumes.Volumes = [drive];
+        app.KnownFolders.Folders = [new(Folder("Documents", ("a.txt", "alpha")), false), new(Folder("Pictures", ("b.jpg", "beta!")), false)];
+        var wizard = await OpenAsync(app);
+
+        var first = await app.OnUi(() => (wizard.StepNumberText, wizard.StepLead, wizard.NextText, Rail(wizard)));
+        await app.OnUi(() => wizard.SelectedDestination = wizard.Destinations[0]);
+        await app.OnUi(() => wizard.NextAsync());
+        await app.OnUi(() =>
+        {
+            wizard.Repository.Password = Password;
+            wizard.Repository.ConfirmPassword = Password;
+        });
+        await app.OnUi(() => wizard.NextAsync());
+        await ConfirmRecoveryKeyAsync(app);
+        await app.UntilAsync(() => wizard.Sources.Count == 2 && wizard.Sources.All(s => s.SizeText.Length > 0), "the suggested sources are sized");
+        await app.OnUi(() => wizard.Sources[1].IsSelected = false);
+        var oneFolder = await app.OnUi(() => wizard.SourcesTotalText);
+        await app.OnUi(() => wizard.Sources[1].IsSelected = true);
+        await app.OnUi(() => wizard.NextAsync());
+        var schedule = await app.OnUi(() => (wizard.StepNumberText, wizard.NextText, Rail(wizard)));
+        await app.OnUi(() => wizard.NextAsync());
+        var backup = await app.OnUi(() => (wizard.StepNumberText, wizard.NextText, wizard.CanGoBack));
+
+        var driveTitle = $"D ({drive.Root.TrimEnd('\\')})";
+        Assert.Equal(
+            ("Step 1 of 6", "A disk separate from your files keeps the backup safe even if the PC breaks.", "Next"),
+            (first.StepNumberText, first.StepLead, first.NextText));
+        Assert.Equal(
+            [
+                (1, "Where backups go", SetupStepState.Current, string.Empty),
+                (2, "Password", SetupStepState.Coming, string.Empty),
+                (3, "Recovery key", SetupStepState.Coming, string.Empty),
+                (4, "Folders", SetupStepState.Coming, string.Empty),
+                (5, "Schedule", SetupStepState.Coming, string.Empty),
+                (6, "First backup", SetupStepState.Coming, string.Empty),
+            ],
+            first.Item4);
+        Assert.Equal("1 folder, 5 bytes", oneFolder);
+        Assert.Equal(("Step 5 of 6", "Start backup"), (schedule.StepNumberText, schedule.NextText));
+        Assert.Equal(
+            [
+                (1, "Where backups go", SetupStepState.Done, driveTitle),
+                (2, "Password", SetupStepState.Done, "Strong"),
+                (3, "Recovery key", SetupStepState.Done, "Saved"),
+                (4, "Folders", SetupStepState.Done, "2 folders, 10 bytes"),
+                (5, "Schedule", SetupStepState.Current, string.Empty),
+                (6, "First backup", SetupStepState.Coming, string.Empty),
+            ],
+            schedule.Item3);
+        Assert.Equal(("Step 6 of 6", "Close", false), backup);
+        await app.UntilAsync(() => wizard.IsFinished, "the first backup ends");
+        var finished = await app.OnUi(() => Rail(wizard));
+        Assert.Equal((5, "Schedule", SetupStepState.Done, "Every hour"), finished[4]);
+        Assert.Equal((6, "First backup", SetupStepState.Current, string.Empty), finished[5]);
+
+        static List<(int Number, string Name, SetupStepState State, string Decision)> Rail(SetupWizardViewModel wizard) =>
+            [.. wizard.Steps.Select(s => (s.Number, s.Name, s.State, s.Decision))];
+    }
+
+    [Fact]
+    public async Task Each_drive_says_how_well_a_backup_on_it_protects_and_how_full_it_is()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await using var app = await TestApp.StartAsync(service);
+        app.Volumes.Volumes =
+        [
+            Drive("C", removable: false, system: true, freeGb: 10),
+            Drive("D", removable: false, system: false),
+            Drive("E", removable: true, system: false),
+        ];
+        var wizard = await OpenAsync(app);
+
+        var listed = await app.OnUi(() => wizard.Destinations.Select(d => (d.Advice, d.AdviceKind, d.UsedPercent, d.IsNearlyFull)).ToList());
+
+        Assert.Equal(
+            [
+                ("Removable disk. Recommended: a disk separate from your files.", DestinationAdvice.Good, 60d, false),
+                ("A disk in this PC. If the PC is lost, the backup is lost too.", DestinationAdvice.Neutral, 60d, false),
+                ("Windows runs from this disk, and your files are probably on it too. A backup on the same disk doesn't protect you if this disk fails: choose another disk if you can.",
+                    DestinationAdvice.Risky, 90d, true),
+            ],
+            listed);
+    }
+
+    [Fact]
+    public async Task The_password_step_says_how_strong_the_password_is_and_whether_both_fields_match()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await using var app = await TestApp.StartAsync(service);
+        app.Volumes.Volumes = [Drive("D", removable: false, system: false)];
+        var wizard = await OpenAsync(app);
+        await app.OnUi(() => wizard.SelectedDestination = wizard.Destinations[0]);
+        await app.OnUi(() => wizard.NextAsync());
+
+        await app.OnUi(() => wizard.Repository.Password = "short");
+        var weak = await app.OnUi(() => (wizard.PasswordCheckText, wizard.PasswordsMatch));
+        await app.OnUi(() => wizard.Repository.Password = Password);
+        await app.OnUi(() => wizard.Repository.ConfirmPassword = "correct horse");
+        var differ = await app.OnUi(() => (wizard.PasswordCheckText, wizard.PasswordsMatch));
+        await app.OnUi(() => wizard.Repository.ConfirmPassword = Password);
+        var match = await app.OnUi(() => (wizard.PasswordCheckText, wizard.PasswordsMatch));
+
+        Assert.Equal(("Weak", false), weak);
+        Assert.Equal(("Strong · the two fields differ", false), differ);
+        Assert.Equal(("Strong · both fields match", true), match);
+    }
+
+    [Fact]
     public async Task The_wizard_does_not_open_for_a_user_who_has_a_plan()
     {
         await using var service = await ServiceTestHost.StartAsync();
@@ -420,9 +584,10 @@ public sealed class SetupWizardTests : IDisposable
         return app.Setup;
     }
 
-    /// <summary>Types back the group of the recovery key the wizard asks for, and goes on.</summary>
+    /// <summary>Marks the recovery key saved, types back the group the wizard asks for, and goes on.</summary>
     private static async Task ConfirmRecoveryKeyAsync(TestApp app)
     {
+        await app.OnUi(() => app.Setup.RecoveryKey!.IsSavedAcknowledged = true);
         await app.OnUi(() => app.Setup.ConfirmationText = app.Setup.RecoveryKey!.Key.Split('-')[app.Setup.ConfirmationGroup - 1]);
         await app.OnUi(() => app.Setup.NextAsync());
         Assert.Equal(SetupStep.Sources, await app.OnUi(() => app.Setup.Step));
@@ -442,10 +607,10 @@ public sealed class SetupWizardTests : IDisposable
     }
 
     /// <summary>A "drive" whose root is a temp folder.</summary>
-    private Volume Drive(string name, bool removable, bool system)
+    private Volume Drive(string name, bool removable, bool system, long freeGb = 40)
     {
         var root = _temp.Combine($"drive-{name}") + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(root);
-        return new Volume(root, name, removable, system, 40L * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024);
+        return new Volume(root, name, removable, system, freeGb * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024);
     }
 }

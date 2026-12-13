@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The setup wizard, over the whole window on a first start: destination, password, recovery key, sources, schedule and
-  the first backup. One step shows at a time; Back keeps what was entered. Closing it does not stop the first backup.
+  The setup wizard, over the whole window below the title bar on a first start: destination, password, recovery key,
+  sources, schedule and the first backup. A step rail on the left (done steps sum up what they decided), the step in a
+  card on the right with "Step n of 6", its title, its lead and Back / Next in the footer. Back keeps what was entered.
+  Closing it does not stop the first backup.
 -->
 <UserControl
     x:Class="ShadowBackup.App.Views.SetupWizardView"
@@ -9,216 +11,465 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ShadowBackup.App.Views"
     xmlns:vm="using:ShadowBackup.App.ViewModels">
-    <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Visibility="{x:Bind ViewModel.IsOpen, Mode=OneWay}">
-        <Grid MaxWidth="760" Padding="32" RowSpacing="16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid Background="{ThemeResource AppCanvasBrush}" Visibility="{x:Bind ViewModel.IsOpen, Mode=OneWay}">
+        <Grid MaxWidth="1060" Padding="40,28,40,32" ColumnSpacing="32">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <TextBlock x:Uid="SetupTitle" Grid.Row="0" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock
-                Grid.Row="1"
-                AutomationProperties.HeadingLevel="Level2"
-                local:Live.Region="Polite"
-                Style="{StaticResource SubtitleTextBlockStyle}"
-                Text="{x:Bind ViewModel.StepTitle, Mode=OneWay}" />
+            <!-- The step rail: done (a tick, and what the step decided), the current step, the steps to come. -->
+            <StackPanel Grid.Column="0" Padding="0,4,0,0" Spacing="18">
+                <TextBlock
+                    x:Uid="SetupTitle"
+                    AutomationProperties.HeadingLevel="Level1"
+                    FontFamily="Segoe UI Variable Display"
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource AppTextPrimaryBrush}"
+                    TextWrapping="Wrap" />
+                <ItemsControl x:Uid="SetupStepRail" IsTabStop="False" ItemsSource="{x:Bind ViewModel.Steps}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SetupStepItem">
+                            <Grid
+                                Padding="10,8"
+                                AutomationProperties.Name="{x:Bind Name}"
+                                ColumnSpacing="12"
+                                CornerRadius="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border
+                                    Grid.ColumnSpan="2"
+                                    Margin="-10,-8"
+                                    Background="{ThemeResource AppSelectedBrush}"
+                                    CornerRadius="6"
+                                    Visibility="{x:Bind IsCurrent, Mode=OneWay}" />
 
-            <!-- A setup problem (no service, not a member) and what to do about it. -->
-            <InfoBar
-                Grid.Row="2"
-                IsClosable="False"
-                IsOpen="{x:Bind ViewModel.HasSetupProblem, Mode=OneWay}"
-                Severity="Error"
-                Title="{x:Bind ViewModel.SetupProblemTitle, Mode=OneWay}"
-                Message="{x:Bind ViewModel.SetupProblemGuidance, Mode=OneWay}" />
-
-            <ScrollViewer Grid.Row="3">
-                <StackPanel Spacing="12">
-
-                    <!-- Destination: a connected drive or a network share. -->
-                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsDestinationStep, Mode=OneWay}">
-                        <ListView
-                            x:Name="DestinationList"
-                            x:Uid="SetupDestinationList"
-                            ItemsSource="{x:Bind ViewModel.Destinations}"
-                            SelectedItem="{x:Bind ViewModel.SelectedDestination, Mode=OneWay}"
-                            SelectionChanged="OnDestinationChanged"
-                            SelectionMode="Single">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:DestinationChoice">
-                                    <StackPanel Padding="0,8" Spacing="2" AutomationProperties.Name="{x:Bind Title}">
-                                        <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" />
-                                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind KindText}" />
-                                        </StackPanel>
-                                        <TextBlock Text="{x:Bind FreeText}" />
-                                        <TextBlock Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" Text="{x:Bind Warning}" Visibility="{x:Bind HasWarning}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                        <Button x:Uid="SetupRefreshDrivesButton" Command="{x:Bind ViewModel.RefreshDestinationsCommand}" />
-                        <CheckBox x:Uid="SetupUseShare" IsChecked="{x:Bind ViewModel.UseShare, Mode=TwoWay}" />
-                        <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.UseShare, Mode=OneWay}">
-                            <TextBox x:Uid="SetupSharePath" Text="{x:Bind ViewModel.SharePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock x:Uid="AddRepositoryShareHint" TextWrapping="Wrap" />
-                            <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Repository.ShareUserName, Mode=TwoWay}" />
-                            <PasswordBox x:Uid="AddRepositorySharePassword" Password="{x:Bind ViewModel.Repository.SharePassword, Mode=TwoWay}" />
-                        </StackPanel>
-                        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.DestinationError, Mode=OneWay}" />
-                    </StackPanel>
-
-                    <!-- Password: a new repository's, with its strength; or an existing one's password or recovery key. -->
-                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsPasswordStep, Mode=OneWay}">
-                        <InfoBar
-                            IsClosable="False"
-                            IsOpen="{x:Bind ViewModel.IsExistingRepository, Mode=OneWay}"
-                            Severity="Informational"
-                            Message="{x:Bind ViewModel.ExistingRepositoryNote}" />
-                        <TextBlock x:Uid="SetupPasswordHint" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}" />
-                        <CheckBox
-                            x:Uid="AddRepositoryUseRecoveryKey"
-                            IsChecked="{x:Bind ViewModel.Repository.UseRecoveryKey, Mode=TwoWay}"
-                            Visibility="{x:Bind ViewModel.IsExistingRepository, Mode=OneWay}" />
-                        <PasswordBox
-                            x:Uid="AddRepositoryPassword"
-                            Password="{x:Bind ViewModel.Repository.Password, Mode=TwoWay}"
-                            Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}">
-                            <TextBlock x:Uid="SetupPasswordStrengthLabel" />
-                            <ProgressBar x:Uid="SetupPasswordStrengthBar" Width="160" VerticalAlignment="Center" Maximum="3" Value="{x:Bind local:SetupWizardView.StrengthValue(ViewModel.PasswordStrength), Mode=OneWay}" />
-                            <TextBlock local:Live.Region="Polite" Text="{x:Bind ViewModel.PasswordStrengthText, Mode=OneWay}" />
-                        </StackPanel>
-                        <PasswordBox
-                            x:Uid="AddRepositoryConfirmPassword"
-                            Password="{x:Bind ViewModel.Repository.ConfirmPassword, Mode=TwoWay}"
-                            Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}" />
-                        <TextBox
-                            x:Uid="AddRepositoryRecoveryKey"
-                            FontFamily="Consolas"
-                            Text="{x:Bind ViewModel.Repository.RecoveryKey, Mode=TwoWay}"
-                            Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
-                        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.Repository.PasswordError, Mode=OneWay}" />
-                        <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ErrorMessage, Mode=OneWay}" />
-                    </StackPanel>
-
-                    <!-- The recovery key, shown once; part of it typed back. -->
-                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsRecoveryKeyStep, Mode=OneWay}">
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Explanation, Mode=OneWay, FallbackValue=''}" />
-                        <TextBlock
-                            FontFamily="Consolas"
-                            FontSize="28"
-                            IsTextSelectionEnabled="True"
-                            TextWrapping="Wrap"
-                            Text="{x:Bind ViewModel.RecoveryKey.Key, Mode=OneWay, FallbackValue=''}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Uid="RecoveryKeyCopyButton" Command="{x:Bind ViewModel.RecoveryKey.CopyCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                            <Button x:Uid="RecoveryKeySaveButton" Command="{x:Bind ViewModel.RecoveryKey.SaveCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                            <Button x:Uid="RecoveryKeyPrintButton" Command="{x:Bind ViewModel.RecoveryKey.PrintCommand, Mode=OneWay, FallbackValue={x:Null}}" />
-                        </StackPanel>
-                        <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryKey.Status, Mode=OneWay, FallbackValue=''}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ConfirmationPrompt, Mode=OneWay}" />
-                        <TextBox x:Uid="SetupConfirmation" FontFamily="Consolas" Text="{x:Bind ViewModel.ConfirmationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.ConfirmationError, Mode=OneWay}" />
-                    </StackPanel>
-
-                    <!-- Sources: the suggested folders with their sizes, any other folder; what is left out. -->
-                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsSourcesStep, Mode=OneWay}">
-                        <TextBlock x:Uid="SetupSourcesHint" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.Sources}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SuggestedSource">
-                                    <StackPanel Padding="0,4">
-                                        <CheckBox AutomationProperties.Name="{x:Bind Title}" IsChecked="{x:Bind IsSelected, Mode=TwoWay}">
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" />
-                                                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SizeText, Mode=OneWay}" />
-                                                </StackPanel>
-                                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Path}" />
-                                                <TextBlock TextWrapping="Wrap" Text="{x:Bind Note}" Visibility="{x:Bind HasNote}" />
-                                            </StackPanel>
-                                        </CheckBox>
-                                        <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button x:Uid="PlanEditorAddSourceButton" Command="{x:Bind ViewModel.AddSourceCommand}" />
-                        <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.SourcesError, Mode=OneWay}" />
-                        <TextBlock x:Uid="SetupExcludesLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.ExcludePresetChoices}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ExcludePreset">
-                                    <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" ToolTipService.ToolTip="{x:Bind PatternsText}">
-                                        <TextBlock Text="{x:Bind Title}" />
-                                    </CheckBox>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBox
-                            x:Uid="PlanEditorCustomExcludes"
-                            MinHeight="80"
-                            AcceptsReturn="True"
-                            TextWrapping="NoWrap"
-                            Text="{x:Bind ViewModel.CustomExcludes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-
-                    <!-- Schedule, suggested from the destination. -->
-                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsScheduleStep, Mode=OneWay}">
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ScheduleNote, Mode=OneWay}" />
-                        <ComboBox
-                            x:Uid="SetupSchedule"
-                            MinWidth="240"
-                            DisplayMemberPath="Title"
-                            ItemsSource="{x:Bind ViewModel.ScheduleChoices}"
-                            SelectedItem="{x:Bind ViewModel.Schedule, Mode=OneWay}"
-                            SelectionChanged="OnScheduleChanged" />
-                        <CheckBox
-                            x:Uid="SetupDriveConnect"
-                            IsChecked="{x:Bind ViewModel.RunOnDriveConnect, Mode=TwoWay}"
-                            Visibility="{x:Bind ViewModel.CanRunOnDriveConnect, Mode=OneWay}" />
-                    </StackPanel>
-
-                    <!-- The first backup, live. -->
-                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsFirstBackupStep, Mode=OneWay}">
-                        <TextBlock x:Uid="SetupFirstBackupHint" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.IsBackingUp, Mode=OneWay}" />
-                        <ProgressBar x:Uid="SetupBackupProgressBar" IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsBackingUp, Mode=OneWay}" />
-                        <StackPanel Orientation="Horizontal" Spacing="24">
-                            <TextBlock Text="{x:Bind ViewModel.FilesText, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind ViewModel.BytesText, Mode=OneWay}" />
-                        </StackPanel>
-                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
-                        <TextBlock
-                            local:Live.Region="Assertive"
-                            Style="{StaticResource BodyStrongTextBlockStyle}"
-                            Text="{x:Bind ViewModel.OutcomeText, Mode=OneWay}" />
-                        <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.OutcomeDetail, Mode=OneWay}" />
-                    </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
-
-            <TextBlock
-                Grid.Row="4"
-                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                TextWrapping="Wrap"
-                local:Live.Region="Assertive"
-                Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
-
-            <StackPanel Grid.Row="5" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
-                <Button x:Uid="SetupCloseButton" Click="OnClose" />
-                <Button x:Uid="SetupBackButton" Click="OnBack" IsEnabled="{x:Bind ViewModel.CanGoBack, Mode=OneWay}" />
-                <Button
-                    x:Uid="SetupNextButton"
-                    Style="{StaticResource AccentButtonStyle}"
-                    Command="{x:Bind ViewModel.NextCommand}"
-                    IsEnabled="{x:Bind local:RepositoriesPage.Not(ViewModel.IsBusy), Mode=OneWay}" />
+                                <!-- The badge: a tick on the accent once done, else the step's number in a ring. -->
+                                <Grid Width="26" Height="26" VerticalAlignment="Top">
+                                    <Ellipse Fill="{ThemeResource AppAccentBrush}" Visibility="{x:Bind IsDone, Mode=OneWay}" />
+                                    <FontIcon
+                                        FontSize="12"
+                                        Foreground="{ThemeResource AppTextOnAccentBrush}"
+                                        Glyph="&#xE73E;"
+                                        Visibility="{x:Bind IsDone, Mode=OneWay}" />
+                                    <Ellipse Stroke="{ThemeResource AppAccentBrush}" StrokeThickness="2" Visibility="{x:Bind IsCurrent, Mode=OneWay}" />
+                                    <Ellipse Stroke="{ThemeResource AppPendingBrush}" StrokeThickness="1" Visibility="{x:Bind IsComing, Mode=OneWay}" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                        Text="{x:Bind NumberText}"
+                                        Visibility="{x:Bind local:ChangePasswordView.Hidden(IsDone), Mode=OneWay}" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Name}" TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Style="{StaticResource AppCaptionTextStyle}"
+                                        FontSize="12"
+                                        Text="{x:Bind Decision, Mode=OneWay}"
+                                        Visibility="{x:Bind HasDecision, Mode=OneWay}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
+
+            <!-- The step's card. -->
+            <Border Grid.Column="1" Padding="30,26" Style="{StaticResource AppCardStyle}">
+                <Grid RowSpacing="18">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Spacing="6">
+                        <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind ViewModel.StepNumberText, Mode=OneWay}" />
+                        <TextBlock
+                            AutomationProperties.HeadingLevel="Level2"
+                            FontFamily="Segoe UI Variable Display"
+                            FontSize="24"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource AppTextPrimaryBrush}"
+                            local:Live.Region="Polite"
+                            Text="{x:Bind ViewModel.StepTitle, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock MaxWidth="620" HorizontalAlignment="Left" LineHeight="21" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.StepLead, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- A setup problem (no service, not a member) and what to do about it. -->
+                    <InfoBar
+                        Grid.Row="1"
+                        IsClosable="False"
+                        IsOpen="{x:Bind ViewModel.HasSetupProblem, Mode=OneWay}"
+                        Severity="Error"
+                        Style="{StaticResource AppWarningBarStyle}"
+                        Title="{x:Bind ViewModel.SetupProblemTitle, Mode=OneWay}"
+                        Message="{x:Bind ViewModel.SetupProblemGuidance, Mode=OneWay}" />
+
+                    <ScrollViewer Grid.Row="2">
+                        <StackPanel>
+
+                            <!-- 1 · Destination: a connected drive (with how well a backup there protects) or a network share. -->
+                            <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.IsDestinationStep, Mode=OneWay}">
+                                <ListView
+                                    x:Name="DestinationList"
+                                    x:Uid="SetupDestinationList"
+                                    ItemsSource="{x:Bind ViewModel.Destinations}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedDestination, Mode=OneWay}"
+                                    SelectionChanged="OnDestinationChanged"
+                                    SelectionMode="Single">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                            <Setter Property="Margin" Value="0,0,0,10" />
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DestinationChoice">
+                                            <Border
+                                                Padding="16,14"
+                                                AutomationProperties.Name="{x:Bind Title}"
+                                                Background="{ThemeResource AppCardBrush}"
+                                                BorderBrush="{ThemeResource AppCardBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8">
+                                                <Grid ColumnSpacing="14">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="40" Height="40" VerticalAlignment="Top" Background="{ThemeResource AppSelectedBrush}" CornerRadius="8">
+                                                        <FontIcon FontSize="18" Foreground="{ThemeResource AppTextBodyBrush}" Glyph="&#xEDA2;" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="6">
+                                                        <Grid ColumnSpacing="12">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Title}" TextWrapping="Wrap" />
+                                                            <TextBlock Grid.Column="1" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind FreeText}" />
+                                                        </Grid>
+                                                        <Grid>
+                                                            <ProgressBar
+                                                                x:Uid="SetupDriveUsageBar"
+                                                                Height="6"
+                                                                Maximum="100"
+                                                                Value="{x:Bind UsedPercent}"
+                                                                Visibility="{x:Bind local:ChangePasswordView.Hidden(IsNearlyFull)}" />
+                                                            <ProgressBar
+                                                                x:Uid="SetupDriveUsageBar"
+                                                                Height="6"
+                                                                Foreground="{ThemeResource AppWarningBrush}"
+                                                                Maximum="100"
+                                                                Value="{x:Bind UsedPercent}"
+                                                                Visibility="{x:Bind IsNearlyFull}" />
+                                                        </Grid>
+                                                        <TextBlock FontSize="12" Foreground="{ThemeResource AppSuccessTextBrush}" Text="{x:Bind Advice}" TextWrapping="Wrap" Visibility="{x:Bind IsGood}" />
+                                                        <TextBlock FontSize="12" Foreground="{ThemeResource AppTextBodyBrush}" Text="{x:Bind Advice}" TextWrapping="Wrap" Visibility="{x:Bind IsNeutral}" />
+                                                        <TextBlock FontSize="12" Foreground="{ThemeResource AppWarningTextBrush}" Text="{x:Bind Advice}" TextWrapping="Wrap" Visibility="{x:Bind IsRisky}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Uid="SetupRefreshDrivesButton" Command="{x:Bind ViewModel.RefreshDestinationsCommand}" />
+                                </StackPanel>
+                                <CheckBox x:Uid="SetupUseShare" IsChecked="{x:Bind ViewModel.UseShare, Mode=TwoWay}" />
+                                <StackPanel MaxWidth="460" HorizontalAlignment="Left" Spacing="12" Visibility="{x:Bind ViewModel.UseShare, Mode=OneWay}">
+                                    <TextBox x:Uid="SetupSharePath" Text="{x:Bind ViewModel.SharePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock x:Uid="AddRepositoryShareHint" Style="{StaticResource AppCaptionTextStyle}" />
+                                    <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Repository.ShareUserName, Mode=TwoWay}" />
+                                    <PasswordBox x:Uid="AddRepositorySharePassword" Password="{x:Bind ViewModel.Repository.SharePassword, Mode=TwoWay}" />
+                                </StackPanel>
+                                <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.DestinationError, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <!-- 2 · Password: a new repository's, its strength and whether both match; or an existing one's password or recovery key. -->
+                            <StackPanel MaxWidth="460" HorizontalAlignment="Left" Spacing="14" Visibility="{x:Bind ViewModel.IsPasswordStep, Mode=OneWay}">
+                                <CheckBox
+                                    x:Uid="AddRepositoryUseRecoveryKey"
+                                    IsChecked="{x:Bind ViewModel.Repository.UseRecoveryKey, Mode=TwoWay}"
+                                    Visibility="{x:Bind ViewModel.IsExistingRepository, Mode=OneWay}" />
+                                <PasswordBox
+                                    x:Uid="AddRepositoryPassword"
+                                    Password="{x:Bind ViewModel.Repository.Password, Mode=TwoWay}"
+                                    Visibility="{x:Bind local:RepositoriesPage.PasswordShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
+                                <PasswordBox
+                                    x:Uid="AddRepositoryConfirmPassword"
+                                    Password="{x:Bind ViewModel.Repository.ConfirmPassword, Mode=TwoWay}"
+                                    Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}" />
+                                <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Repository.CreateNew, Mode=OneWay}">
+                                    <!-- Three segments fill with the strength; the text beside says it in words. -->
+                                    <Grid x:Uid="SetupPasswordStrengthBar" ColumnSpacing="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Height="6" Background="{ThemeResource AppTrackBrush}" CornerRadius="3" />
+                                        <Border Grid.Column="1" Height="6" Background="{ThemeResource AppTrackBrush}" CornerRadius="3" />
+                                        <Border Grid.Column="2" Height="6" Background="{ThemeResource AppTrackBrush}" CornerRadius="3" />
+                                        <Border Grid.Column="0" Height="6" Background="{ThemeResource AppWarningBrush}" CornerRadius="3" Visibility="{x:Bind local:SetupWizardView.WeakSegment(ViewModel.PasswordStrength), Mode=OneWay}" />
+                                        <Border Grid.Column="0" Height="6" Background="{ThemeResource AppSuccessBrush}" CornerRadius="3" Visibility="{x:Bind local:SetupWizardView.Segment(ViewModel.PasswordStrength, 2), Mode=OneWay}" />
+                                        <Border Grid.Column="1" Height="6" Background="{ThemeResource AppSuccessBrush}" CornerRadius="3" Visibility="{x:Bind local:SetupWizardView.Segment(ViewModel.PasswordStrength, 2), Mode=OneWay}" />
+                                        <Border Grid.Column="2" Height="6" Background="{ThemeResource AppSuccessBrush}" CornerRadius="3" Visibility="{x:Bind local:SetupWizardView.Segment(ViewModel.PasswordStrength, 3), Mode=OneWay}" />
+                                    </Grid>
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource AppSuccessTextBrush}"
+                                        local:Live.Region="Polite"
+                                        Text="{x:Bind ViewModel.PasswordCheckText, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind ViewModel.PasswordsMatch, Mode=OneWay}" />
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource AppTextBodyBrush}"
+                                        local:Live.Region="Polite"
+                                        Text="{x:Bind ViewModel.PasswordCheckText, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind local:ChangePasswordView.Hidden(ViewModel.PasswordsMatch), Mode=OneWay}" />
+                                </StackPanel>
+                                <TextBox
+                                    x:Uid="AddRepositoryRecoveryKey"
+                                    FontFamily="Cascadia Mono, Consolas"
+                                    Text="{x:Bind ViewModel.Repository.RecoveryKey, Mode=TwoWay}"
+                                    Visibility="{x:Bind local:RepositoriesPage.RecoveryKeyShown(ViewModel.Repository.CreateNew, ViewModel.Repository.UseRecoveryKey), Mode=OneWay, FallbackValue=Collapsed}" />
+                                <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.Repository.PasswordError, Mode=OneWay}" />
+                                <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ErrorMessage, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <!-- 3 · The recovery key, shown once: copied, saved or printed, ticked as saved, and one group typed back. -->
+                            <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.IsRecoveryKeyStep, Mode=OneWay}">
+                                <local:RecoveryKeyView IsWizardLayout="True" ViewModel="{x:Bind ViewModel.RecoveryKey, Mode=OneWay}" />
+                                <Border Style="{StaticResource AppDividerStyle}" />
+                                <StackPanel MaxWidth="320" HorizontalAlignment="Left" Spacing="8">
+                                    <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.ConfirmationPrompt, Mode=OneWay}" />
+                                    <TextBox x:Uid="SetupConfirmation" FontFamily="Cascadia Mono, Consolas" Text="{x:Bind ViewModel.ConfirmationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.ConfirmationError, Mode=OneWay}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- 4 · Sources: the suggested folders with their sizes, any other folder, the total; what is left out. -->
+                            <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsSourcesStep, Mode=OneWay}">
+                                <ItemsControl IsTabStop="False" ItemsSource="{x:Bind ViewModel.Sources}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SuggestedSource">
+                                            <StackPanel>
+                                                <Grid Padding="4,10" ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox AutomationProperties.Name="{x:Bind Title}" IsChecked="{x:Bind IsSelected, Mode=TwoWay}">
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind Title}" TextWrapping="Wrap" />
+                                                            <TextBlock
+                                                                FontSize="12"
+                                                                Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                                                Text="{x:Bind Path}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                ToolTipService.ToolTip="{x:Bind Path}" />
+                                                            <TextBlock FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" Text="{x:Bind Note}" TextWrapping="Wrap" Visibility="{x:Bind HasNote}" />
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind SizeText, Mode=OneWay}" />
+                                                </Grid>
+                                                <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind Error, Mode=OneWay}" />
+                                                <Border Style="{StaticResource AppDividerStyle}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Grid Padding="0,8,0,0" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <HyperlinkButton x:Uid="SetupAddFolderButton" Padding="0" Command="{x:Bind ViewModel.AddSourceCommand}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                        Text="{x:Bind ViewModel.SourcesTotalText, Mode=OneWay}" />
+                                </Grid>
+                                <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.SourcesError, Mode=OneWay}" />
+                                <Expander x:Uid="SetupExcludesExpander" Margin="0,8,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <StackPanel Spacing="4">
+                                        <ItemsControl IsTabStop="False" ItemsSource="{x:Bind ViewModel.ExcludePresetChoices}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ExcludePreset">
+                                                    <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" ToolTipService.ToolTip="{x:Bind PatternsText}">
+                                                        <TextBlock Text="{x:Bind Title}" />
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBox
+                                            x:Uid="PlanEditorCustomExcludes"
+                                            MinHeight="80"
+                                            AcceptsReturn="True"
+                                            TextWrapping="NoWrap"
+                                            Text="{x:Bind ViewModel.CustomExcludes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+
+                            <!-- 5 · Schedule: two option cards, the suggested one chosen; and "when the drive is connected". -->
+                            <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.IsScheduleStep, Mode=OneWay}">
+                                <Grid>
+                                    <Border
+                                        Padding="16,14"
+                                        Background="{ThemeResource AppCardBrush}"
+                                        BorderBrush="{ThemeResource AppCardBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                        <RadioButton
+                                            Padding="10,0,0,0"
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="{x:Bind ViewModel.DailyTitle}"
+                                            GroupName="SetupSchedule"
+                                            IsChecked="{x:Bind ViewModel.IsDaily, Mode=TwoWay}">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind ViewModel.DailyTitle}" />
+                                                <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.DailyDescription}" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                    </Border>
+                                    <Border
+                                        BorderBrush="{ThemeResource AppAccentBrush}"
+                                        BorderThickness="2"
+                                        CornerRadius="8"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind ViewModel.IsDaily, Mode=OneWay}" />
+                                </Grid>
+                                <Grid>
+                                    <Border
+                                        Padding="16,14"
+                                        Background="{ThemeResource AppCardBrush}"
+                                        BorderBrush="{ThemeResource AppCardBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                        <RadioButton
+                                            Padding="10,0,0,0"
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="{x:Bind ViewModel.HourlyTitle}"
+                                            GroupName="SetupSchedule"
+                                            IsChecked="{x:Bind ViewModel.IsHourly, Mode=TwoWay}">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" Text="{x:Bind ViewModel.HourlyTitle}" />
+                                                <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.HourlyDescription}" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                    </Border>
+                                    <Border
+                                        BorderBrush="{ThemeResource AppAccentBrush}"
+                                        BorderThickness="2"
+                                        CornerRadius="8"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind ViewModel.IsHourly, Mode=OneWay}" />
+                                </Grid>
+                                <ToggleSwitch
+                                    x:Uid="SetupDriveConnect"
+                                    IsOn="{x:Bind ViewModel.RunOnDriveConnect, Mode=TwoWay}"
+                                    Visibility="{x:Bind ViewModel.CanRunOnDriveConnect, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <!-- 6 · The first backup, live: what was read, how many files, where it is now. -->
+                            <StackPanel Spacing="14" Visibility="{x:Bind ViewModel.IsFirstBackupStep, Mode=OneWay}">
+                                <ProgressBar
+                                    x:Uid="SetupBackupProgressBar"
+                                    Style="{StaticResource AppProgressBarStyle}"
+                                    IsIndeterminate="True"
+                                    Visibility="{x:Bind ViewModel.IsBackingUp, Mode=OneWay}" />
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="SetupMetricRead" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind ViewModel.ReadValue, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="SetupMetricFiles" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock Style="{StaticResource AppMetricValueTextStyle}" Text="{x:Bind ViewModel.FilesValue, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Style="{StaticResource AppMetricPanelStyle}">
+                                        <TextBlock x:Uid="SetupMetricNow" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                        <TextBlock
+                                            Style="{StaticResource AppMetricValueTextStyle}"
+                                            Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap"
+                                            ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock
+                                    local:Live.Region="Assertive"
+                                    Style="{StaticResource AppSectionHeaderTextStyle}"
+                                    Text="{x:Bind ViewModel.OutcomeText, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind ViewModel.OutcomeDetail, Mode=OneWay}" />
+                                <Border Padding="14,12" Background="{ThemeResource AppSelectedBrush}" CornerRadius="6">
+                                    <TextBlock x:Uid="SetupFirstBackupHint" Style="{StaticResource AppBodyTextStyle}" />
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <TextBlock
+                        Grid.Row="3"
+                        Foreground="{ThemeResource AppErrorBrush}"
+                        TextWrapping="Wrap"
+                        local:Live.Region="Assertive"
+                        Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+                    <!-- Footer: Close on the left (the first backup goes on); Back and the step's primary action on the right. -->
+                    <Grid Grid.Row="4" Padding="0,18,0,0" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button
+                            x:Uid="SetupCloseButton"
+                            Click="OnClose"
+                            Visibility="{x:Bind local:ChangePasswordView.Hidden(ViewModel.IsFirstBackupStep), Mode=OneWay}" />
+                        <Button
+                            x:Uid="SetupBackButton"
+                            Grid.Column="1"
+                            Click="OnBack"
+                            Visibility="{x:Bind ViewModel.CanGoBack, Mode=OneWay}" />
+                        <Button
+                            Grid.Column="2"
+                            Padding="20,0"
+                            MinHeight="36"
+                            Content="{x:Bind ViewModel.NextText, Mode=OneWay}"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Command="{x:Bind ViewModel.NextCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanGoNext, Mode=OneWay}" />
+                    </Grid>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

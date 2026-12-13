@@ -163,7 +163,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         : _strings.Format("ChangePassword_Strength", PasswordStrengths.Name(NewPasswordStrength, _strings), NewPassword.Length);
 
     /// <summary>Whether both entries are typed and the same.</summary>
-    public bool PasswordsMatch => NewPassword.Length > 0 && NewPassword == ConfirmNewPassword;
+    public bool PasswordsMatch => PasswordStrengths.Match(NewPassword, ConfirmNewPassword);
 
     /// <summary>Whether the two entries match, once the second is typed; empty before.</summary>
     public string PasswordMatchText => ConfirmNewPassword.Length == 0

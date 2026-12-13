@@ -85,7 +85,7 @@ message CheckDestinationRequest {
   ShareCredential share_credential = 2;
 }
 
-// What the destination check found. New fields about what the destination holds come after these.
+// What the destination check found: whether it can be reached and, when it can, what it holds and its space.
 message CheckDestinationReply {
   // True when the destination can be reached: the folder exists and can be listed, or it is missing but its parent
   // exists (adding a repository creates it).
@@ -97,6 +97,28 @@ message CheckDestinationReply {
   repeated string args = 3;
   // Why it cannot be reached, in English, for a client that does not know the code; empty when reachable.
   string message = 4;
+  // What the destination folder holds; unspecified when it cannot be reached.
+  DestinationContents contents = 5;
+  // The destination's free space for the caller (a local folder) or the service (a share), and its size; 0 when unknown.
+  int64 free_bytes = 6;
+  int64 total_bytes = 7;
+  // When the repository there was created (its oldest key file); unset unless contents is REPOSITORY.
+  google.protobuf.Timestamp repository_created = 8;
+  // How many snapshots the repository there holds; 0 unless contents is REPOSITORY.
+  int32 snapshot_count = 9;
+  // When the repository's newest snapshot was written; unset unless contents is REPOSITORY and it holds a snapshot.
+  google.protobuf.Timestamp last_written = 10;
+}
+
+// What a destination folder holds, read without a password.
+enum DestinationContents {
+  DESTINATION_CONTENTS_UNSPECIFIED = 0;
+  // Nothing: the folder is empty or does not exist yet.
+  DESTINATION_CONTENTS_EMPTY_OR_MISSING = 1;
+  // A repository.
+  DESTINATION_CONTENTS_REPOSITORY = 2;
+  // Files that are not a repository.
+  DESTINATION_CONTENTS_OTHER_FILES = 3;
 }
 
 message AddRepositoryReply {

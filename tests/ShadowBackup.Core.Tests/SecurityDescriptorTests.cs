@@ -145,7 +145,7 @@ public sealed class SecurityDescriptorTests
         await repository.BackupAsync(new BackupRequest([source]), Ct);
         fake.Descriptors.Clear();
         var kept = await repository.BackupAsync(new BackupRequest([source]), Ct);
-        await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = null, KeepDaily = null, KeepWeekly = null, KeepMonthly = null }), Ct);
+        await repository.ForgetAsync(new ForgetRequest(new RetentionPolicy { KeepLast = 1, KeepHourly = 0, KeepDaily = 0, KeepWeekly = 0, KeepMonthly = 0, KeepYearly = 0 }), Ct);
         var before = await DataBlobCountAsync(repository);
 
         var prune = await repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct);

@@ -46,10 +46,12 @@ The ubiquitous language for code, docs, UI copy and issues. If a term here and a
 | Term | Meaning |
 |---|---|
 | **Plan** | What to back up (sources and excludes), to which repository, when (triggers), and with what retention. Owned by one user (owner SID). |
+| **Ready-made starting point** | A suggestion the Plans screen shows while the user has no plan: one of the setup wizard's source suggestions (a known folder such as Documents or Pictures that exists and holds data) backed up every day, or a folder the user picks backed up every hour. Choosing one opens the plan editor filled in; nothing is saved until the user saves the plan there. |
 | **Source** | A folder or file selected for backup within a plan. |
 | **Exclude** | A pattern removed from a plan's sources (for example `**\node_modules`). |
 | **Trigger** | What starts a run: an interval, a daily or weekly time, drive-connect, or manual. |
 | **Catch-up** | Starting a missed scheduled run after boot or resume. |
+| **Overdue** | A plan whose last successful backup is older than its schedule's interval plus a grace (1 hour): the shortest interval across its time triggers (an interval trigger's period, a day for daily, the longest gap between the days of a weekly one). Home then says the backup is overdue. A plan without a backup yet, without a time trigger (drive-connect or manual only), or paused, is never overdue. |
 | **Condition** | A gate on a trigger, such as not on battery, not on a metered connection for cloud, or when idle. A scheduled run into a repository on a local or external disk also waits while that disk is not connected. **Wait for idle** holds a due scheduled or catch-up run until every session of the plan's owner that sends **Idle reports** has had no keyboard or mouse input for the plan's idle time (10 minutes by default); it starts anyway after the plan's longest wait (4 hours by default), which its run history notes, and at once with a warning when no session of the owner reports. Unlike the other conditions it records no Skipped run: the run waits. Manual, drive-connect and maintenance runs never wait for idle, and a run that started never stops because the user came back. |
 | **Service** | `ShadowBackup.Service`, the LocalSystem Windows service that owns the engine, VSS, scheduling and state. |
 | **Client** | The GUI (`ShadowBackup.App`) or the CLI (`ShadowBackup.Cli`). Clients talk to the service over gRPC on a named pipe. |

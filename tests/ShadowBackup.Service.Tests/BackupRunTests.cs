@@ -324,6 +324,36 @@ public sealed partial class BackupRunTests : IDisposable
     }
 
     [Fact]
+    public async Task The_totals_count_alternate_data_streams_so_the_progress_ends_at_them_on_every_run()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var source = CreateSource("Documents");
+        var marked = Path.Combine(source, "marked.bin");
+        File.WriteAllBytes(marked, TestData.Random(50_000, 3));
+        File.WriteAllBytes(marked + ":Zone.Identifier", TestData.Random(20_000, 4));
+        File.WriteAllBytes(source + ":folder.tag", TestData.Random(10_000, 5));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        foreach (var run in new[] { "first", "unchanged" })
+        {
+            using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+            var events = await ReadToEndAsync(call.ResponseStream);
+
+            var ended = events[^1].Ended;
+            Assert.Equal(RunStatus.Succeeded, ended.Status);
+            var progress = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress).ToList();
+            var last = progress[^1];
+            Assert.True(last.CountingFinished, run);
+            Assert.Equal(last.TotalBytes, last.BytesRead + last.BytesReused);
+            Assert.All(progress.Where(p => p.CountingFinished), p => Assert.True(p.BytesRead + p.BytesReused <= p.TotalBytes, run));
+            if (run == "first")
+            {
+                Assert.Equal(ended.Summary.BytesRead, last.TotalBytes);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Ctrl_C_while_attached_stops_watching_and_the_run_goes_on()
     {
         var gate = GatedFileSystem.ForFileNamed("slow.bin");

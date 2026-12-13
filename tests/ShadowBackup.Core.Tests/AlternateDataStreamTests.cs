@@ -343,6 +343,9 @@ public sealed class AlternateDataStreamTests
             return LikeM1 ? [] : Windows.ListStreams(path);
         }
 
+        /// <summary>Sizes for the backup's count and reuse: metadata, so neither recorded as listed nor opened.</summary>
+        public IReadOnlyList<NamedStreamSize> ListStreamSizes(string path) => LikeM1 ? [] : Windows.ListStreamSizes(path);
+
         public Stream OpenStream(string path, string name)
         {
             Opened.Add($"{path}:{name}");

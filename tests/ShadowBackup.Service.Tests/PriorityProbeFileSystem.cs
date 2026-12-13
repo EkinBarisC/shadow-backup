@@ -44,6 +44,8 @@ internal sealed class PriorityProbeFileSystem : IFileSystemMetadata
 
     public IReadOnlyList<string> ListStreams(string path) => _inner.ListStreams(path);
 
+    public IReadOnlyList<NamedStreamSize> ListStreamSizes(string path) => _inner.ListStreamSizes(path);
+
     public Stream OpenStream(string path, string name) => _inner.OpenStream(path, name);
 
     public Stream CreateStream(string path, string name) => _inner.CreateStream(path, name);

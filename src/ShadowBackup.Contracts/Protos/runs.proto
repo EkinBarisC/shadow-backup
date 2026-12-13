@@ -471,8 +471,9 @@ message BackupProgress {
   // Files the sources hold, as a counting pass alongside the backup finds them (same excludes and cloud-file rules);
   // 0 until counting_finished.
   int64 total_files = 7;
-  // Bytes of file content the sources hold; 0 until counting_finished (and 0 when the sources hold no content). The
-  // backup's percent is (bytes_read + bytes_reused) / total_bytes; the last progress of a run that counted reaches it.
+  // Bytes of file content and alternate data streams (of files and folders) the sources hold; 0 until
+  // counting_finished (and 0 when the sources hold no content). The backup's percent is (bytes_read + bytes_reused) /
+  // total_bytes; the last progress of a run that counted reaches it.
   int64 total_bytes = 8;
   // Whether the counting pass has finished, so total_files and total_bytes are known; false while it runs and for a
   // run whose count failed (the run itself goes on). Set before (bytes_read + bytes_reused) can reach total_bytes.

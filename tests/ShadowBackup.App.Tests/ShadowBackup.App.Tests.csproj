@@ -40,6 +40,7 @@
     <Compile Include="..\ShadowBackup.Service.Tests\GatedFileSystem.cs" Link="Service\GatedFileSystem.cs" />
     <!-- Holding a verify part-way, so the app can attach to it. -->
     <Compile Include="..\ShadowBackup.Service.Tests\GatedStorage.cs" Link="Service\GatedStorage.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\HeldDeletes.cs" Link="Service\HeldDeletes.cs" />
     <!-- Faking a nearly full destination for repository usage. -->
     <Compile Include="..\ShadowBackup.Service.Tests\FixedDestinationSpace.cs" Link="Service\FixedDestinationSpace.cs" />
     <!-- Holding the snapshot index back, so the app sees it building. -->

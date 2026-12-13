@@ -516,13 +516,14 @@ public sealed partial class TurkishTests
     public async Task A_running_prune_shows_its_step_in_Turkish()
     {
         using var temp = new TempDirectory();
-        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var hold = new HeldDeletes();
+        await using var service = await ServiceTestHost.StartAsync(hold.Hook);
         await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
         await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
         await app.UntilAsync(() => app.Repositories.Repositories.Any(r => r.Name == "laptop"), "the list shows laptop");
         var item = await app.OnUi(() => app.Repositories.Repositories.Single(r => r.Name == "laptop"));
 
-        var shown = await RepositoriesTests.PruneShowingActivityAsync(service, app, item);
+        var shown = await RepositoriesTests.PruneShowingActivityAsync(service, app, item, hold, "Budama: yeniden dizinleniyor");
 
         string[] steps =
         [

@@ -605,6 +605,15 @@
   <data name="Restore_ProgressDetail" xml:space="preserve">
     <value>{0} / {1} · {2:N0} / {3:N0} dosya</value>
   </data>
+  <data name="TimeLeft_Minutes" xml:space="preserve">
+    <value>yaklaşık {0:N0} dakika kaldı</value>
+  </data>
+  <data name="TimeLeft_OneMinute" xml:space="preserve">
+    <value>yaklaşık bir dakika kaldı</value>
+  </data>
+  <data name="TimeLeft_UnderMinute" xml:space="preserve">
+    <value>bir dakikadan az kaldı</value>
+  </data>
   <data name="Restore_Item_Waiting" xml:space="preserve">
     <value>Sırada</value>
   </data>

@@ -30,9 +30,14 @@ public sealed partial class RestoreViewModel
     private static readonly HashSet<string> SkipCodes =
         [ServiceMessageCodes.NotRestored, ServiceMessageCodes.FileInTheWay, ServiceMessageCodes.FolderInTheWay];
 
+    /// <summary>How often the time left is worked out again while nothing new arrives (a stall makes it longer).</summary>
+    private static readonly TimeSpan TimeLeftInterval = TimeSpan.FromSeconds(2);
+
     private readonly IPickers _pickers;
     private readonly ILauncher _launcher;
     private string? _runId;
+    private TimeLeft? _timeLeft;
+    private ITimer? _timeLeftTick;
 
     /// <summary>Keep both (the default), skip, overwrite.</summary>
     public IReadOnlyList<ConflictChoice> ConflictChoices { get; }
@@ -88,6 +93,10 @@ public sealed partial class RestoreViewModel
     /// <summary>Bytes and files done of the totals: "1.9 GB of 4.2 GB · 214 of 466 files".</summary>
     [ObservableProperty]
     public partial string ProgressDetail { get; private set; } = string.Empty;
+
+    /// <summary>"about 12 minutes left" while a restore runs; empty until there is an estimate, and after it ends.</summary>
+    [ObservableProperty]
+    public partial string TimeLeftText { get; private set; } = string.Empty;
 
     /// <summary>The file being written, as the snapshot names it; empty between files.</summary>
     [ObservableProperty]
@@ -384,6 +393,7 @@ public sealed partial class RestoreViewModel
                 {
                     case RunEvent.EventOneofCase.Started:
                         _runId = e.Started.Id;
+                        StartTimeLeft();
                         break;
                     case RunEvent.EventOneofCase.RestoreProgress:
                         var progress = e.RestoreProgress;
@@ -396,6 +406,8 @@ public sealed partial class RestoreViewModel
                             progress.FilesDone,
                             progress.FilesTotal);
                         CurrentFile = progress.CurrentPath;
+                        _timeLeft?.Add(progress.BytesDone, progress.BytesTotal);
+                        UpdateTimeLeft();
                         Advance(items, progress.CurrentPath);
                         break;
                     case RunEvent.EventOneofCase.Warning when e.Warning.Path.Length > 0 && SkipCodes.Contains(e.Warning.Code):
@@ -414,6 +426,54 @@ public sealed partial class RestoreViewModel
             Error = _strings.Format("Restore_RunFailed", ServiceText.Of(_strings, ex));
             return null;
         }
+        finally
+        {
+            StopTimeLeft();
+        }
+    }
+
+    /// <summary>
+    /// Starts working out the time left of the run that just started, from no bytes done now, and again every
+    /// <see cref="TimeLeftInterval"/> until it ends.
+    /// </summary>
+    private void StartTimeLeft()
+    {
+        StopTimeLeft();
+        var timeLeft = _timeLeft = new TimeLeft(_time);
+        timeLeft.Add(0, 0);
+        var ui = SynchronizationContext.Current;
+        _timeLeftTick = _time.CreateTimer(
+            _ =>
+            {
+                if (ui is null)
+                {
+                    return;
+                }
+
+                ui.Post(
+                    _ =>
+                    {
+                        if (_timeLeft == timeLeft)
+                        {
+                            UpdateTimeLeft();
+                        }
+                    },
+                    null);
+            },
+            null,
+            TimeLeftInterval,
+            TimeLeftInterval);
+    }
+
+    private void UpdateTimeLeft() => TimeLeftText = ViewModels.TimeLeftText.Of(_strings, _timeLeft?.Estimate());
+
+    /// <summary>Stops working out the time left: the run ended (or the screen closed).</summary>
+    private void StopTimeLeft()
+    {
+        _timeLeftTick?.Dispose();
+        _timeLeftTick = null;
+        _timeLeft = null;
+        TimeLeftText = string.Empty;
     }
 
     /// <summary>

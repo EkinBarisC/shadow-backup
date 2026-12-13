@@ -572,6 +572,26 @@ public sealed class RestoreTests : IDisposable
         Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(Path.Combine(target, "Documents")));
     }
 
+    [Fact]
+    public async Task A_slow_restore_says_about_how_long_is_left_once_it_can_tell_and_nothing_after_it_ends()
+    {
+        await using var held = await HeldRestore.StartAsync(_temp);
+        var (app, restore) = (held.App, held.App.Restore);
+
+        // Held at marked.txt with no time passed: progress, but no estimate yet.
+        Assert.NotEqual(string.Empty, await app.OnUi(() => restore.ProgressDetail));
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.TimeLeftText));
+
+        // 100 KB in 20 s, with 1 MB to go.
+        held.Clock.Advance(TimeSpan.FromSeconds(20));
+        await app.UntilAsync(() => restore.TimeLeftText.Length > 0, "the restore says how long is left");
+        Assert.Equal("about 3 minutes left", await app.OnUi(() => restore.TimeLeftText));
+
+        await held.FinishAsync();
+        Assert.True(await app.OnUi(() => restore.HasResult));
+        Assert.Equal(string.Empty, await app.OnUi(() => restore.TimeLeftText));
+    }
+
     /// <summary>Every file under <paramref name="folder"/> as "relative path=content", sorted.</summary>
     private static List<string> Files(string folder) =>
         [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)

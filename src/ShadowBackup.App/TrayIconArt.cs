@@ -4,16 +4,16 @@ namespace ShadowBackup.App;
 
 /// <summary>
 /// The tray icon's pictures, drawn at any size instead of shipped as files: the app's logo, the Eclipse (a light circle in
-/// the accent colour behind and up-left of a dark disk circle, so a lit crescent shows at the upper left), plain for
-/// "protected", with its light dimmed to the pending colour while the status is not known yet, and otherwise with a badge
-/// at the bottom right in the status colour, cut out of the logo by a transparent ring so it reads on any taskbar. Light
-/// and dark taskbars get their own colours (the design's light and dark tokens: accent, logo disk, warning, error,
-/// pending). The colours are those of Themes/Theme.xaml's AppAccentBrush, AppLogoDiskBrush, AppPendingBrush,
+/// the accent color behind and up-left of a dark disk circle, so a lit crescent shows at the upper left), plain for
+/// "protected", with its light dimmed to the pending color while the status is not known yet, and otherwise with a badge
+/// at the bottom right in the status color, cut out of the logo by a transparent ring so it reads on any taskbar. Light
+/// and dark taskbars get their own colors (the design's light and dark tokens: accent, logo disk, warning, error,
+/// pending). The colors are those of Themes/Theme.xaml's AppAccentBrush, AppLogoDiskBrush, AppPendingBrush,
 /// AppWarningBrush and AppErrorBrush; a convention test keeps them equal.
 /// </summary>
 internal static class TrayIconArt
 {
-    // The design's colours (Themes/Theme.xaml), light taskbar / dark taskbar, as 0xRRGGBB.
+    // The design's colors (Themes/Theme.xaml), light taskbar / dark taskbar, as 0xRRGGBB.
     private const uint AccentLight = 0x4547C2;
     private const uint AccentDark = 0xA3A6FF;
     private const uint LogoDiskLight = 0x1C1D2B;
@@ -44,7 +44,7 @@ internal static class TrayIconArt
         Badge,
     }
 
-    /// <summary>The badge colour of <paramref name="badge"/> as 0xRRGGBB; <see langword="null"/> for no badge.</summary>
+    /// <summary>The badge color of <paramref name="badge"/> as 0xRRGGBB; <see langword="null"/> for no badge.</summary>
     public static uint? BadgeColor(TrayBadge badge, bool lightTaskbar) => badge switch
     {
         TrayBadge.Running => lightTaskbar ? AccentLight : AccentDark,
@@ -55,8 +55,8 @@ internal static class TrayIconArt
     };
 
     /// <summary>
-    /// The colour of the logo's light as 0xRRGGBB: the accent (AppAccentBrush) in every known state, protected included, or
-    /// the pending colour while the status is not known. The disk in front of it keeps its colour in every state.
+    /// The color of the logo's light as 0xRRGGBB: the accent (AppAccentBrush) in every known state, protected included, or
+    /// the pending color while the status is not known. The disk in front of it keeps its color in every state.
     /// </summary>
     public static uint LogoColor(TrayBadge badge, bool lightTaskbar) => badge == TrayBadge.Unknown
         ? lightTaskbar ? PendingLight : PendingDark
@@ -70,7 +70,7 @@ internal static class TrayIconArt
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         var badgeColor = BadgeColor(badge, lightTaskbar);
-        ReadOnlySpan<uint> colours = [0, LogoColor(badge, lightTaskbar), lightTaskbar ? LogoDiskLight : LogoDiskDark, badgeColor ?? 0];
+        ReadOnlySpan<uint> colors = [0, LogoColor(badge, lightTaskbar), lightTaskbar ? LogoDiskLight : LogoDiskDark, badgeColor ?? 0];
         var scale = Grid / size;
         var pixels = new uint[size * size];
         Span<int> layerHits = stackalloc int[4];
@@ -85,7 +85,7 @@ internal static class TrayIconArt
                     {
                         var px = (x + ((sx + 0.5) / Samples)) * scale;
                         var py = (y + ((sy + 0.5) / Samples)) * scale;
-                        layerHits[(int)Cover(px, py, badgeColor is not null)]++;
+                        layerHits[(int)TopLayerAt(px, py, badgeColor is not null)]++;
                     }
                 }
 
@@ -95,13 +95,13 @@ internal static class TrayIconArt
                     continue;
                 }
 
-                // Each channel is the layers' colours weighted by their hits, blended in floating point.
+                // Each channel is the layers' colors weighted by their hits, blended in floating point.
                 double r = 0, g = 0, b = 0;
                 for (var layer = (int)Layer.Light; layer <= (int)Layer.Badge; layer++)
                 {
-                    r += (double)((colours[layer] >> 16) & 0xFF) * layerHits[layer];
-                    g += (double)((colours[layer] >> 8) & 0xFF) * layerHits[layer];
-                    b += (double)(colours[layer] & 0xFF) * layerHits[layer];
+                    r += (double)((colors[layer] >> 16) & 0xFF) * layerHits[layer];
+                    g += (double)((colors[layer] >> 8) & 0xFF) * layerHits[layer];
+                    b += (double)(colors[layer] & 0xFF) * layerHits[layer];
                 }
 
                 var a = (uint)Math.Round(255.0 * hits / (Samples * Samples));
@@ -112,8 +112,8 @@ internal static class TrayIconArt
         return pixels;
     }
 
-    /// <summary>What covers a point of the 16-unit grid.</summary>
-    private static Layer Cover(double x, double y, bool badged)
+    /// <summary>The top layer at a point of the 16-unit grid: what shows there.</summary>
+    private static Layer TopLayerAt(double x, double y, bool badged)
     {
         if (badged)
         {

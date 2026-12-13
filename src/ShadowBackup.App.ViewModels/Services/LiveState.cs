@@ -1,3 +1,4 @@
+using ShadowBackup.App.ViewModels;
 using ShadowBackup.Contracts;
 
 namespace ShadowBackup.App.Services;
@@ -9,14 +10,17 @@ public sealed record LiveRun(RunInfo Run, RunProgressEvent? Progress);
 /// What the service's event feed (<c>Events.Watch</c>) says right now: the runs in progress with their latest progress,
 /// the plans and the repositories this user may see, and the service's update status. <see cref="ServiceSession"/> owns it and applies each event on the
 /// UI thread; ViewModels read it and refresh on <see cref="Changed"/>. Each new connection starts again from the feed's
-/// initial state, so it is consistent after the service restarts without polling.
+/// initial state, so it is consistent after the service restarts without polling. It also keeps one
+/// <see cref="TimeLeft"/> per backup in progress, fed by every progress the feed reports, so every screen that shows a
+/// run's time left (Home, the update dialog) shows the same.
 /// </summary>
-public sealed class LiveState
+public sealed class LiveState(TimeProvider time)
 {
     private readonly Dictionary<string, LiveRun> _runs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PlanInfo> _plans = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RepositoryInfo> _repositories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RepositoryUsage> _usage = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TimeLeft> _timeLeft = new(StringComparer.Ordinal);
 
     /// <summary>Raised after each event was applied, with that event (the initial state when the state was replaced).</summary>
     public event EventHandler<ServiceEvent>? Changed;
@@ -39,6 +43,12 @@ public sealed class LiveState
     /// <summary>The update check's status (a newer release on offer, the last check); <see langword="null"/> before the first initial state.</summary>
     public UpdateStatus? Update { get; private set; }
 
+    /// <summary>
+    /// About how long the run <paramref name="runId"/> has left (<see cref="TimeLeft.Estimate"/>); <see langword="null"/>
+    /// without an estimate, for a run that is not a backup in progress, and for a backup before its sources are counted.
+    /// </summary>
+    public TimeSpan? TimeLeftOf(string runId) => _timeLeft.GetValueOrDefault(runId)?.Estimate();
+
     /// <summary>Applies one event of the feed. Events are applied by ID, so one that repeats the initial state changes nothing.</summary>
     public void Apply(ServiceEvent serviceEvent)
     {
@@ -48,11 +58,18 @@ public sealed class LiveState
             case ServiceEvent.EventOneofCase.InitialState:
                 _runs.Clear();
                 _plans.Clear();
+                // A reconnect keeps the samples of runs still in progress.
+                foreach (var gone in _timeLeft.Keys.Where(id => !serviceEvent.InitialState.ActiveRuns.Any(active => active.Run.Id == id)).ToList())
+                {
+                    _timeLeft.Remove(gone);
+                }
+
                 _repositories.Clear();
                 _usage.Clear();
                 foreach (var active in serviceEvent.InitialState.ActiveRuns)
                 {
                     _runs[active.Run.Id] = new LiveRun(active.Run, active.Progress);
+                    Sample(active.Run.Id, active.Progress);
                 }
 
                 foreach (var plan in serviceEvent.InitialState.Plans)
@@ -80,6 +97,7 @@ public sealed class LiveState
                 if (_runs.TryGetValue(serviceEvent.RunProgress.RunId, out var progressing))
                 {
                     _runs[progressing.Run.Id] = progressing with { Progress = serviceEvent.RunProgress };
+                    Sample(progressing.Run.Id, serviceEvent.RunProgress);
                 }
 
                 break;
@@ -94,6 +112,7 @@ public sealed class LiveState
                 break;
             case ServiceEvent.EventOneofCase.RunEnded:
                 _runs.Remove(serviceEvent.RunEnded.Id);
+                _timeLeft.Remove(serviceEvent.RunEnded.Id);
                 break;
             case ServiceEvent.EventOneofCase.PlanCreated:
                 _plans[serviceEvent.PlanCreated.Id] = serviceEvent.PlanCreated;
@@ -141,6 +160,22 @@ public sealed class LiveState
         }
 
         Changed?.Invoke(this, serviceEvent);
+    }
+
+    /// <summary>Feeds a backup's progress, once its sources are counted, to its run's <see cref="TimeLeft"/>.</summary>
+    private void Sample(string runId, RunProgressEvent? progress)
+    {
+        if (progress is not { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: { CountingFinished: true } backup })
+        {
+            return;
+        }
+
+        if (!_timeLeft.TryGetValue(runId, out var timeLeft))
+        {
+            _timeLeft[runId] = timeLeft = new TimeLeft(time);
+        }
+
+        timeLeft.Add(backup.BytesRead + backup.BytesReused, backup.TotalBytes);
     }
 
     /// <summary>The feed of the current connection ended (the service went away); the state stays as last known until the next initial state.</summary>

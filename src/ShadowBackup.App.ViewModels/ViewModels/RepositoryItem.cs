@@ -181,17 +181,31 @@ public sealed partial class RepositoryItem : ObservableObject
     }
 
     /// <summary>
-    /// Shows <paramref name="run"/>, a verify or prune of this repository in progress (<see langword="null"/> for none).
-    /// Its percent and the amount read are not shown: the service's progress events carry them for backups and restores only.
+    /// Shows <paramref name="live"/>, a verify or prune of this repository in progress (<see langword="null"/> for none).
+    /// A prune shows the step it is on once it reports one; there is no percent.
     /// </summary>
-    internal void UpdateMaintenanceRun(RunInfo? run, bool isAdministrator, IStrings strings)
+    internal void UpdateMaintenanceRun(LiveRun? live, bool isAdministrator, IStrings strings)
     {
+        var run = live?.Run;
         MaintenanceRun = run;
         IsMaintenanceRunning = run is not null;
-        ActivityText = run is null ? string.Empty : strings.Text(run.Kind == RunKind.Prune ? "Repositories_Activity_Prune" : "Repositories_Activity_Verify");
+        ActivityText = run is null ? string.Empty : strings.Text(ActivityKey(run, live?.Progress));
         StopNote = run is { Kind: RunKind.Verify } ? strings.Text("Repositories_StopNote_Verify") : string.Empty;
         UpdateStatus(isAdministrator, strings);
     }
+
+    private static string ActivityKey(RunInfo run, RunProgressEvent? progress) =>
+        run.Kind != RunKind.Prune ? "Repositories_Activity_Verify"
+        : progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Prune } ? progress.Prune.Step switch
+        {
+            PruneStep.Mark => "Repositories_Activity_Prune_Mark",
+            PruneStep.Plan => "Repositories_Activity_Prune_Plan",
+            PruneStep.Repack => "Repositories_Activity_Prune_Repack",
+            PruneStep.Reindex => "Repositories_Activity_Prune_Reindex",
+            PruneStep.Delete => "Repositories_Activity_Prune_Delete",
+            _ => "Repositories_Activity_Prune",
+        }
+        : "Repositories_Activity_Prune";
 
     internal void UpdateRecentMaintenance(IEnumerable<RunInfo> runs, IStrings strings, DateTimeOffset now)
     {

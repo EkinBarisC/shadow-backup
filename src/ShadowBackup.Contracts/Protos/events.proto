@@ -98,6 +98,8 @@ message RunProgressEvent {
   oneof progress {
     BackupProgress backup = 2;
     RestoreProgress restore = 3;
+    // The step a prune is on.
+    PruneProgress prune = 5;
   }
 }
 

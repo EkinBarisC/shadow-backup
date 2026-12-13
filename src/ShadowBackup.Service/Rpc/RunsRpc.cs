@@ -14,6 +14,7 @@ using ShadowBackup.Service.Runs;
 using ShadowBackup.Service.State;
 
 using CoreBackupProgress = ShadowBackup.BackupProgress;
+using CorePruneProgress = ShadowBackup.PruneProgress;
 using CoreRestoreProgress = ShadowBackup.RestoreProgress;
 using Duration = Google.Protobuf.WellKnownTypes.Duration;
 
@@ -693,7 +694,21 @@ internal sealed partial class RunsRpc(
                 CurrentPath = restore.CurrentPath ?? string.Empty,
             },
         },
+        CorePruneProgress prune => new RunEvent { PruneProgress = ToProgress(prune) },
         _ => throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress)),
+    };
+
+    internal static Contracts.PruneProgress ToProgress(CorePruneProgress prune) => new()
+    {
+        Step = prune.Phase switch
+        {
+            PrunePhase.Mark => PruneStep.Mark,
+            PrunePhase.Plan => PruneStep.Plan,
+            PrunePhase.Repack => PruneStep.Repack,
+            PrunePhase.Reindex => PruneStep.Reindex,
+            PrunePhase.Delete => PruneStep.Delete,
+            _ => throw new ArgumentOutOfRangeException(nameof(prune), prune.Phase, "Unknown prune step."),
+        },
     };
 
     private static Contracts.RunWarning ToWarning(RunWarningRecord warning)

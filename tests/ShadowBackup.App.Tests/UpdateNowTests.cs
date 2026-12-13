@@ -73,6 +73,7 @@ public sealed class UpdateNowTests : IDisposable
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
         await using var app = await TestApp.StartAsync(service);
         var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await CountedAsync(app);
         await OfferedAsync(app);
         app.Confirmations.Choice = ConfirmationChoice.Cancel;
 
@@ -81,18 +82,104 @@ public sealed class UpdateNowTests : IDisposable
         await backup;
         await app.UntilAsync(() => app.Session.Live.ActiveRuns.Count == 0, "the runs ended");
 
+        // "Docs" (4 bytes) read of the 8 bytes the sources hold; held still, so no rate yet and no time left.
         var dialog = Assert.Single(app.Confirmations.Requests);
         Assert.Equal("The Docs backup is running", dialog.Title);
         Assert.Equal(
-            "Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.",
+            "The backup is at 50%. Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.",
             dialog.Text);
         Assert.Equal(("Update when it finishes", "Update now", "Cancel"), (dialog.Confirm, dialog.Alternative, dialog.Cancel));
         Assert.Equal(ConfirmationChoice.Confirm, dialog.Default);
-        Assert.Null(dialog.Progress);
+        Assert.Equal(50, dialog.Progress);
         Assert.Equal(0, feed.MsiRequests);
         Assert.Empty(app.InstallerLauncher.Asked);
         Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowStatus));
         Assert.False(await app.OnUi(() => app.Settings.Updates.IsUpdatePending));
+    }
+
+    [Fact]
+    public async Task Before_a_backup_has_counted_its_sources_the_dialog_gives_no_percent_or_time_left()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.HoldingClassifyOf("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        await using var app = await TestApp.StartAsync(service);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        await app.OnUi(() => app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null));
+        gate.Release();
+        await backup;
+
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        Assert.Equal(
+            "Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.",
+            dialog.Text);
+        Assert.Null(dialog.Progress);
+    }
+
+    [Fact]
+    public async Task The_dialog_says_the_backup_percent_and_about_how_long_is_left_as_Home_does()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        var clock = new FakeClock(new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service, liveClock: clock);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        var runId = await CountedAsync(app);
+        await OfferedAsync(app);
+        await app.UntilAsync(() => app.Home.Runs.Count == 1, "Home shows the run");
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        // A minute on, 600 more bytes are done of 6,604: 10 bytes a second, so 6,000 bytes take 10 minutes.
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var home = await app.OnUi(() =>
+        {
+            app.Session.Live.Apply(HomeTests.BackupProgressOf(runId, done: 604, total: 6604));
+            _ = app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null);
+            return (app.Home.Runs[0].PercentText, app.Home.Runs[0].TimeLeftText);
+        });
+        gate.Release();
+        await backup;
+
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        Assert.Equal(("9%", "about 10 minutes left"), home);
+        Assert.Equal(
+            "The backup is at 9%, about 10 minutes left. Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.",
+            dialog.Text);
+        Assert.Equal(9, dialog.Progress);
+    }
+
+    [Fact]
+    public async Task The_dialog_says_the_backup_percent_and_time_left_in_Turkish_with_the_percent_sign_first()
+    {
+        await using var feed = await FakeGitHubReleases.StartAsync();
+        feed.Publish(Release());
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate), feed.Setting);
+        var clock = new FakeClock(new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish, liveClock: clock);
+        var backup = await StartHeldPlanBackupAsync(service, app, gate);
+        var runId = await CountedAsync(app);
+        await OfferedAsync(app);
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.OnUi(() =>
+        {
+            app.Session.Live.Apply(HomeTests.BackupProgressOf(runId, done: 604, total: 6604));
+            return app.Settings.Updates.UpdateNowCommand.ExecuteAsync(null);
+        });
+        gate.Release();
+        await backup;
+
+        var dialog = Assert.Single(app.Confirmations.Requests);
+        Assert.StartsWith("Yedekleme %9 noktasında, yaklaşık 10 dakika kaldı. ", dialog.Text, StringComparison.Ordinal);
+        Assert.Equal(9, dialog.Progress);
     }
 
     [Fact]
@@ -205,6 +292,7 @@ public sealed class UpdateNowTests : IDisposable
     {
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         var source = Directory.CreateDirectory(_temp.Combine("Docs")).FullName;
+        await File.WriteAllTextAsync(Path.Join(source, "a.txt"), "Docs", Ct);
         await File.WriteAllTextAsync(Path.Join(source, "held.txt"), "held", Ct);
         Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Docs", source, "--repo", "laptop")).ExitCode);
         var run = service.Cli().RunAsync("plan", "run", "Docs");
@@ -277,6 +365,15 @@ public sealed class UpdateNowTests : IDisposable
     }
 
     /// <summary>Version <see cref="ProductVersion.Next"/> with an MSI of <see cref="MsiSize"/> bytes for this architecture.</summary>
+    /// <summary>Waits until the live state has the one run's totals (its sources are counted) and returns its id.</summary>
+    private static async Task<string> CountedAsync(TestApp app)
+    {
+        await app.UntilAsync(
+            () => app.Session.Live.ActiveRuns.Values.Single().Progress?.Backup is { CountingFinished: true, Files: 1 },
+            "the live state has the backup's totals");
+        return await app.OnUi(() => app.Session.Live.ActiveRuns.Keys.Single());
+    }
+
     private static FakeRelease Release() => new FakeRelease($"v{ProductVersion.Next}").Add(Msi, MsiSize).ListingAll();
 
     /// <summary>"Check now" found the update, and Settings offers it.</summary>

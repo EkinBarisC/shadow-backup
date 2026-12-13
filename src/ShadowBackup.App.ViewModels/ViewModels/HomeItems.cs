@@ -287,7 +287,7 @@ public sealed partial class HomeRunItem : ObservableObject
     }
 
     /// <summary>How far a backup is once its sources are counted (bytes read or reused of those they hold); <see langword="null"/> before.</summary>
-    private static double? BackupPercent(BackupProgress backup) => !backup.CountingFinished ? null
+    internal static double? BackupPercent(BackupProgress backup) => !backup.CountingFinished ? null
         : backup.TotalBytes <= 0 ? 1
         : Math.Clamp((double)(backup.BytesRead + backup.BytesReused) / backup.TotalBytes, 0, 1);
 

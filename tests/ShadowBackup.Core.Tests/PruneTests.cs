@@ -89,6 +89,35 @@ public sealed class PruneTests
     }
 
     [Fact]
+    public async Task A_prune_reports_every_step_of_the_protocol_in_order()
+    {
+        using var temp = new TempDirectory();
+        var (repository, _, _) = await RepositoryWithForgottenDataAsync(temp, new InMemoryStorageBackend());
+        var reports = new List<PruneProgress>();
+
+        await repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, new SyncProgress<PruneProgress>(reports.Add), Ct);
+
+        Assert.Equal(
+            [PrunePhase.Mark, PrunePhase.Plan, PrunePhase.Repack, PrunePhase.Reindex, PrunePhase.Delete],
+            reports.Select(r => r.Phase).Distinct());
+        Assert.Equal(reports.OrderBy(r => r.Phase), reports);
+    }
+
+    [Fact]
+    public async Task A_prune_with_nothing_to_do_reports_only_mark_and_plan()
+    {
+        using var temp = new TempDirectory();
+        var (repository, _, _) = await RepositoryWithForgottenDataAsync(temp, new InMemoryStorageBackend());
+        await repository.PruneAsync(new PruneRequest { WasteThreshold = 0 }, Ct);
+        var reports = new List<PruneProgress>();
+
+        var result = await repository.PruneAsync(new PruneRequest(), new SyncProgress<PruneProgress>(reports.Add), Ct);
+
+        Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+        Assert.Equal([PrunePhase.Mark, PrunePhase.Plan], reports.Select(r => r.Phase).Distinct());
+    }
+
+    [Fact]
     public async Task A_dry_run_reports_what_the_real_run_then_does_and_changes_nothing()
     {
         using var temp = new TempDirectory();

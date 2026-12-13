@@ -2710,6 +2710,14 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Settings_UpdateNow_Percent" xml:space="preserve">
     <value>Yüzde {0} tamamlandı.</value>
   </data>
+  <data name="Settings_UpdateNow_BackupPercent" xml:space="preserve">
+    <value>Yedekleme %{0} noktasında.</value>
+    <comment>A backup's percent once its sources are counted, before there is an estimate of the time left. {0} is the percent.</comment>
+  </data>
+  <data name="Settings_UpdateNow_BackupPercentTimeLeft" xml:space="preserve">
+    <value>Yedekleme %{0} noktasında, {1}.</value>
+    <comment>A backup's percent and about how long is left. {0} is the percent; {1} is the time left (TimeLeft_Minutes and the like).</comment>
+  </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
     <value>Şimdi güncellemek hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır.</value>
   </data>

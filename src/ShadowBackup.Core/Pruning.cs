@@ -64,8 +64,14 @@ public enum PrunePhase
     /// <summary>Reading every snapshot's trees to find the blobs still in use.</summary>
     Mark,
 
+    /// <summary>Working out which packs to delete and which to repack.</summary>
+    Plan,
+
     /// <summary>Writing the still-used blobs of wasteful packs into new packs.</summary>
     Repack,
+
+    /// <summary>Writing the one index file that supersedes all the others.</summary>
+    Reindex,
 
     /// <summary>Deleting superseded index files and packs nothing uses any more.</summary>
     Delete,
@@ -73,6 +79,9 @@ public enum PrunePhase
 
 /// <summary>Prune progress.</summary>
 /// <param name="Phase">The current step.</param>
-/// <param name="Done">Trees read, packs written or files deleted so far in this step.</param>
-/// <param name="Total">How many there are in this step; <see langword="null"/> while marking, where it is not known up front.</param>
+/// <param name="Done">Trees read, packs written or files deleted so far in this step; 0 while planning or reindexing.</param>
+/// <param name="Total">
+/// How many there are in this step; <see langword="null"/> while marking, where it is not known up front, and while planning
+/// or reindexing, which are reported once as they start.
+/// </param>
 public sealed record PruneProgress(PrunePhase Phase, int Done, int? Total);

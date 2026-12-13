@@ -10,8 +10,8 @@ namespace ShadowBackup.Storage;
 /// </summary>
 public sealed class LocalFileSystemBackend : IStorageBackend
 {
-    internal const string TempSuffix = ".sb-tmp";
-    internal const string DeletedSuffix = ".sb-deleted";
+    private const string TempSuffix = ".sb-tmp";
+    private const string DeletedSuffix = ".sb-deleted";
     private static readonly TimeSpan AbandonedWriteAge = TimeSpan.FromDays(1);
 
     private readonly string _root;
@@ -146,6 +146,10 @@ public sealed class LocalFileSystemBackend : IStorageBackend
         TryDelete(doomed);
         return Task.CompletedTask;
     }
+
+    /// <summary>Whether <paramref name="name"/> (a file name or path) names one of this backend's temporary files rather than an object.</summary>
+    internal static bool IsTemporaryName(string name) =>
+        name.EndsWith(TempSuffix, StringComparison.Ordinal) || name.EndsWith(DeletedSuffix, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="path"/> is a temporary file rather than an object; one left behind (renamed away by a

@@ -194,6 +194,30 @@ public sealed class HomeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_backup_whose_count_failed_shows_neither_Scanning_nor_a_percent()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(new CountBreakingFileSystem(gate)));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(
+            () => app.Session.Live.ActiveRuns.Values.SingleOrDefault()?.Progress?.Backup is { CountingFailed: true, Files: 1 } && app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1,
+            "the run shows what it scanned after its count failed");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var shown = await app.OnUi(() => (run.IsScanning, run.HasPercent, run.HasPercentText, run.TimeLeftText));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the run ends");
+
+        Assert.Equal((false, false, false, string.Empty), shown);
+    }
+
+    [Fact]
     public async Task Home_opened_partway_through_a_backup_shows_its_percent_straight_away()
     {
         var gate = GatedFileSystem.ForFileNamed("held.txt");

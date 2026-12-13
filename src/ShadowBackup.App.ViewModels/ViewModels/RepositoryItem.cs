@@ -101,7 +101,7 @@ public sealed partial class RepositoryItem : ObservableObject
     [ObservableProperty]
     public partial double VerifyProgressValue { get; private set; }
 
-    /// <summary>"Reading all data · 42%" (a data verify) or "Checking packs · 42%"; empty before any progress.</summary>
+    /// <summary>"Reading all data · 42%" (a data verify), "Reading data · 42%" (one of a sample) or "Checking packs · 42%"; empty before any progress.</summary>
     [ObservableProperty]
     public partial string VerifyProgressText { get; private set; } = string.Empty;
 
@@ -253,7 +253,7 @@ public sealed partial class RepositoryItem : ObservableObject
             : 0;
         VerifyProgressValue = Math.Clamp(share * 100, 0, 100);
         var percent = (int)Math.Floor(VerifyProgressValue);
-        VerifyProgressText = strings.Format(progress.ReadData ? "Repositories_Verify_ReadingAll" : "Repositories_Verify_Checking", percent);
+        VerifyProgressText = strings.Format(progress.ReadsSample ? "Repositories_Verify_ReadingSample" : progress.ReadData ? "Repositories_Verify_ReadingAll" : "Repositories_Verify_Checking", percent);
         VerifyBytesText = progress.BytesTotal > 0
             ? strings.Format("Repositories_Verify_Bytes", SizeText.Of(strings, progress.BytesDone), SizeText.Of(strings, progress.BytesTotal))
             : string.Empty;

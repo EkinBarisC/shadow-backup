@@ -200,7 +200,7 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
     /// <summary>One client watching a run's progress.</summary>
     internal sealed class ProgressSubscription(RunHandle run, Channel<object> channel) : IDisposable
     {
-        /// <summary>The run's progress: a <see cref="BackupProgress"/>, <see cref="RestoreProgress"/> or <see cref="VerifyProgress"/>, by its kind.</summary>
+        /// <summary>The run's progress: a <see cref="BackupProgress"/>, <see cref="RestoreProgress"/>, <see cref="VerifyProgress"/> or <see cref="PruneProgress"/>, by its kind.</summary>
         public ChannelReader<object> Progress => channel.Reader;
 
         public void Dispose() => run.Unwatch(channel);

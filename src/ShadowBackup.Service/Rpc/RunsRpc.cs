@@ -672,37 +672,39 @@ internal sealed partial class RunsRpc(
     /// <summary>A run's progress, as the feed event of its kind.</summary>
     private static RunEvent ToEvent(object progress) => progress switch
     {
-        CoreBackupProgress backup => new RunEvent
-        {
-            Progress = new Contracts.BackupProgress
-            {
-                Files = backup.Files,
-                Dirs = backup.Dirs,
-                BytesRead = backup.BytesRead,
-                BytesReused = backup.BytesReused,
-                BytesAdded = backup.BytesAdded,
-                TotalFiles = backup.TotalFiles,
-                TotalBytes = backup.TotalBytes,
-                CountingFinished = backup.CountingFinished,
-                CurrentPath = backup.CurrentPath ?? string.Empty,
-            },
-        },
-        CoreRestoreProgress restore => new RunEvent
-        {
-            RestoreProgress = new Contracts.RestoreProgress
-            {
-                FilesTotal = restore.FilesTotal,
-                BytesTotal = restore.BytesTotal,
-                FilesDone = restore.FilesDone,
-                BytesDone = restore.BytesDone,
-                CurrentPath = restore.CurrentPath ?? string.Empty,
-            },
-        },
+        CoreBackupProgress backup => new RunEvent { Progress = ToProgress(backup) },
+        CoreRestoreProgress restore => new RunEvent { RestoreProgress = ToProgress(restore) },
         CorePruneProgress prune => new RunEvent { PruneProgress = ToProgress(prune) },
         CoreVerifyProgress verify => new RunEvent { VerifyProgress = ToProgress(verify) },
         _ => throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress)),
     };
 
+    /// <summary>A backup's progress, as the contract carries it on the run stream and in the event feed.</summary>
+    internal static Contracts.BackupProgress ToProgress(CoreBackupProgress backup) => new()
+    {
+        Files = backup.Files,
+        Dirs = backup.Dirs,
+        BytesRead = backup.BytesRead,
+        BytesReused = backup.BytesReused,
+        BytesAdded = backup.BytesAdded,
+        TotalFiles = backup.TotalFiles,
+        TotalBytes = backup.TotalBytes,
+        CountingFinished = backup.CountingFinished,
+        CountingFailed = backup.CountingFailed,
+        CurrentPath = backup.CurrentPath ?? string.Empty,
+    };
+
+    /// <summary>A restore's progress, as the contract carries it on the run stream and in the event feed.</summary>
+    internal static Contracts.RestoreProgress ToProgress(CoreRestoreProgress restore) => new()
+    {
+        FilesTotal = restore.FilesTotal,
+        BytesTotal = restore.BytesTotal,
+        FilesDone = restore.FilesDone,
+        BytesDone = restore.BytesDone,
+        CurrentPath = restore.CurrentPath ?? string.Empty,
+    };
+
+    /// <summary>A prune's progress, as the contract carries it on the run stream and in the event feed.</summary>
     internal static Contracts.PruneProgress ToProgress(CorePruneProgress prune) => new()
     {
         Step = prune.Phase switch
@@ -725,6 +727,7 @@ internal sealed partial class RunsRpc(
         BytesDone = verify.BytesDone,
         Problems = verify.Problems,
         ReadData = verify.ReadsData,
+        ReadsSample = verify.ReadsSample,
     };
 
     private static Contracts.RunWarning ToWarning(RunWarningRecord warning)

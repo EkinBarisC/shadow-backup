@@ -459,6 +459,9 @@ public sealed class RestoreTests : IDisposable
         Assert.True(await app.OnUi(() => restore.HasResult));
         Assert.Equal("1 file restored, 1 skipped", await app.OnUi(() => restore.ResultHeadline));
         Assert.Equal((1L, 1L), await app.OnUi(() => (restore.RestoredCount, restore.SkippedCount)));
+
+        // In use is not the conflict policy's skip: the summary does not call it a file already there that was skipped.
+        Assert.DoesNotContain("skipped", await app.OnUi(() => restore.Summary), StringComparison.Ordinal);
         var skipped = Assert.Single(await app.OnUi(() => restore.SkippedFiles.ToList()));
         Assert.Equal(Path.Combine(source, "sub", "b.txt"), skipped.FullPath);
         Assert.Equal("The file is in use and couldn't be written.", skipped.Reason);

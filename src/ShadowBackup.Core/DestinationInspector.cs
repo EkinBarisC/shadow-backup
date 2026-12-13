@@ -59,7 +59,7 @@ public static class DestinationInspector
                     : new DateTimeOffset(snapshots.Max(file => file.LastWriteTimeUtc), TimeSpan.Zero));
         }
 
-        return Directory.EnumerateFiles(folder, "*", AnyFile).Any(file => !IsTemporary(file))
+        return Directory.EnumerateFiles(folder, "*", AnyFile).Any(file => !LocalFileSystemBackend.IsTemporaryName(file))
             ? new DestinationInspection(DestinationContentsKind.OtherFiles)
             : new DestinationInspection(DestinationContentsKind.EmptyOrMissing);
     }
@@ -89,11 +89,7 @@ public static class DestinationInspector
     {
         var directory = new DirectoryInfo(Path.Join(folder, prefix.TrimEnd('/')));
         return directory.Exists
-            ? directory.EnumerateFiles("*", SearchOption.AllDirectories).Where(file => !IsTemporary(file.Name))
+            ? directory.EnumerateFiles("*", SearchOption.AllDirectories).Where(file => !LocalFileSystemBackend.IsTemporaryName(file.Name))
             : [];
     }
-
-    private static bool IsTemporary(string path) =>
-        path.EndsWith(LocalFileSystemBackend.TempSuffix, StringComparison.Ordinal)
-        || path.EndsWith(LocalFileSystemBackend.DeletedSuffix, StringComparison.Ordinal);
 }

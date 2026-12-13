@@ -64,6 +64,8 @@ internal sealed class GatedFileSystem(Func<string, bool> gated, bool holdsClassi
 
     public IReadOnlyList<string> ListStreams(string path) => _inner.ListStreams(path);
 
+    public IReadOnlyList<NamedStreamSize> ListStreamSizes(string path) => _inner.ListStreamSizes(path);
+
     public Stream OpenStream(string path, string name) => _inner.OpenStream(path, name);
 
     /// <summary>Writing an alternate data stream of a gated file waits at the gate: it holds a restore mid-way.</summary>

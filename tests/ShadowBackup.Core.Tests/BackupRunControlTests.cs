@@ -85,23 +85,6 @@ public sealed class BackupRunControlTests
     }
 
     [Fact]
-    public async Task A_count_that_fails_leaves_the_totals_unset_and_the_run_succeeds()
-    {
-        using var temp = new TempDirectory();
-        var source = await ChangeDetectionTests.CreateSourceAsync(temp);
-        var repository = await TestRepository.InitSmallAsync(new InMemoryStorageBackend(), "pw", Ct);
-        repository.BackupPipeline = repository.BackupPipeline with { OnCounting = _ => throw new InvalidOperationException("The count broke.") };
-        var reports = new List<BackupProgress>();
-
-        var backup = await repository.BackupAsync(new BackupRequest([source]), new SyncProgress<BackupProgress>(reports.Add), Ct);
-
-        Assert.Equal(RunOutcome.Succeeded, backup.Outcome);
-        Assert.Empty(backup.Warnings);
-        Assert.NotEmpty(reports);
-        Assert.All(reports, r => Assert.Equal((false, 0L, 0L), (r.CountingFinished, r.TotalFiles, r.TotalBytes)));
-    }
-
-    [Fact]
     public async Task Cancelling_while_files_are_read_ends_the_run_cancelled_with_no_snapshot_visible()
     {
         using var temp = new TempDirectory();

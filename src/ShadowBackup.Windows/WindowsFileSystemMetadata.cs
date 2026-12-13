@@ -213,10 +213,13 @@ public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
     /// Named <c>$DATA</c> streams through <c>FindFirstStreamW</c>/<c>FindNextStreamW</c>, which report <c>:name:$DATA</c>
     /// for each and <c>::$DATA</c> for the main content (left out).
     /// </summary>
-    public IReadOnlyList<string> ListStreams(string path)
+    public IReadOnlyList<string> ListStreams(string path) => [.. ListStreamSizes(path).Select(stream => stream.Name)];
+
+    /// <summary>The same listing as <see cref="ListStreams"/>, with the sizes it reports (no stream is opened).</summary>
+    public IReadOnlyList<NamedStreamSize> ListStreamSizes(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var names = new List<string>();
+        var names = new List<NamedStreamSize>();
         var find = FindFirstStreamW(LongPath(path), FindStreamInfoStandard, out var data, 0);
         if (find == InvalidHandleValue)
         {
@@ -230,7 +233,7 @@ public sealed class WindowsFileSystemMetadata : IFileSystemMetadata
             {
                 if (StreamName(ref data) is { } name)
                 {
-                    names.Add(name);
+                    names.Add(new NamedStreamSize(name, data.StreamSize));
                 }
             }
             while (FindNextStreamW(find, out data));

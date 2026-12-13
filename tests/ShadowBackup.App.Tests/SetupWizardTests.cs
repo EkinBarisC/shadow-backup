@@ -367,25 +367,13 @@ public sealed class SetupWizardTests : IDisposable
     }
 
     [Fact]
-    public async Task Test_connection_on_the_wizards_share_says_why_it_cannot_be_reached()
+    public void The_wizards_share_step_has_no_Test_connection()
     {
-        var unc = LoopbackShare.UncPathOf(_temp.Combine("pc"));
-        Assert.SkipWhen(unc is null, LoopbackShare.SkipReason);
-        await using var service = await ServiceTestHost.StartAsync();
-        await using var app = await TestApp.StartAsync(service);
-        var wizard = await OpenAsync(app);
+        // Test connection is offered when adding a repository from Repositories, not in the wizard.
+        var wizard = File.ReadAllText(Path.Combine(AppSources.AppDirectory, "Views", "SetupWizardView.xaml"));
 
-        await app.OnUi(() =>
-        {
-            wizard.UseShare = true;
-            wizard.SharePath = unc;
-            wizard.Repository.ShareUserName = $"no-such-user-{Guid.NewGuid():N}"[..20];
-            wizard.Repository.SharePassword = "wrong";
-        });
-        await app.OnUi(() => wizard.Repository.TestConnectionCommand.ExecuteAsync(null));
-
-        Assert.Equal($"{unc}: the share did not accept the user name and password.", await app.OnUi(() => wizard.Repository.ConnectionResult));
-        Assert.Empty((await service.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories);
+        Assert.DoesNotContain("TestConnection", wizard, StringComparison.Ordinal);
+        Assert.DoesNotContain("ConnectionResult", wizard, StringComparison.Ordinal);
     }
 
     [Fact]

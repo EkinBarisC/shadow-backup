@@ -86,6 +86,29 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_app_icon_holds_every_size_windows_asks_for_in_32_bit()
+    {
+        var offences = IconChecks.MissingImages(File.ReadAllBytes(AppSources.AppIconFile), AppIconSizes);
+
+        Assert.True(offences.Count == 0, $"App icon images missing or not 32-bit in {AppSources.AppIconFile}:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_app_icon_check_catches_a_missing_size_and_an_image_below_32_bit()
+    {
+        // A 16 px DIB at 8 bits and a 32 px RGBA PNG, read by their own headers.
+        byte[] dib = [40, 0, 0, 0, 16, 0, 0, 0, 32, 0, 0, 0, 1, 0, 8, 0];
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 32, 0, 0, 0, 32, 8, 6, 0, 0, 0];
+        var ico = new List<byte> { 0, 0, 1, 0, 2, 0 };
+        ico.AddRange(IconDirectoryEntry(16, dib.Length, 6 + 32));
+        ico.AddRange(IconDirectoryEntry(32, png.Length, 6 + 32 + dib.Length));
+        ico.AddRange(dib);
+        ico.AddRange(png);
+
+        Assert.Equal(["16 px: 8-bit", "48 px: missing"], IconChecks.MissingImages([.. ico], [16, 32, 48]));
+    }
+
+    [Fact]
     public void The_accent_and_the_text_on_it_read_at_4_5_to_1_in_light_and_dark()
     {
         var offences = AccentContrastChecks.ContrastShortfalls(File.ReadAllText(AppSources.ThemeFile));
@@ -696,6 +719,13 @@ public sealed class StaticCheckTests
         Assert.Equal(["line 6: \"Back up now\"", "line 7: \" runs in progress\""], ViewModelSourceChecks.UserVisibleLiterals(Source));
         Assert.Equal(["Settings_Title", "Settings_RunsInProgress"], ViewModelSourceChecks.ResourceKeys(Source));
     }
+
+    /// <summary>The sizes Windows asks the app icon for, at 100% to 200% scaling and in the large views.</summary>
+    private static readonly int[] AppIconSizes = [16, 20, 24, 32, 40, 48, 64, 256];
+
+    /// <summary>One 16-byte icon directory entry for a square image of <paramref name="size"/> px.</summary>
+    private static byte[] IconDirectoryEntry(int size, int length, int offset) =>
+        [(byte)size, (byte)size, 0, 0, 1, 0, 32, 0, .. BitConverter.GetBytes(length), .. BitConverter.GetBytes(offset)];
 
     /// <summary>
     /// A theme whose Light dictionary passes the accent contrast check, followed by <paramref name="darkDictionary"/>

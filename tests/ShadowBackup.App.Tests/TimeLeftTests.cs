@@ -84,7 +84,7 @@ public sealed class TimeLeftTests
 
         var estimate = left.Estimate();
         Assert.NotNull(estimate);
-        Assert.InRange(estimate.Value.TotalSeconds, (200 * MB - done) / MB * 0.95, (200 * MB - done) / MB * 1.05);
+        Assert.InRange(estimate.Value.TotalSeconds, (200 * MB - done) / (double)MB * 0.95, (200 * MB - done) / (double)MB * 1.05);
     }
 
     [Fact]

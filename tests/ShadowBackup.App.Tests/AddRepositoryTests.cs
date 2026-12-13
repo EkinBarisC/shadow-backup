@@ -54,6 +54,27 @@ public sealed class AddRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task When_the_sources_size_is_known_a_drive_is_too_small_only_below_it()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var disk = Drive("E", "Backup disk", removable: true, free: 1536 * GB, total: 2048 * GB);
+        var card = Drive("F", "SD card", removable: true, free: 8 * GB, total: 64 * GB);
+        await using var app = await TestApp.StartAsync(service);
+        app.Volumes.Volumes = [disk, card];
+        var form = await StartAddAsync(app);
+        await app.UntilAsync(() => form.Drives.Count == 2, "the connected drives are listed");
+
+        await app.OnUi(() => form.NeededBytes = 4 * GB);
+        var small = await app.OnUi(() => form.Drives.Select(d => (d.IsTooSmall, d.Note)).ToList());
+        await app.OnUi(() => form.NeededBytes = 10 * GB);
+        var large = await app.OnUi(() => form.Drives.Select(d => (d.IsTooSmall, d.Note)).ToList());
+
+        // 8 GB is below the floor for unknown sources, but holds 4 GB of them.
+        Assert.Equal([(false, "Removable disk"), (false, "Removable disk")], small);
+        Assert.Equal([(false, "Removable disk"), (true, "Too small: only 8.0 GB free for 10.0 GB of files. The first backup may not fit.")], large);
+    }
+
+    [Fact]
     public async Task Choosing_a_drive_puts_a_new_repository_in_its_ShadowBackup_folder_named_after_the_drive_and_the_summary_says_so()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);

@@ -1741,6 +1741,21 @@
   <data name="AddRepository_FoundText" xml:space="preserve">
     <value>{0} already holds a repository.</value>
   </data>
+  <data name="AddRepository_FoundDetails" xml:space="preserve">
+    <value>{0} holds a repository: created {1}, {2} snapshots, last written {3}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_OneSnapshot" xml:space="preserve">
+    <value>{0} holds a repository: created {1}, 1 snapshot, last written {2}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_NoSnapshots" xml:space="preserve">
+    <value>{0} holds a repository: created {1}, no snapshots yet.</value>
+  </data>
+  <data name="AddRepository_OtherFiles" xml:space="preserve">
+    <value>{0} holds other files. A new repository needs an empty folder.</value>
+  </data>
+  <data name="AddRepository_TooSmall_ForSources" xml:space="preserve">
+    <value>Too small: only {0} free for {1} of files. The first backup may not fit.</value>
+  </data>
   <data name="AddRepository_CreateBesideNote" xml:space="preserve">
     <value>An empty repository in {0}. The old one isn't touched.</value>
   </data>

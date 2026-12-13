@@ -207,6 +207,9 @@
                                         <TextBlock Grid.Column="1" local:Live.Region="Polite" VerticalAlignment="Center" TextWrapping="Wrap" Text="{x:Bind ViewModel.Repository.ConnectionResult, Mode=OneWay}" />
                                     </Grid>
                                 </StackPanel>
+                                <TextBlock TextWrapping="Wrap" local:Live.Region="Polite" Text="{x:Bind ViewModel.Repository.FoundRepositoryText, Mode=OneWay}" />
+                                <TextBlock TextWrapping="Wrap" local:Live.Region="Polite" Text="{x:Bind ViewModel.Repository.OtherFilesText, Mode=OneWay}" />
+                                <TextBlock TextWrapping="Wrap" local:Live.Region="Polite" Text="{x:Bind ViewModel.Repository.TooSmallText, Mode=OneWay}" />
                                 <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.DestinationError, Mode=OneWay}" />
                             </StackPanel>
 

@@ -382,6 +382,46 @@ public sealed partial class TurkishTests
     }
 
     [Fact]
+    public async Task The_destination_checks_notices_are_in_Turkish_with_a_Turkish_month_and_date()
+    {
+        using var temp = new TempDirectory();
+        var space = new FixedDestinationSpace(free: 10L * 1024 * 1024 * 1024, total: 100L * 1024 * 1024 * 1024);
+        await using var service = await ServiceTestHost.StartAsync(services =>
+        {
+            ServiceTestHost.ReadLive(services);
+            space.Replace(services);
+        });
+        var repositoryPath = temp.Combine("repo");
+        var source = temp.Combine("Belgeler");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alpha");
+        using (var repository = await TestRepository.InitAsync(new Storage.LocalFileSystemBackend(repositoryPath), Password, TestContext.Current.CancellationToken))
+        {
+            await repository.BackupAsync(new BackupRequest([source]) { ForceReread = true }, TestContext.Current.CancellationToken);
+        }
+
+        var written = new DateTimeOffset(Directory.EnumerateFiles(Path.Combine(repositoryPath, "snapshots")).Max(File.GetLastWriteTimeUtc), TimeSpan.Zero);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.OnUi(() => app.Repositories.StartAdd());
+        var form = await app.OnUi(() => app.Repositories.Add!);
+
+        await app.OnUi(() => form.Path = repositoryPath);
+        await app.UntilAsync(() => form.HasFoundRepository, "the destination check finds the repository");
+        var found = await app.OnUi(() => form.FoundRepositoryText);
+        await app.OnUi(() => form.Path = temp.Path);
+        await app.UntilAsync(() => form.OtherFilesText.Length > 0, "the destination check finds other files");
+        var other = await app.OnUi(() => (form.OtherFilesText, form.TooSmallText));
+
+        var turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        var month = TimeZoneInfo.ConvertTime(DateTimeOffset.Now, TimeZoneInfo.Local).ToString("Y", turkish);
+        var lastWritten = TimeZoneInfo.ConvertTime(written, TimeZoneInfo.Local).ToString("g", turkish);
+        Assert.Equal($"{repositoryPath} konumunda bir depo var: oluşturulma {month}, 1 anlık görüntü, son yazma {lastWritten}.", found);
+        Assert.Equal(
+            ($"{temp.Path} konumunda başka dosyalar var. Yeni bir depo için boş bir klasör gerekir.", "Küçük: yalnızca 10,0 GB boş. İlk yedek sığmayabilir."),
+            other);
+    }
+
+    [Fact]
     public async Task Test_connection_says_connected_and_each_reason_in_Turkish()
     {
         using var temp = new TempDirectory();

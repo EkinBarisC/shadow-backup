@@ -89,6 +89,34 @@ public sealed partial class RepositoryItem : ObservableObject
     [ObservableProperty]
     public partial string ActivityText { get; private set; } = string.Empty;
 
+    /// <summary>Whether the run in progress has not reported how far it is (a prune, or a verify before its first progress): its bar animates.</summary>
+    [ObservableProperty]
+    public partial bool IsMaintenanceProgressIndeterminate { get; private set; }
+
+    /// <summary>Whether the verify in progress reported how far it is (its bar shows a value, not an animation).</summary>
+    [ObservableProperty]
+    public partial bool IsVerifyProgressKnown { get; private set; }
+
+    /// <summary>How far the verify in progress is, from 0 to 100: the bytes it read out of their total.</summary>
+    [ObservableProperty]
+    public partial double VerifyProgressValue { get; private set; }
+
+    /// <summary>"Reading all data · 42%" (a data verify), "Reading data · 42%" (one of a sample) or "Checking packs · 42%"; empty before any progress.</summary>
+    [ObservableProperty]
+    public partial string VerifyProgressText { get; private set; } = string.Empty;
+
+    /// <summary>"1.2 MB of 3.4 MB": the bytes the verify read out of the total; empty before any progress.</summary>
+    [ObservableProperty]
+    public partial string VerifyBytesText { get; private set; } = string.Empty;
+
+    /// <summary>"No damage so far" or how many problems the verify found so far; empty before any progress.</summary>
+    [ObservableProperty]
+    public partial string VerifyProblemsText { get; private set; } = string.Empty;
+
+    /// <summary>About how long the verify has left ("about 3 minutes left"); empty while there is no estimate.</summary>
+    [ObservableProperty]
+    public partial string VerifyTimeLeftText { get; private set; } = string.Empty;
+
     /// <summary>What stopping the run in progress does; empty when none runs or there is nothing to reassure about.</summary>
     [ObservableProperty]
     public partial string StopNote { get; private set; } = string.Empty;
@@ -181,16 +209,63 @@ public sealed partial class RepositoryItem : ObservableObject
     }
 
     /// <summary>
-    /// Shows <paramref name="run"/>, a verify or prune of this repository in progress (<see langword="null"/> for none).
-    /// Its percent and the amount read are not shown: the service's progress events carry them for backups and restores only.
+    /// Shows <paramref name="live"/>, a verify or prune of this repository in progress with its latest progress
+    /// (<see langword="null"/> for none), and for a verify about how long it has left (<paramref name="timeLeft"/>).
+    /// A prune shows the step it is on once it reports one; it has no percent, so its bar stays indeterminate.
     /// </summary>
-    internal void UpdateMaintenanceRun(RunInfo? run, bool isAdministrator, IStrings strings)
+    internal void UpdateMaintenanceRun(LiveRun? live, TimeSpan? timeLeft, bool isAdministrator, IStrings strings)
     {
+        var run = live?.Run;
+        UpdateVerifyProgress(live?.Progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Verify } progress ? progress.Verify : null, timeLeft, strings);
         MaintenanceRun = run;
         IsMaintenanceRunning = run is not null;
-        ActivityText = run is null ? string.Empty : strings.Text(run.Kind == RunKind.Prune ? "Repositories_Activity_Prune" : "Repositories_Activity_Verify");
+        IsMaintenanceProgressIndeterminate = run is not null && !IsVerifyProgressKnown;
+        ActivityText = run is null ? string.Empty : strings.Text(ActivityKey(run, live?.Progress));
         StopNote = run is { Kind: RunKind.Verify } ? strings.Text("Repositories_StopNote_Verify") : string.Empty;
         UpdateStatus(isAdministrator, strings);
+    }
+
+    private static string ActivityKey(RunInfo run, RunProgressEvent? progress) =>
+        run.Kind != RunKind.Prune ? "Repositories_Activity_Verify"
+        : progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Prune } ? progress.Prune.Step switch
+        {
+            PruneStep.Mark => "Repositories_Activity_Prune_Mark",
+            PruneStep.Plan => "Repositories_Activity_Prune_Plan",
+            PruneStep.Repack => "Repositories_Activity_Prune_Repack",
+            PruneStep.Reindex => "Repositories_Activity_Prune_Reindex",
+            PruneStep.Delete => "Repositories_Activity_Prune_Delete",
+            _ => "Repositories_Activity_Prune",
+        }
+        : "Repositories_Activity_Prune";
+
+    private void UpdateVerifyProgress(VerifyProgress? progress, TimeSpan? timeLeft, IStrings strings)
+    {
+        IsVerifyProgressKnown = progress is { PacksTotal: > 0 };
+        if (progress is null)
+        {
+            VerifyProgressValue = 0;
+            VerifyProgressText = VerifyBytesText = VerifyProblemsText = VerifyTimeLeftText = string.Empty;
+            return;
+        }
+
+        var share = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal
+            : progress.PacksTotal > 0 ? (double)progress.PacksDone / progress.PacksTotal
+            : 0;
+        VerifyProgressValue = Math.Clamp(share * 100, 0, 100);
+        var percent = (int)Math.Floor(VerifyProgressValue);
+        VerifyProgressText = strings.Format(progress.ReadsSample ? "Repositories_Verify_ReadingSample" : progress.ReadData ? "Repositories_Verify_ReadingAll" : "Repositories_Verify_Checking", percent);
+        VerifyBytesText = progress.BytesTotal > 0
+            ? strings.Format("Repositories_Verify_Bytes", SizeText.Of(strings, progress.BytesDone), SizeText.Of(strings, progress.BytesTotal))
+            : string.Empty;
+        VerifyProblemsText = progress.Problems switch
+        {
+            0 => strings.Text("Repositories_Verify_NoDamage"),
+            1 => strings.Text("Repositories_Verify_Problem"),
+            var count => strings.Format("Repositories_Verify_Problems", count),
+        };
+
+        // Once every pack is checked only the snapshots' trees are left, which read little: no estimate then.
+        VerifyTimeLeftText = progress.PacksDone < progress.PacksTotal ? TimeLeftText.Of(strings, timeLeft) : string.Empty;
     }
 
     internal void UpdateRecentMaintenance(IEnumerable<RunInfo> runs, IStrings strings, DateTimeOffset now)

@@ -297,7 +297,8 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
             showsOwner ? OwnerText.Label(_strings, run.Run.OwnerSid) : null,
             _strings,
             wallNow,
-            _time.LocalTimeZone));
+            _time.LocalTimeZone,
+            live.TimeLeftOf(run.Run.Id)));
         HasRuns = Runs.Count > 0;
 
         var repositories = live.Repositories.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();

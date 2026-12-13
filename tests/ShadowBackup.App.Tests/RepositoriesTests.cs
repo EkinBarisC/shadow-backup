@@ -1,4 +1,5 @@
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 
 using Grpc.Core;
 
@@ -338,6 +339,75 @@ public sealed class RepositoriesTests : IDisposable
         Assert.Equal((false, "Ready"), idle);
         Assert.Equal(RunStatus.Cancelled, ended?.Status);
         Assert.Equal("Ready", await app.OnUi(() => item.StatusText));
+    }
+
+    [Fact]
+    public async Task A_running_prune_shows_its_current_step_on_the_card()
+    {
+        var hold = new HeldDeletes();
+        await using var service = await ServiceTestHost.StartAsync(hold.Hook);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service);
+        var item = await ItemAsync(app, "laptop");
+
+        var shown = await PruneShowingActivityAsync(service, app, item, hold, "Pruning: reindexing");
+
+        string[] steps =
+        [
+            "Pruning: marking the data in use",
+            "Pruning: planning",
+            "Pruning: repacking",
+            "Pruning: reindexing",
+            "Pruning: deleting unused data",
+        ];
+        var stepsShown = shown.Where(steps.Contains).ToList();
+        Assert.NotEmpty(stepsShown);
+        Assert.Equal(stepsShown.OrderBy(text => Array.IndexOf(steps, text)), stepsShown);
+        Assert.All(shown, text => Assert.True(text.Length == 0 || text == "Pruning the repository" || steps.Contains(text), text));
+        Assert.Equal(string.Empty, await app.OnUi(() => item.ActivityText));
+    }
+
+    /// <summary>
+    /// Backs up twice with a change in between, forgets the older snapshot, and prunes it away outside the app (as the
+    /// scheduler would); returns each activity text the card showed meanwhile. The prune is held before its first delete
+    /// until the card shows <paramref name="reindexing"/>, so the test does not race a prune that ends in an instant.
+    /// </summary>
+    internal static async Task<List<string>> PruneShowingActivityAsync(ServiceTestHost service, TestApp app, RepositoryItem item, HeldDeletes hold, string reindexing)
+    {
+        using var temp = new TempDirectory();
+        var source = Directory.CreateDirectory(temp.Combine("Documents")).FullName;
+        for (var i = 0; i < 2; i++)
+        {
+            File.WriteAllBytes(Path.Combine(source, $"data{i}.bin"), RandomNumberGenerator.GetBytes(200_000));
+            await CliAsync(service, "backup", source, "--repo", "laptop");
+        }
+
+        await CliAsync(service, "forget", "--repo", "laptop", "--keep-last", "1");
+        var shown = new List<string>();
+        await app.OnUi(() => item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RepositoryItem.ActivityText))
+            {
+                shown.Add(item.ActivityText);
+            }
+        });
+
+        hold.Hold();
+        var prune = CliAsync(service, "prune", "--repo", "laptop", "--waste-threshold", "0%");
+        try
+        {
+            // A prune that fails before it deletes ends the wait too, and its failure is thrown below.
+            await Task.WhenAny(hold.Reached, prune).WaitAsync(TestContext.Current.CancellationToken);
+            await app.UntilAsync(() => item.ActivityText == reindexing, $"the card shows {reindexing}");
+        }
+        finally
+        {
+            hold.Release();
+        }
+
+        await prune;
+        await app.UntilAsync(() => item.RecentMaintenance.Any(r => r.Info.Kind == RunKind.Prune), "the card lists the prune");
+        return await app.OnUi(() => shown.ToList());
     }
 
     [Fact]

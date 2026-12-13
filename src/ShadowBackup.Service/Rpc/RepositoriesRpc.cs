@@ -33,6 +33,7 @@ internal sealed partial class RepositoriesRpc(
     ServiceEvents events,
     SnapshotIndexer indexer,
     RepositoryUsageMonitor usage,
+    IDestinationSpace space,
     TimeProvider time,
     ILogger<RepositoriesRpc> logger) : Repositories.RepositoriesBase
 {
@@ -97,6 +98,47 @@ internal sealed partial class RepositoriesRpc(
         catch (Exception ex) when (ToRpcException(ex, path) is { } failure)
         {
             throw failure;
+        }
+    }
+
+    [AuthorizeCaller(CallerRequirement.AnyMember)]
+    public override async Task<CheckDestinationReply> CheckDestination(CheckDestinationRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var caller = Caller.Of(context);
+        var path = request.Path.Trim();
+        if (path.Length == 0 || !Path.IsPathFullyQualified(path))
+        {
+            throw Invalid(@"Give the destination as a fully qualified path, for example D:\Backups or \\nas\backups\pc.");
+        }
+
+        var kind = DestinationKindOf(path);
+        if (request.ShareCredential is { } share && (kind != DestinationKind.Smb || share.UserName.Length == 0))
+        {
+            throw Invalid(kind == DestinationKind.Smb
+                ? "A share credential needs a user name."
+                : @"A share credential applies only to an SMB destination (a UNC path such as \\nas\backups\pc).");
+        }
+
+        try
+        {
+            if (kind == DestinationKind.Smb)
+            {
+                // Reached as the service, as Add reaches it: the given credential, the stored one, or the computer account.
+                var shareCredential = request.ShareCredential is { } s
+                    ? new NetworkCredential(s.UserName, s.Password)
+                    : await StoredShareCredentialAsync(kind, path, context.CancellationToken).ConfigureAwait(false);
+                using var backend = SmbStorageBackend.Connect(path, shareCredential);
+                return Inspect(path);
+            }
+
+            // As the caller, as Add reads or creates a local destination (ADR 0008).
+            return WindowsIdentity.RunImpersonated(caller.Identity.AccessToken, () => Inspect(path));
+        }
+        catch (Exception ex) when (Unreachable(ex, path) is { } reply)
+        {
+            return reply;
         }
     }
 
@@ -419,6 +461,78 @@ internal sealed partial class RepositoriesRpc(
             StatusCode.FailedPrecondition, ServiceMessageCodes.DestinationMissing, $"The destination {path} does not exist.", path),
         _ => null,
     };
+
+    /// <summary>
+    /// The destination folder when it exists, else its parent (where adding a repository creates it); <see langword="null"/>
+    /// for a root that does not exist.
+    /// </summary>
+    private static string? ExistingFolderOrParent(string path) =>
+        Directory.Exists(path) ? path : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+
+    /// <summary>
+    /// Lists the destination folder, or, when it does not exist yet, its parent (adding a repository creates the
+    /// folder there). Reads only.
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException">Neither the folder nor its parent exists.</exception>
+    private static void ProbeFolder(string path)
+    {
+        var folder = ExistingFolderOrParent(path);
+        if (folder is null || !Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The destination {path} does not exist.");
+        }
+
+        using var entries = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
+        _ = entries.MoveNext();
+    }
+
+    /// <summary>
+    /// The destination check's answer for a destination that can be reached: what it holds, read without a password,
+    /// and the space of its disk or share. Reads only.
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException">Neither the folder nor its parent exists.</exception>
+    private CheckDestinationReply Inspect(string path)
+    {
+        ProbeFolder(path);
+        var contents = DestinationInspector.Inspect(path);
+        var reply = new CheckDestinationReply
+        {
+            Reachable = true,
+            Contents = contents.Kind switch
+            {
+                DestinationContentsKind.Repository => Contracts.DestinationContents.Repository,
+                DestinationContentsKind.OtherFiles => Contracts.DestinationContents.OtherFiles,
+                _ => Contracts.DestinationContents.EmptyOrMissing,
+            },
+            SnapshotCount = contents.SnapshotCount,
+            RepositoryCreated = contents.RepositoryCreated is { } created ? Timestamp.FromDateTimeOffset(created) : null,
+            LastWritten = contents.LastWritten is { } written ? Timestamp.FromDateTimeOffset(written) : null,
+        };
+
+        // A missing folder's disk is its parent's.
+        var measured = ExistingFolderOrParent(path);
+        if (measured is not null && space.Measure(measured) is { } found)
+        {
+            reply.FreeBytes = found.FreeBytes;
+            reply.TotalBytes = found.TotalBytes;
+        }
+
+        return reply;
+    }
+
+    /// <summary>The destination check's answer for an expected failure to reach <paramref name="path"/>.</summary>
+    private static CheckDestinationReply? Unreachable(Exception exception, string path) => exception switch
+    {
+        StorageCredentialsRejectedException ex => Unreached(ServiceMessageCodes.DestinationCredentialsRejected, ex.Message, path),
+        StorageException ex => Unreached(ServiceMessageCodes.DestinationUnreachable, ex.Message, path),
+        UnauthorizedAccessException => Unreached(ServiceMessageCodes.DestinationAccessDenied, $"Permission denied: your account cannot access {path}.", path),
+        DirectoryNotFoundException => Unreached(ServiceMessageCodes.DestinationMissing, $"The destination {path} does not exist.", path),
+        IOException ex => Unreached(ServiceMessageCodes.DestinationUnreachable, ex.Message, path),
+        _ => null,
+    };
+
+    private static CheckDestinationReply Unreached(string code, string message, string path) =>
+        new() { Reachable = false, Code = code, Args = { path }, Message = message };
 
     private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
 

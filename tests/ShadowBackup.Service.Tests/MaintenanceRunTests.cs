@@ -157,6 +157,30 @@ public sealed partial class MaintenanceRunTests : IDisposable
     }
 
     [Fact]
+    public async Task A_prune_streams_its_steps_in_order_and_one_with_nothing_to_do_still_ends_cleanly()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await RepositoryWithSnapshotsAsync(service, count: 2, changeBetween: true);
+        await service.Cli().RunAsync("forget", "--repo", "laptop", "--keep-last", "1");
+
+        var full = await PruneEventsAsync(service);
+        var nothingToDo = await PruneEventsAsync(service);
+
+        Assert.Equal(RunStatus.Succeeded, full[^1].Ended.Status);
+        var fullSteps = StepsOf(full);
+        Assert.Equal(fullSteps.Order(), fullSteps);
+        Assert.Equal(PruneStep.Delete, fullSteps[^1]);
+        Assert.Equal(RunStatus.Succeeded, nothingToDo[^1].Ended.Status);
+        var idleSteps = StepsOf(nothingToDo);
+        Assert.NotEmpty(idleSteps);
+        Assert.Equal(idleSteps.Order(), idleSteps);
+        Assert.All(idleSteps, step => Assert.True(step is PruneStep.Mark or PruneStep.Plan, $"{step}"));
+
+        static List<PruneStep> StepsOf(List<RunEvent> events) =>
+            [.. events.Where(e => e.EventCase == RunEvent.EventOneofCase.PruneProgress).Select(e => e.PruneProgress.Step)];
+    }
+
+    [Fact]
     public async Task A_run_that_cannot_open_the_repository_fails_with_its_error_alone_and_is_recorded()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
@@ -290,6 +314,18 @@ public sealed partial class MaintenanceRunTests : IDisposable
     {
         using var repository = await Repository.OpenAsync(new LocalFileSystemBackend(path), Credential.FromPassword(Password), Ct);
         return await repository.ListSnapshotsAsync(cancellationToken: Ct);
+    }
+
+    private static async Task<List<RunEvent>> PruneEventsAsync(ServiceTestHost service)
+    {
+        using var call = service.RunsClient().Prune(new StartPruneRequest { Repository = "laptop", WasteThreshold = 0 }, cancellationToken: Ct);
+        var events = new List<RunEvent>();
+        while (await call.ResponseStream.MoveNext(Ct))
+        {
+            events.Add(call.ResponseStream.Current);
+        }
+
+        return events;
     }
 
     private static async Task<List<JsonElement>> RunsAsync(ServiceTestHost service)

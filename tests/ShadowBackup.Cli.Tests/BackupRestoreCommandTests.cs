@@ -178,6 +178,7 @@ public sealed partial class BackupRestoreCommandTests
         Assert.Contains("--conflict", refused.Error, StringComparison.Ordinal);
         Assert.Equal(ExitCode.Success, kept.ExitCode);
         Assert.Equal("alpha", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "a (1).txt"), Ct));
+        Assert.Contains("Skipped: 0  Kept both: 1  Failed: 0", kept.Output, StringComparison.Ordinal);
         Assert.Equal(ExitCode.Success, skipped.ExitCode);
         Assert.Contains("Skipped: 1", skipped.Output, StringComparison.Ordinal);
         Assert.Equal("mine", await File.ReadAllTextAsync(Path.Combine(target, "Documents", "a.txt"), Ct));

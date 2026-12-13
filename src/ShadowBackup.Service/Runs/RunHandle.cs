@@ -8,7 +8,7 @@ namespace ShadowBackup.Service.Runs;
 /// A run in progress, as clients watch and control it: its record as it started, its latest progress (fanned out to
 /// every attached client), cancellation, and the finished run once it ends.
 /// </summary>
-internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestoreProgress>, IDisposable
+internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestoreProgress>, IProgress<VerifyProgress>, IProgress<PruneProgress>, IDisposable
 {
     private readonly Lock _lock = new();
     private readonly List<Channel<object>> _watchers = [];
@@ -37,7 +37,7 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
     /// <summary>Whether the service stopped the run because it is shutting down (it ends Interrupted, not Cancelled).</summary>
     public bool Interrupted { get; private set; }
 
-    /// <summary>The latest progress it reported (a <see cref="BackupProgress"/> or a <see cref="RestoreProgress"/>); <see langword="null"/> before any.</summary>
+    /// <summary>The latest progress it reported (a <see cref="BackupProgress"/>, <see cref="RestoreProgress"/>, <see cref="VerifyProgress"/> or <see cref="PruneProgress"/>); <see langword="null"/> before any.</summary>
     public object? LatestProgress
     {
         get
@@ -132,6 +132,24 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
         }
     }
 
+    public void Report(VerifyProgress value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        lock (_lock)
+        {
+            Publish(value);
+        }
+    }
+
+    public void Report(PruneProgress value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        lock (_lock)
+        {
+            Publish(value);
+        }
+    }
+
     /// <summary>Makes <paramref name="value"/> the latest progress and hands it to every watcher. Call under the lock.</summary>
     private void Publish(object value)
     {
@@ -182,7 +200,7 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
     /// <summary>One client watching a run's progress.</summary>
     internal sealed class ProgressSubscription(RunHandle run, Channel<object> channel) : IDisposable
     {
-        /// <summary>The run's progress: a <see cref="BackupProgress"/> or a <see cref="RestoreProgress"/>, by its kind.</summary>
+        /// <summary>The run's progress: a <see cref="BackupProgress"/>, <see cref="RestoreProgress"/>, <see cref="VerifyProgress"/> or <see cref="PruneProgress"/>, by its kind.</summary>
         public ChannelReader<object> Progress => channel.Reader;
 
         public void Dispose() => run.Unwatch(channel);

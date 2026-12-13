@@ -40,6 +40,7 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
         var used = await MarkAsync(snapshots.Select(s => s.Snapshot.Tree), index, cancellationToken).ConfigureAwait(false);
 
         // 2. Plan.
+        progress?.Report(new PruneProgress(PrunePhase.Plan, 0, null));
         var plan = Plan(index, listed, used, request.WasteThreshold);
         var superseded = documents.Values.SelectMany(d => d.Supersedes).ToHashSet(StringComparer.Ordinal);
         var nothingToDo = plan.Deleted.Count == 0
@@ -54,6 +55,7 @@ internal sealed class PruneRun(IStorageBackend backend, RepositoryKeys keys, ICo
             var written = await RepackAsync(plan.NewPacks, cancellationToken).ConfigureAwait(false);
 
             // 4. Reindex: one file, so the old ones are superseded all at once or not at all.
+            progress?.Report(new PruneProgress(PrunePhase.Reindex, 0, null));
             var live = plan.Kept
                 .Select(id => new IndexPack(id, [.. index.Packs[id].DistinctBy(blob => blob.Id)]))
                 .Concat(written)

@@ -635,6 +635,15 @@
   <data name="Restore_ProgressDetail" xml:space="preserve">
     <value>{0} of {1} · {2:N0} of {3:N0} files</value>
   </data>
+  <data name="TimeLeft_Minutes" xml:space="preserve">
+    <value>about {0:N0} minutes left</value>
+  </data>
+  <data name="TimeLeft_OneMinute" xml:space="preserve">
+    <value>about a minute left</value>
+  </data>
+  <data name="TimeLeft_UnderMinute" xml:space="preserve">
+    <value>less than a minute left</value>
+  </data>
   <data name="Restore_Item_Waiting" xml:space="preserve">
     <value>Queued</value>
   </data>
@@ -655,6 +664,15 @@
   </data>
   <data name="Restore_Result_AndSkipped" xml:space="preserve">
     <value>{0}, {1:N0} skipped</value>
+  </data>
+  <data name="Restore_Result_AndInUse" xml:space="preserve">
+    <value>{0}, {1:N0} in use</value>
+  </data>
+  <data name="Restore_KeptBoth_One" xml:space="preserve">
+    <value>1 file was already there, so the restored copy was written alongside it under a new name, such as name (1).ext.</value>
+  </data>
+  <data name="Restore_KeptBoth_Many" xml:space="preserve">
+    <value>{0:N0} files were already there, so the restored copies were written alongside them under new names, such as name (1).ext.</value>
   </data>
   <data name="RestoreProgressCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Restore</value>
@@ -683,11 +701,17 @@
   <data name="RestoreSkippedLabel.Text" xml:space="preserve">
     <value>Skipped</value>
   </data>
+  <data name="RestoreKeptBothLabel.Text" xml:space="preserve">
+    <value>Written alongside</value>
+  </data>
+  <data name="RestoreInUseLabel.Text" xml:space="preserve">
+    <value>In use</value>
+  </data>
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Restore other files</value>
   </data>
-  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
-    <value>Skipped</value>
+  <data name="RestoreNotRestoredHeading.Text" xml:space="preserve">
+    <value>Not restored</value>
   </data>
   <data name="RestoreTryAgainButton.Content" xml:space="preserve">
     <value>Try again</value>
@@ -954,6 +978,9 @@
   </data>
   <data name="Home_Run_Percent" xml:space="preserve">
     <value>{0}%</value>
+  </data>
+  <data name="Home_Run_Scanning" xml:space="preserve">
+    <value>Scanning…</value>
   </data>
   <data name="Home_Run_Scanned" xml:space="preserve">
     <value>{0} · {1}</value>
@@ -1699,6 +1726,9 @@
   <data name="AddRepository_PathMissing" xml:space="preserve">
     <value>Choose the destination folder.</value>
   </data>
+  <data name="AddRepository_Connected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>The passwords don't match.</value>
   </data>
@@ -1719,6 +1749,21 @@
   </data>
   <data name="AddRepository_FoundText" xml:space="preserve">
     <value>{0} already holds a repository.</value>
+  </data>
+  <data name="AddRepository_FoundDetails" xml:space="preserve">
+    <value>{0} holds a repository: created {1}, {2} snapshots, last written {3}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_OneSnapshot" xml:space="preserve">
+    <value>{0} holds a repository: created {1}, 1 snapshot, last written {2}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_NoSnapshots" xml:space="preserve">
+    <value>{0} holds a repository: created {1}, no snapshots yet.</value>
+  </data>
+  <data name="AddRepository_OtherFiles" xml:space="preserve">
+    <value>{0} holds other files. A new repository needs an empty folder.</value>
+  </data>
+  <data name="AddRepository_TooSmall_ForSources" xml:space="preserve">
+    <value>Too small: only {0} free for {1} of files. The first backup may not fit.</value>
   </data>
   <data name="AddRepository_CreateBesideNote" xml:space="preserve">
     <value>An empty repository in {0}. The old one isn't touched.</value>
@@ -1795,8 +1840,44 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Repositories_Activity_Prune" xml:space="preserve">
     <value>Pruning the repository</value>
   </data>
+  <data name="Repositories_Activity_Prune_Mark" xml:space="preserve">
+    <value>Pruning: marking the data in use</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Plan" xml:space="preserve">
+    <value>Pruning: planning</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Repack" xml:space="preserve">
+    <value>Pruning: repacking</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Reindex" xml:space="preserve">
+    <value>Pruning: reindexing</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Delete" xml:space="preserve">
+    <value>Pruning: deleting unused data</value>
+  </data>
   <data name="Repositories_StopNote_Verify" xml:space="preserve">
     <value>Stopping leaves the repository unchanged; the next verification starts from the beginning.</value>
+  </data>
+  <data name="Repositories_Verify_ReadingAll" xml:space="preserve">
+    <value>Reading all data · {0}%</value>
+  </data>
+  <data name="Repositories_Verify_ReadingSample" xml:space="preserve">
+    <value>Reading data · {0}%</value>
+  </data>
+  <data name="Repositories_Verify_Checking" xml:space="preserve">
+    <value>Checking packs · {0}%</value>
+  </data>
+  <data name="Repositories_Verify_Bytes" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Repositories_Verify_NoDamage" xml:space="preserve">
+    <value>No damage so far</value>
+  </data>
+  <data name="Repositories_Verify_Problem" xml:space="preserve">
+    <value>1 problem found</value>
+  </data>
+  <data name="Repositories_Verify_Problems" xml:space="preserve">
+    <value>{0:N0} problems found</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>Prune every {0} days</value>
@@ -2383,6 +2464,9 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Service_NotRestored" xml:space="preserve">
     <value>Not restored: {0}</value>
   </data>
+  <data name="Service_FileInUse" xml:space="preserve">
+    <value>The file is in use and couldn't be written.</value>
+  </data>
   <data name="Service_LockNotReleased" xml:space="preserve">
     <value>The repository lock could not be released and stays until it is stale: {0}</value>
   </data>
@@ -2481,6 +2565,12 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Service_DestinationMissing" xml:space="preserve">
     <value>The destination {0} does not exist.</value>
+  </data>
+  <data name="Service_DestinationCredentialsRejected" xml:space="preserve">
+    <value>{0}: the share did not accept the user name and password.</value>
+  </data>
+  <data name="Service_DestinationUnreachable" xml:space="preserve">
+    <value>{0} cannot be reached. Check the network and that the server is on.</value>
   </data>
   <data name="Service_NewRepositoryNeedsPassword" xml:space="preserve">
     <value>A new repository needs a password.</value>
@@ -2628,6 +2718,14 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Settings_UpdateNow_Percent" xml:space="preserve">
     <value>It is {0}% done.</value>
+  </data>
+  <data name="Settings_UpdateNow_BackupPercent" xml:space="preserve">
+    <value>The backup is at {0}%.</value>
+    <comment>A backup's percent once its sources are counted, before there is an estimate of the time left. {0} is the percent.</comment>
+  </data>
+  <data name="Settings_UpdateNow_BackupPercentTimeLeft" xml:space="preserve">
+    <value>The backup is at {0}%, {1}.</value>
+    <comment>A backup's percent and about how long is left. {0} is the percent; {1} is the time left (TimeLeft_Minutes and the like).</comment>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
     <value>Updating now stops the service, so the run ends as Interrupted; the next backup reuses what it already stored.</value>

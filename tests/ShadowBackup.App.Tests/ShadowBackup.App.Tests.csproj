@@ -36,7 +36,11 @@
     <Compile Include="..\ShadowBackup.Core.Tests\TestData.cs" Link="Service\TestData.cs" />
     <!-- Planting run history, and holding a backup mid-run so the app can attach to it. -->
     <Compile Include="..\ShadowBackup.Service.Tests\StateDatabase.cs" Link="Service\StateDatabase.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\CountBreakingFileSystem.cs" Link="Service\CountBreakingFileSystem.cs" />
     <Compile Include="..\ShadowBackup.Service.Tests\GatedFileSystem.cs" Link="Service\GatedFileSystem.cs" />
+    <!-- Holding a verify part-way, so the app can attach to it. -->
+    <Compile Include="..\ShadowBackup.Service.Tests\GatedStorage.cs" Link="Service\GatedStorage.cs" />
+    <Compile Include="..\ShadowBackup.Service.Tests\HeldDeletes.cs" Link="Service\HeldDeletes.cs" />
     <!-- Faking a nearly full destination for repository usage. -->
     <Compile Include="..\ShadowBackup.Service.Tests\FixedDestinationSpace.cs" Link="Service\FixedDestinationSpace.cs" />
     <!-- Holding the snapshot index back, so the app sees it building. -->

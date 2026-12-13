@@ -147,6 +147,10 @@ public sealed class LocalFileSystemBackend : IStorageBackend
         return Task.CompletedTask;
     }
 
+    /// <summary>Whether <paramref name="name"/> (a file name or path) names one of this backend's temporary files rather than an object.</summary>
+    internal static bool IsTemporaryName(string name) =>
+        name.EndsWith(TempSuffix, StringComparison.Ordinal) || name.EndsWith(DeletedSuffix, StringComparison.Ordinal);
+
     /// <summary>
     /// Whether <paramref name="path"/> is a temporary file rather than an object; one left behind (renamed away by a
     /// delete, or written by a writer that crashed a day ago) is deleted if it can be.

@@ -199,6 +199,9 @@
                                     <TextBox x:Uid="AddRepositoryShareUser" Text="{x:Bind ViewModel.Repository.ShareUserName, Mode=TwoWay}" />
                                     <PasswordBox x:Uid="AddRepositorySharePassword" Password="{x:Bind ViewModel.Repository.SharePassword, Mode=TwoWay}" />
                                 </StackPanel>
+                                <TextBlock TextWrapping="Wrap" local:Live.Region="Polite" Text="{x:Bind ViewModel.Repository.FoundRepositoryText, Mode=OneWay}" />
+                                <TextBlock TextWrapping="Wrap" local:Live.Region="Polite" Text="{x:Bind ViewModel.Repository.OtherFilesText, Mode=OneWay}" />
+                                <TextBlock TextWrapping="Wrap" local:Live.Region="Polite" Text="{x:Bind ViewModel.Repository.TooSmallText, Mode=OneWay}" />
                                 <TextBlock Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" local:Live.Region="Assertive" Text="{x:Bind ViewModel.DestinationError, Mode=OneWay}" />
                             </StackPanel>
 

@@ -149,6 +149,7 @@ internal sealed partial class DiagnosticsRpc(StateDbContext db, ServiceSettings 
             run.BytesAdded,
             run.BytesWritten,
             run.FilesSkipped,
+            run.FilesKeptBoth,
             run.FilesFailed,
             run.Packs,
             run.PacksDataRead,

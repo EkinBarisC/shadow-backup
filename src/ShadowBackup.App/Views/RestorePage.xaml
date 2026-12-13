@@ -343,6 +343,10 @@
                                 Maximum="1"
                                 Value="{x:Bind ViewModel.Progress, Mode=OneWay}" />
                             <TextBlock Style="{StaticResource AppProgressCaptionTextStyle}" Text="{x:Bind ViewModel.ProgressDetail, Mode=OneWay}" />
+                            <TextBlock
+                                local:Live.Region="Polite"
+                                Style="{StaticResource AppProgressCaptionTextStyle}"
+                                Text="{x:Bind ViewModel.TimeLeftText, Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Padding="0,16,0,0" Spacing="4" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
                             <TextBlock x:Uid="RestoreWritingLabel" Style="{StaticResource AppCaptionTextStyle}" />
@@ -384,12 +388,20 @@
                                     TextWrapping="Wrap"
                                     Text="{x:Bind ViewModel.ResultHeadline, Mode=OneWay}" />
                                 <TextBlock local:Live.Region="Polite" Style="{StaticResource AppBodyTextStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                                <TextBlock
+                                    local:Live.Region="Polite"
+                                    Style="{StaticResource AppBodyTextStyle}"
+                                    TextWrapping="Wrap"
+                                    Text="{x:Bind ViewModel.KeptBothText, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.HasKeptBoth, Mode=OneWay}" />
                             </StackPanel>
                         </Grid>
                         <Grid Padding="0,16,0,0" ColumnSpacing="24" BorderBrush="{ThemeResource AppDividerBrush}" BorderThickness="0,1,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Style="{StaticResource AppMetricPanelStyle}">
                                 <TextBlock x:Uid="RestoreRestoredLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
@@ -409,6 +421,18 @@
                                     Text="{x:Bind ViewModel.SkippedCount, Mode=OneWay}"
                                     Visibility="{x:Bind local:BindFunctions.Hidden(ViewModel.HasSkipped), Mode=OneWay}" />
                             </StackPanel>
+                            <StackPanel Grid.Column="2" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind ViewModel.HasKeptBoth, Mode=OneWay}">
+                                <TextBlock x:Uid="RestoreKeptBothLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock Style="{StaticResource AppMetricValueTextStyle}" FontSize="20" Text="{x:Bind ViewModel.KeptBothCount, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind ViewModel.HasInUse, Mode=OneWay}">
+                                <TextBlock x:Uid="RestoreInUseLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock
+                                    Style="{StaticResource AppMetricValueTextStyle}"
+                                    FontSize="20"
+                                    Foreground="{ThemeResource AppWarningTextBrush}"
+                                    Text="{x:Bind ViewModel.InUseCount, Mode=OneWay}" />
+                            </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Uid="RestoreOpenFolderButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.OpenRestoredFolderCommand}" />
@@ -417,10 +441,10 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Skipped: each file, why, and Try again. -->
-                <Border Style="{StaticResource AppCardStyle}" Padding="0" Visibility="{x:Bind ViewModel.HasSkipped, Mode=OneWay}">
+                <!-- Not restored: each file skipped or in use, why, and Try again. -->
+                <Border Style="{StaticResource AppCardStyle}" Padding="0" Visibility="{x:Bind ViewModel.HasNotRestored, Mode=OneWay}">
                     <StackPanel>
-                        <TextBlock x:Uid="RestoreSkippedHeading" Margin="24,14,24,10" Style="{StaticResource AppSectionHeaderTextStyle}" />
+                        <TextBlock x:Uid="RestoreNotRestoredHeading" Margin="24,14,24,10" Style="{StaticResource AppSectionHeaderTextStyle}" />
                         <ItemsControl ItemsSource="{x:Bind ViewModel.SkippedFiles}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SkippedFile">

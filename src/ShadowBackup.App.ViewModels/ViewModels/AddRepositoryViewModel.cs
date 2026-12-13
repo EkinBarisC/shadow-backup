@@ -54,10 +54,17 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
             return;
         }
 
+        _volumesRead = volumes;
+        ShowDrives();
+    }
+
+    /// <summary>Lists <see cref="_volumesRead"/> as drive choices, flagged against what the repositories and <see cref="NeededBytes"/> are now.</summary>
+    private void ShowDrives()
+    {
         var repositories = _session.Live.Repositories.Values.Select(repository => repository.Path).ToList();
-        Drives.ReplaceWith(volumes
+        Drives.ReplaceWith(_volumesRead
             .OrderBy(volume => volume.Root, StringComparer.OrdinalIgnoreCase)
-            .Select(volume => new DriveChoice(volume, repositories.FirstOrDefault(path => DriveChoice.IsOn(path, volume.Root)), _strings)));
+            .Select(volume => new DriveChoice(volume, repositories.FirstOrDefault(path => DriveChoice.IsOn(path, volume.Root)), NeededBytes, _strings)));
     }
 
     /// <summary>The drive the new repository goes on; <see langword="null"/> for none (a share, or a folder picked by hand).</summary>
@@ -202,8 +209,26 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
 
     public bool HasFoundRepository => FoundRepositoryPath.Length > 0;
 
-    /// <summary>"{path} already holds a repository."; empty when none was found.</summary>
-    public string FoundRepositoryText => HasFoundRepository ? _strings.Format("AddRepository_FoundText", FoundRepositoryPath) : string.Empty;
+    /// <summary>
+    /// "{path} holds a repository: created {month year}, {n} snapshots, last written {date}." when the destination check
+    /// read the repository, else "{path} already holds a repository."; empty when none was found.
+    /// </summary>
+    public string FoundRepositoryText =>
+        !HasFoundRepository ? string.Empty
+        : _found is { RepositoryCreated: { } created } found && string.Equals(_foundCheckedPath, FoundRepositoryPath, StringComparison.OrdinalIgnoreCase)
+            ? FoundDetails(FoundRepositoryPath, created.ToDateTimeOffset(), found.SnapshotCount, found.LastWritten?.ToDateTimeOffset())
+        : _strings.Format("AddRepository_FoundText", FoundRepositoryPath);
+
+    private string FoundDetails(string path, DateTimeOffset created, int snapshots, DateTimeOffset? lastWritten)
+    {
+        var month = TimeText.MonthYear(TimeZoneInfo.ConvertTime(created, TimeZoneInfo.Local));
+        return (snapshots, lastWritten) switch
+        {
+            (0, _) or (_, null) => _strings.Format("AddRepository_FoundDetails_NoSnapshots", path, month),
+            (1, { } written) => _strings.Format("AddRepository_FoundDetails_OneSnapshot", path, month, TimeText.Local(written, TimeZoneInfo.Local)),
+            (_, { } written) => _strings.Format("AddRepository_FoundDetails", path, month, snapshots, TimeText.Local(written, TimeZoneInfo.Local)),
+        };
+    }
 
     /// <summary>Where "Create a new repository beside it" puts the new one, in words.</summary>
     public string CreateBesideText => HasFoundRepository ? _strings.Format("AddRepository_CreateBesideNote", _besidePath) : string.Empty;
@@ -240,9 +265,11 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
 
     private string _besidePath = string.Empty;
 
-    /// <summary>Choosing another location forgets the repository found at the old one.</summary>
+    /// <summary>Choosing another location forgets the repository found at the old one, and checks the new one.</summary>
     partial void OnPathChanged(string value)
     {
+        ClearConnectionResult();
+        ClearCheck();
         var path = value.Trim();
         if (HasFoundRepository
             && !string.Equals(path, FoundRepositoryPath, StringComparison.OrdinalIgnoreCase)
@@ -250,6 +277,110 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
         {
             FoundRepositoryPath = string.Empty;
         }
+
+        _ = CheckSoonAsync(path);
+    }
+
+    /// <summary>How long a typed location must stay the same before it is checked.</summary>
+    private static readonly TimeSpan CheckDelay = TimeSpan.FromMilliseconds(300);
+
+    private int _checks;
+    private CheckDestinationReply? _found;
+    private string _foundCheckedPath = string.Empty;
+    private long? _freeBytes;
+
+    /// <summary>The drives <see cref="RefreshDrivesAsync"/> read last; empty before.</summary>
+    private IReadOnlyList<Volume> _volumesRead = [];
+
+    /// <summary>What the folders to back up hold, when known (the setup wizard measures them); the destination is too small below it. Unknown: <see cref="DriveChoice.SmallDriveFloorBytes"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TooSmallText))]
+    public partial long? NeededBytes { get; set; }
+
+    /// <summary>"{path} holds other files. A new repository needs an empty folder."; empty unless the destination check found files that are not a repository.</summary>
+    [ObservableProperty]
+    public partial string OtherFilesText { get; private set; } = string.Empty;
+
+    /// <summary>"Too small: only {free} free..." when the destination check found less free space than a first backup needs; empty otherwise.</summary>
+    public string TooSmallText => _freeBytes is { } free ? DriveChoice.TooSmallText(free, NeededBytes, _strings) : string.Empty;
+
+    /// <summary>The drive cards are flagged against the new size too.</summary>
+    partial void OnNeededBytesChanged(long? value) => ShowDrives();
+
+    /// <summary>Runs the destination check on <paramref name="path"/> once it has stayed chosen for <see cref="CheckDelay"/>.</summary>
+    private async Task CheckSoonAsync(string path)
+    {
+        var check = ++_checks;
+        if (path.Length == 0 || !System.IO.Path.IsPathFullyQualified(path))
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(CheckDelay).ConfigureAwait(true);
+            if (check != _checks)
+            {
+                return; // Another location was chosen meanwhile.
+            }
+
+            var reply = await new Repositories.RepositoriesClient(_session.Channel).CheckDestinationAsync(CheckRequest(path)).ResponseAsync.ConfigureAwait(true);
+            ShowCheck(path, reply);
+        }
+        catch (RpcException)
+        {
+            // The check only informs; saving reports any problem with the destination.
+        }
+        catch (ObjectDisposedException)
+        {
+            // The service connection closed.
+        }
+    }
+
+    private CheckDestinationRequest CheckRequest(string path)
+    {
+        var request = new CheckDestinationRequest { Path = path };
+        if (IsShare && ShareUserName.Trim().Length > 0)
+        {
+            request.ShareCredential = new ShareCredential { UserName = ShareUserName.Trim(), Password = SharePassword };
+        }
+
+        return request;
+    }
+
+    /// <summary>Shows what the destination check found at <paramref name="path"/>, unless another location was chosen since.</summary>
+    private void ShowCheck(string path, CheckDestinationReply reply)
+    {
+        if (!string.Equals(path, Path.Trim(), StringComparison.OrdinalIgnoreCase) || !reply.Reachable)
+        {
+            return;
+        }
+
+        _freeBytes = reply.TotalBytes > 0 ? reply.FreeBytes : null;
+        OnPropertyChanged(nameof(TooSmallText));
+        OtherFilesText = reply.Contents == DestinationContents.OtherFiles ? _strings.Format("AddRepository_OtherFiles", path) : string.Empty;
+        if (reply.Contents == DestinationContents.Repository)
+        {
+            _found = reply;
+            _foundCheckedPath = path;
+            _besidePath = BesidePathOf(path);
+            if (string.Equals(FoundRepositoryPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                OnPropertyChanged(nameof(FoundRepositoryText));
+                OnPropertyChanged(nameof(CreateBesideText));
+            }
+            else
+            {
+                FoundRepositoryPath = path;
+            }
+        }
+    }
+
+    private void ClearCheck()
+    {
+        _freeBytes = null;
+        OnPropertyChanged(nameof(TooSmallText));
+        OtherFilesText = string.Empty;
     }
 
     /// <summary>The first of <c>{path}-2</c>, <c>{path}-3</c>... that is not a folder already (on a share, <c>{path}-2</c>: a share is not probed from the UI thread).</summary>
@@ -270,6 +401,52 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>What "Test connection" found: "Connected", or the plain reason the destination cannot be reached; empty before a test, or once the location or share account changes.</summary>
+    [ObservableProperty]
+    public partial string ConnectionResult { get; private set; } = string.Empty;
+
+    /// <summary>Whether the last "Test connection" reached the destination.</summary>
+    [ObservableProperty]
+    public partial bool IsConnected { get; private set; }
+
+    /// <summary>"Test connection": the destination check, which reaches the destination as adding the repository would, and changes nothing.</summary>
+    [RelayCommand]
+    public async Task TestConnectionAsync()
+    {
+        ClearConnectionResult();
+        PathError = ShareError = ErrorMessage = string.Empty;
+        if (Path.Trim().Length == 0)
+        {
+            PathError = _strings.Text("AddRepository_PathMissing");
+            return;
+        }
+
+        var path = Path.Trim();
+        try
+        {
+            var reply = await new Repositories.RepositoriesClient(_session.Channel).CheckDestinationAsync(CheckRequest(path)).ResponseAsync.ConfigureAwait(true);
+            ShowCheck(path, reply);
+            IsConnected = reply.Reachable;
+            ConnectionResult = reply.Reachable
+                ? _strings.Text("AddRepository_Connected")
+                : ServiceText.Localize(_strings, reply.Code, reply.Args, reply.Message);
+        }
+        catch (RpcException ex)
+        {
+            Show(ex);
+        }
+    }
+
+    private void ClearConnectionResult()
+    {
+        ConnectionResult = string.Empty;
+        IsConnected = false;
+    }
+
+    partial void OnShareUserNameChanged(string value) => ClearConnectionResult();
+
+    partial void OnSharePasswordChanged(string value) => ClearConnectionResult();
 
     /// <summary>Picks the destination folder.</summary>
     [RelayCommand]

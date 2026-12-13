@@ -28,11 +28,16 @@ public sealed partial class RestoreViewModel
 {
     /// <summary>The warnings of a file the restore did not write, which Try again can retry.</summary>
     private static readonly HashSet<string> SkipCodes =
-        [ServiceMessageCodes.NotRestored, ServiceMessageCodes.FileInTheWay, ServiceMessageCodes.FolderInTheWay];
+        [ServiceMessageCodes.NotRestored, ServiceMessageCodes.FileInTheWay, ServiceMessageCodes.FolderInTheWay, ServiceMessageCodes.FileInUse];
+
+    /// <summary>How often the time left is worked out again while nothing new arrives (a stall makes it longer).</summary>
+    private static readonly TimeSpan TimeLeftInterval = TimeSpan.FromSeconds(2);
 
     private readonly IPickers _pickers;
     private readonly ILauncher _launcher;
     private string? _runId;
+    private TimeLeft? _timeLeft;
+    private ITimer? _timeLeftTick;
 
     /// <summary>Keep both (the default), skip, overwrite.</summary>
     public IReadOnlyList<ConflictChoice> ConflictChoices { get; }
@@ -89,6 +94,10 @@ public sealed partial class RestoreViewModel
     [ObservableProperty]
     public partial string ProgressDetail { get; private set; } = string.Empty;
 
+    /// <summary>"about 12 minutes left" while a restore runs; empty until there is an estimate, and after it ends.</summary>
+    [ObservableProperty]
+    public partial string TimeLeftText { get; private set; } = string.Empty;
+
     /// <summary>The file being written, as the snapshot names it; empty between files.</summary>
     [ObservableProperty]
     public partial string CurrentFile { get; private set; } = string.Empty;
@@ -113,14 +122,37 @@ public sealed partial class RestoreViewModel
     [ObservableProperty]
     public partial long RestoredCount { get; private set; }
 
-    /// <summary>Files the last restore did not write: left alone by the conflict policy, or that could not be written.</summary>
+    /// <summary>Files the last restore did not write: left alone by the conflict policy, or damaged. In use is <see cref="InUseCount"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSkipped))]
+    [NotifyPropertyChangedFor(nameof(HasNotRestored))]
     public partial long SkippedCount { get; private set; }
 
     public bool HasSkipped => SkippedCount > 0;
 
-    /// <summary>"465 files restored, 1 skipped".</summary>
+    /// <summary>Files the last restore did not write because another program had them open.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotRestored))]
+    [NotifyPropertyChangedFor(nameof(HasInUse))]
+    public partial long InUseCount { get; private set; }
+
+    public bool HasInUse => InUseCount > 0;
+
+    /// <summary>Whether any file was not written, skipped or in use: the list with Try again is shown.</summary>
+    public bool HasNotRestored => SkippedCount + InUseCount > 0;
+
+    /// <summary>Files the last restore wrote alongside an existing file under a free name (<c>name (1).ext</c>); also in <see cref="RestoredCount"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasKeptBoth))]
+    public partial long KeptBothCount { get; private set; }
+
+    public bool HasKeptBoth => KeptBothCount > 0;
+
+    /// <summary>What writing alongside means for the last restore: "2 files were already there, so ... name (1).ext"; empty when none.</summary>
+    [ObservableProperty]
+    public partial string KeptBothText { get; private set; } = string.Empty;
+
+    /// <summary>"465 files restored, 1 skipped, 1 in use".</summary>
     [ObservableProperty]
     public partial string ResultHeadline { get; private set; } = string.Empty;
 
@@ -181,6 +213,8 @@ public sealed partial class RestoreViewModel
             HasResult = false;
             RestoredCount = 0;
             SkippedCount = 0;
+            InUseCount = 0;
+            KeptBothCount = 0;
             SkippedFiles.Clear();
             Items.Clear();
         }
@@ -225,7 +259,14 @@ public sealed partial class RestoreViewModel
         else
         {
             SkippedFiles.Remove(retrying);
-            SkippedCount--;
+            if (retrying.InUse)
+            {
+                InUseCount--;
+            }
+            else
+            {
+                SkippedCount--;
+            }
         }
 
         RestoringTitle = paths.Count == 1 ? _strings.Text("Restore_Restoring_One") : _strings.Format("Restore_Restoring", paths.Count);
@@ -267,11 +308,19 @@ public sealed partial class RestoreViewModel
 
                 var summary = ended.RestoreSummary ?? new RestoreSummary();
                 RestoredCount += summary.Files;
+                KeptBothCount += summary.FilesKeptBoth;
+                // Not restored, each listed with Try again: left alone by the conflict policy or damaged (skipped), or in
+                // use (which the summary does not count as skipped; each has its warning, and its own count).
+                var inUse = skipped.Count(w => w.Code == ServiceMessageCodes.FileInUse);
                 SkippedCount += summary.FilesSkipped + summary.FilesFailed;
-                allRestored &= summary.FilesSkipped + summary.FilesFailed == 0;
+                InUseCount += inUse;
+                allRestored &= summary.FilesSkipped + summary.FilesFailed + inUse == 0;
                 foreach (var warning in skipped)
                 {
-                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, options, TryAgainAsync));
+                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, options, TryAgainAsync)
+                    {
+                        InUse = warning.Code == ServiceMessageCodes.FileInUse,
+                    });
                 }
 
                 summaries.Add(Describe(ended, into));
@@ -287,6 +336,12 @@ public sealed partial class RestoreViewModel
             CurrentFile = string.Empty;
             UpdateItemsSummary();
             ResultHeadline = Headline();
+            KeptBothText = KeptBothCount switch
+            {
+                0 => string.Empty,
+                1 => _strings.Text("Restore_KeptBoth_One"),
+                _ => _strings.Format("Restore_KeptBoth_Many", KeptBothCount),
+            };
             HasResult = true;
             _runId = null;
             IsRestoring = false;
@@ -311,7 +366,12 @@ public sealed partial class RestoreViewModel
     private string Headline()
     {
         var restored = RestoredCount == 1 ? _strings.Text("Restore_Result_Restored_One") : _strings.Format("Restore_Result_Restored_Many", RestoredCount);
-        return SkippedCount > 0 ? _strings.Format("Restore_Result_AndSkipped", restored, SkippedCount) : restored;
+        if (SkippedCount > 0)
+        {
+            restored = _strings.Format("Restore_Result_AndSkipped", restored, SkippedCount);
+        }
+
+        return InUseCount > 0 ? _strings.Format("Restore_Result_AndInUse", restored, InUseCount) : restored;
     }
 
     private void UpdateItemsSummary() =>
@@ -384,10 +444,11 @@ public sealed partial class RestoreViewModel
                 {
                     case RunEvent.EventOneofCase.Started:
                         _runId = e.Started.Id;
+                        StartTimeLeft();
                         break;
                     case RunEvent.EventOneofCase.RestoreProgress:
                         var progress = e.RestoreProgress;
-                        Progress = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal : 0;
+                        Progress = RunPercent.Of(progress) ?? 0;
                         ProgressText = _strings.Format("Restore_Progress", progress.FilesDone, progress.FilesTotal, progress.CurrentPath);
                         ProgressDetail = _strings.Format(
                             "Restore_ProgressDetail",
@@ -396,6 +457,8 @@ public sealed partial class RestoreViewModel
                             progress.FilesDone,
                             progress.FilesTotal);
                         CurrentFile = progress.CurrentPath;
+                        _timeLeft?.Add(progress.BytesDone, progress.BytesTotal);
+                        UpdateTimeLeft();
                         Advance(items, progress.CurrentPath);
                         break;
                     case RunEvent.EventOneofCase.Warning when e.Warning.Path.Length > 0 && SkipCodes.Contains(e.Warning.Code):
@@ -414,6 +477,54 @@ public sealed partial class RestoreViewModel
             Error = _strings.Format("Restore_RunFailed", ServiceText.Of(_strings, ex));
             return null;
         }
+        finally
+        {
+            StopTimeLeft();
+        }
+    }
+
+    /// <summary>
+    /// Starts working out the time left of the run that just started, from no bytes done now, and again every
+    /// <see cref="TimeLeftInterval"/> until it ends.
+    /// </summary>
+    private void StartTimeLeft()
+    {
+        StopTimeLeft();
+        var timeLeft = _timeLeft = new TimeLeft(_time);
+        timeLeft.Add(0, 0);
+        var ui = SynchronizationContext.Current;
+        _timeLeftTick = _time.CreateTimer(
+            _ =>
+            {
+                if (ui is null)
+                {
+                    return;
+                }
+
+                ui.Post(
+                    _ =>
+                    {
+                        if (_timeLeft == timeLeft)
+                        {
+                            UpdateTimeLeft();
+                        }
+                    },
+                    null);
+            },
+            null,
+            TimeLeftInterval,
+            TimeLeftInterval);
+    }
+
+    private void UpdateTimeLeft() => TimeLeftText = ViewModels.TimeLeftText.Of(_strings, _timeLeft?.Estimate());
+
+    /// <summary>Stops working out the time left: the run ended (or the screen closed).</summary>
+    private void StopTimeLeft()
+    {
+        _timeLeftTick?.Dispose();
+        _timeLeftTick = null;
+        _timeLeft = null;
+        TimeLeftText = string.Empty;
     }
 
     /// <summary>

@@ -30,18 +30,25 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
     private int _packsDataRead;
     private long _blobsRead;
     private int _unreferencedPacks;
+    private long _bytesTotal;
+    private long _bytesDone;
+    private bool _readsData;
+    private bool _readsSample;
 
     public async Task<VerifyResult> RunAsync(VerifyRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.ReadDataSubset, nameof(request));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(request.ReadDataSubset, 1.0, nameof(request));
+        _readsData = request.ReadData;
+        _readsSample = request.ReadData && request.ReadDataSubset < 1.0;
 
         await VerifyKeyFilesAsync(cancellationToken).ConfigureAwait(false);
         await LoadIndexAsync(cancellationToken).ConfigureAwait(false);
         await VerifyPacksAsync(request, cancellationToken).ConfigureAwait(false);
         _reader = new BlobReader(backend, keys, compressor, _index);
         await VerifySnapshotsAsync(cancellationToken).ConfigureAwait(false);
+        Report();
 
         return Result(_problems.Count == 0 ? RunOutcome.Succeeded : RunOutcome.Failed, error: null);
     }
@@ -53,7 +60,17 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
         return new VerifyResult(outcome, [.. _problems.Select(problem => problem.Build())], summary, []) { Error = error };
     }
 
-    private void Report() => progress?.Report(new VerifyProgress(_index.Packs.Count, _packs, _snapshots));
+    private void Report() => progress?.Report(new VerifyProgress(_index.Packs.Count, _packs, _snapshots)
+    {
+        BytesTotal = _bytesTotal,
+        BytesDone = _bytesDone,
+        Problems = _problems.Count,
+        ReadsData = _readsData,
+        ReadsSample = _readsSample,
+    });
+
+    /// <summary>A pack's size as its index entries place its blobs (the end of its last blob); its header is not counted.</summary>
+    private static long IndexedSize(IEnumerable<IndexBlob> entries) => entries.Select(entry => entry.Offset + entry.Length).DefaultIfEmpty(0).Max();
 
     private async Task VerifyKeyFilesAsync(CancellationToken cancellationToken)
     {
@@ -114,12 +131,24 @@ internal sealed class VerifyRun(IStorageBackend backend, RepositoryKeys keys, IC
 
         var indexed = _index.Packs.Keys.Order(StringComparer.Ordinal).ToList();
         var sampled = request.ReadData ? Sample(indexed, request.ReadDataSubset) : [];
+
+        // Bytes count the packs whose data is read for a data verify (the sample), else every pack (each is still
+        // downloaded whole to check its hash). A pack outside the sample whose hash fails is read in full but not counted,
+        // so done never passes the total.
+        bool Measured(string id) => !request.ReadData || sampled.Contains(id);
+        _bytesTotal = indexed.Where(Measured).Sum(id => IndexedSize(_index.Packs[id]));
+        Report();
         foreach (var id in indexed)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = RepositoryLayout.PackName(id);
             var entries = Distinct(_index.Packs[id]);
             _packs++;
+            if (Measured(id))
+            {
+                _bytesDone += IndexedSize(_index.Packs[id]);
+            }
+
             if (!listed.Contains(id))
             {
                 var missing = Problem(name, "is missing, but the index lists it");

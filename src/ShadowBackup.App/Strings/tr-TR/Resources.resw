@@ -605,6 +605,15 @@
   <data name="Restore_ProgressDetail" xml:space="preserve">
     <value>{0} / {1} · {2:N0} / {3:N0} dosya</value>
   </data>
+  <data name="TimeLeft_Minutes" xml:space="preserve">
+    <value>yaklaşık {0:N0} dakika kaldı</value>
+  </data>
+  <data name="TimeLeft_OneMinute" xml:space="preserve">
+    <value>yaklaşık bir dakika kaldı</value>
+  </data>
+  <data name="TimeLeft_UnderMinute" xml:space="preserve">
+    <value>bir dakikadan az kaldı</value>
+  </data>
   <data name="Restore_Item_Waiting" xml:space="preserve">
     <value>Sırada</value>
   </data>
@@ -625,6 +634,15 @@
   </data>
   <data name="Restore_Result_AndSkipped" xml:space="preserve">
     <value>{0}, {1:N0} dosya atlandı</value>
+  </data>
+  <data name="Restore_Result_AndInUse" xml:space="preserve">
+    <value>{0}, {1:N0} dosya kullanımda</value>
+  </data>
+  <data name="Restore_KeptBoth_One" xml:space="preserve">
+    <value>1 dosya zaten vardı; geri yüklenen kopya yanına yeni bir adla yazıldı, örneğin ad (1).uzantı.</value>
+  </data>
+  <data name="Restore_KeptBoth_Many" xml:space="preserve">
+    <value>{0:N0} dosya zaten vardı; geri yüklenen kopyalar yanlarına yeni adlarla yazıldı, örneğin ad (1).uzantı.</value>
   </data>
   <data name="RestoreProgressCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Geri yükleme</value>
@@ -653,11 +671,17 @@
   <data name="RestoreSkippedLabel.Text" xml:space="preserve">
     <value>Atlanan</value>
   </data>
+  <data name="RestoreKeptBothLabel.Text" xml:space="preserve">
+    <value>Yanına yazılan</value>
+  </data>
+  <data name="RestoreInUseLabel.Text" xml:space="preserve">
+    <value>Kullanımda</value>
+  </data>
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Başka dosya geri yükle</value>
   </data>
-  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
-    <value>Atlanan</value>
+  <data name="RestoreNotRestoredHeading.Text" xml:space="preserve">
+    <value>Geri yüklenmeyen</value>
   </data>
   <data name="RestoreTryAgainButton.Content" xml:space="preserve">
     <value>Yeniden dene</value>
@@ -924,6 +948,9 @@
   </data>
   <data name="Home_Run_Percent" xml:space="preserve">
     <value>%{0}</value>
+  </data>
+  <data name="Home_Run_Scanning" xml:space="preserve">
+    <value>Taranıyor…</value>
   </data>
   <data name="Home_Run_Scanned" xml:space="preserve">
     <value>{0} · {1}</value>
@@ -1669,6 +1696,9 @@
   <data name="AddRepository_PathMissing" xml:space="preserve">
     <value>Hedef klasörü seçin.</value>
   </data>
+  <data name="AddRepository_Connected" xml:space="preserve">
+    <value>Bağlandı</value>
+  </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>Parolalar eşleşmiyor.</value>
   </data>
@@ -1689,6 +1719,21 @@
   </data>
   <data name="AddRepository_FoundText" xml:space="preserve">
     <value>{0} konumunda bir depo var.</value>
+  </data>
+  <data name="AddRepository_FoundDetails" xml:space="preserve">
+    <value>{0} konumunda bir depo var: oluşturulma {1}, {2} anlık görüntü, son yazma {3}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_OneSnapshot" xml:space="preserve">
+    <value>{0} konumunda bir depo var: oluşturulma {1}, 1 anlık görüntü, son yazma {2}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_NoSnapshots" xml:space="preserve">
+    <value>{0} konumunda bir depo var: oluşturulma {1}, henüz anlık görüntü yok.</value>
+  </data>
+  <data name="AddRepository_OtherFiles" xml:space="preserve">
+    <value>{0} konumunda başka dosyalar var. Yeni bir depo için boş bir klasör gerekir.</value>
+  </data>
+  <data name="AddRepository_TooSmall_ForSources" xml:space="preserve">
+    <value>Küçük: {1} dosya için yalnızca {0} boş. İlk yedek sığmayabilir.</value>
   </data>
   <data name="AddRepository_CreateBesideNote" xml:space="preserve">
     <value>{0} klasöründe boş bir depo. Eski depoya dokunulmaz.</value>
@@ -1765,8 +1810,44 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Repositories_Activity_Prune" xml:space="preserve">
     <value>Depo budanıyor</value>
   </data>
+  <data name="Repositories_Activity_Prune_Mark" xml:space="preserve">
+    <value>Budama: kullanılan veriler işaretleniyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Plan" xml:space="preserve">
+    <value>Budama: planlanıyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Repack" xml:space="preserve">
+    <value>Budama: yeniden paketleniyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Reindex" xml:space="preserve">
+    <value>Budama: yeniden dizinleniyor</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Delete" xml:space="preserve">
+    <value>Budama: kullanılmayan veriler siliniyor</value>
+  </data>
   <data name="Repositories_StopNote_Verify" xml:space="preserve">
     <value>Durdurulursa depo değişmez; sonraki doğrulama baştan başlar.</value>
+  </data>
+  <data name="Repositories_Verify_ReadingAll" xml:space="preserve">
+    <value>Tüm veriler okunuyor · %{0}</value>
+  </data>
+  <data name="Repositories_Verify_ReadingSample" xml:space="preserve">
+    <value>Veriler okunuyor · %{0}</value>
+  </data>
+  <data name="Repositories_Verify_Checking" xml:space="preserve">
+    <value>Paketler denetleniyor · %{0}</value>
+  </data>
+  <data name="Repositories_Verify_Bytes" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Repositories_Verify_NoDamage" xml:space="preserve">
+    <value>Şu ana kadar hasar yok</value>
+  </data>
+  <data name="Repositories_Verify_Problem" xml:space="preserve">
+    <value>1 sorun bulundu</value>
+  </data>
+  <data name="Repositories_Verify_Problems" xml:space="preserve">
+    <value>{0:N0} sorun bulundu</value>
   </data>
   <data name="Maintenance_Prune" xml:space="preserve">
     <value>{0} günde bir budama</value>
@@ -2322,6 +2403,9 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Service_NotRestored" xml:space="preserve">
     <value>Geri yüklenmedi: {0}</value>
   </data>
+  <data name="Service_FileInUse" xml:space="preserve">
+    <value>Dosya kullanımda olduğu için yazılamadı.</value>
+  </data>
   <data name="Service_LockNotReleased" xml:space="preserve">
     <value>Depo kilidi bırakılamadı ve süresi dolana kadar kalacak: {0}</value>
   </data>
@@ -2420,6 +2504,12 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Service_DestinationMissing" xml:space="preserve">
     <value>{0} hedefi yok.</value>
+  </data>
+  <data name="Service_DestinationCredentialsRejected" xml:space="preserve">
+    <value>{0}: paylaşım kullanıcı adını ve parolayı kabul etmedi.</value>
+  </data>
+  <data name="Service_DestinationUnreachable" xml:space="preserve">
+    <value>{0} konumuna ulaşılamıyor. Ağı ve sunucunun açık olduğunu denetleyin.</value>
   </data>
   <data name="Service_NewRepositoryNeedsPassword" xml:space="preserve">
     <value>Yeni bir depo için parola gerekir.</value>
@@ -2628,6 +2718,14 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Settings_UpdateNow_Percent" xml:space="preserve">
     <value>Yüzde {0} tamamlandı.</value>
+  </data>
+  <data name="Settings_UpdateNow_BackupPercent" xml:space="preserve">
+    <value>Yedekleme %{0} noktasında.</value>
+    <comment>A backup's percent once its sources are counted, before there is an estimate of the time left. {0} is the percent.</comment>
+  </data>
+  <data name="Settings_UpdateNow_BackupPercentTimeLeft" xml:space="preserve">
+    <value>Yedekleme %{0} noktasında, {1}.</value>
+    <comment>A backup's percent and about how long is left. {0} is the percent; {1} is the time left (TimeLeft_Minutes and the like).</comment>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
     <value>Şimdi güncellemek hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır.</value>

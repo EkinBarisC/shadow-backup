@@ -156,7 +156,10 @@ public sealed partial class HomeRunItem : ObservableObject
     [ObservableProperty]
     public partial string BytesText { get; private set; } = string.Empty;
 
-    /// <summary>How far it is, from 0 to 1; <see langword="null"/> when its progress has no total (a backup's does not).</summary>
+    /// <summary>
+    /// How far it is, from 0 to 1; <see langword="null"/> when its progress has no total (a backup's has one once its
+    /// sources are counted: bytes read or reused of the bytes they hold, 100% when they hold none).
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPercent), nameof(PercentValue))]
     public partial double? Percent { get; private set; }
@@ -167,9 +170,27 @@ public sealed partial class HomeRunItem : ObservableObject
     /// <summary><see cref="Percent"/> from 0 to 100, for the progress bar; 0 when unknown.</summary>
     public double PercentValue => (Percent ?? 0) * 100;
 
-    /// <summary><see cref="Percent"/> in words ("62%"); empty when unknown.</summary>
+    /// <summary><see cref="Percent"/> in words ("62%"); "Scanning…" while a backup counts its sources; empty otherwise.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPercentText))]
     public partial string PercentText { get; private set; } = string.Empty;
+
+    /// <summary>Whether <see cref="PercentText"/> says anything (a percent, or "Scanning…").</summary>
+    public bool HasPercentText => PercentText.Length > 0;
+
+    /// <summary>
+    /// A backup still counting its sources: no percent yet, never one from an earlier snapshot. A backup whose count gave
+    /// up is not scanning: it shows no percent for the rest of the run.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsScanning { get; private set; }
+
+    /// <summary>About how long it has left, in words ("about 12 minutes left"); empty without an estimate.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTimeLeft))]
+    public partial string TimeLeftText { get; private set; } = string.Empty;
+
+    public bool HasTimeLeft => TimeLeftText.Length > 0;
 
     /// <summary>Files gone through so far: read, or reused unchanged from the last snapshot.</summary>
     [ObservableProperty]
@@ -194,8 +215,8 @@ public sealed partial class HomeRunItem : ObservableObject
     public partial string ChangedText { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Bytes written so far: a restore's; <see langword="null"/> for a backup, whose live progress does not say what it
-    /// added to the repository.
+    /// Bytes written so far: what a backup added to the repository, or what a restore wrote; <see langword="null"/>
+    /// until the run reports progress.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWritten))]
@@ -225,7 +246,7 @@ public sealed partial class HomeRunItem : ObservableObject
     /// <summary>Asks the service to cancel the run.</summary>
     public IAsyncRelayCommand CancelCommand { get; }
 
-    internal void Update(LiveRun live, string? owner, IStrings strings, DateTimeOffset now, TimeZoneInfo zone)
+    internal void Update(LiveRun live, string? owner, IStrings strings, DateTimeOffset now, TimeZoneInfo zone, TimeSpan? timeLeft)
     {
         var run = live.Run;
         Owner = owner ?? string.Empty;
@@ -247,16 +268,20 @@ public sealed partial class HomeRunItem : ObservableObject
         (ScannedBytes, ChangedBytes, WrittenBytes, Percent) = live.Progress switch
         {
             { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: var backup } =>
-                (backup.BytesRead + backup.BytesReused, backup.BytesRead, (long?)null, (double?)null),
+                (backup.BytesRead + backup.BytesReused, backup.BytesRead, backup.BytesAdded, RunPercent.Of(backup)),
             { ProgressCase: RunProgressEvent.ProgressOneofCase.Restore, Restore: var restore } =>
-                (restore.BytesDone, (long?)null, restore.BytesDone, restore.BytesTotal > 0 ? Math.Clamp((double)restore.BytesDone / restore.BytesTotal, 0, 1) : null),
+                (restore.BytesDone, (long?)null, restore.BytesDone, RunPercent.Of(restore)),
             _ => (0L, (long?)null, (long?)null, (double?)null),
         };
         ScannedFiles = files;
         ScannedText = strings.Format("Home_Run_Scanned", FilesText, SizeText.Of(strings, ScannedBytes));
         ChangedText = ChangedBytes is { } changed ? SizeText.Of(strings, changed) : string.Empty;
         WrittenText = WrittenBytes is { } written ? SizeText.Of(strings, written) : string.Empty;
-        PercentText = Percent is { } percent ? strings.Format("Home_Run_Percent", Math.Floor(percent * 100)) : string.Empty;
+        IsScanning = live.Progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup, Backup: { CountingFinished: false, CountingFailed: false } };
+        PercentText = Percent is { } percent ? strings.Format("Home_Run_Percent", Math.Floor(percent * 100))
+            : IsScanning ? strings.Text("Home_Run_Scanning")
+            : string.Empty;
+        TimeLeftText = ViewModels.TimeLeftText.Of(strings, timeLeft);
 
         // The average since it started: steadier than the speed between two reports, which jumps with every file.
         var elapsed = run.StartedAt is null ? TimeSpan.Zero : now - run.StartedAt.ToDateTimeOffset();

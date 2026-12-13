@@ -201,14 +201,22 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             ? _strings.Format("Settings_UpdateNow_PlanRunTitle", run.PlanName)
             : _strings.Format("Settings_UpdateNow_RunTitle", HomeRunItem.TitleOf(run, _strings));
 
-        // Only a restore tells how much of its work is done; a backup's progress has no total.
-        double? percent = progress?.Restore is { BytesTotal: > 0 } restore
-            ? Math.Clamp(100.0 * restore.BytesDone / restore.BytesTotal, 0, 100)
-            : null;
+        // A restore knows its total from the start; a backup once its sources are counted, and then it reads the
+        // percent and time left as Home does (the same formula, and the live state's one estimator per run).
+        double? percent = null;
         var text = _strings.Text("Settings_UpdateNow_OneRun");
-        if (percent is { } done)
+        if (progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Restore } && RunPercent.Of(progress.Restore) is { } done)
         {
-            text = _strings.Format("Settings_UpdateNow_Percent", Math.Floor(done)) + " " + text;
+            percent = 100 * done;
+            text = _strings.Format("Settings_UpdateNow_Percent", Math.Floor(percent.Value)) + " " + text;
+        }
+        else if (progress is { ProgressCase: RunProgressEvent.ProgressOneofCase.Backup } && RunPercent.Of(progress.Backup) is { } fraction)
+        {
+            percent = Math.Floor(fraction * 100);
+            var left = TimeLeftText.Of(_strings, _session.Live.TimeLeftOf(run.Id));
+            text = (left.Length > 0
+                ? _strings.Format("Settings_UpdateNow_BackupPercentTimeLeft", percent.Value, left)
+                : _strings.Format("Settings_UpdateNow_BackupPercent", percent.Value)) + " " + text;
         }
 
         return new Confirmation(title, text, _strings.Text("Settings_UpdateNow_WhenItFinishes"), cancel)

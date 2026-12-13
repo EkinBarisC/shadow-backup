@@ -97,7 +97,7 @@ internal static partial class RestoreCommand
         await context.Host.Output.WriteLineAsync($"{verb} snapshot {result.SnapshotId} to {targetPath}").ConfigureAwait(false);
         await context.Host.Output.WriteLineAsync(
             $"Files: {summary.Files}  Folders: {summary.Dirs}  Written: {BackupCommand.Bytes(summary.BytesWritten)}"
-            + $"  Skipped: {summary.FilesSkipped}  Failed: {summary.FilesFailed}").ConfigureAwait(false);
+            + $"  Skipped: {summary.FilesSkipped}  Kept both: {summary.FilesKeptBoth}  Failed: {summary.FilesFailed}").ConfigureAwait(false);
         switch (result.Outcome)
         {
             case RunOutcome.Succeeded:

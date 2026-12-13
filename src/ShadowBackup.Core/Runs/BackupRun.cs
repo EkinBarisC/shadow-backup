@@ -56,6 +56,13 @@ internal sealed class BackupRun(
     private Source[] _mapped = [];
     private bool _includeCloudOnlyFiles;
     private BlobWriter? _writer;
+    private BackupProgress? _lastProgress;
+
+    /// <summary>What the counting pass found; <see langword="null"/> until it finished (and for good when it failed).</summary>
+    private (long Files, long Bytes)? _totals;
+
+    /// <summary>Whether the counting pass gave up; then <see cref="_totals"/> stays <see langword="null"/>.</summary>
+    private bool _countingFailed;
 
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
@@ -138,6 +145,9 @@ internal sealed class BackupRun(
         var pendingFolders = new SemaphoreSlim(options.PendingFolders);
         var writer = startWriter(scope);
         _writer = writer;
+
+        // Alongside the scan, on the same flow (so in background mode too): metadata only, it never fails the run.
+        var counting = Task.Run(() => CountOrGiveUp(sources, scope.Token), scope.Token);
         var files = Channel.CreateBounded<FileJob>(new BoundedChannelOptions(options.Readers * 2) { SingleWriter = true });
         var readers = Enumerable.Range(0, options.Readers).Select(_ => scope.Run(token => ReadFilesAsync(files.Reader, writer, scope, token))).ToArray();
         try
@@ -167,6 +177,10 @@ internal sealed class BackupRun(
             var rootTree = await (await writer.AddAsync(BlobType.Tree, TreeCodec.Encode([.. nodes.OfType<TreeNode>()])).ConfigureAwait(false)).ConfigureAwait(false);
             await Task.WhenAll(readers).ConfigureAwait(false);
             await writer.CompleteAsync().ConfigureAwait(false);
+
+            // The count ends before the last report, so a run that counted always ends at its totals.
+            await EndCountingAsync(counting).ConfigureAwait(false);
+            ReportBytesAdded(writer.BytesAdded);
             return (rootTree, writer.BytesAdded);
         }
         catch (Exception ex)
@@ -180,8 +194,174 @@ internal sealed class BackupRun(
         {
             await writer.DisposeAsync().ConfigureAwait(false);
             await Task.WhenAll(readers).ConfigureAwait(false);
+            await EndCountingAsync(counting).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Waits for the counting pass; however it ended (counted, failed, cancelled), the run goes on.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed count only leaves the totals unknown.")]
+    private static async Task EndCountingAsync(Task counting)
+    {
+        try
+        {
+            await counting.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Unknown totals: the run carries on without a percent.
+        }
+    }
+
+    /// <summary>Counts; when the count fails (not cancelled) it says so in the progress at once, and the run goes on.</summary>
+    private void CountOrGiveUp(List<Source> sources, CancellationToken token)
+    {
+        try
+        {
+            Count(sources, token);
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            lock (_lock)
+            {
+                _countingFailed = true;
+                ReportCountEnd(sources);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Reports the last progress again with how the count ended; call it holding the lock.</summary>
+    private void ReportCountEnd(List<Source> sources)
+    {
+        // Before the scan reported anything it is at its first source.
+        _lastProgress = WithTotals(_lastProgress ?? new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, sources[0].Path) { BytesAdded = _writer?.BytesAdded ?? 0 });
+        progress?.Report(_lastProgress);
+    }
+
+    /// <summary>
+    /// The counting pass: walks the sources as the scan does (same excludes, read gate and entry kinds, links never
+    /// followed) but reads metadata only, and never warns (the scan does). It counts what the scan reads: file content
+    /// and the alternate data streams of files and folders (their sizes come from listing them). Once done, every later
+    /// progress carries the totals and they are reported at once. An entry that cannot be inspected is left out, as the
+    /// scan leaves it out; any other failure ends the count without totals.
+    /// </summary>
+    private void Count(List<Source> sources, CancellationToken token)
+    {
+        long files = 0;
+        long bytes = 0;
+        var folders = new Stack<DirectoryInfo>();
+        foreach (var (_, _, info) in sources)
+        {
+            if (MayCount(info))
+            {
+                Add(info);
+            }
+        }
+
+        while (folders.TryPop(out var folder))
+        {
+            token.ThrowIfCancellationRequested();
+            List<FileSystemInfo> entries;
+            try
+            {
+                entries = [.. folder.EnumerateFileSystemInfos()];
+            }
+            catch (Exception ex) when (IsSourceError(ex))
+            {
+                continue;
+            }
+
+            foreach (var entry in entries)
+            {
+                if (_excludes.IsExcluded(Recorded(entry.FullName)) || !MayCount(entry))
+                {
+                    continue;
+                }
+
+                EntryKind kind;
+                try
+                {
+                    kind = fileSystem.Classify(entry.FullName, entry.Attributes);
+                }
+                catch (Exception ex) when (IsSourceError(ex))
+                {
+                    continue;
+                }
+
+                if (IsBackedUp(kind))
+                {
+                    Add(entry);
+                }
+            }
+        }
+
+        lock (_lock)
+        {
+            _totals = (files, bytes);
+            ReportCountEnd(sources);
+        }
+
+        // A folder is backed up without the streams it cannot list; a file is left out.
+        void Add(FileSystemInfo entry)
+        {
+            var streams = StreamBytes(entry.FullName);
+            if (entry is DirectoryInfo directory)
+            {
+                folders.Push(directory);
+                bytes += streams ?? 0;
+            }
+            else if (streams is { } fileStreams)
+            {
+                files++;
+                bytes += ((FileInfo)entry).Length + fileStreams;
+            }
+        }
+    }
+
+    /// <summary>Whether the scan backs up an entry of <paramref name="kind"/> (links aside, which it records, never follows).</summary>
+    private bool IsBackedUp(EntryKind kind) =>
+        kind is EntryKind.Regular or EntryKind.HydratedCloudPlaceholder || (kind == EntryKind.CloudPlaceholder && _includeCloudOnlyFiles);
+
+    /// <summary>
+    /// The size of the entry's alternate data streams that the scan stores (a name it cannot store is skipped), from their
+    /// listing alone; <see langword="null"/> when they cannot be listed.
+    /// </summary>
+    private long? StreamBytes(string path)
+    {
+        try
+        {
+            return fileSystem.ListStreamSizes(path).Where(stream => TreeCodec.IsSafeStreamName(stream.Name)).Sum(stream => stream.Size);
+        }
+        catch (Exception ex) when (IsSourceError(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether the read gate lets the scan read <paramref name="entry"/>, asked quietly: the scan warns about refusals.</summary>
+    private bool MayCount(FileSystemInfo entry)
+    {
+        if (_readGate is not { } gate)
+        {
+            return true;
+        }
+
+        try
+        {
+            return gate(new SourceEntry(Recorded(entry.FullName), entry.FullName, entry is DirectoryInfo)) is null;
+        }
+        catch (Exception ex) when (IsSourceError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary><paramref name="report"/> with the counted totals once there are, or saying the count failed; call it holding the lock.</summary>
+    private BackupProgress WithTotals(BackupProgress report) =>
+        _totals is { } totals ? report with { TotalFiles = totals.Files, TotalBytes = totals.Bytes, CountingFinished = true }
+        : _countingFailed ? report with { CountingFailed = true }
+        : report;
 
     /// <summary>
     /// Each source becomes a top-level node named after its last path segment (a drive root after its letter). Its
@@ -270,30 +450,22 @@ internal sealed class BackupRun(
                 continue;
             }
 
-            switch (kind)
+            if (kind is EntryKind.Symlink or EntryKind.Junction)
             {
-                case EntryKind.Symlink or EntryKind.Junction:
-                    if (BackupLink(entry, kind) is { } link)
-                    {
-                        children.Add(Task.FromResult<TreeNode?>(link));
-                    }
+                if (BackupLink(entry, kind) is { } link)
+                {
+                    children.Add(Task.FromResult<TreeNode?>(link));
+                }
 
-                    continue;
-                case EntryKind.Regular or EntryKind.HydratedCloudPlaceholder:
-                    // A hydrated placeholder is read like any file: its content is local, so nothing is downloaded.
-                    break;
-                case EntryKind.CloudPlaceholder when _includeCloudOnlyFiles:
-                    // Opted in: reading it downloads it.
-                    break;
-                case EntryKind.CloudPlaceholder:
-                    Warn(entry.FullName, WarningCodes.SkippedCloudFile, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
-                    continue;
-                case EntryKind.Encrypted:
-                    Warn(entry.FullName, WarningCodes.SkippedEncryptedFile, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
-                    continue;
-                default:
-                    Warn(entry.FullName, WarningCodes.SkippedReparsePoint, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
-                    continue;
+                continue;
+            }
+
+            // A hydrated placeholder is read like any file: its content is local, so nothing is downloaded. A cloud-only
+            // one is read (and so downloaded) only when opted in.
+            if (!IsBackedUp(kind))
+            {
+                WarnSkipped(entry.FullName, kind);
+                continue;
             }
 
             children.Add(entry is DirectoryInfo subdirectory
@@ -303,6 +475,23 @@ internal sealed class BackupRun(
 
         await walk.PendingFolders.WaitAsync(walk.Token).ConfigureAwait(false);
         return FinishDirectoryAsync(name, directory, children, descriptor, streams, walk);
+    }
+
+    /// <summary>Warns that the scan skipped an entry of <paramref name="kind"/>, which it does not back up.</summary>
+    private void WarnSkipped(string path, EntryKind kind)
+    {
+        switch (kind)
+        {
+            case EntryKind.CloudPlaceholder:
+                Warn(path, WarningCodes.SkippedCloudFile, "Skipped a cloud file that is not stored on this PC (backing it up would download it; opt in to cloud-only files to include it).");
+                break;
+            case EntryKind.Encrypted:
+                Warn(path, WarningCodes.SkippedEncryptedFile, "Skipped an EFS-encrypted file (encrypted files are not backed up).");
+                break;
+            default:
+                Warn(path, WarningCodes.SkippedReparsePoint, "Skipped a reparse point that is neither a symlink nor a junction (it is never followed).");
+                break;
+        }
     }
 
     private async Task<TreeNode?> FinishDirectoryAsync(
@@ -357,11 +546,13 @@ internal sealed class BackupRun(
                 return Task.FromResult<TreeNode?>(null);
             }
 
+            // Streams reused from the Parent snapshot count as reused at their current size, as the count counts them.
+            var reusedStreams = unchanged is { StreamsKnown: true, Streams.Count: > 0 } ? StreamBytes(file.FullName) ?? 0 : 0;
             Update(
                 () =>
                 {
                     _files++;
-                    _bytesReused += state.Size;
+                    _bytesReused += state.Size + reusedStreams;
                 },
                 file.FullName);
             var node = FileNode(name, state, unchanged.Content, state.Size) with { Streams = unchanged.StreamsKnown ? unchanged.Streams : null };
@@ -601,7 +792,24 @@ internal sealed class BackupRun(
         lock (_lock)
         {
             change();
-            progress?.Report(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath)));
+            _lastProgress = WithTotals(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath))
+            {
+                BytesAdded = _writer?.BytesAdded ?? 0,
+            });
+            progress?.Report(_lastProgress);
+        }
+    }
+
+    /// <summary>Reports the last progress again with the final bytes added (and the totals), once the packs and index are written.</summary>
+    private void ReportBytesAdded(long bytesAdded)
+    {
+        lock (_lock)
+        {
+            if (_lastProgress is { } last && WithTotals(last with { BytesAdded = bytesAdded }) is var final && final != last)
+            {
+                _lastProgress = final;
+                progress?.Report(_lastProgress);
+            }
         }
     }
 

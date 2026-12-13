@@ -128,14 +128,11 @@ public sealed class SetupWizardTests : IDisposable
 
         var wizard = await OpenAsync(app);
         await app.OnUi(() => wizard.SelectedDestination = wizard.Destinations[0]);
-        await app.OnUi(() => wizard.NextAsync());
-        await app.OnUi(() =>
-        {
-            wizard.Repository.Password = "a new password";
-            wizard.Repository.ConfirmPassword = "a new password";
-        });
+        await app.UntilAsync(() => wizard.Repository.HasFoundRepository, "the destination check finds the repository");
+        var found = await app.OnUi(() => wizard.Repository.FoundRepositoryText);
         await app.OnUi(() => wizard.NextAsync());
         var detected = await app.OnUi(() => (wizard.Step, wizard.IsExistingRepository, wizard.ExistingRepositoryNote));
+        await app.OnUi(() => wizard.Repository.Password = "a new password");
         await app.OnUi(() => wizard.NextAsync());
         var wrongPassword = await app.OnUi(() => (wizard.Step, wizard.Repository.PasswordError));
         await app.OnUi(() =>
@@ -154,6 +151,9 @@ public sealed class SetupWizardTests : IDisposable
         await app.UntilAsync(() => wizard.IsFinished, "the first backup into the attached repository ends");
 
         Assert.Equal(
+            $"{Path.Combine(drive.Root, "ShadowBackup")} holds a repository: created {DateTimeOffset.Now.ToString("Y", System.Globalization.CultureInfo.GetCultureInfo("en-US"))}, no snapshots yet.",
+            found);
+        Assert.Equal(
             (SetupStep.Password, true, "This destination already holds Shadow Backup backups. Enter their password or recovery key to go on backing up into them."),
             detected);
         Assert.Equal(SetupStep.Password, wrongPassword.Step);
@@ -163,6 +163,37 @@ public sealed class SetupWizardTests : IDisposable
         Assert.Equal(RunStatus.Succeeded, await app.OnUi(() => wizard.Outcome));
         var repository = Assert.Single((await service.RepositoriesClient().ListAsync(new ListRepositoriesRequest(), cancellationToken: Ct)).Repositories);
         Assert.Equal(Path.Combine(drive.Root, "ShadowBackup"), repository.Path);
+    }
+
+    [Fact]
+    public async Task A_destination_is_too_small_by_its_real_free_space_against_the_floor_then_against_the_folders_chosen()
+    {
+        var space = new FixedDestinationSpace(free: 3, total: 100);
+        await using var service = await ServiceTestHost.StartAsync(services =>
+        {
+            ServiceTestHost.ReadLive(services);
+            space.Replace(services);
+        });
+        await using var app = await TestApp.StartAsync(service);
+        app.Volumes.Volumes = [Drive("D", removable: false, system: false)];
+        app.KnownFolders.Folders = [new(Folder("Documents", ("a.txt", "alpha")), false)];
+        var wizard = await OpenAsync(app);
+
+        await app.OnUi(() => wizard.SelectedDestination = wizard.Destinations[0]);
+        await app.UntilAsync(() => wizard.Repository.TooSmallText.Length > 0, "the destination check measures the space");
+        var beforeSources = await app.OnUi(() => wizard.Repository.TooSmallText);
+        await app.OnUi(() => wizard.NextAsync());
+        await app.OnUi(() =>
+        {
+            wizard.Repository.Password = Password;
+            wizard.Repository.ConfirmPassword = Password;
+        });
+        await app.OnUi(() => wizard.NextAsync());
+        await ConfirmRecoveryKeyAsync(app);
+        await app.UntilAsync(() => wizard.Sources.Count == 1 && wizard.Sources[0].SizeText.Length > 0, "the source is sized");
+
+        Assert.Equal("Too small: only 3 bytes free. The first backup may not fit.", beforeSources);
+        Assert.Equal("Too small: only 3 bytes free for 5 bytes of files. The first backup may not fit.", await app.OnUi(() => wizard.Repository.TooSmallText));
     }
 
     [Fact]
@@ -333,6 +364,16 @@ public sealed class SetupWizardTests : IDisposable
         Assert.Equal(RunStatus.Succeeded, await app.OnUi(() => wizard.Outcome));
         var plan = Assert.Single((await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans);
         Assert.Equal(RunStatus.Succeeded, plan.LastRun.Status);
+    }
+
+    [Fact]
+    public void The_wizards_share_step_has_no_Test_connection()
+    {
+        // Test connection is offered when adding a repository from Repositories, not in the wizard.
+        var wizard = File.ReadAllText(Path.Combine(AppSources.AppDirectory, "Views", "SetupWizardView.xaml"));
+
+        Assert.DoesNotContain("TestConnection", wizard, StringComparison.Ordinal);
+        Assert.DoesNotContain("ConnectionResult", wizard, StringComparison.Ordinal);
     }
 
     [Fact]

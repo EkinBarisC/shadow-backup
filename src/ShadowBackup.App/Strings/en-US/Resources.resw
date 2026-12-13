@@ -1855,6 +1855,9 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Repositories_Verify_ReadingAll" xml:space="preserve">
     <value>Reading all data · {0}%</value>
   </data>
+  <data name="Repositories_Verify_ReadingSample" xml:space="preserve">
+    <value>Reading data · {0}%</value>
+  </data>
   <data name="Repositories_Verify_Checking" xml:space="preserve">
     <value>Checking packs · {0}%</value>
   </data>

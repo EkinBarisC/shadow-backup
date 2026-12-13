@@ -33,6 +33,22 @@ public sealed partial class RepositoryVerifyProgressTests : IDisposable
     }
 
     [Fact]
+    public async Task A_verify_reading_a_sample_of_the_data_does_not_say_it_reads_all_of_it()
+    {
+        await using var held = await HeldVerify.StartAsync(_temp, subset: 0.99);
+
+        Assert.Matches(EnglishSamplePercent(), await held.App.OnUi(() => held.Item.VerifyProgressText));
+    }
+
+    [Fact]
+    public async Task A_verify_reading_a_sample_of_the_data_reads_in_Turkish()
+    {
+        await using var held = await HeldVerify.StartAsync(_temp, AppLanguage.Turkish, subset: 0.99);
+
+        Assert.Matches(TurkishSamplePercent(), await held.App.OnUi(() => held.Item.VerifyProgressText));
+    }
+
+    [Fact]
     public async Task A_verify_that_moves_says_about_how_long_is_left()
     {
         await using var held = await HeldVerify.StartAsync(_temp);
@@ -77,6 +93,12 @@ public sealed partial class RepositoryVerifyProgressTests : IDisposable
 
     [GeneratedRegex(@"^Reading all data · (\d+)%$")]
     private static partial Regex EnglishPercent();
+
+    [GeneratedRegex(@"^Reading data · (\d+)%$")]
+    private static partial Regex EnglishSamplePercent();
+
+    [GeneratedRegex(@"^Veriler okunuyor · %\d+$")]
+    private static partial Regex TurkishSamplePercent();
 
     [GeneratedRegex(@"^[\d.,]+ (bytes|KB) of [\d.,]+ KB$")]
     private static partial Regex EnglishBytes();

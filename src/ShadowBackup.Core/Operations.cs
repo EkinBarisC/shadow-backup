@@ -292,6 +292,9 @@ public sealed record VerifyProgress(int Packs, int PacksChecked, int SnapshotsCh
 
     /// <summary>Whether the verify also reads the data of packs (<see cref="VerifyRequest.ReadData"/>).</summary>
     public bool ReadsData { get; init; }
+
+    /// <summary>Whether a data verify reads a sample of the packs only (<see cref="VerifyRequest.ReadDataSubset"/> below 1).</summary>
+    public bool ReadsSample { get; init; }
 }
 
 /// <summary>The result of Verify. Verify never writes to the Repository.</summary>

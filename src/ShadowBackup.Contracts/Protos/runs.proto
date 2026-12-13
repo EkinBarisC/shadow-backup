@@ -446,6 +446,9 @@ message VerifyProgress {
   int32 problems = 5;
   // Whether it also reads the data of packs (a data verify); false for a verify of the structure only.
   bool read_data = 6;
+  // Whether a data verify reads the data of a sample of the packs only (read_data_subset below 1); false when it reads
+  // every pack's data, and for a verify of the structure only.
+  bool reads_sample = 7;
 }
 
 // The numbers a backup records in its snapshot (Core BackupSummary).

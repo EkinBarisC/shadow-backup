@@ -1273,6 +1273,9 @@
   <data name="RecoveryKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Recovery key</value>
   </data>
+  <data name="RecoveryKeyTiles.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Recovery key</value>
+  </data>
   <data name="RecoveryKeyPrintText.Text" xml:space="preserve">
     <value>Print</value>
   </data>
@@ -1590,6 +1593,12 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Setup_Destination_SystemWarning" xml:space="preserve">
     <value>Windows runs from this disk, and your files are probably on it too. A backup on the same disk doesn't protect you if this disk fails: choose another disk if you can.</value>
   </data>
+  <data name="Setup_Destination_Advice_Removable" xml:space="preserve">
+    <value>Removable disk. Recommended: a disk separate from your files.</value>
+  </data>
+  <data name="Setup_Destination_Advice_Fixed" xml:space="preserve">
+    <value>A disk in this PC. If the PC is lost, the backup is lost too.</value>
+  </data>
   <data name="Setup_DestinationMissing" xml:space="preserve">
     <value>Choose a drive, or type the path of a network share.</value>
   </data>
@@ -1604,6 +1613,15 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="Setup_PasswordStrength_Strong" xml:space="preserve">
     <value>Strong</value>
+  </data>
+  <data name="Setup_PasswordCheck" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Setup_Password_Match" xml:space="preserve">
+    <value>both fields match</value>
+  </data>
+  <data name="Setup_Password_Differ" xml:space="preserve">
+    <value>the two fields differ</value>
   </data>
   <data name="Setup_ExistingRepository" xml:space="preserve">
     <value>This destination already holds Shadow Backup backups. Enter their password or recovery key to go on backing up into them.</value>
@@ -1629,20 +1647,101 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Setup_Schedule_Daily" xml:space="preserve">
     <value>Every day at noon</value>
   </data>
+  <data name="Setup_Schedule_Hourly_Description" xml:space="preserve">
+    <value>Suits a destination that is always connected. The backup is never more than an hour old.</value>
+  </data>
+  <data name="Setup_Schedule_Daily_Description" xml:space="preserve">
+    <value>The disk gets plugged in and out: backups run when it's connected, and every day while it stays connected.</value>
+  </data>
   <data name="Setup_ScheduleNote_AlwaysThere" xml:space="preserve">
     <value>This destination is always there, so backing up every hour keeps your backups no more than an hour old.</value>
   </data>
   <data name="Setup_ScheduleNote_Removable" xml:space="preserve">
     <value>This disk comes and goes: backups run when you connect it, and every day while it is connected.</value>
   </data>
+  <data name="Setup_FileCount" xml:space="preserve">
+    <value>{0:N0}</value>
+  </data>
+  <data name="SetupMetricRead.Text" xml:space="preserve">
+    <value>Read</value>
+  </data>
+  <data name="SetupMetricFiles.Text" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="SetupMetricNow.Text" xml:space="preserve">
+    <value>Now</value>
+  </data>
   <data name="Setup_PlanName" xml:space="preserve">
     <value>My files</value>
+  </data>
+  <data name="Setup_StepNumber" xml:space="preserve">
+    <value>Step {0} of {1}</value>
+  </data>
+  <data name="Setup_Rail_Destination" xml:space="preserve">
+    <value>Where backups go</value>
+  </data>
+  <data name="Setup_Rail_Password" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="Setup_Rail_RecoveryKey" xml:space="preserve">
+    <value>Recovery key</value>
+  </data>
+  <data name="Setup_Rail_Sources" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="Setup_Rail_Schedule" xml:space="preserve">
+    <value>Schedule</value>
+  </data>
+  <data name="Setup_Rail_FirstBackup" xml:space="preserve">
+    <value>First backup</value>
+  </data>
+  <data name="Setup_Lead_Destination" xml:space="preserve">
+    <value>A disk separate from your files keeps the backup safe even if the PC breaks.</value>
+  </data>
+  <data name="Setup_Lead_Password" xml:space="preserve">
+    <value>Backups are encrypted with this password. Restoring files on another PC needs this password or the recovery key.</value>
+  </data>
+  <data name="Setup_Lead_RecoveryKey" xml:space="preserve">
+    <value>If the password is forgotten, backups open with this key. It's shown only now: copy, save or print it and keep it somewhere safe.</value>
+  </data>
+  <data name="Setup_Lead_Sources" xml:space="preserve">
+    <value>Your files are in these folders. Untick the ones you don't need.</value>
+  </data>
+  <data name="Setup_Lead_FirstBackup" xml:space="preserve">
+    <value>The first backup reads everything once. Later ones write only what changed and take a few minutes.</value>
+  </data>
+  <data name="Setup_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Setup_StartBackup" xml:space="preserve">
+    <value>Start backup</value>
+  </data>
+  <data name="Setup_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Setup_Summary_KeySaved" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="Setup_Sources_OneFolder" xml:space="preserve">
+    <value>1 folder</value>
+  </data>
+  <data name="Setup_Sources_Folders" xml:space="preserve">
+    <value>{0} folders</value>
+  </data>
+  <data name="Setup_Sources_Total" xml:space="preserve">
+    <value>{0}, {1}</value>
   </data>
   <data name="SetupTitle.Text" xml:space="preserve">
     <value>Set up Shadow Backup</value>
   </data>
+  <data name="SetupStepRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Setup steps</value>
+  </data>
   <data name="SetupDestinationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Drives</value>
+  </data>
+  <data name="SetupDriveUsageBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Used space</value>
   </data>
   <data name="SetupRefreshDrivesButton.Content" xml:space="preserve">
     <value>Refresh drives</value>
@@ -1656,26 +1755,23 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="SetupSharePath.PlaceholderText" xml:space="preserve">
     <value>\\nas\backups\pc</value>
   </data>
-  <data name="SetupPasswordHint.Text" xml:space="preserve">
-    <value>Your backups are encrypted with this password. You need it, or the recovery key, to restore your files on another PC.</value>
-  </data>
-  <data name="SetupPasswordStrengthLabel.Text" xml:space="preserve">
-    <value>Strength:</value>
-  </data>
   <data name="SetupConfirmation.Header" xml:space="preserve">
     <value>Group of the recovery key</value>
   </data>
-  <data name="SetupSourcesHint.Text" xml:space="preserve">
-    <value>These folders hold your files. Untick what you don't need, or add another folder.</value>
-  </data>
-  <data name="SetupExcludesLabel.Text" xml:space="preserve">
+  <data name="SetupExcludesExpander.Header" xml:space="preserve">
     <value>Left out of backups</value>
   </data>
-  <data name="SetupSchedule.Header" xml:space="preserve">
-    <value>Back up</value>
+  <data name="SetupAddFolderButton.Content" xml:space="preserve">
+    <value>Add another folder</value>
   </data>
-  <data name="SetupDriveConnect.Content" xml:space="preserve">
+  <data name="SetupDriveConnect.Header" xml:space="preserve">
     <value>Also back up when the drive is connected</value>
+  </data>
+  <data name="SetupDriveConnect.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SetupDriveConnect.OffContent" xml:space="preserve">
+    <value>Off</value>
   </data>
   <data name="SetupFirstBackupHint.Text" xml:space="preserve">
     <value>Your first backup is running. You can close this window: the backup goes on, and Home shows how it went.</value>
@@ -1685,9 +1781,6 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   </data>
   <data name="SetupBackButton.Content" xml:space="preserve">
     <value>Back</value>
-  </data>
-  <data name="SetupNextButton.Content" xml:space="preserve">
-    <value>Next</value>
   </data>
   <data name="Toast_RunSubject" xml:space="preserve">
     <value>{0} of {1}</value>

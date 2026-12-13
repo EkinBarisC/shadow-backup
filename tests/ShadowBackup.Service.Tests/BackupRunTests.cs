@@ -291,6 +291,39 @@ public sealed partial class BackupRunTests : IDisposable
     }
 
     [Fact]
+    public async Task Progress_carries_the_counted_totals_while_the_backup_is_held_and_they_match_the_summary()
+    {
+        var gate = GatedFileSystem.ForFileNamed("slow.bin");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        var source = CreateSource("Documents");
+        File.WriteAllBytes(Path.Combine(source, "slow.bin"), TestData.Random(100_000, 1));
+        var sizes = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+
+        using var call = service.RunsClient().Backup(new StartBackupRequest { Repository = "laptop", Sources = { source } }, cancellationToken: Ct);
+        await NextAsync(call.ResponseStream);
+        await gate.Reached.WaitAsync(Ct);
+        RunEvent counted;
+        do
+        {
+            counted = await NextAsync(call.ResponseStream);
+        }
+        while (counted.EventCase != RunEvent.EventOneofCase.Progress || !counted.Progress.CountingFinished);
+
+        gate.Release();
+        var events = await ReadToEndAsync(call.ResponseStream);
+
+        Assert.Equal((3L, sizes), (counted.Progress.TotalFiles, counted.Progress.TotalBytes));
+        Assert.True(counted.Progress.BytesRead + counted.Progress.BytesReused < sizes, "The totals arrive while the run is held.");
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.Equal((ended.Summary.Files, ended.Summary.BytesRead), (counted.Progress.TotalFiles, counted.Progress.TotalBytes));
+        var progress = events.Where(e => e.EventCase == RunEvent.EventOneofCase.Progress).Select(e => e.Progress).ToList();
+        Assert.All(progress, p => Assert.Equal((3L, sizes, true), (p.TotalFiles, p.TotalBytes, p.CountingFinished)));
+        Assert.Equal(sizes, progress[^1].BytesRead + progress[^1].BytesReused);
+    }
+
+    [Fact]
     public async Task Ctrl_C_while_attached_stops_watching_and_the_run_goes_on()
     {
         var gate = GatedFileSystem.ForFileNamed("slow.bin");

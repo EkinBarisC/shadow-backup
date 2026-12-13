@@ -8,7 +8,7 @@ namespace ShadowBackup.Service.Runs;
 /// A run in progress, as clients watch and control it: its record as it started, its latest progress (fanned out to
 /// every attached client), cancellation, and the finished run once it ends.
 /// </summary>
-internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestoreProgress>, IDisposable
+internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestoreProgress>, IProgress<PruneProgress>, IDisposable
 {
     private readonly Lock _lock = new();
     private readonly List<Channel<object>> _watchers = [];
@@ -37,7 +37,7 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
     /// <summary>Whether the service stopped the run because it is shutting down (it ends Interrupted, not Cancelled).</summary>
     public bool Interrupted { get; private set; }
 
-    /// <summary>The latest progress it reported (a <see cref="BackupProgress"/> or a <see cref="RestoreProgress"/>); <see langword="null"/> before any.</summary>
+    /// <summary>The latest progress it reported (a <see cref="BackupProgress"/>, <see cref="RestoreProgress"/> or <see cref="PruneProgress"/>); <see langword="null"/> before any.</summary>
     public object? LatestProgress
     {
         get
@@ -124,6 +124,15 @@ internal sealed class RunHandle : IProgress<BackupProgress>, IProgress<RestorePr
     }
 
     public void Report(RestoreProgress value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        lock (_lock)
+        {
+            Publish(value);
+        }
+    }
+
+    public void Report(PruneProgress value)
     {
         ArgumentNullException.ThrowIfNull(value);
         lock (_lock)

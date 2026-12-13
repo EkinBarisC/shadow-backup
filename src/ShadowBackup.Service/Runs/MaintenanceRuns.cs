@@ -68,7 +68,7 @@ internal static partial class MaintenanceRuns
 
     public static RunWork Prune(PruneRequest request) => async (repository, run, cancellationToken) =>
     {
-        var result = await repository.PruneAsync(request, cancellationToken).ConfigureAwait(false);
+        var result = await repository.PruneAsync(request, run, cancellationToken).ConfigureAwait(false);
         return new RunEnd(result.Outcome, result.Warnings)
         {
             Error = result.Error,

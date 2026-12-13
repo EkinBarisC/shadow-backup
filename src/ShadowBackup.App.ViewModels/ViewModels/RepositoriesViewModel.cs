@@ -721,7 +721,8 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
             or ServiceEvent.EventOneofCase.RepositoryRemoved
             or ServiceEvent.EventOneofCase.RepositoryUsageChanged
             or ServiceEvent.EventOneofCase.RunStarted
-            or ServiceEvent.EventOneofCase.RunEnded)
+            or ServiceEvent.EventOneofCase.RunEnded
+            or ServiceEvent.EventOneofCase.RunProgress)
         {
             Sync();
         }
@@ -795,9 +796,8 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
             item.Update(info, _session.Live.Usage.GetValueOrDefault(info.Id), IsAdministrator, _strings);
             item.UpdateMaintenance(_maintenance.GetValueOrDefault(info.Id), _strings);
             var running = _session.Live.ActiveRuns.Values
-                .Select(live => live.Run)
-                .Where(run => run.RepositoryId == info.Id && run.Kind is RunKind.Verify or RunKind.Prune)
-                .OrderBy(run => run.StartedAt?.ToDateTimeOffset() ?? DateTimeOffset.MaxValue)
+                .Where(live => live.Run.RepositoryId == info.Id && live.Run.Kind is RunKind.Verify or RunKind.Prune)
+                .OrderBy(live => live.Run.StartedAt?.ToDateTimeOffset() ?? DateTimeOffset.MaxValue)
                 .FirstOrDefault();
             item.UpdateMaintenanceRun(running, IsAdministrator, _strings);
         }

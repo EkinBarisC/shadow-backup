@@ -133,7 +133,10 @@ public sealed partial class RestoreViewModel
     /// <summary>Files the last restore did not write because another program had them open.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNotRestored))]
+    [NotifyPropertyChangedFor(nameof(HasInUse))]
     public partial long InUseCount { get; private set; }
+
+    public bool HasInUse => InUseCount > 0;
 
     /// <summary>Whether any file was not written, skipped or in use: the list with Try again is shown.</summary>
     public bool HasNotRestored => SkippedCount + InUseCount > 0;

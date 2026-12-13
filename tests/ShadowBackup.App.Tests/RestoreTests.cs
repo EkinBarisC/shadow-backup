@@ -460,6 +460,7 @@ public sealed class RestoreTests : IDisposable
         // In use is its own count: the headline does not call it skipped.
         Assert.Equal("1 file restored, 1 in use", await app.OnUi(() => restore.ResultHeadline));
         Assert.Equal((1L, 0L, 1L), await app.OnUi(() => (restore.RestoredCount, restore.SkippedCount, restore.InUseCount)));
+        Assert.True(await app.OnUi(() => restore.HasInUse));
 
         // In use is not the conflict policy's skip: the summary does not call it a file already there that was skipped.
         Assert.DoesNotContain("skipped", await app.OnUi(() => restore.Summary), StringComparison.Ordinal);
@@ -474,6 +475,7 @@ public sealed class RestoreTests : IDisposable
         Assert.Empty(await app.OnUi(() => restore.SkippedFiles.ToList()));
         Assert.Equal("2 files restored", await app.OnUi(() => restore.ResultHeadline));
         Assert.Equal((0L, 0L), await app.OnUi(() => (restore.SkippedCount, restore.InUseCount)));
+        Assert.False(await app.OnUi(() => restore.HasInUse));
         Assert.Equal(["a.txt=alpha", @"sub\b.txt=beta"], Files(source));
     }
 

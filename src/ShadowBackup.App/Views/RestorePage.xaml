@@ -401,6 +401,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Style="{StaticResource AppMetricPanelStyle}">
                                 <TextBlock x:Uid="RestoreRestoredLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
@@ -423,6 +424,14 @@
                             <StackPanel Grid.Column="2" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind ViewModel.HasKeptBoth, Mode=OneWay}">
                                 <TextBlock x:Uid="RestoreKeptBothLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
                                 <TextBlock Style="{StaticResource AppMetricValueTextStyle}" FontSize="20" Text="{x:Bind ViewModel.KeptBothCount, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Style="{StaticResource AppMetricPanelStyle}" Visibility="{x:Bind ViewModel.HasInUse, Mode=OneWay}">
+                                <TextBlock x:Uid="RestoreInUseLabel" Style="{StaticResource AppMetricLabelTextStyle}" />
+                                <TextBlock
+                                    Style="{StaticResource AppMetricValueTextStyle}"
+                                    FontSize="20"
+                                    Foreground="{ThemeResource AppWarningTextBrush}"
+                                    Text="{x:Bind ViewModel.InUseCount, Mode=OneWay}" />
                             </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="8">

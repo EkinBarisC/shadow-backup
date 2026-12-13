@@ -704,6 +704,9 @@
   <data name="RestoreKeptBothLabel.Text" xml:space="preserve">
     <value>Written alongside</value>
   </data>
+  <data name="RestoreInUseLabel.Text" xml:space="preserve">
+    <value>In use</value>
+  </data>
   <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
     <value>Restore other files</value>
   </data>

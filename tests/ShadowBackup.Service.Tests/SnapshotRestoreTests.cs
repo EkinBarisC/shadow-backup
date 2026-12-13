@@ -144,6 +144,57 @@ public sealed partial class SnapshotRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_kept_both_is_counted_as_written_alongside_and_not_as_skipped()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var id = await BackUpAsync(service, CreateSource("Documents"));
+        var target = _temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        File.WriteAllText(Path.Combine(target, "Documents", "a.txt"), "mine");
+
+        using var call = service.RunsClient().Restore(
+            new StartRestoreRequest { Repository = "laptop", Snapshot = id, Target = target, Conflicts = RestoreConflictPolicy.KeepBoth },
+            cancellationToken: Ct);
+        var ended = (await ReadToEndAsync(call.ResponseStream))[^1].Ended;
+
+        Assert.Equal(RunStatus.Succeeded, ended.Status);
+        Assert.Equal(1, ended.RestoreSummary.FilesKeptBoth);
+        Assert.Equal(0, ended.RestoreSummary.FilesSkipped);
+        Assert.Equal(2, ended.RestoreSummary.Files);
+        Assert.Equal("alpha", File.ReadAllText(Path.Combine(target, "Documents", "a (1).txt")));
+        var recorded = await service.RunsClient().GetAsync(new GetRunRequest { RunId = ended.Id }, cancellationToken: Ct);
+        Assert.Equal(1, recorded.Run.RestoreSummary.FilesKeptBoth);
+    }
+
+    [Fact]
+    public async Task A_file_held_open_by_another_process_is_skipped_with_the_file_in_use_warning()
+    {
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var id = await BackUpAsync(service, CreateSource("Documents"));
+        var target = _temp.Combine("restored");
+        Directory.CreateDirectory(Path.Combine(target, "Documents"));
+        var held = Path.Combine(target, "Documents", "a.txt");
+        File.WriteAllText(held, "mine");
+
+        List<RunEvent> events;
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            events = await RestoreAsync(service.RunsClient(), id, target);
+        }
+
+        var warning = Assert.Single(events, e => e.EventCase == RunEvent.EventOneofCase.Warning).Warning;
+        Assert.Equal(ServiceMessageCodes.FileInUse, warning.Code);
+        Assert.Equal(Path.Combine("Documents", "a.txt"), warning.Path);
+        var ended = events[^1].Ended;
+        Assert.Equal(RunStatus.CompletedWithWarnings, ended.Status);
+        Assert.Equal(1, ended.RestoreSummary.FilesSkipped);
+        Assert.Equal(0, ended.RestoreSummary.FilesFailed);
+        Assert.Equal("mine", File.ReadAllText(held));
+    }
+
+    [Fact]
     public async Task Restore_into_a_folder_that_is_not_empty_is_refused_with_the_M1_message()
     {
         await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);

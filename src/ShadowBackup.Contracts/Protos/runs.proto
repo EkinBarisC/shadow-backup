@@ -409,11 +409,15 @@ message RestoreSummary {
   int64 files = 1;
   int64 dirs = 2;
   int64 bytes_written = 3;
-  // Files left alone by the conflict policy.
+  // Files left alone by the conflict policy, or not written because another program had them open. Files written
+  // alongside an existing file are not among them: see files_kept_both.
   int64 files_skipped = 4;
   // Files and folders not restored because their data in the repository is damaged.
   int64 files_failed = 5;
   google.protobuf.Duration duration = 6;
+  // Files written alongside an existing file under a free name (keep both): name (1).ext. They are also counted in
+  // files. 0 when there were none, and for restores recorded before this count existed.
+  int64 files_kept_both = 7;
 }
 
 // Live progress of a restore (Core RestoreProgress).

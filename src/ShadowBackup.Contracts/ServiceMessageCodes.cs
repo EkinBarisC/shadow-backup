@@ -38,6 +38,7 @@ public static class ServiceMessageCodes
     public const string FileInTheWay = "FileInTheWay";
     public const string FolderInTheWay = "FolderInTheWay";
     public const string NotRestored = "NotRestored";
+    public const string FileInUse = "FileInUse";
     public const string LockNotReleased = "LockNotReleased";
     public const string ReadLiveNotLocal = "ReadLiveNotLocal";
     public const string ReadLive = "ReadLive";

@@ -354,6 +354,9 @@ public sealed class RestoreTests : IDisposable
                 ? $"Restored 1 file (4 bytes) to {target}. 1 file already there was skipped."
                 : $"Restored 2 files (9 bytes) to {target}.",
             await app.OnUi(() => restore.Summary));
+        Assert.Equal(
+            policy == RestoreConflictPolicy.KeepBoth ? (1L, 0L) : policy == RestoreConflictPolicy.Skip ? (0L, 1L) : (0L, 0L),
+            await app.OnUi(() => (restore.KeptBothCount, restore.SkippedCount)));
 
         await app.OnUi(() => restore.OpenRestoredFolderCommand.Execute(null));
         Assert.Equal([target], app.Launcher.Opened);
@@ -378,6 +381,11 @@ public sealed class RestoreTests : IDisposable
 
         Assert.Equal(string.Empty, await app.OnUi(() => restore.Error));
         Assert.Equal(["a.txt=alpha", @"sub\b (1).txt=beta", @"sub\b.txt=beta, edited"], Files(source));
+        Assert.Equal("1 file restored", await app.OnUi(() => restore.ResultHeadline));
+        Assert.Equal((1L, 0L, true), await app.OnUi(() => (restore.KeptBothCount, restore.SkippedCount, restore.HasKeptBoth)));
+        Assert.Equal(
+            "1 file was already there, so the restored copy was written alongside it under a new name, such as name (1).ext.",
+            await app.OnUi(() => restore.KeptBothText));
         await app.OnUi(() => restore.OpenRestoredFolderCommand.Execute(null));
         Assert.Equal([Path.Combine(source, "sub")], app.Launcher.Opened);
     }
@@ -453,9 +461,7 @@ public sealed class RestoreTests : IDisposable
         Assert.Equal((1L, 1L), await app.OnUi(() => (restore.RestoredCount, restore.SkippedCount)));
         var skipped = Assert.Single(await app.OnUi(() => restore.SkippedFiles.ToList()));
         Assert.Equal(Path.Combine(source, "sub", "b.txt"), skipped.FullPath);
-        // The reason is the service's, with Windows' own words for the sharing violation after it.
-        Assert.StartsWith("Not restored: ", skipped.Reason, StringComparison.Ordinal);
-        Assert.True(skipped.Reason.Length > "Not restored: ".Length, skipped.Reason);
+        Assert.Equal("The file is in use and couldn't be written.", skipped.Reason);
         Assert.Equal(["a.txt=alpha", @"sub\b.txt=local b"], Files(source));
 
         await app.OnUi(() => skipped.TryAgainCommand.ExecuteAsync(null));

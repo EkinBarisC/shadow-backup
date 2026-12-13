@@ -7,20 +7,29 @@ public interface ITrayShell
     void Show(TrayState state);
 }
 
-/// <summary>What the tray icon shows.</summary>
+/// <summary>
+/// What the tray icon shows: the app's icon with no badge (protected, or not known yet while connecting), or with a badge
+/// for running, paused, needs attention or failed.
+/// </summary>
 public enum TrayStatus
 {
-    /// <summary>Every plan has a backup and nothing needs attention.</summary>
+    /// <summary>Every plan has a backup and nothing needs attention: no badge.</summary>
     Protected,
 
-    /// <summary>Something needs the user (a failed run, a forgotten key).</summary>
+    /// <summary>A run is in progress.</summary>
+    Running,
+
+    /// <summary>The user paused all of their plans ("Pause all"), or every plan of theirs is paused.</summary>
+    Paused,
+
+    /// <summary>Something needs the user: no plan, a plan without any backup yet, a forgotten key, a nearly full disk.</summary>
     NeedsAttention,
 
-    /// <summary>No plan, or a plan without any backup yet.</summary>
-    NotProtected,
+    /// <summary>A plan's last backup failed, or the service is not reached.</summary>
+    Failed,
 
-    /// <summary>The service is not reached, so the status is unknown.</summary>
-    Disconnected,
+    /// <summary>The app is reaching the service for the first time, so the status is not known yet: no badge.</summary>
+    Connecting,
 }
 
 /// <summary>The tray icon's state and menu.</summary>
@@ -124,6 +133,9 @@ public sealed record Confirmation(string Title, string Text, string Confirm, str
     /// <summary>A second action between <see cref="Confirm"/> and <see cref="Cancel"/> ("Update now"); <see langword="null"/> for none.</summary>
     public string? Alternative { get; init; }
 
+    /// <summary>How far the work the dialog is about has come, 0 to 100, shown as a bar under the text; <see langword="null"/> for no bar.</summary>
+    public double? Progress { get; init; }
+
     /// <summary>The button Enter presses: the safe one (<see cref="ConfirmationChoice.Cancel"/>) unless the dialog says otherwise.</summary>
     public ConfirmationChoice Default { get; init; } = ConfirmationChoice.Cancel;
 }
@@ -168,10 +180,13 @@ public interface IClipboard
     void SetText(string text);
 }
 
-/// <summary>Opens a file with the app Windows associates with it.</summary>
+/// <summary>Opens a file with the app Windows associates with it, or shows it in File Explorer.</summary>
 public interface ILauncher
 {
     void OpenWithDefaultApp(string path);
+
+    /// <summary>Opens File Explorer at the folder holding <paramref name="path"/>, with it selected.</summary>
+    void ShowInFolder(string path);
 }
 
 /// <summary>

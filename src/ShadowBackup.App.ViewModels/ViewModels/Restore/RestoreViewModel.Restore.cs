@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,6 +20,10 @@ public sealed record ConflictChoice(RestoreConflictPolicy Policy, string Text)
 /// <summary>The restore half of the Restore screen: where to, what on conflicts, progress and the summary.</summary>
 public sealed partial class RestoreViewModel
 {
+    /// <summary>The warnings of a file the restore did not write, which Try again can retry.</summary>
+    private static readonly HashSet<string> SkipCodes =
+        [ServiceMessageCodes.NotRestored, ServiceMessageCodes.FileInTheWay, ServiceMessageCodes.FolderInTheWay];
+
     private readonly IPickers _pickers;
     private readonly ILauncher _launcher;
     private string? _runId;
@@ -52,7 +57,11 @@ public sealed partial class RestoreViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RestoreCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelRestoreCommand))]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing))]
     public partial bool IsRestoring { get; private set; }
+
+    /// <summary>Whether the screen shows the snapshots to pick from: not while a restore runs or its result is shown.</summary>
+    public bool IsBrowsing => !IsRestoring && !HasResult;
 
     /// <summary>How far the restore is, from 0 to 1 (by bytes).</summary>
     [ObservableProperty]
@@ -65,6 +74,52 @@ public sealed partial class RestoreViewModel
     /// <summary>What the last restore did; empty before one ends.</summary>
     [ObservableProperty]
     public partial string Summary { get; private set; } = string.Empty;
+
+    /// <summary>"Restoring 3 items" while a restore runs.</summary>
+    [ObservableProperty]
+    public partial string RestoringTitle { get; private set; } = string.Empty;
+
+    /// <summary>Bytes and files done of the totals: "1.9 GB of 4.2 GB · 214 of 466 files".</summary>
+    [ObservableProperty]
+    public partial string ProgressDetail { get; private set; } = string.Empty;
+
+    /// <summary>The file being written, as the snapshot names it; empty between files.</summary>
+    [ObservableProperty]
+    public partial string CurrentFile { get; private set; } = string.Empty;
+
+    /// <summary>Whether the restore in progress keeps both copies of a file that exists (and so shows the note saying so).</summary>
+    [ObservableProperty]
+    public partial bool IsKeepingBoth { get; private set; }
+
+    /// <summary>The items of the restore in progress (or the last one), each with its state.</summary>
+    public ObservableCollection<RestoreItem> Items { get; } = [];
+
+    /// <summary>"2 done · 1 in progress · 3 queued".</summary>
+    [ObservableProperty]
+    public partial string ItemsSummary { get; private set; } = string.Empty;
+
+    /// <summary>Whether a restore has ended and its result is shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing))]
+    public partial bool HasResult { get; private set; }
+
+    /// <summary>Files the last restore wrote, Try again included.</summary>
+    [ObservableProperty]
+    public partial long RestoredCount { get; private set; }
+
+    /// <summary>Files the last restore did not write: left alone by the conflict policy, or that could not be written.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSkipped))]
+    public partial long SkippedCount { get; private set; }
+
+    public bool HasSkipped => SkippedCount > 0;
+
+    /// <summary>"465 files restored, 1 skipped".</summary>
+    [ObservableProperty]
+    public partial string ResultHeadline { get; private set; } = string.Empty;
+
+    /// <summary>The files the last restore could not write, each with why and Try again.</summary>
+    public ObservableCollection<SkippedFile> SkippedFiles { get; } = [];
 
     /// <summary>The folder "open folder" opens: where the last restore put the first item.</summary>
     [ObservableProperty]
@@ -96,16 +151,33 @@ public sealed partial class RestoreViewModel
     /// <summary>
     /// Restores <paramref name="paths"/> of snapshot <paramref name="snapshot"/> (whose sources are
     /// <paramref name="sources"/>) into <paramref name="target"/>, or where each was backed up from when it is
-    /// <see langword="null"/>; shows progress, then the summary or the error. Whether every run succeeded.
+    /// <see langword="null"/>; shows progress, then the result or the error. Whether every file was restored.
+    /// <paramref name="retrying"/> is the skipped file Try again restores: its result adds to the shown one.
     /// </summary>
     private async Task<bool> RestorePathsAsync(
-        string repository, string snapshot, IReadOnlyList<string> sources, IReadOnlyList<string> paths, string? target, RestoreConflictPolicy conflicts)
+        string repository,
+        string snapshot,
+        IReadOnlyList<string> sources,
+        IReadOnlyList<string> paths,
+        string? target,
+        RestoreConflictPolicy conflicts,
+        SkippedFile? retrying = null)
     {
         Error = string.Empty;
         Summary = string.Empty;
-        RestoredFolder = null;
         Progress = 0;
         ProgressText = string.Empty;
+        ProgressDetail = string.Empty;
+        CurrentFile = string.Empty;
+        if (retrying is null)
+        {
+            RestoredFolder = null;
+            HasResult = false;
+            RestoredCount = 0;
+            SkippedCount = 0;
+            SkippedFiles.Clear();
+            Items.Clear();
+        }
 
         List<(string Target, List<string> Paths)> restores;
         if (target is null)
@@ -136,20 +208,41 @@ public sealed partial class RestoreViewModel
             restores = [(target, [.. paths])];
         }
 
+        var items = restores.Select(r => r.Paths.Select(p => new RestoreItem(p, r.Target, _strings, _launcher)).ToList()).ToList();
+        if (retrying is null)
+        {
+            foreach (var item in items.SelectMany(i => i))
+            {
+                Items.Add(item);
+            }
+        }
+        else
+        {
+            SkippedFiles.Remove(retrying);
+            SkippedCount--;
+        }
+
+        RestoringTitle = paths.Count == 1 ? _strings.Text("Restore_Restoring_One") : _strings.Format("Restore_Restoring", paths.Count);
+        IsKeepingBoth = conflicts == RestoreConflictPolicy.KeepBoth;
+        UpdateItemsSummary();
         IsRestoring = true;
         var summaries = new List<string>();
+        var allRestored = true;
         try
         {
-            foreach (var (into, group) in restores)
+            for (var i = 0; i < restores.Count; i++)
             {
-                var ended = await RunRestoreAsync(repository, snapshot, into, group, conflicts).ConfigureAwait(true);
+                var (into, group) = restores[i];
+                var skipped = new List<RunWarning>();
+                var ended = await RunRestoreAsync(repository, snapshot, into, group, conflicts, items[i], skipped).ConfigureAwait(true);
                 if (ended is null)
                 {
                     return false;
                 }
 
                 RestoredFolder ??= target is null ? Path.GetDirectoryName(Path.Combine(into, group[0])) : into;
-                if (ended.Status is RunStatus.Failed or RunStatus.Interrupted)
+                var partial = ended.Status == RunStatus.Failed && ended.ErrorCode == ServiceMessageCodes.RestoreDamagedFiles;
+                if ((ended.Status is RunStatus.Failed or RunStatus.Interrupted) && !partial)
                 {
                     Error = _strings.Format("Restore_RunFailed", ServiceText.ErrorOf(_strings, ended));
                     return false;
@@ -161,20 +254,62 @@ public sealed partial class RestoreViewModel
                     return false;
                 }
 
+                foreach (var item in items[i])
+                {
+                    item.State = RestoreItemState.Done;
+                }
+
+                var summary = ended.RestoreSummary ?? new RestoreSummary();
+                RestoredCount += summary.Files;
+                SkippedCount += summary.FilesSkipped + summary.FilesFailed;
+                allRestored &= summary.FilesSkipped + summary.FilesFailed == 0;
+                foreach (var warning in skipped)
+                {
+                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, conflicts, TryAgainAsync));
+                }
+
                 summaries.Add(Describe(ended, into));
             }
 
             Progress = 1;
-            return true;
+            return allRestored;
         }
         finally
         {
             Summary = string.Join(" ", summaries);
             ProgressText = string.Empty;
+            CurrentFile = string.Empty;
+            UpdateItemsSummary();
+            ResultHeadline = Headline();
+            HasResult = true;
             _runId = null;
             IsRestoring = false;
         }
     }
+
+    /// <summary>Try again for one skipped file: restores it alone, into where it was to go, with the same conflict policy.</summary>
+    private async Task TryAgainAsync(SkippedFile file)
+    {
+        if (IsRestoring)
+        {
+            return;
+        }
+
+        await RestorePathsAsync(file.Repository, file.Snapshot, [], [file.Path], file.Target, file.Conflicts, file).ConfigureAwait(true);
+    }
+
+    private string Headline()
+    {
+        var restored = RestoredCount == 1 ? _strings.Text("Restore_Result_Restored_One") : _strings.Format("Restore_Result_Restored_Many", RestoredCount);
+        return SkippedCount > 0 ? _strings.Format("Restore_Result_AndSkipped", restored, SkippedCount) : restored;
+    }
+
+    private void UpdateItemsSummary() =>
+        ItemsSummary = _strings.Format(
+            "Restore_Items_Summary",
+            Items.Count(i => i.IsDone),
+            Items.Count(i => i.IsRunning),
+            Items.Count(i => i.IsWaiting));
 
     private bool CanRestore() =>
         !IsRestoring && SelectedSnapshot is not null && SelectedRepository is not null && Tree.CheckedCount > 0 &&
@@ -209,8 +344,16 @@ public sealed partial class RestoreViewModel
 
     private bool HasRestoredFolder() => RestoredFolder is not null;
 
-    /// <summary>One restore run, its progress shown as it goes; the run as it ended, or null when the call failed.</summary>
-    private async Task<RunInfo?> RunRestoreAsync(string repository, string snapshot, string target, List<string> paths, RestoreConflictPolicy conflicts)
+    /// <summary>"Restore other files": leaves the result for the snapshots.</summary>
+    [RelayCommand]
+    private void CloseResult() => HasResult = false;
+
+    /// <summary>
+    /// One restore run, its progress shown on <paramref name="items"/> as it goes, the files it did not write added to
+    /// <paramref name="skipped"/>; the run as it ended, or null when the call failed.
+    /// </summary>
+    private async Task<RunInfo?> RunRestoreAsync(
+        string repository, string snapshot, string target, List<string> paths, RestoreConflictPolicy conflicts, List<RestoreItem> items, List<RunWarning> skipped)
     {
         var request = new StartRestoreRequest
         {
@@ -236,6 +379,17 @@ public sealed partial class RestoreViewModel
                         var progress = e.RestoreProgress;
                         Progress = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal : 0;
                         ProgressText = _strings.Format("Restore_Progress", progress.FilesDone, progress.FilesTotal, progress.CurrentPath);
+                        ProgressDetail = _strings.Format(
+                            "Restore_ProgressDetail",
+                            SizeText.Of(_strings, progress.BytesDone),
+                            SizeText.Of(_strings, progress.BytesTotal),
+                            progress.FilesDone,
+                            progress.FilesTotal);
+                        CurrentFile = progress.CurrentPath;
+                        Advance(items, progress.CurrentPath);
+                        break;
+                    case RunEvent.EventOneofCase.Warning when e.Warning.Path.Length > 0 && SkipCodes.Contains(e.Warning.Code):
+                        skipped.Add(e.Warning);
                         break;
                     case RunEvent.EventOneofCase.Ended:
                         ended = e.Ended;
@@ -250,6 +404,26 @@ public sealed partial class RestoreViewModel
             Error = _strings.Format("Restore_RunFailed", ServiceText.Of(_strings, ex));
             return null;
         }
+    }
+
+    /// <summary>
+    /// Marks the item holding <paramref name="current"/> as being written and the one written before it (the service
+    /// restores in order) as done.
+    /// </summary>
+    private void Advance(List<RestoreItem> items, string current)
+    {
+        if (current.Length == 0 || items.FirstOrDefault(i => i.Holds(current)) is not { } now || now.IsRunning)
+        {
+            return;
+        }
+
+        foreach (var item in items.Where(i => i.IsRunning))
+        {
+            item.State = RestoreItemState.Done;
+        }
+
+        now.State = RestoreItemState.Running;
+        UpdateItemsSummary();
     }
 
     private string Describe(RunInfo run, string target)

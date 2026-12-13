@@ -34,10 +34,11 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
     private readonly IPrinter _printer;
     private readonly IElevation _elevation;
     private readonly IConfirmations _confirmations;
+    private readonly IVolumes _volumes;
     private readonly Dictionary<string, MaintenanceInfo> _maintenance = new(StringComparer.Ordinal);
 
     public RepositoriesViewModel(
-        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation, IConfirmations confirmations)
+        ServiceSession session, IStrings strings, IPickers pickers, IClipboard clipboard, IPrinter printer, IElevation elevation, IConfirmations confirmations, IVolumes volumes)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(strings);
@@ -46,6 +47,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         ArgumentNullException.ThrowIfNull(printer);
         ArgumentNullException.ThrowIfNull(elevation);
         ArgumentNullException.ThrowIfNull(confirmations);
+        ArgumentNullException.ThrowIfNull(volumes);
         _session = session;
         _strings = strings;
         _pickers = pickers;
@@ -53,6 +55,7 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
         _printer = printer;
         _elevation = elevation;
         _confirmations = confirmations;
+        _volumes = volumes;
         _session.Live.Changed += OnLiveChanged;
         _session.PropertyChanged += OnSessionChanged;
         Sync();
@@ -235,7 +238,11 @@ public sealed partial class RepositoriesViewModel : ObservableObject, IDisposabl
 
     /// <summary>Opens the "add repository" form.</summary>
     [RelayCommand]
-    public void StartAdd() => Add = new AddRepositoryViewModel(_session, _strings, _pickers);
+    public void StartAdd()
+    {
+        Add = new AddRepositoryViewModel(_session, _strings, _pickers, _volumes);
+        _ = Add.RefreshDrivesAsync();
+    }
 
     [RelayCommand]
     public void CloseAdd() => Add = null;

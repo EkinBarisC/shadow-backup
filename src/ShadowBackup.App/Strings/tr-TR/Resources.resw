@@ -191,7 +191,25 @@
     <value>Zamanlanmadı</value>
   </data>
   <data name="Plans_DeleteConfirmation" xml:space="preserve">
-    <value>"{0}" planı silinecek. Anlık görüntüleri "{1}" deposunda kalır ve onlardan geri yükleme yapmaya devam edebilirsiniz. Çalıştırma geçmişi de saklanır.</value>
+    <value>Zamanlama durur ve plan listeden kalkar. Planın aldığı anlık görüntüler “{0}” deposunda kalır; Geri yükle’den açılabilir.</value>
+  </data>
+  <data name="Plans_StartingPoint_Daily" xml:space="preserve">
+    <value>Her gün 12:00. 14 günlük, 8 haftalık, 12 aylık anlık görüntü.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Title" xml:space="preserve">
+    <value>Sık değişen bir klasör</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly" xml:space="preserve">
+    <value>Saatte bir. 48 saatlik, 30 günlük anlık görüntü.</value>
+  </data>
+  <data name="Plans_StartingPoint_Hourly_Note" xml:space="preserve">
+    <value>Klasör seçilince boyut çıkar</value>
+  </data>
+  <data name="Plans_StartingPoint_Size" xml:space="preserve">
+    <value>Bu bilgisayarda {0}</value>
+  </data>
+  <data name="Plans_Meta" xml:space="preserve">
+    <value>{0} · {1} deposuna</value>
   </data>
   <data name="Retention_Keeps" xml:space="preserve">
     <value>Saklananlar: {0}.</value>
@@ -269,10 +287,10 @@
     <value>Planlar</value>
   </data>
   <data name="PlansLastResultLabel.Text" xml:space="preserve">
-    <value>Son yedekleme:</value>
+    <value>Son yedekleme</value>
   </data>
   <data name="PlansNextRunLabel.Text" xml:space="preserve">
-    <value>Sonraki çalıştırma:</value>
+    <value>Sonraki çalıştırma</value>
   </data>
   <data name="PlansRunNowButton.Content" xml:space="preserve">
     <value>Şimdi yedekle</value>
@@ -301,8 +319,29 @@
   <data name="PlansRecentRunsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Planın son çalıştırmaları</value>
   </data>
+  <data name="PlansEmptyTitle.Text" xml:space="preserve">
+    <value>Hiçbir klasör yedeklenmiyor</value>
+  </data>
+  <data name="PlansEmptyBody.Text" xml:space="preserve">
+    <value>Bir plan, hangi klasörlerin hangi depoya ne sıklıkla yedekleneceğini belirler.</value>
+  </data>
+  <data name="PlansEmptyNewButton.Content" xml:space="preserve">
+    <value>Yeni plan</value>
+  </data>
+  <data name="PlansStartingPointsTitle.Text" xml:space="preserve">
+    <value>Hazır başlangıçlar</value>
+  </data>
+  <data name="PlansStartingPointsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hazır başlangıçlar</value>
+  </data>
+  <data name="PlansStartingPointsFooter.Text" xml:space="preserve">
+    <value>Başlangıç seçilince plan düzenleyicisi dolu açılır; kaydetmeden önce her şey değiştirilebilir.</value>
+  </data>
+  <data name="PlansKeptLabel.Text" xml:space="preserve">
+    <value>Anlık görüntüler</value>
+  </data>
   <data name="Plans_DeleteTitle" xml:space="preserve">
-    <value>Bu plan silinecek</value>
+    <value>“{0}” planı silinecek</value>
   </data>
   <data name="Plans_DeleteConfirm" xml:space="preserve">
     <value>Planı sil</value>
@@ -400,6 +439,18 @@
   <data name="PlanEditorCancelButton.Content" xml:space="preserve">
     <value>İptal</value>
   </data>
+  <data name="PlanEditorBreadcrumb.Content" xml:space="preserve">
+    <value>Planlar</value>
+  </data>
+  <data name="PlanEditorSummaryTitle.Text" xml:space="preserve">
+    <value>Bu planla</value>
+  </data>
+  <data name="PlanEditorSummaryRepositoryLabel.Text" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="PlanEditorSummaryNote.Text" xml:space="preserve">
+    <value>Değişiklikler sonraki çalıştırmadan itibaren geçerli. Mevcut anlık görüntüler olduğu gibi kalır.</value>
+  </data>
   <data name="RepositoriesTitle.Text" xml:space="preserve">
     <value>Depolar</value>
   </data>
@@ -477,9 +528,6 @@
   <data name="RestoreButton.Content" xml:space="preserve">
     <value>Seçilenleri geri yükle</value>
   </data>
-  <data name="RestoreCancelButton.Content" xml:space="preserve">
-    <value>İptal</value>
-  </data>
   <data name="RestoreOpenFolderButton.Content" xml:space="preserve">
     <value>Klasörü aç</value>
   </data>
@@ -547,6 +595,75 @@
   </data>
   <data name="Restore_Warnings" xml:space="preserve">
     <value>{0:N0} uyarı için Etkinlik ekranına bakın.</value>
+  </data>
+  <data name="Restore_Restoring_One" xml:space="preserve">
+    <value>1 öğe geri yükleniyor</value>
+  </data>
+  <data name="Restore_Restoring" xml:space="preserve">
+    <value>{0:N0} öğe geri yükleniyor</value>
+  </data>
+  <data name="Restore_ProgressDetail" xml:space="preserve">
+    <value>{0} / {1} · {2:N0} / {3:N0} dosya</value>
+  </data>
+  <data name="Restore_Item_Waiting" xml:space="preserve">
+    <value>Sırada</value>
+  </data>
+  <data name="Restore_Item_Running" xml:space="preserve">
+    <value>Yazılıyor</value>
+  </data>
+  <data name="Restore_Item_Done" xml:space="preserve">
+    <value>Bitti</value>
+  </data>
+  <data name="Restore_Items_Summary" xml:space="preserve">
+    <value>{0:N0} bitti · {1:N0} sürüyor · {2:N0} sırada</value>
+  </data>
+  <data name="Restore_Result_Restored_One" xml:space="preserve">
+    <value>1 dosya geri yüklendi</value>
+  </data>
+  <data name="Restore_Result_Restored_Many" xml:space="preserve">
+    <value>{0:N0} dosya geri yüklendi</value>
+  </data>
+  <data name="Restore_Result_AndSkipped" xml:space="preserve">
+    <value>{0}, {1:N0} dosya atlandı</value>
+  </data>
+  <data name="RestoreProgressCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Geri yükleme</value>
+  </data>
+  <data name="RestoreStopButton.Content" xml:space="preserve">
+    <value>Durdur</value>
+  </data>
+  <data name="RestoreWritingLabel.Text" xml:space="preserve">
+    <value>Yazılıyor</value>
+  </data>
+  <data name="RestoreKeepBothNote.Text" xml:space="preserve">
+    <value>Aynı adla bir dosya varsa ikisi de kalır; geri yüklenen kopyanın adına “rapor (1).docx” gibi bir numara eklenir.</value>
+  </data>
+  <data name="RestoreStopNote.Text" xml:space="preserve">
+    <value>Durdurulursa yazılmış dosyalar yerinde kalır. Pencere kapansa da geri yükleme sürer.</value>
+  </data>
+  <data name="RestoreItemsHeading.Text" xml:space="preserve">
+    <value>Öğeler</value>
+  </data>
+  <data name="RestoreResultCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sonuç</value>
+  </data>
+  <data name="RestoreRestoredLabel.Text" xml:space="preserve">
+    <value>Geri yüklenen</value>
+  </data>
+  <data name="RestoreSkippedLabel.Text" xml:space="preserve">
+    <value>Atlanan</value>
+  </data>
+  <data name="RestoreOtherFilesButton.Content" xml:space="preserve">
+    <value>Başka dosya geri yükle</value>
+  </data>
+  <data name="RestoreSkippedHeading.Text" xml:space="preserve">
+    <value>Atlanan</value>
+  </data>
+  <data name="RestoreTryAgainButton.Content" xml:space="preserve">
+    <value>Yeniden dene</value>
+  </data>
+  <data name="RestoreShowInFolderButton.Content" xml:space="preserve">
+    <value>Klasörde göster</value>
   </data>
   <data name="Restore_Today" xml:space="preserve">
     <value>Bugün</value>
@@ -700,14 +817,8 @@
   <data name="HomeStatusHeader.Text" xml:space="preserve">
     <value>Koruma</value>
   </data>
-  <data name="HomeRunsHeader.Text" xml:space="preserve">
-    <value>Devam edenler</value>
-  </data>
   <data name="HomePlansHeader.Text" xml:space="preserve">
     <value>Planlar</value>
-  </data>
-  <data name="HomeAttentionHeader.Text" xml:space="preserve">
-    <value>İlgilenmeniz gerekenler</value>
   </data>
   <data name="HomeNoPlans.Text" xml:space="preserve">
     <value>Henüz bir yedekleme planı oluşturulmadı.</value>
@@ -716,7 +827,7 @@
     <value>Şimdi yedekle</value>
   </data>
   <data name="CancelRunButton.Content" xml:space="preserve">
-    <value>İptal</value>
+    <value>Durdur</value>
   </data>
   <data name="Home_Status_Protected" xml:space="preserve">
     <value>Korunuyorsunuz</value>
@@ -770,7 +881,7 @@
     <value>Şimdi yedekle: {0}</value>
   </data>
   <data name="Home_CancelRun_Name" xml:space="preserve">
-    <value>İptal et: {0}</value>
+    <value>Durdur: {0}</value>
   </data>
   <data name="Owner" xml:space="preserve">
     <value>Sahibi: {0}</value>
@@ -808,11 +919,122 @@
   <data name="Home_Run_Speed" xml:space="preserve">
     <value>{0}/sn</value>
   </data>
+  <data name="Home_Run_Started" xml:space="preserve">
+    <value>Başladı: {0}</value>
+  </data>
+  <data name="Home_Run_Percent" xml:space="preserve">
+    <value>%{0}</value>
+  </data>
+  <data name="Home_Run_Scanned" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HomeRunMetricScanned.Text" xml:space="preserve">
+    <value>Taranan</value>
+  </data>
+  <data name="HomeRunMetricChanged.Text" xml:space="preserve">
+    <value>Değişen</value>
+  </data>
+  <data name="HomeRunMetricWritten.Text" xml:space="preserve">
+    <value>Depoya yazılan</value>
+  </data>
+  <data name="HomeRunMetricSpeed.Text" xml:space="preserve">
+    <value>Hız</value>
+  </data>
+  <data name="HomeRunActivityButton.Content" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+  <data name="Home_AttentionAction_Details" xml:space="preserve">
+    <value>Ayrıntılar</value>
+  </data>
+  <data name="Home_AttentionAction_Unlock" xml:space="preserve">
+    <value>Kilidi aç</value>
+  </data>
+  <data name="Home_AttentionAction_Repository" xml:space="preserve">
+    <value>Depoyu göster</value>
+  </data>
   <data name="Home_Attention_Failed" xml:space="preserve">
     <value>{0} planının son yedeklemesi başarısız oldu: {1}</value>
   </data>
   <data name="Home_Attention_KeyForgotten" xml:space="preserve">
     <value>Hizmet artık {0} deposunun anahtarını tutmuyor, bu yüzden deponun planları çalışamaz. Depoyu parolasıyla yeniden ekleyin.</value>
+  </data>
+  <data name="Home_Status_FirstRun" xml:space="preserve">
+    <value>Henüz yedek yok</value>
+  </data>
+  <data name="Home_Status_Overdue" xml:space="preserve">
+    <value>Yedeğiniz gecikti</value>
+  </data>
+  <data name="Home_StatusDetail_Overdue" xml:space="preserve">
+    <value>{0} planının son yedeği, zamanlamasının izin verdiğinden eski.</value>
+  </data>
+  <data name="Home_Hero_NoneYet" xml:space="preserve">
+    <value>Henüz yok</value>
+  </data>
+  <data name="Home_Hero_Detail" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Home_Hero_DetailNext" xml:space="preserve">
+    <value>{0} · {1} · sonraki yedek {2}</value>
+  </data>
+  <data name="Home_Hero_FirstRun" xml:space="preserve">
+    <value>{0} planı {1} tarihinde ilk kez çalışacak. İlk yedek birkaç saat sürebilir; sonrakiler yalnızca değişenleri alır.</value>
+  </data>
+  <data name="Home_Hero_FirstRunUnscheduled" xml:space="preserve">
+    <value>{0} planının zamanlanmış çalıştırması yok. İlk yedeği Şimdi yedekle ile alın.</value>
+  </data>
+  <data name="Home_Ago_JustNow" xml:space="preserve">
+    <value>az önce</value>
+  </data>
+  <data name="Home_Ago_Minutes" xml:space="preserve">
+    <value>{0} dk önce</value>
+  </data>
+  <data name="Home_Ago_Hours" xml:space="preserve">
+    <value>{0} sa önce</value>
+  </data>
+  <data name="Home_Ago_HoursMinutes" xml:space="preserve">
+    <value>{0} sa {1} dk önce</value>
+  </data>
+  <data name="Home_Ago_OneDay" xml:space="preserve">
+    <value>1 gün önce</value>
+  </data>
+  <data name="Home_Ago_Days" xml:space="preserve">
+    <value>{0} gün önce</value>
+  </data>
+  <data name="Home_PlanState_Done" xml:space="preserve">
+    <value>Tamam</value>
+  </data>
+  <data name="Home_PlanState_Running" xml:space="preserve">
+    <value>Çalışıyor</value>
+  </data>
+  <data name="Home_PlanState_Waiting" xml:space="preserve">
+    <value>Bekliyor</value>
+  </data>
+  <data name="HomeHeroLabel.Text" xml:space="preserve">
+    <value>Son başarılı yedek</value>
+  </data>
+  <data name="HomeHeroBackUpNowButton.Content" xml:space="preserve">
+    <value>Şimdi yedekle</value>
+  </data>
+  <data name="HomeHeroActivityButton.Content" xml:space="preserve">
+    <value>Etkinlik</value>
+  </data>
+  <data name="HomeHeroEditPlanButton.Content" xml:space="preserve">
+    <value>Planı düzenle</value>
+  </data>
+  <data name="HomeTimelineTarget.Text" xml:space="preserve">
+    <value>Hedef: 24 saat içinde</value>
+  </data>
+  <data name="HomeTimelineOverdue.Text" xml:space="preserve">
+    <value>Gecikmiş</value>
+  </data>
+  <data name="HomeTimelineStale.Text" xml:space="preserve">
+    <value>Eskimiş</value>
+  </data>
+  <data name="HomeTimelineEnd.Text" xml:space="preserve">
+    <value>7 gün</value>
+  </data>
+  <data name="HomeTimelineEmpty.Text" xml:space="preserve">
+    <value>Güncellik çizelgesi ilk yedekten sonra dolar.</value>
   </data>
 
   <!-- Settings -->
@@ -1187,7 +1409,7 @@
     <value>Var olan bir depoyu bağla</value>
   </data>
   <data name="AddRepositoryPath.Header" xml:space="preserve">
-    <value>Hedef klasör: bir diskteki klasör ya da \\nas\backups\pc gibi bir paylaşım</value>
+    <value>Klasör</value>
   </data>
   <data name="AddRepositoryBrowseButton.Content" xml:space="preserve">
     <value>Gözat…</value>
@@ -1217,10 +1439,100 @@
     <value>Paylaşım parolası</value>
   </data>
   <data name="AddRepositorySaveButton.Content" xml:space="preserve">
-    <value>Ekle</value>
+    <value>Depoyu ekle</value>
   </data>
   <data name="AddRepositoryCancelButton.Content" xml:space="preserve">
     <value>İptal</value>
+  </data>
+  <data name="AddRepositoryBreadcrumb.Content" xml:space="preserve">
+    <value>Depolar</value>
+  </data>
+  <data name="AddRepositoryBreadcrumbHere.Text" xml:space="preserve">
+    <value>Depo ekle</value>
+  </data>
+  <data name="AddRepositoryLocationTitle.Text" xml:space="preserve">
+    <value>Konum</value>
+  </data>
+  <data name="AddRepositoryLocationKind.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Konum türü</value>
+  </data>
+  <data name="AddRepositoryDiskRadio.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bu bilgisayara bağlı disk</value>
+  </data>
+  <data name="AddRepositoryShareRadio.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ağ paylaşımı</value>
+  </data>
+  <data name="AddRepositoryDiskOption.Text" xml:space="preserve">
+    <value>Bu bilgisayara bağlı disk</value>
+  </data>
+  <data name="AddRepositoryDiskOptionNote.Text" xml:space="preserve">
+    <value>USB disk ya da ikinci bir iç disk</value>
+  </data>
+  <data name="AddRepositoryShareOption.Text" xml:space="preserve">
+    <value>Ağ paylaşımı</value>
+  </data>
+  <data name="AddRepositoryShareOptionNote.Text" xml:space="preserve">
+    <value>NAS ya da başka bir bilgisayardaki klasör</value>
+  </data>
+  <data name="AddRepositoryDrives.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Disk</value>
+  </data>
+  <data name="AddRepositorySharePath.Header" xml:space="preserve">
+    <value>Paylaşım yolu</value>
+  </data>
+  <data name="AddRepositoryTestConnectionButton.Content" xml:space="preserve">
+    <value>Bağlantıyı sına</value>
+  </data>
+  <data name="AddRepositoryRepositoryTitle.Text" xml:space="preserve">
+    <value>Depo</value>
+  </data>
+  <data name="AddRepositoryFoundTitle.Text" xml:space="preserve">
+    <value>Bu konumda bir depo bulundu</value>
+  </data>
+  <data name="AddRepositoryConnectFound.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bu depoya bağlan</value>
+  </data>
+  <data name="AddRepositoryConnectFoundTitle.Text" xml:space="preserve">
+    <value>Bu depoya bağlan</value>
+  </data>
+  <data name="AddRepositoryConnectFoundNote.Text" xml:space="preserve">
+    <value>Anlık görüntüleri Geri yükle’de görünür; planlar yeni yedekleri bu depoya ekler.</value>
+  </data>
+  <data name="AddRepositoryCreateBeside.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Yanına yeni depo oluştur</value>
+  </data>
+  <data name="AddRepositoryCreateBesideTitle.Text" xml:space="preserve">
+    <value>Yanına yeni depo oluştur</value>
+  </data>
+  <data name="AddRepositoryLockTitle.Text" xml:space="preserve">
+    <value>Kilit</value>
+  </data>
+  <data name="AddRepositoryNewPasswordNote.Text" xml:space="preserve">
+    <value>Depo eklenince bir kurtarma anahtarı gösterilir. Parola unutulursa depo yalnızca o anahtarla açılır.</value>
+  </data>
+  <data name="AddRepositoryNameTitle.Text" xml:space="preserve">
+    <value>Ad</value>
+  </data>
+  <data name="AddRepositoryNameNote.Text" xml:space="preserve">
+    <value>Planlarda ve Etkinlik’te bu adla görünür.</value>
+  </data>
+  <data name="AddRepositorySummaryTitle.Text" xml:space="preserve">
+    <value>Eklenecek depo</value>
+  </data>
+  <data name="AddRepositorySummaryLocation.Text" xml:space="preserve">
+    <value>Yer</value>
+  </data>
+  <data name="AddRepositorySummaryKind.Text" xml:space="preserve">
+    <value>Tür</value>
+  </data>
+  <data name="AddRepositorySummaryContents.Text" xml:space="preserve">
+    <value>İçerik</value>
+  </data>
+  <data name="AddRepositorySummaryDiskNote.Text" xml:space="preserve">
+    <value>Disk takılı değilken bu depoya yazan planlar bekler; disk takılınca kendiliğinden çalışır. Planlar bu depoya plan düzenlenirken bağlanır.</value>
+  </data>
+  <data name="AddRepositorySummaryShareNote.Text" xml:space="preserve">
+    <value>Paylaşıma ulaşılamadığında bu depoya yazan planlar bekler ve ağ geri gelince çalışır.</value>
   </data>
   <data name="RecoveryKeyTitle.Text" xml:space="preserve">
     <value>Kurtarma anahtarı</value>
@@ -1353,6 +1665,27 @@
   </data>
   <data name="AddRepository_PasswordsDiffer" xml:space="preserve">
     <value>Parolalar eşleşmiyor.</value>
+  </data>
+  <data name="AddRepository_Drive_HoldsRepository" xml:space="preserve">
+    <value>Zaten bir depo var: {0}. İkinci kopya başka bir diskte olmalı.</value>
+  </data>
+  <data name="AddRepository_Drive_TooSmall" xml:space="preserve">
+    <value>Küçük: yalnızca {0} boş. İlk yedek sığmayabilir.</value>
+  </data>
+  <data name="AddRepository_Summary_NoLocation" xml:space="preserve">
+    <value>Henüz seçilmedi</value>
+  </data>
+  <data name="AddRepository_Summary_New" xml:space="preserve">
+    <value>Yeni, boş depo</value>
+  </data>
+  <data name="AddRepository_Summary_Existing" xml:space="preserve">
+    <value>Var olan depo</value>
+  </data>
+  <data name="AddRepository_FoundText" xml:space="preserve">
+    <value>{0} konumunda bir depo var.</value>
+  </data>
+  <data name="AddRepository_CreateBesideNote" xml:space="preserve">
+    <value>{0} klasöründe boş bir depo. Eski depoya dokunulmaz.</value>
   </data>
   <data name="RecoveryKey_Explanation_New" xml:space="preserve">
     <value>Bu, yeni "{0}" deposunun kurtarma anahtarıdır. Yalnızca şimdi gösterilir: kopyalayın, bir dosyaya kaydedin ya da yazdırın ve güvenli bir yerde saklayın. Parolayı unutursanız yedeklerinizi bu anahtarla açabilirsiniz.</value>
@@ -1500,8 +1833,23 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="CreateDiagnosticsBundleButton.Content" xml:space="preserve">
     <value>Tanılama paketi oluştur</value>
   </data>
-  <data name="SaveDiagnosticsBundleButton.Content" xml:space="preserve">
-    <value>Paketi kaydet</value>
+  <data name="SettingsThisPcHeader.Text" xml:space="preserve">
+    <value>Bu bilgisayarda</value>
+  </data>
+  <data name="SettingsSupportHeader.Text" xml:space="preserve">
+    <value>Destek</value>
+  </data>
+  <data name="DiagnosticsDialog.Title" xml:space="preserve">
+    <value>Tanılama paketi</value>
+  </data>
+  <data name="DiagnosticsDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Zip olarak kaydet</value>
+  </data>
+  <data name="DiagnosticsDialog.CloseButtonText" xml:space="preserve">
+    <value>Vazgeç</value>
+  </data>
+  <data name="DiagnosticsDialogBody.Text" xml:space="preserve">
+    <value>Pakete yalnızca işaretli dosyalar girer. Yedeklenen dosyaların içerikleri, parolalar ve anahtarlar hiçbirinde yok.</value>
   </data>
   <data name="DiagnosticsFilesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Tanılama paketindeki dosyalar</value>
@@ -1517,6 +1865,12 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   </data>
   <data name="Diagnostics_CreateFailed" xml:space="preserve">
     <value>Tanılama paketi oluşturulamadı: {0}</value>
+  </data>
+  <data name="Diagnostics_Total_One" xml:space="preserve">
+    <value>{0} dosya · yaklaşık {1}</value>
+  </data>
+  <data name="Diagnostics_Total" xml:space="preserve">
+    <value>{0} dosya · yaklaşık {1}</value>
   </data>
   <data name="Diagnostics_Saved" xml:space="preserve">
     <value>Tanılama paketi kaydedildi: {0}</value>
@@ -1752,35 +2106,35 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="SetupBackButton.Content" xml:space="preserve">
     <value>Geri</value>
   </data>
-  <data name="Toast_RunSubject" xml:space="preserve">
-    <value>{1}: {0}</value>
+  <data name="Toast_RunBody" xml:space="preserve">
+    <value>{0} · {1}</value>
   </data>
   <data name="Toast_RunFailed_Title" xml:space="preserve">
-    <value>{0} başarısız oldu</value>
+    <value>{0} başarısız</value>
   </data>
   <data name="Toast_RunInterrupted_Title" xml:space="preserve">
     <value>{0} yarıda kesildi</value>
   </data>
   <data name="Toast_RunCompletedWithWarnings_Title" xml:space="preserve">
-    <value>{0} uyarılarla tamamlandı</value>
+    <value>{0} uyarılarla bitti</value>
   </data>
   <data name="Toast_RunSucceeded_Title" xml:space="preserve">
-    <value>{0} başarıyla tamamlandı</value>
+    <value>{0} tamamlandı</value>
   </data>
   <data name="Toast_OneWarning_Body" xml:space="preserve">
-    <value>1 dosya ya da klasör yedeklenemedi. Hangisi olduğunu görmek için ayrıntıları açın.</value>
+    <value>1 dosya ya da klasör atlandı. Hangisi olduğu ayrıntılarda.</value>
   </data>
   <data name="Toast_Warnings_Body" xml:space="preserve">
-    <value>{0} dosya ya da klasör yedeklenemedi. Hangileri olduğunu görmek için ayrıntıları açın.</value>
+    <value>{0} dosya ya da klasör atlandı. Hangileri olduğu ayrıntılarda.</value>
   </data>
   <data name="Toast_OpenDetails" xml:space="preserve">
-    <value>Ayrıntıları aç</value>
+    <value>Ayrıntılar</value>
   </data>
   <data name="Toast_DriveBackupStarted_Title" xml:space="preserve">
     <value>Yedekleniyor: {0}</value>
   </data>
   <data name="Toast_DriveBackupStarted_Body" xml:space="preserve">
-    <value>Sürücü bağlandığı için {0} yedekleniyor. Güvenle çıkarılabilir olana kadar sürücüyü takılı tutun.</value>
+    <value>{0} · Sürücü bağlandığı için yedek başladı. Güvenle çıkarılabilir olana kadar takılı tutun.</value>
   </data>
   <data name="Toast_SafeToUnplug_Title" xml:space="preserve">
     <value>{0} artık güvenle çıkarılabilir</value>
@@ -1792,10 +2146,10 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>{0}: {1} gündür yedeklenmedi</value>
   </data>
   <data name="Toast_StaleProtection_Body" xml:space="preserve">
-    <value>Son yedekleme: {0}. Nedenini görmek için Shadow Backup'ı açın.</value>
+    <value>Son başarılı yedek: {0}. Nedeni Shadow Backup&apos;ta.</value>
   </data>
   <data name="Toast_StaleProtection_NeverBody" xml:space="preserve">
-    <value>Hiç yedeklenmedi. Nedenini görmek için Shadow Backup'ı açın.</value>
+    <value>Hiç yedeklenmedi. Nedeni Shadow Backup&apos;ta.</value>
   </data>
   <data name="Tray_ToolTip" xml:space="preserve">
     <value>Shadow Backup: {0}</value>
@@ -1803,20 +2157,38 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
   <data name="Tray_RunsInProgress" xml:space="preserve">
     <value>{0} çalıştırma sürüyor</value>
   </data>
+  <data name="Tray_Status_Protected" xml:space="preserve">
+    <value>Yedekler güncel</value>
+  </data>
+  <data name="Tray_Status_Running" xml:space="preserve">
+    <value>Yedekleniyor</value>
+  </data>
+  <data name="Tray_Status_Paused" xml:space="preserve">
+    <value>Duraklatıldı</value>
+  </data>
+  <data name="Tray_Status_NeedsAttention" xml:space="preserve">
+    <value>Bakılması gereken bir şey var</value>
+  </data>
+  <data name="Tray_Status_Failed" xml:space="preserve">
+    <value>Yedek alınamıyor</value>
+  </data>
   <data name="Tray_BackUpNow" xml:space="preserve">
     <value>Şimdi yedekle</value>
   </data>
   <data name="Tray_PauseForAnHour" xml:space="preserve">
-    <value>Tüm planları 1 saat duraklat</value>
+    <value>1 saat duraklat</value>
   </data>
   <data name="Tray_PauseUntilTomorrow" xml:space="preserve">
-    <value>Tüm planları yarına kadar duraklat</value>
+    <value>Yarına kadar duraklat</value>
   </data>
   <data name="Tray_PausedUntil" xml:space="preserve">
-    <value>Tüm planlar duraklatıldı, sürdürülme zamanı: {0}</value>
+    <value>Duraklatıldı, {0} saatine kadar</value>
+  </data>
+  <data name="Tray_PausedDetail" xml:space="preserve">
+    <value>Zamanlanmış yedekler o saatte kendiliğinden sürer.</value>
   </data>
   <data name="Tray_ResumeAll" xml:space="preserve">
-    <value>Tüm planları sürdür</value>
+    <value>Sürdür</value>
   </data>
   <data name="Tray_LastBackup_Never" xml:space="preserve">
     <value>Son yedekleme: hiç</value>
@@ -2240,19 +2612,37 @@ Bunu güvenli bir yerde saklayın. Parolayı unutursanız deponun yedeklerini bu
     <value>Üçüncü taraf bildirimlerini görüntüle</value>
   </data>
   <data name="Settings_UpdateNow_RunsTitle" xml:space="preserve">
-    <value>Şimdi güncellemek süren çalışmaları durdurur</value>
+    <value>{0} çalışma sürüyor</value>
+  </data>
+  <data name="Settings_UpdateNow_PlanRunTitle" xml:space="preserve">
+    <value>{0} yedeklemesi sürüyor</value>
+  </data>
+  <data name="Settings_UpdateNow_RunTitle" xml:space="preserve">
+    <value>Bir çalışma sürüyor: {0}</value>
+  </data>
+  <data name="Settings_UpdateNow_Percent" xml:space="preserve">
+    <value>Yüzde {0} tamamlandı.</value>
   </data>
   <data name="Settings_UpdateNow_OneRun" xml:space="preserve">
-    <value>1 çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır. Bitmesini bekleyip sonra güncelleyebilirsiniz.</value>
+    <value>Şimdi güncellemek hizmeti durdurur, bu yüzden çalışma Kesildi olarak biter; sonraki yedekleme önceden depoladığını yeniden kullanır.</value>
   </data>
   <data name="Settings_UpdateNow_Runs" xml:space="preserve">
-    <value>{0} çalışma sürüyor. Güncelleme hizmeti durdurur, bu yüzden çalışmalar Kesildi olarak biter; sonraki yedeklemeler önceden depoladıklarını yeniden kullanır. Bitmelerini bekleyip sonra güncelleyebilirsiniz.</value>
+    <value>Şimdi güncellemek hizmeti durdurur, bu yüzden çalışmalar Kesildi olarak biter; sonraki yedeklemeler önceden depoladıklarını yeniden kullanır.</value>
+  </data>
+  <data name="Settings_UpdateNow_WhenItFinishes" xml:space="preserve">
+    <value>Bitince güncelle</value>
+  </data>
+  <data name="Settings_UpdateNow_WhenTheyFinish" xml:space="preserve">
+    <value>Bitince güncelle</value>
   </data>
   <data name="Settings_UpdateNow_RunsConfirm" xml:space="preserve">
     <value>Şimdi güncelle</value>
   </data>
   <data name="Settings_UpdateNow_RunsCancel" xml:space="preserve">
-    <value>Bekle</value>
+    <value>Vazgeç</value>
+  </data>
+  <data name="Settings_UpdateNow_Pending" xml:space="preserve">
+    <value>Güncelleme, süren çalışma bitince başlar.</value>
   </data>
   <data name="Settings_UpdateNow_Progress" xml:space="preserve">
     <value>{0} / {1}</value>

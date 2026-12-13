@@ -704,6 +704,7 @@ internal sealed partial class RunsRpc(
         BytesTotal = verify.BytesTotal,
         BytesDone = verify.BytesDone,
         Problems = verify.Problems,
+        ReadData = verify.ReadsData,
     };
 
     private static Contracts.RunWarning ToWarning(RunWarningRecord warning)

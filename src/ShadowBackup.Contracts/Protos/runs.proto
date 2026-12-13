@@ -438,6 +438,8 @@ message VerifyProgress {
   int64 bytes_done = 4;
   // Problems found so far; 0 for none.
   int32 problems = 5;
+  // Whether it also reads the data of packs (a data verify); false for a verify of the structure only.
+  bool read_data = 6;
 }
 
 // The numbers a backup records in its snapshot (Core BackupSummary).

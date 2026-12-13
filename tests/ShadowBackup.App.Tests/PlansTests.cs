@@ -333,12 +333,12 @@ public sealed class PlansTests : IDisposable
         var recent = await app.OnUi(() => app.Plans.RecentRuns.Select(r => (r.Kind, r.Outcome, r.Plan)).ToList());
 
         // "Delete" asks first: declining keeps the plan, confirming deletes it.
-        app.Confirmations.Answer = false;
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
         await app.OnUi(() => Docs().Actions.DeleteCommand.ExecuteAsync(Docs()));
-        var (title, confirmation) = app.Confirmations.Asked[^1];
+        var (title, confirmation) = (app.Confirmations.Requests[^1].Title, app.Confirmations.Requests[^1].Text);
         var afterCancel = (await service.PlansClient().ListAsync(new ListPlansRequest(), cancellationToken: Ct)).Plans.Count;
         var pendingAfterCancel = await app.OnUi(() => app.Plans.PendingDelete);
-        app.Confirmations.Answer = true;
+        app.Confirmations.Choice = ConfirmationChoice.Confirm;
         await app.OnUi(() => Docs().Actions.DeleteCommand.ExecuteAsync(Docs()));
 
         Assert.Equal(("Paused", "Paused: no scheduled runs", true), paused);
@@ -442,10 +442,10 @@ public sealed class PlansTests : IDisposable
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         await using var app = await TestApp.StartAsync(service);
         await CreatePlanAsync(app, "Docs", CreateSource("Documents"));
-        app.Confirmations.Answer = false;
+        app.Confirmations.Choice = ConfirmationChoice.Cancel;
 
         await app.OnUi(() => app.Plans.Plans.Single().Actions.DeleteCommand.ExecuteAsync(app.Plans.Plans.Single()));
-        var (title, text) = app.Confirmations.Asked[^1];
+        var (title, text) = (app.Confirmations.Requests[^1].Title, app.Confirmations.Requests[^1].Text);
         var request = app.Confirmations.Requests[^1];
 
         Assert.Equal("The “Docs” plan will be deleted", title);

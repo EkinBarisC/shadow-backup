@@ -140,13 +140,6 @@ public interface IConfirmations
 {
     /// <summary>Shows <paramref name="confirmation"/> and returns the button the user chose, and whether they ticked its acknowledgment.</summary>
     Task<ConfirmationResult> AskAsync(Confirmation confirmation);
-
-    /// <summary>
-    /// Whether the user confirmed: <paramref name="title"/> and <paramref name="text"/>, with a <paramref name="confirm"/>
-    /// button and a <paramref name="cancel"/> button (the default).
-    /// </summary>
-    async Task<bool> ConfirmAsync(string title, string text, string confirm, string cancel) =>
-        (await AskAsync(new Confirmation(title, text, confirm, cancel)).ConfigureAwait(true)).Confirmed;
 }
 
 /// <summary>

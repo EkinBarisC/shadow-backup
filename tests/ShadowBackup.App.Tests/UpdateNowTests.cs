@@ -56,7 +56,7 @@ public sealed class UpdateNowTests : IDisposable
         Assert.Equal(verified, msi);
         Assert.Equal(Path.GetDirectoryName(verified), Path.GetDirectoryName(log));
         Assert.Matches($@"^install-{System.Text.RegularExpressions.Regex.Escape(ProductVersion.Next)}-\d{{8}}-\d{{6}}\.log$", Path.GetFileName(log));
-        Assert.Empty(app.Confirmations.Asked);
+        Assert.Empty(app.Confirmations.Requests);
         Assert.False(await app.OnUi(() => app.Settings.Updates.IsDownloading));
         Assert.Empty(await app.OnUi(() => app.Settings.Updates.UpdateNowError));
         Assert.Equal(

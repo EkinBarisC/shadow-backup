@@ -13,8 +13,8 @@ namespace ShadowBackup.App;
 internal static class TrayIconArt
 {
     // The design's colours (Themes/Theme.xaml), light taskbar / dark taskbar, as 0xRRGGBB.
-    private const uint AccentLight = 0x0B6E5E;
-    private const uint AccentDark = 0x4FC3A8;
+    private const uint AccentLight = 0x4547C2;
+    private const uint AccentDark = 0xA3A6FF;
     private const uint PendingLight = 0x8A939C;
     private const uint PendingDark = 0x9AA3AD;
     private const uint WarningLight = 0x9D5D00;

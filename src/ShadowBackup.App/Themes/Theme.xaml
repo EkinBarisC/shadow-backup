@@ -11,13 +11,13 @@
 
     <!-- The accent feeds the system accent keys, so WinUI controls (accent buttons, toggles, check boxes) use it. Light
          controls fill with Dark1, dark ones with Light2; high contrast uses the system highlight instead. -->
-    <Color x:Key="SystemAccentColor">#FF0B6E5E</Color>
-    <Color x:Key="SystemAccentColorDark1">#FF0B6E5E</Color>
-    <Color x:Key="SystemAccentColorDark2">#FF08594C</Color>
-    <Color x:Key="SystemAccentColorDark3">#FF05453B</Color>
-    <Color x:Key="SystemAccentColorLight1">#FF2E9A85</Color>
-    <Color x:Key="SystemAccentColorLight2">#FF4FC3A8</Color>
-    <Color x:Key="SystemAccentColorLight3">#FF7FD6C1</Color>
+    <Color x:Key="SystemAccentColor">#FF4547C2</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF4547C2</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF3739A0</Color>
+    <Color x:Key="SystemAccentColorDark3">#FF2A2C7E</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF6F73F0</Color>
+    <Color x:Key="SystemAccentColorLight2">#FFA3A6FF</Color>
+    <Color x:Key="SystemAccentColorLight3">#FFC7C9FF</Color>
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
@@ -49,8 +49,8 @@
             <SolidColorBrush x:Key="AppTextBodyBrush" Color="#FF3A424B" />
             <!-- Disabled text -->
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF5D6670" />
-            <!-- Primary action and the protected state only -->
-            <SolidColorBrush x:Key="AppAccentBrush" Color="#FF0B6E5E" />
+            <!-- Primary action, progress, selection and running work (success is AppSuccessBrush) -->
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
             <!-- Text and glyphs on the accent -->
             <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
             <!-- Success dots and circles -->
@@ -130,10 +130,10 @@
             <SolidColorBrush x:Key="AppTextBodyBrush" Color="#FFC4CAD1" />
             <!-- Disabled text -->
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF8F98A1" />
-            <!-- Primary action and the protected state only -->
-            <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4FC3A8" />
+            <!-- Primary action, progress, selection and running work (success is AppSuccessBrush) -->
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#FFA3A6FF" />
             <!-- Text and glyphs on the accent -->
-            <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FF0C1A17" />
+            <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FF11122B" />
             <!-- Success dots and circles -->
             <SolidColorBrush x:Key="AppSuccessBrush" Color="#FF5FC48A" />
             <!-- Success pill and tag text -->

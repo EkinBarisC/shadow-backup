@@ -130,6 +130,9 @@ public sealed record BackupProgress(long Files, long Dirs, long BytesRead, long 
 
     /// <summary>Whether the counting pass finished, so the totals are known; it never does for a run whose count failed.</summary>
     public bool CountingFinished { get; init; }
+
+    /// <summary>Whether the counting pass gave up, so the totals stay unknown for the rest of the run (it goes on).</summary>
+    public bool CountingFailed { get; init; }
 }
 
 /// <summary>The numbers recorded in a Snapshot's summary.</summary>

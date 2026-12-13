@@ -202,35 +202,20 @@ internal sealed partial class ServiceEvents(IServiceScopeFactory scopes, ILogger
     /// <summary>The update check's status changed; everyone may see it.</summary>
     public void UpdateStatusChanged(UpdateStatus status) => Publish(new ServiceEvent { UpdateStatusChanged = status }, ownerSid: null);
 
-    /// <summary>A run's progress (a Core <see cref="CoreBackupProgress"/> or <see cref="CoreRestoreProgress"/>) as the feed carries it.</summary>
+    /// <summary>
+    /// A run's progress (a Core <see cref="CoreBackupProgress"/>, <see cref="CoreRestoreProgress"/>,
+    /// <see cref="CorePruneProgress"/> or <see cref="CoreVerifyProgress"/>) as the feed carries it.
+    /// </summary>
     internal static RunProgressEvent ProgressOf(Guid runId, object progress)
     {
         var message = new RunProgressEvent { RunId = runId.ToString("D") };
         switch (progress)
         {
             case CoreBackupProgress backup:
-                message.Backup = new Contracts.BackupProgress
-                {
-                    Files = backup.Files,
-                    Dirs = backup.Dirs,
-                    BytesRead = backup.BytesRead,
-                    BytesReused = backup.BytesReused,
-                    BytesAdded = backup.BytesAdded,
-                    TotalFiles = backup.TotalFiles,
-                    TotalBytes = backup.TotalBytes,
-                    CountingFinished = backup.CountingFinished,
-                    CurrentPath = backup.CurrentPath ?? string.Empty,
-                };
+                message.Backup = RunsRpc.ToProgress(backup);
                 break;
             case CoreRestoreProgress restore:
-                message.Restore = new Contracts.RestoreProgress
-                {
-                    FilesTotal = restore.FilesTotal,
-                    BytesTotal = restore.BytesTotal,
-                    FilesDone = restore.FilesDone,
-                    BytesDone = restore.BytesDone,
-                    CurrentPath = restore.CurrentPath ?? string.Empty,
-                };
+                message.Restore = RunsRpc.ToProgress(restore);
                 break;
             case CorePruneProgress prune:
                 message.Prune = RunsRpc.ToProgress(prune);

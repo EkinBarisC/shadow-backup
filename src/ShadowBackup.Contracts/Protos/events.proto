@@ -98,6 +98,7 @@ message RunProgressEvent {
   oneof progress {
     BackupProgress backup = 2;
     RestoreProgress restore = 3;
+    VerifyProgress verify = 4;
   }
 }
 

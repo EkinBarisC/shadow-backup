@@ -15,6 +15,7 @@ using ShadowBackup.Service.State;
 
 using CoreBackupProgress = ShadowBackup.BackupProgress;
 using CoreRestoreProgress = ShadowBackup.RestoreProgress;
+using CoreVerifyProgress = ShadowBackup.VerifyProgress;
 using Duration = Google.Protobuf.WellKnownTypes.Duration;
 
 namespace ShadowBackup.Service.Rpc;
@@ -691,7 +692,18 @@ internal sealed partial class RunsRpc(
                 CurrentPath = restore.CurrentPath ?? string.Empty,
             },
         },
+        CoreVerifyProgress verify => new RunEvent { VerifyProgress = ToProgress(verify) },
         _ => throw new ArgumentException($"A run reported progress of an unknown kind: {progress.GetType().Name}.", nameof(progress)),
+    };
+
+    /// <summary>A verify's progress, as the contract carries it on the run stream and in the event feed.</summary>
+    internal static Contracts.VerifyProgress ToProgress(CoreVerifyProgress verify) => new()
+    {
+        PacksTotal = verify.Packs,
+        PacksDone = verify.PacksChecked,
+        BytesTotal = verify.BytesTotal,
+        BytesDone = verify.BytesDone,
+        Problems = verify.Problems,
     };
 
     private static Contracts.RunWarning ToWarning(RunWarningRecord warning)

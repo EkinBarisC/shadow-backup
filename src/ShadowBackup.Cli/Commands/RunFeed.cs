@@ -227,6 +227,7 @@ internal static class RunFeed
             {
                 FilesSkipped = summary.FilesSkipped,
                 FilesFailed = summary.FilesFailed,
+                FilesKeptBoth = summary.FilesKeptBoth,
             },
             run.Warnings);
         return await RestoreCommand.WriteResultAsync(context, result, target).ConfigureAwait(false);

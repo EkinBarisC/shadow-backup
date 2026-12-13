@@ -80,6 +80,38 @@ public sealed class DiagnosticsBundleTests : IDisposable
     }
 
     [Fact]
+    public async Task A_restore_run_in_the_bundle_holds_its_kept_both_count_beside_the_other_restore_counts()
+    {
+        await using var service = await ServiceTestHost.StartAsync();
+        await using (var db = StateDatabase.Open(service.DataDirectory))
+        {
+            db.Runs.Add(new State.RunRecord
+            {
+                Id = Guid.NewGuid(),
+                Kind = State.RunKindValue.Restore,
+                Status = State.RunStatusValue.Succeeded,
+                Trigger = "manual",
+                OwnerSid = CurrentSid,
+                RepositoryName = "laptop",
+                StartedAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+                EndedAt = DateTimeOffset.UtcNow,
+                Files = 5,
+                FilesSkipped = 1,
+                FilesFailed = 0,
+                FilesKeptBoth = 2,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var bundle = await CreateBundleAsync(service);
+
+        using var runs = ReadJson(bundle, "runs.json");
+        var run = Assert.Single(runs.RootElement.EnumerateArray());
+        Assert.Equal(1, run.GetProperty("filesSkipped").GetInt64());
+        Assert.Equal(2, run.GetProperty("filesKeptBoth").GetInt64());
+    }
+
+    [Fact]
     public async Task An_administrators_bundle_holds_the_update_status_and_the_newest_MSI_log()
     {
         Assert.SkipUnless(Elevation.IsElevated, Elevation.Required);

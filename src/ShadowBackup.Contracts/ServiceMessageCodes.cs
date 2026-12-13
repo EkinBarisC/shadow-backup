@@ -189,6 +189,12 @@ public static class ServiceMessageCodes
     /// <summary>Args: the destination.</summary>
     public const string DestinationMissing = "DestinationMissing";
 
+    /// <summary>The destination check: the share refused the credential (or the computer account). Args: the destination.</summary>
+    public const string DestinationCredentialsRejected = "DestinationCredentialsRejected";
+
+    /// <summary>The destination check: the server or share cannot be reached. Args: the destination.</summary>
+    public const string DestinationUnreachable = "DestinationUnreachable";
+
     public const string NewRepositoryNeedsPassword = "NewRepositoryNeedsPassword";
 
     public const string NeedsPasswordOrRecoveryKey = "NeedsPasswordOrRecoveryKey";

@@ -4,13 +4,15 @@ namespace ShadowBackup.App;
 
 /// <summary>
 /// The tray icon's pictures, drawn at any size instead of shipped as files: the app's logo (two offset rounded squares in
-/// the accent colour) and, for every status but "protected", a badge at the bottom right in the status colour, cut out of
-/// the logo by a transparent ring so it reads on any taskbar. Light and dark taskbars get their own colours (the design's
-/// light and dark tokens: accent, warning, error, pending).
+/// the accent colour), plain for "protected", dimmed to the pending colour while the status is not known yet, and
+/// otherwise with a badge at the bottom right in the status colour, cut out of the logo by a transparent ring so it reads
+/// on any taskbar. Light and dark taskbars get their own colours (the design's light and dark tokens: accent, warning,
+/// error, pending). The colours are those of Themes/Theme.xaml's AppAccentBrush, AppPendingBrush, AppWarningBrush and
+/// AppErrorBrush; a convention test keeps them equal.
 /// </summary>
 internal static class TrayIconArt
 {
-    // The design's colours (tokens.md), light taskbar / dark taskbar, as 0xRRGGBB.
+    // The design's colours (Themes/Theme.xaml), light taskbar / dark taskbar, as 0xRRGGBB.
     private const uint AccentLight = 0x0B6E5E;
     private const uint AccentDark = 0x4FC3A8;
     private const uint PendingLight = 0x8A939C;
@@ -32,25 +34,30 @@ internal static class TrayIconArt
     private const double BadgeRing = 1.25;
     private const int Samples = 4;
 
-    /// <summary>The badge colour of <paramref name="status"/> as 0xRRGGBB; <see langword="null"/> for no badge.</summary>
-    public static uint? BadgeColor(TrayStatus status, bool lightTaskbar) => status switch
+    /// <summary>The badge colour of <paramref name="badge"/> as 0xRRGGBB; <see langword="null"/> for no badge.</summary>
+    public static uint? BadgeColor(TrayBadge badge, bool lightTaskbar) => badge switch
     {
-        TrayStatus.Running => lightTaskbar ? AccentLight : AccentDark,
-        TrayStatus.Paused => lightTaskbar ? PendingLight : PendingDark,
-        TrayStatus.NeedsAttention => lightTaskbar ? WarningLight : WarningDark,
-        TrayStatus.Failed => lightTaskbar ? ErrorLight : ErrorDark,
+        TrayBadge.Running => lightTaskbar ? AccentLight : AccentDark,
+        TrayBadge.Paused => lightTaskbar ? PendingLight : PendingDark,
+        TrayBadge.NeedsAttention => lightTaskbar ? WarningLight : WarningDark,
+        TrayBadge.Failed => lightTaskbar ? ErrorLight : ErrorDark,
         _ => null,
     };
 
+    /// <summary>The logo's colour as 0xRRGGBB: the accent, or the pending colour while the status is not known.</summary>
+    public static uint LogoColor(TrayBadge badge, bool lightTaskbar) => badge == TrayBadge.Unknown
+        ? lightTaskbar ? PendingLight : PendingDark
+        : lightTaskbar ? AccentLight : AccentDark;
+
     /// <summary>
-    /// The icon for <paramref name="status"/> as <paramref name="size"/> x <paramref name="size"/> pixels, top-down rows,
+    /// The icon marked with <paramref name="badge"/> as <paramref name="size"/> x <paramref name="size"/> pixels, top-down rows,
     /// each 0xAARRGGBB with straight (not premultiplied) alpha, as a 32-bit icon image holds them.
     /// </summary>
-    public static uint[] Render(TrayStatus status, bool lightTaskbar, int size)
+    public static uint[] Render(TrayBadge badge, bool lightTaskbar, int size)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
-        var logo = lightTaskbar ? AccentLight : AccentDark;
-        var badge = BadgeColor(status, lightTaskbar);
+        var logo = LogoColor(badge, lightTaskbar);
+        var badgeColor = BadgeColor(badge, lightTaskbar);
         var scale = Grid / size;
         var pixels = new uint[size * size];
         for (var y = 0; y < size; y++)
@@ -64,7 +71,7 @@ internal static class TrayIconArt
                     {
                         var px = (x + ((sx + 0.5) / Samples)) * scale;
                         var py = (y + ((sy + 0.5) / Samples)) * scale;
-                        switch (Layer(px, py, badge is not null))
+                        switch (Layer(px, py, badgeColor is not null))
                         {
                             case 1:
                                 logoHits++;
@@ -84,9 +91,9 @@ internal static class TrayIconArt
                     continue;
                 }
 
-                var r = Mix(logo >> 16, (badge ?? 0) >> 16);
-                var g = Mix(logo >> 8, (badge ?? 0) >> 8);
-                var b = Mix(logo, badge ?? 0);
+                var r = Mix(logo >> 16, (badgeColor ?? 0) >> 16);
+                var g = Mix(logo >> 8, (badgeColor ?? 0) >> 8);
+                var b = Mix(logo, badgeColor ?? 0);
                 var a = (uint)Math.Round(255.0 * hits / (Samples * Samples));
                 pixels[(y * size) + x] = (a << 24) | (r << 16) | (g << 8) | b;
 

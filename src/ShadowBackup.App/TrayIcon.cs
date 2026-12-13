@@ -61,7 +61,7 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         ArgumentNullException.ThrowIfNull(state);
         var previous = _state;
         _state = state;
-        if (previous is null || previous.Status != state.Status)
+        if (previous is null || previous.Badge != state.Badge)
         {
             Redraw(state);
         }
@@ -75,7 +75,7 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
     private void Redraw(TrayState state)
     {
         var old = _icon;
-        _icon = DrawIcon(state.Status, _lightTaskbar);
+        _icon = DrawIcon(state.Badge, _lightTaskbar);
         Apply(state);
         if (old != IntPtr.Zero)
         {
@@ -253,8 +253,8 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         }
     }
 
-    /// <summary>A small icon (the system's size for it) for <paramref name="status"/> on a light or dark taskbar.</summary>
-    private static IntPtr DrawIcon(TrayStatus status, bool lightTaskbar)
+    /// <summary>A small icon (the system's size for it) marked with <paramref name="badge"/> on a light or dark taskbar.</summary>
+    private static IntPtr DrawIcon(TrayBadge badge, bool lightTaskbar)
     {
         var size = Math.Max(16, GetSystemMetrics(49)); // SM_CXSMICON
         var header = new BitmapInfoHeader
@@ -268,7 +268,7 @@ internal sealed unsafe partial class TrayIcon : ITrayShell, IDisposable
         var screen = GetDC(IntPtr.Zero);
         var colorBitmap = CreateDIBSection(screen, &header, 0, out var bits, IntPtr.Zero, 0);
         _ = ReleaseDC(IntPtr.Zero, screen);
-        TrayIconArt.Render(status, lightTaskbar, size).CopyTo(new Span<uint>((void*)bits, size * size));
+        TrayIconArt.Render(badge, lightTaskbar, size).CopyTo(new Span<uint>((void*)bits, size * size));
 
         // An all-zero mask: the colour bitmap's alpha decides what shows.
         var maskBits = new byte[((size + 15) / 16) * 2 * size];

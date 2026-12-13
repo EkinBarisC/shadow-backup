@@ -27,6 +27,9 @@ internal static class AppSources
     /// </summary>
     public static string ThemeFile { get; } = Path.Combine(AppDirectory, "Themes", "Theme.xaml");
 
+    /// <summary>The tray icon's drawing code, whose colours are the theme's (<see cref="ThemeFile"/>).</summary>
+    public static string TrayIconArtFile { get; } = Path.Combine(AppDirectory, "TrayIconArt.cs");
+
     /// <summary>Every XAML file of the app but <see cref="ThemeFile"/>: views, controls and shared styles.</summary>
     public static IEnumerable<string> ViewXamlFiles =>
         XamlFiles.Where(file => !string.Equals(Path.GetFullPath(file), Path.GetFullPath(ThemeFile), StringComparison.OrdinalIgnoreCase));

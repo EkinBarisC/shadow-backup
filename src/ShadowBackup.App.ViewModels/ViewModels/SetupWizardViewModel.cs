@@ -25,6 +25,9 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     /// <summary>The folder the wizard creates the repository in, on the drive the user picks.</summary>
     public const string DestinationFolderName = "ShadowBackup";
 
+    // The steps the rail and "Step n of 6" count.
+    private const int StepCount = 6;
+
     // The schedule's daily run, at noon (when the PC is most likely on).
     private const uint NoonMinuteOfDay = 12 * 60;
 
@@ -80,8 +83,19 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
             new Choice<SetupSchedule>(SetupSchedule.Hourly, strings.Text("Setup_Schedule_Hourly")),
             new Choice<SetupSchedule>(SetupSchedule.Daily, strings.Text("Setup_Schedule_Daily")),
         ];
+        Steps =
+        [
+            new SetupStepItem(SetupStep.Destination, 1, strings.Text("Setup_Rail_Destination")),
+            new SetupStepItem(SetupStep.Password, 2, strings.Text("Setup_Rail_Password")),
+            new SetupStepItem(SetupStep.RecoveryKey, 3, strings.Text("Setup_Rail_RecoveryKey")),
+            new SetupStepItem(SetupStep.Sources, 4, strings.Text("Setup_Rail_Sources")),
+            new SetupStepItem(SetupStep.Schedule, 5, strings.Text("Setup_Rail_Schedule")),
+            new SetupStepItem(SetupStep.FirstBackup, 6, strings.Text("Setup_Rail_FirstBackup")),
+        ];
         Schedule = ScheduleChoices[0];
+        Sources.CollectionChanged += OnSourcesChanged;
         StepTitle = TitleOf(Step);
+        UpdateRail();
         session.Live.Changed += OnLiveChanged;
         session.PropertyChanged += OnSessionChanged;
         ShowSetupProblem();
@@ -99,12 +113,38 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     public partial bool IsOpen { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGoBack), nameof(IsDestinationStep), nameof(IsPasswordStep), nameof(IsRecoveryKeyStep), nameof(IsSourcesStep), nameof(IsScheduleStep), nameof(IsFirstBackupStep))]
+    [NotifyPropertyChangedFor(nameof(StepNumberText), nameof(StepLead), nameof(NextText))]
+    [NotifyPropertyChangedFor(nameof(CanGoBack), nameof(CanGoNext), nameof(IsDestinationStep), nameof(IsPasswordStep), nameof(IsRecoveryKeyStep), nameof(IsSourcesStep), nameof(IsScheduleStep), nameof(IsFirstBackupStep))]
     public partial SetupStep Step { get; private set; }
 
     /// <summary>The step's title.</summary>
     [ObservableProperty]
     public partial string StepTitle { get; private set; }
+
+    /// <summary>The wizard's steps, for the rail beside the step: which are done (with what they decided), which is shown.</summary>
+    public IReadOnlyList<SetupStepItem> Steps { get; }
+
+    /// <summary>"Step 2 of 6".</summary>
+    public string StepNumberText => _strings.Format("Setup_StepNumber", (int)Step + 1, StepCount);
+
+    /// <summary>The sentence under the step's title: why the step matters. The schedule's says why its choice is suggested.</summary>
+    public string StepLead => Step switch
+    {
+        SetupStep.Destination => _strings.Text("Setup_Lead_Destination"),
+        SetupStep.Password => _strings.Text(IsExistingRepository ? "Setup_ExistingRepository" : "Setup_Lead_Password"),
+        SetupStep.RecoveryKey => _strings.Text("Setup_Lead_RecoveryKey"),
+        SetupStep.Sources => _strings.Text("Setup_Lead_Sources"),
+        SetupStep.Schedule => ScheduleNote,
+        _ => _strings.Text("Setup_Lead_FirstBackup"),
+    };
+
+    /// <summary>The primary button's label: "Next"; "Start backup" on the schedule; "Close" once the first backup started.</summary>
+    public string NextText => _strings.Text(Step switch
+    {
+        SetupStep.Schedule => "Setup_StartBackup",
+        SetupStep.FirstBackup => "Setup_Close",
+        _ => "Setup_Next",
+    });
 
     public bool IsDestinationStep => Step == SetupStep.Destination;
 
@@ -121,8 +161,15 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     /// <summary>Whether "Back" goes anywhere: not from the recovery key (the repository is made) nor from the first backup.</summary>
     public bool CanGoBack => Step is SetupStep.Password or SetupStep.Sources or SetupStep.Schedule;
 
+    /// <summary>
+    /// Whether "Next" may go on: not while a step is being saved, and not from the recovery key before the user ticked
+    /// that it is saved (<see cref="RecoveryKeyViewModel.CanFinish"/>).
+    /// </summary>
+    public bool CanGoNext => !IsBusy && (Step != SetupStep.RecoveryKey || RecoveryKey is not { CanFinish: false });
+
     /// <summary>Whether a step is being saved to the service.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoNext))]
     public partial bool IsBusy { get; private set; }
 
     /// <summary>A problem of the step that is about no one field; empty when there is none.</summary>
@@ -167,6 +214,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
     /// <summary>Whether the destination already holds a repository, so the wizard attaches it with its password or recovery key.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StepLead))]
     public partial bool IsExistingRepository { get; private set; }
 
     /// <summary>What attaching means; shown when <see cref="IsExistingRepository"/>.</summary>
@@ -179,10 +227,19 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string PasswordStrengthText { get; private set; } = string.Empty;
 
+    /// <summary>Whether the password was typed the same in both fields.</summary>
+    [ObservableProperty]
+    public partial bool PasswordsMatch { get; private set; }
+
+    /// <summary>The strength, and once the second field is typed whether both match: "Strong · both fields match".</summary>
+    [ObservableProperty]
+    public partial string PasswordCheckText { get; private set; } = string.Empty;
+
     // Recovery key.
 
     /// <summary>A new repository's recovery key, shown once; <see langword="null"/> when the repository was attached.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoNext))]
     public partial RecoveryKeyViewModel? RecoveryKey { get; private set; }
 
     /// <summary>Which group of the key (from 1) the user types back.</summary>
@@ -228,7 +285,32 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     public IReadOnlyList<Choice<SetupSchedule>> ScheduleChoices { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHourly), nameof(IsDaily))]
     public partial Choice<SetupSchedule> Schedule { get; set; }
+
+    /// <summary>The "every hour" option card is chosen; choosing it sets <see cref="Schedule"/>.</summary>
+    public bool IsHourly
+    {
+        get => Schedule.Value == SetupSchedule.Hourly;
+        set => Choose(SetupSchedule.Hourly, value);
+    }
+
+    /// <summary>The "every day at noon" option card is chosen; choosing it sets <see cref="Schedule"/>.</summary>
+    public bool IsDaily
+    {
+        get => Schedule.Value == SetupSchedule.Daily;
+        set => Choose(SetupSchedule.Daily, value);
+    }
+
+    /// <summary>The "every hour" card's title and when it suits.</summary>
+    public string HourlyTitle => ScheduleChoices.First(choice => choice.Value == SetupSchedule.Hourly).Title;
+
+    public string HourlyDescription => _strings.Text("Setup_Schedule_Hourly_Description");
+
+    /// <summary>The "every day at noon" card's title and when it suits.</summary>
+    public string DailyTitle => ScheduleChoices.First(choice => choice.Value == SetupSchedule.Daily).Title;
+
+    public string DailyDescription => _strings.Text("Setup_Schedule_Daily_Description");
 
     /// <summary>Whether "when the drive is connected" is offered: not for a share.</summary>
     [ObservableProperty]
@@ -239,6 +321,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
     /// <summary>Why this schedule is suggested.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StepLead))]
     public partial string ScheduleNote { get; private set; } = string.Empty;
 
     // First backup.
@@ -256,6 +339,14 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     /// <summary>Bytes read so far, in words.</summary>
     [ObservableProperty]
     public partial string BytesText { get; private set; } = string.Empty;
+
+    /// <summary>Files backed up so far, as a number for the "Files" metric.</summary>
+    [ObservableProperty]
+    public partial string FilesValue { get; private set; } = string.Empty;
+
+    /// <summary>Bytes read so far, as a size for the "Read" metric.</summary>
+    [ObservableProperty]
+    public partial string ReadValue { get; private set; } = string.Empty;
 
     [ObservableProperty]
     public partial string CurrentPath { get; private set; } = string.Empty;
@@ -432,8 +523,10 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
         SuggestSchedule(reply.Repository);
         if (reply.RecoveryKey.Length > 0)
         {
-            RecoveryKey = new RecoveryKeyViewModel(reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _pickers, _printer);
             ConfirmationGroup = Random.Shared.Next(1, reply.RecoveryKey.Split('-').Length + 1);
+            RecoveryKey = new RecoveryKeyViewModel(
+                reply.Repository.Name, reply.RecoveryKey, isNewRepository: true, _strings, _clipboard, _pickers, _printer, ConfirmationGroup);
+            RecoveryKey.PropertyChanged += OnRecoveryKeyChanged;
             ConfirmationPrompt = _strings.Format("Setup_ConfirmPrompt", ConfirmationGroup);
             GoTo(SetupStep.RecoveryKey);
         }
@@ -445,6 +538,12 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
     private void NextFromRecoveryKey()
     {
+        // The button is off until then; the key is shown only now, so it must be kept before going on.
+        if (RecoveryKey is not { CanFinish: true })
+        {
+            return;
+        }
+
         var groups = RecoveryKey!.Key.Split('-');
         var typed = ConfirmationText.Replace("-", string.Empty, StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal);
         if (typed.Length == 0)
@@ -576,10 +675,44 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     {
         Step = step;
         StepTitle = TitleOf(step);
+        UpdateRail();
         if (step == SetupStep.Sources && !_sourcesSuggested)
         {
             _sourcesSuggested = true;
             _ = SuggestSourcesAsync();
+        }
+    }
+
+    /// <summary>Marks each step on the rail done, current or coming, and sums up the done ones.</summary>
+    private void UpdateRail()
+    {
+        foreach (var item in Steps)
+        {
+            item.State = item.Step < Step ? SetupStepState.Done : item.Step == Step ? SetupStepState.Current : SetupStepState.Coming;
+            item.Decision = item.IsDone ? DecisionOf(item.Step) : string.Empty;
+        }
+    }
+
+    private string DecisionOf(SetupStep step) => step switch
+    {
+        SetupStep.Destination => UseShare ? SharePath.Trim() : SelectedDestination?.Title ?? string.Empty,
+        SetupStep.Password => IsExistingRepository ? string.Empty : PasswordStrengthText,
+        SetupStep.RecoveryKey => RecoveryKey is null ? string.Empty : _strings.Text("Setup_Summary_KeySaved"),
+        SetupStep.Sources => SourcesTotalText,
+        SetupStep.Schedule => Schedule.Title,
+        _ => string.Empty,
+    };
+
+    /// <summary>How many folders are ticked and how much they hold: "2 folders, 9.1 GB" (the size once they are measured).</summary>
+    public string SourcesTotalText
+    {
+        get
+        {
+            var selected = Sources.Where(source => source.IsSelected).ToList();
+            var count = selected.Count == 1 ? _strings.Text("Setup_Sources_OneFolder") : _strings.Format("Setup_Sources_Folders", selected.Count);
+            return selected.All(source => source.Bytes is not null)
+                ? _strings.Format("Setup_Sources_Total", count, SizeText.Of(_strings, selected.Sum(source => source.Bytes!.Value)))
+                : count;
         }
     }
 
@@ -624,7 +757,18 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
     private async Task MeasureAsync(SuggestedSource source)
     {
         var bytes = await Task.Run(() => SourceSuggestions.SizeOf(source.Path)).ConfigureAwait(true);
+        source.Bytes = bytes;
         source.SizeText = SizeText.Of(_strings, bytes);
+    }
+
+    partial void OnScheduleChanged(Choice<SetupSchedule> value) => UpdateRail();
+
+    private void Choose(SetupSchedule schedule, bool chosen)
+    {
+        if (chosen)
+        {
+            Schedule = ScheduleChoices.First(choice => choice.Value == schedule);
+        }
     }
 
     partial void OnSelectedDestinationChanged(DestinationChoice? value)
@@ -656,6 +800,10 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
             case nameof(AddRepositoryViewModel.Password):
                 PasswordStrength = PasswordStrengths.Of(Repository.Password);
                 PasswordStrengthText = PasswordStrengths.Name(PasswordStrength, _strings);
+                ShowPasswordCheck();
+                break;
+            case nameof(AddRepositoryViewModel.ConfirmPassword):
+                ShowPasswordCheck();
                 break;
             case nameof(AddRepositoryViewModel.CreateNew):
                 IsExistingRepository = Repository.AttachExisting;
@@ -669,6 +817,40 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
                 break;
         }
+    }
+
+    private void OnSourcesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        foreach (var source in e.NewItems?.OfType<SuggestedSource>() ?? [])
+        {
+            source.PropertyChanged += OnSourceChanged;
+        }
+
+        OnPropertyChanged(nameof(SourcesTotalText));
+    }
+
+    private void OnSourceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SuggestedSource.IsSelected) or nameof(SuggestedSource.SizeText))
+        {
+            OnPropertyChanged(nameof(SourcesTotalText));
+        }
+    }
+
+    private void OnRecoveryKeyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RecoveryKeyViewModel.CanFinish))
+        {
+            OnPropertyChanged(nameof(CanGoNext));
+        }
+    }
+
+    private void ShowPasswordCheck()
+    {
+        PasswordsMatch = PasswordStrengths.Match(Repository.Password, Repository.ConfirmPassword);
+        PasswordCheckText = Repository.ConfirmPassword.Length == 0 || PasswordStrengthText.Length == 0
+            ? PasswordStrengthText
+            : _strings.Format("Setup_PasswordCheck", PasswordStrengthText, _strings.Text(PasswordsMatch ? "Setup_Password_Match" : "Setup_Password_Differ"));
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
@@ -734,6 +916,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject, IDisposable
 
         FilesText = backup.Files == 1 ? _strings.Text("Home_Run_OneFile") : _strings.Format("Home_Run_Files", backup.Files);
         BytesText = _strings.Format("Home_Run_Bytes", SizeText.Of(_strings, backup.BytesRead));
+        FilesValue = _strings.Format("Setup_FileCount", backup.Files);
+        ReadValue = SizeText.Of(_strings, backup.BytesRead);
         CurrentPath = backup.CurrentPath;
     }
 

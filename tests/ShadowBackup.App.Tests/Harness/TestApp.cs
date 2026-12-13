@@ -138,10 +138,11 @@ internal sealed class TestApp : IAsyncDisposable
         FakeSessionInput? input = null,
         string language = AppLanguage.English,
         MemorySignInStore? signIn = null,
-        TimeProvider? restoreClock = null)
+        TimeProvider? restoreClock = null,
+        TimeProvider? liveClock = null)
     {
         var options = OptionsFor(service.PipeName);
-        return StartAsync(configure is null ? options : configure(options), clock, settings, input, language, signIn, restoreClock);
+        return StartAsync(configure is null ? options : configure(options), clock, settings, input, language, signIn, restoreClock, liveClock);
     }
 
     /// <summary>
@@ -150,6 +151,7 @@ internal sealed class TestApp : IAsyncDisposable
     /// With the session's <paramref name="input"/> the tray also sends idle reports, on <paramref name="clock"/>; without, it sends none.
     /// The app runs in <paramref name="language"/>: its resources, and the UI thread's culture for formatting and sorting.
     /// The Restore screen runs on <paramref name="restoreClock"/> (the system clock in Istanbul when <see langword="null"/>).
+    /// The session's live state times runs' progress (time left) on <paramref name="liveClock"/> (the system clock when <see langword="null"/>).
     /// </summary>
     public static async Task<TestApp> StartAsync(
         ServiceSessionOptions options,
@@ -158,7 +160,8 @@ internal sealed class TestApp : IAsyncDisposable
         FakeSessionInput? input = null,
         string language = AppLanguage.English,
         MemorySignInStore? signIn = null,
-        TimeProvider? restoreClock = null)
+        TimeProvider? restoreClock = null,
+        TimeProvider? liveClock = null)
     {
         var ui = new UiThread(System.Globalization.CultureInfo.GetCultureInfo(language));
         try
@@ -173,7 +176,7 @@ internal sealed class TestApp : IAsyncDisposable
             var appClock = clock ?? TimeProvider.System;
             var started = await ui.InvokeAsync(() =>
             {
-                var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance);
+                var session = new ServiceSession(options, TimeProvider.System, NullLogger<ServiceSession>.Instance, liveClock);
                 var strings = new TestLanguage(language);
                 var pickers = new ScriptedPickers();
                 var activity = new ActivityViewModel(session, strings, clipboard, pickers);

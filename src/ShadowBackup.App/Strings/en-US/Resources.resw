@@ -973,6 +973,9 @@
   <data name="Home_Run_Percent" xml:space="preserve">
     <value>{0}%</value>
   </data>
+  <data name="Home_Run_Scanning" xml:space="preserve">
+    <value>Scanning…</value>
+  </data>
   <data name="Home_Run_Scanned" xml:space="preserve">
     <value>{0} · {1}</value>
   </data>

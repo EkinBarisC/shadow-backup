@@ -344,12 +344,13 @@ public sealed class RepositoriesTests : IDisposable
     [Fact]
     public async Task A_running_prune_shows_its_current_step_on_the_card()
     {
-        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        var hold = new HeldDeletes();
+        await using var service = await ServiceTestHost.StartAsync(hold.Hook);
         await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
         await using var app = await TestApp.StartAsync(service);
         var item = await ItemAsync(app, "laptop");
 
-        var shown = await PruneShowingActivityAsync(service, app, item);
+        var shown = await PruneShowingActivityAsync(service, app, item, hold, "Pruning: reindexing");
 
         string[] steps =
         [
@@ -368,9 +369,10 @@ public sealed class RepositoriesTests : IDisposable
 
     /// <summary>
     /// Backs up twice with a change in between, forgets the older snapshot, and prunes it away outside the app (as the
-    /// scheduler would); returns each activity text the card showed meanwhile.
+    /// scheduler would); returns each activity text the card showed meanwhile. The prune is held before its first delete
+    /// until the card shows <paramref name="reindexing"/>, so the test does not race a prune that ends in an instant.
     /// </summary>
-    internal static async Task<List<string>> PruneShowingActivityAsync(ServiceTestHost service, TestApp app, RepositoryItem item)
+    internal static async Task<List<string>> PruneShowingActivityAsync(ServiceTestHost service, TestApp app, RepositoryItem item, HeldDeletes hold, string reindexing)
     {
         using var temp = new TempDirectory();
         var source = Directory.CreateDirectory(temp.Combine("Documents")).FullName;
@@ -390,7 +392,20 @@ public sealed class RepositoriesTests : IDisposable
             }
         });
 
-        await CliAsync(service, "prune", "--repo", "laptop", "--waste-threshold", "0%");
+        hold.Hold();
+        var prune = CliAsync(service, "prune", "--repo", "laptop", "--waste-threshold", "0%");
+        try
+        {
+            // A prune that fails before it deletes ends the wait too, and its failure is thrown below.
+            await Task.WhenAny(hold.Reached, prune).WaitAsync(TestContext.Current.CancellationToken);
+            await app.UntilAsync(() => item.ActivityText == reindexing, $"the card shows {reindexing}");
+        }
+        finally
+        {
+            hold.Release();
+        }
+
+        await prune;
         await app.UntilAsync(() => item.RecentMaintenance.Any(r => r.Info.Kind == RunKind.Prune), "the card lists the prune");
         return await app.OnUi(() => shown.ToList());
     }

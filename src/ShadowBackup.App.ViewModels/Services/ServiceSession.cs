@@ -70,11 +70,16 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
     // Only the background loop touches it: each change of state is logged once.
     private ServiceConnectionState? _lastLogged;
 
-    public ServiceSession(ServiceSessionOptions options, TimeProvider time, ILogger<ServiceSession> logger)
+    /// <param name="options">Where the service is and how to reach it.</param>
+    /// <param name="time">The clock of retries and handshakes.</param>
+    /// <param name="logger">Where connection changes are logged.</param>
+    /// <param name="progressClock">The clock <see cref="Live"/> times runs' progress on (time left); <paramref name="time"/> when <see langword="null"/>.</param>
+    public ServiceSession(ServiceSessionOptions options, TimeProvider time, ILogger<ServiceSession> logger, TimeProvider? progressClock = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _time = time;
+        Live = new LiveState(progressClock ?? time);
         _logger = logger;
         Channel = ServiceChannel.Create(options.PipeName, options.ConnectTimeout, options.ServiceAccount);
     }
@@ -83,7 +88,7 @@ public sealed partial class ServiceSession : ObservableObject, IAsyncDisposable
     public GrpcChannel Channel { get; }
 
     /// <summary>The runs, plans and repositories the service's event feed reports; changed on the UI thread.</summary>
-    public LiveState Live { get; } = new();
+    public LiveState Live { get; }
 
     /// <summary>Where the app stands with the service.</summary>
     public ServiceConnectionState State

@@ -128,10 +128,10 @@ public sealed class HomeTests : IDisposable
         var docs = await PlanAsync(app, "Docs");
         await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
         await gate.Reached;
-        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 2, "the run shows what it scanned");
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 2 && app.Home.Runs[0].HasPercent, "the run shows what it scanned and its percent once counted");
         var run = await app.OnUi(() => app.Home.Runs[0]);
         var started = await app.OnUi(() => (
-            run.ScannedBytes, run.ChangedBytes, run.WrittenBytes, run.ScannedText, run.ChangedText, run.SpeedText, run.HasPercent, run.HasWritten, run.StartedText));
+            run.ScannedBytes, run.ChangedBytes, run.WrittenBytes, run.ScannedText, run.ChangedText, run.SpeedText, run.PercentText, run.HasWritten, run.StartedText));
         clock.Advance(TimeSpan.FromMinutes(1));
         await app.UntilAsync(() => run.SpeedText.Length > 0, "the run's speed is known once time passed");
         var speed = await app.OnUi(() => (run.BytesPerSecond, run.SpeedText));
@@ -139,7 +139,8 @@ public sealed class HomeTests : IDisposable
         await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
         gate.Release();
 
-        Assert.Equal((7000L, (long?)6000, (long?)0, "2 files · 6.8 KB", "5.9 KB", string.Empty, false, true, "Started at 6/1/2026 10:00 AM"), started);
+        // 7,000 of the 7,004 bytes the sources hold (held.txt is still to read).
+        Assert.Equal((7000L, (long?)6000, (long?)0, "2 files · 6.8 KB", "5.9 KB", string.Empty, "99%", true, "Started at 6/1/2026 10:00 AM"), started);
         Assert.Equal(((double?)100, "100 bytes/s"), speed);
     }
 
@@ -168,6 +169,80 @@ public sealed class HomeTests : IDisposable
 
         // Packs are written as they fill, so a small backup held mid-run has written nothing to the repository yet.
         Assert.Equal((true, (long?)0, "0 bytes"), written);
+    }
+
+    [Fact]
+    public async Task A_running_backup_says_Scanning_with_no_percent_until_its_sources_are_counted()
+    {
+        var gate = GatedFileSystem.HoldingClassifyOf("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        await using var app = await TestApp.StartAsync(service);
+        var docs = await PlanAsync(app, "Docs");
+
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1, "the run shows what it scanned");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var scanning = await app.OnUi(() => (run.IsScanning, run.HasPercent, run.PercentText, run.TimeLeftText));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the run ends");
+
+        Assert.Equal((true, false, "Scanning…", string.Empty), scanning);
+    }
+
+    [Fact]
+    public async Task Home_opened_partway_through_a_backup_shows_its_percent_straight_away()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        using var backup = new Contracts.Plans.PlansClient(service.CreateChannel()).Run(new RunPlanRequest { Plan = "Docs" }, cancellationToken: Ct);
+        await gate.Reached.WaitAsync(Ct);
+        while (await backup.ResponseStream.MoveNext(Ct) && !(backup.ResponseStream.Current.Progress is { CountingFinished: true, Files: 1 }))
+        {
+        }
+
+        await using var app = await TestApp.StartAsync(service);
+        await app.UntilAsync(() => app.Home.Runs.Count == 1, "Home shows the run in progress");
+        var first = await app.OnUi(() => (app.Home.Runs[0].HasPercent, app.Home.Runs[0].IsScanning, app.Home.Runs[0].PercentText));
+        gate.Release();
+
+        // "Docs" (4 bytes) of the 8 bytes the sources hold.
+        Assert.Equal((true, false, "50%"), first);
+    }
+
+    [Fact]
+    public async Task A_running_backup_shows_about_how_long_is_left_at_its_recent_rate()
+    {
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        var source = await CreatePlanAsync(service, "Docs");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        var clock = new FakeClock(June1, TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service, liveClock: clock);
+        var docs = await PlanAsync(app, "Docs");
+        await app.OnUi(() => docs.BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].HasPercent && app.Home.Runs[0].ScannedFiles == 1, "the run shows its percent once counted");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var counted = await app.OnUi(() => (run.PercentText, run.TimeLeftText));
+
+        // A minute on, the feed says 600 more bytes are done of 6,604: 10 bytes a second, so 6,000 bytes take 10 minutes.
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.OnUi(() => app.Session.Live.Apply(BackupProgressOf(run.Id, done: 604, total: 6604)));
+        var later = await app.OnUi(() => (run.PercentText, run.TimeLeftText, app.Session.Live.TimeLeftOf(run.Id)));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+
+        Assert.Equal(("50%", string.Empty), counted);
+        Assert.Equal(("9%", "about 10 minutes left", (TimeSpan?)TimeSpan.FromMinutes(10)), later);
     }
 
     [Fact]
@@ -514,6 +589,16 @@ public sealed class HomeTests : IDisposable
         var paused = await app.OnUi(() => (app.Home.IsOverdue, app.Home.Status, app.Home.StatusText, docs.IsOverdue));
         Assert.Equal((false, ProtectionStatus.Protected, "You're protected", false), paused);
     }
+
+    /// <summary>A backup's progress as the feed reports it once its sources are counted: <paramref name="done"/> of <paramref name="total"/> bytes.</summary>
+    internal static ServiceEvent BackupProgressOf(string runId, long done, long total) => new()
+    {
+        RunProgress = new RunProgressEvent
+        {
+            RunId = runId,
+            Backup = new Contracts.BackupProgress { Files = 1, BytesRead = done, TotalFiles = 2, TotalBytes = total, CountingFinished = true },
+        },
+    };
 
     /// <summary>Waits until Home shows the plan named <paramref name="name"/> and returns it.</summary>
     private static async Task<HomePlanItem> PlanAsync(TestApp app, string name)

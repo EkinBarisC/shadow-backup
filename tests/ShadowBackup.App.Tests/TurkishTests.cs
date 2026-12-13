@@ -88,6 +88,63 @@ public sealed partial class TurkishTests
     }
 
     [Fact]
+    public async Task A_running_backup_on_Home_says_in_Turkish_that_it_is_scanning_until_its_sources_are_counted()
+    {
+        using var temp = new TempDirectory();
+        var gate = GatedFileSystem.HoldingClassifyOf("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Belgeler")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alpha");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Belgeler", source, "--repo", "laptop")).ExitCode);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.UntilAsync(() => app.Home.Plans.Count == 1, "Home shows the plan");
+
+        await app.OnUi(() => app.Home.Plans[0].BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].ScannedFiles == 1, "the run shows what it scanned");
+        var scanning = await app.OnUi(() => app.Home.Runs[0].PercentText);
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the run ends");
+
+        Assert.Equal("Taranıyor…", scanning);
+    }
+
+    [Fact]
+    public async Task A_running_backup_on_Home_says_in_Turkish_its_percent_and_about_how_long_is_left()
+    {
+        using var temp = new TempDirectory();
+        var gate = GatedFileSystem.ForFileNamed("held.txt");
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLiveThrough(gate));
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        var source = Directory.CreateDirectory(temp.Combine("Belgeler")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "alfa");
+        File.WriteAllText(Path.Combine(source, "held.txt"), "held");
+        Assert.Equal(ExitCode.Success, (await service.Cli().RunAsync("plan", "create", "Belgeler", source, "--repo", "laptop")).ExitCode);
+        var clock = new FakeClock(new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish, liveClock: clock);
+        await app.UntilAsync(() => app.Home.Plans.Count == 1, "Home shows the plan");
+
+        await app.OnUi(() => app.Home.Plans[0].BackUpNowCommand.Execute(null));
+        await gate.Reached;
+        await app.UntilAsync(() => app.Home.Runs.Count == 1 && app.Home.Runs[0].HasPercent && app.Home.Runs[0].ScannedFiles == 1, "the run shows its percent");
+        var run = await app.OnUi(() => app.Home.Runs[0]);
+        var counted = await app.OnUi(() => run.PercentText);
+
+        // 600 more bytes a minute on: 10 bytes a second, with 6,000 to go.
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await app.OnUi(() => app.Session.Live.Apply(HomeTests.BackupProgressOf(run.Id, done: 604, total: 6604)));
+        var later = await app.OnUi(() => (run.PercentText, run.TimeLeftText));
+        await app.OnUi(() => run.CancelCommand.Execute(null));
+        gate.Release();
+        await app.UntilAsync(() => app.Home.Runs.Count == 0, "the stopped run leaves Home");
+
+        Assert.Equal("%50", counted);
+        Assert.Equal(("%9", "yaklaşık 10 dakika kaldı"), later);
+    }
+
+    [Fact]
     public async Task Plans_sort_by_the_Turkish_alphabet()
     {
         using var temp = new TempDirectory();

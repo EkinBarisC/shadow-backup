@@ -51,13 +51,15 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="4">
                                         <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Title, Mode=OneWay}" />
+                                        <!-- The percent once the sources are counted; "Scanning…" until then. -->
                                         <TextBlock
+                                            local:Live.Region="Polite"
                                             FontFamily="Segoe UI Variable Display"
                                             FontSize="40"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource AppTextPrimaryBrush}"
                                             Text="{x:Bind PercentText, Mode=OneWay}"
-                                            Visibility="{x:Bind HasPercent, Mode=OneWay}" />
+                                            Visibility="{x:Bind HasPercentText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind StartedText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind Owner, Mode=OneWay}" Visibility="{x:Bind ShowsOwner, Mode=OneWay}" />
                                     </StackPanel>
@@ -78,6 +80,11 @@
                                         Maximum="100"
                                         IsIndeterminate="{x:Bind local:BindFunctions.Not(HasPercent), Mode=OneWay}"
                                         Value="{x:Bind PercentValue, Mode=OneWay}" />
+                                    <TextBlock
+                                        local:Live.Region="Polite"
+                                        Style="{StaticResource AppBodyTextStyle}"
+                                        Text="{x:Bind TimeLeftText, Mode=OneWay}"
+                                        Visibility="{x:Bind HasTimeLeft, Mode=OneWay}" />
                                     <TextBlock
                                         FontFamily="Cascadia Mono"
                                         FontSize="13"

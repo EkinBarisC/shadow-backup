@@ -86,6 +86,45 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_accent_and_the_text_on_it_read_at_4_5_to_1_in_light_and_dark()
+    {
+        var offences = AccentContrastChecks.ContrastShortfalls(File.ReadAllText(AppSources.ThemeFile));
+
+        Assert.True(offences.Count == 0, "Accent colour pairs below 4.5:1 contrast:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_accent_contrast_check_catches_a_pair_below_4_5_to_1()
+    {
+        var theme = ThemeWithPassingLight("""
+            <ResourceDictionary x:Key="Dark">
+              <SolidColorBrush x:Key="AppCanvasBrush" Color="#FF202326" />
+              <SolidColorBrush x:Key="AppCardBrush" Color="#FF272A2E" />
+              <SolidColorBrush x:Key="AppAccentBrush" Color="#FFA3A6FF" />
+              <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+            </ResourceDictionary>
+            """);
+
+        Assert.Equal(
+            ["AppTextOnAccentBrush (#FFFFFF) on AppAccentBrush (#A3A6FF) in Dark is 2.22:1"],
+            AccentContrastChecks.ContrastShortfalls(theme));
+    }
+
+    [Fact]
+    public void The_accent_contrast_check_names_a_missing_brush()
+    {
+        var theme = ThemeWithPassingLight(darkDictionary: "");
+
+        Assert.Equal(
+            [
+                "AppTextOnAccentBrush on AppAccentBrush in Dark: a brush is missing",
+                "AppAccentBrush on AppCardBrush in Dark: a brush is missing",
+                "AppAccentBrush on AppCanvasBrush in Dark: a brush is missing",
+            ],
+            AccentContrastChecks.ContrastShortfalls(theme));
+    }
+
+    [Fact]
     public void Every_app_ThemeResource_the_app_uses_is_in_every_theme_dictionary()
     {
         var themes = XamlChecks.ThemeDictionaryKeys(File.ReadAllText(AppSources.ThemeFile));
@@ -657,4 +696,22 @@ public sealed class StaticCheckTests
         Assert.Equal(["line 6: \"Back up now\"", "line 7: \" runs in progress\""], ViewModelSourceChecks.UserVisibleLiterals(Source));
         Assert.Equal(["Settings_Title", "Settings_RunsInProgress"], ViewModelSourceChecks.ResourceKeys(Source));
     }
+
+    /// <summary>
+    /// A theme whose Light dictionary passes the accent contrast check, followed by <paramref name="darkDictionary"/>
+    /// (empty for none), so a test shows only the dictionary it is about.
+    /// </summary>
+    private static string ThemeWithPassingLight(string darkDictionary) => $"""
+        <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Light">
+              <SolidColorBrush x:Key="AppCanvasBrush" Color="#FFF8F9FA" />
+              <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFFFF" />
+              <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
+              <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+            </ResourceDictionary>
+            {darkDictionary}
+          </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+        """;
 }

@@ -13,8 +13,8 @@ namespace ShadowBackup.App;
 internal static class TrayIconArt
 {
     // The design's colours (Themes/Theme.xaml), light taskbar / dark taskbar, as 0xRRGGBB.
-    private const uint AccentLight = 0x0B6E5E;
-    private const uint AccentDark = 0x4FC3A8;
+    private const uint AccentLight = 0x4547C2;
+    private const uint AccentDark = 0xA3A6FF;
     private const uint PendingLight = 0x8A939C;
     private const uint PendingDark = 0x9AA3AD;
     private const uint WarningLight = 0x9D5D00;
@@ -44,7 +44,7 @@ internal static class TrayIconArt
         _ => null,
     };
 
-    /// <summary>The logo's colour as 0xRRGGBB: the accent, or the pending colour while the status is not known.</summary>
+    /// <summary>The logo's colour as 0xRRGGBB: the accent (AppAccentBrush) in every known state, protected included, or the pending colour while the status is not known.</summary>
     public static uint LogoColor(TrayBadge badge, bool lightTaskbar) => badge == TrayBadge.Unknown
         ? lightTaskbar ? PendingLight : PendingDark
         : lightTaskbar ? AccentLight : AccentDark;

@@ -201,6 +201,19 @@ public sealed partial class TurkishTests
     }
 
     [Fact]
+    public async Task A_slow_restore_says_in_Turkish_about_how_long_is_left()
+    {
+        using var temp = new TempDirectory();
+        await using var held = await HeldRestore.StartAsync(temp, AppLanguage.Turkish);
+        var restore = held.App.Restore;
+
+        held.Clock.Advance(TimeSpan.FromSeconds(20));
+        await held.App.UntilAsync(() => restore.TimeLeftText.Length > 0, "the restore says how long is left");
+
+        Assert.Equal("yaklaşık 3 dakika kaldı", await held.App.OnUi(() => restore.TimeLeftText));
+    }
+
+    [Fact]
     public async Task The_diagnostics_total_reads_in_Turkish_with_Turkish_sizes()
     {
         await using var service = await ServiceTestHost.StartAsync();

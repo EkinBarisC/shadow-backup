@@ -665,6 +665,9 @@
   <data name="Restore_Result_AndSkipped" xml:space="preserve">
     <value>{0}, {1:N0} skipped</value>
   </data>
+  <data name="Restore_Result_AndInUse" xml:space="preserve">
+    <value>{0}, {1:N0} in use</value>
+  </data>
   <data name="Restore_KeptBoth_One" xml:space="preserve">
     <value>1 file was already there, so the restored copy was written alongside it under a new name, such as name (1).ext.</value>
   </data>

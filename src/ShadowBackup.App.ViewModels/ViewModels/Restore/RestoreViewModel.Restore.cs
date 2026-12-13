@@ -122,12 +122,21 @@ public sealed partial class RestoreViewModel
     [ObservableProperty]
     public partial long RestoredCount { get; private set; }
 
-    /// <summary>Files the last restore did not write: left alone by the conflict policy, or that could not be written.</summary>
+    /// <summary>Files the last restore did not write: left alone by the conflict policy, or damaged. In use is <see cref="InUseCount"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSkipped))]
+    [NotifyPropertyChangedFor(nameof(HasNotRestored))]
     public partial long SkippedCount { get; private set; }
 
     public bool HasSkipped => SkippedCount > 0;
+
+    /// <summary>Files the last restore did not write because another program had them open.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotRestored))]
+    public partial long InUseCount { get; private set; }
+
+    /// <summary>Whether any file was not written, skipped or in use: the list with Try again is shown.</summary>
+    public bool HasNotRestored => SkippedCount + InUseCount > 0;
 
     /// <summary>Files the last restore wrote alongside an existing file under a free name (<c>name (1).ext</c>); also in <see cref="RestoredCount"/>.</summary>
     [ObservableProperty]
@@ -140,7 +149,7 @@ public sealed partial class RestoreViewModel
     [ObservableProperty]
     public partial string KeptBothText { get; private set; } = string.Empty;
 
-    /// <summary>"465 files restored, 1 skipped".</summary>
+    /// <summary>"465 files restored, 1 skipped, 1 in use".</summary>
     [ObservableProperty]
     public partial string ResultHeadline { get; private set; } = string.Empty;
 
@@ -201,6 +210,7 @@ public sealed partial class RestoreViewModel
             HasResult = false;
             RestoredCount = 0;
             SkippedCount = 0;
+            InUseCount = 0;
             KeptBothCount = 0;
             SkippedFiles.Clear();
             Items.Clear();
@@ -246,7 +256,14 @@ public sealed partial class RestoreViewModel
         else
         {
             SkippedFiles.Remove(retrying);
-            SkippedCount--;
+            if (retrying.InUse)
+            {
+                InUseCount--;
+            }
+            else
+            {
+                SkippedCount--;
+            }
         }
 
         RestoringTitle = paths.Count == 1 ? _strings.Text("Restore_Restoring_One") : _strings.Format("Restore_Restoring", paths.Count);
@@ -289,14 +306,18 @@ public sealed partial class RestoreViewModel
                 var summary = ended.RestoreSummary ?? new RestoreSummary();
                 RestoredCount += summary.Files;
                 KeptBothCount += summary.FilesKeptBoth;
-                // Not restored, each listed with Try again: left alone by the conflict policy, damaged, or in use (which the
-                // summary does not count as skipped; each has its warning).
-                var notRestored = summary.FilesSkipped + summary.FilesFailed + skipped.Count(w => w.Code == ServiceMessageCodes.FileInUse);
-                SkippedCount += notRestored;
-                allRestored &= notRestored == 0;
+                // Not restored, each listed with Try again: left alone by the conflict policy or damaged (skipped), or in
+                // use (which the summary does not count as skipped; each has its warning, and its own count).
+                var inUse = skipped.Count(w => w.Code == ServiceMessageCodes.FileInUse);
+                SkippedCount += summary.FilesSkipped + summary.FilesFailed;
+                InUseCount += inUse;
+                allRestored &= summary.FilesSkipped + summary.FilesFailed + inUse == 0;
                 foreach (var warning in skipped)
                 {
-                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, options, TryAgainAsync));
+                    SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, options, TryAgainAsync)
+                    {
+                        InUse = warning.Code == ServiceMessageCodes.FileInUse,
+                    });
                 }
 
                 summaries.Add(Describe(ended, into));
@@ -342,7 +363,12 @@ public sealed partial class RestoreViewModel
     private string Headline()
     {
         var restored = RestoredCount == 1 ? _strings.Text("Restore_Result_Restored_One") : _strings.Format("Restore_Result_Restored_Many", RestoredCount);
-        return SkippedCount > 0 ? _strings.Format("Restore_Result_AndSkipped", restored, SkippedCount) : restored;
+        if (SkippedCount > 0)
+        {
+            restored = _strings.Format("Restore_Result_AndSkipped", restored, SkippedCount);
+        }
+
+        return InUseCount > 0 ? _strings.Format("Restore_Result_AndInUse", restored, InUseCount) : restored;
     }
 
     private void UpdateItemsSummary() =>

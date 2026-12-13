@@ -289,8 +289,11 @@ public sealed partial class RestoreViewModel
                 var summary = ended.RestoreSummary ?? new RestoreSummary();
                 RestoredCount += summary.Files;
                 KeptBothCount += summary.FilesKeptBoth;
-                SkippedCount += summary.FilesSkipped + summary.FilesFailed;
-                allRestored &= summary.FilesSkipped + summary.FilesFailed == 0;
+                // Not restored, each listed with Try again: left alone by the conflict policy, damaged, or in use (which the
+                // summary does not count as skipped; each has its warning).
+                var notRestored = summary.FilesSkipped + summary.FilesFailed + skipped.Count(w => w.Code == ServiceMessageCodes.FileInUse);
+                SkippedCount += notRestored;
+                allRestored &= notRestored == 0;
                 foreach (var warning in skipped)
                 {
                     SkippedFiles.Add(new SkippedFile(warning.Path, into, ServiceText.Of(_strings, warning), repository, snapshot, options, TryAgainAsync));

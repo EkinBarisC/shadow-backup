@@ -454,9 +454,9 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         }
         catch (Exception ex) when (IsInUse(ex, path, replace))
         {
-            // Another program holds the existing file: nothing is damaged, the file is left as it is.
+            // Another program holds the existing file: nothing is damaged, the file is left as it is. Not skipped (that
+            // is the conflict policy's): the warning says what happened.
             TryDelete(temp);
-            _skipped++;
             _warnings.Add(new RunWarning(relative, WarningCodes.FileInUse, "Not restored: the file is in use by another program."));
             FileDone(relative, size, written);
             return;

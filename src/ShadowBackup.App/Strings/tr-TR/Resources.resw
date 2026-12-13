@@ -1711,6 +1711,21 @@
   <data name="AddRepository_FoundText" xml:space="preserve">
     <value>{0} konumunda bir depo var.</value>
   </data>
+  <data name="AddRepository_FoundDetails" xml:space="preserve">
+    <value>{0} konumunda bir depo var: oluşturulma {1}, {2} anlık görüntü, son yazma {3}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_OneSnapshot" xml:space="preserve">
+    <value>{0} konumunda bir depo var: oluşturulma {1}, 1 anlık görüntü, son yazma {2}.</value>
+  </data>
+  <data name="AddRepository_FoundDetails_NoSnapshots" xml:space="preserve">
+    <value>{0} konumunda bir depo var: oluşturulma {1}, henüz anlık görüntü yok.</value>
+  </data>
+  <data name="AddRepository_OtherFiles" xml:space="preserve">
+    <value>{0} konumunda başka dosyalar var. Yeni bir depo için boş bir klasör gerekir.</value>
+  </data>
+  <data name="AddRepository_TooSmall_ForSources" xml:space="preserve">
+    <value>Küçük: {1} dosya için yalnızca {0} boş. İlk yedek sığmayabilir.</value>
+  </data>
   <data name="AddRepository_CreateBesideNote" xml:space="preserve">
     <value>{0} klasöründe boş bir depo. Eski depoya dokunulmaz.</value>
   </data>

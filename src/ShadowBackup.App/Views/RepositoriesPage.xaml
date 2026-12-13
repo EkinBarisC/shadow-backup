@@ -391,6 +391,8 @@
                                 </StackPanel>
 
                                 <TextBlock local:Live.Region="Assertive" Foreground="{ThemeResource AppErrorBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.PathError, Mode=OneWay, FallbackValue=''}" />
+                                <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.OtherFilesText, Mode=OneWay, FallbackValue=''}" />
+                                <TextBlock local:Live.Region="Polite" TextWrapping="Wrap" Text="{x:Bind ViewModel.Add.TooSmallText, Mode=OneWay, FallbackValue=''}" />
                             </StackPanel>
                         </Border>
 

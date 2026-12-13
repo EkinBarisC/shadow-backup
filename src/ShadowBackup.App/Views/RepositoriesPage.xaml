@@ -147,7 +147,7 @@
                                         IsIndeterminate="{x:Bind IsMaintenanceProgressIndeterminate, Mode=OneWay}"
                                         Value="{x:Bind VerifyProgressValue, Mode=OneWay}" />
                                     <StackPanel Spacing="2" Visibility="{x:Bind IsVerifyProgressKnown, Mode=OneWay}">
-                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" Text="{x:Bind VerifyProgressText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource AppBodyTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyProgressText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind VerifyBytesText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource AppCaptionTextStyle}" Text="{x:Bind VerifyTimeLeftText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource AppCaptionTextStyle}" local:Live.Region="Polite" Text="{x:Bind VerifyProblemsText, Mode=OneWay}" />

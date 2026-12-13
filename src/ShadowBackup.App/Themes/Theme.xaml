@@ -49,7 +49,7 @@
             <SolidColorBrush x:Key="AppTextBodyBrush" Color="#FF3A424B" />
             <!-- Disabled text -->
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF5D6670" />
-            <!-- Primary action, progress, selection and running work (success is AppSuccessBrush) -->
+            <!-- Primary action, progress, selection, running work and the tray logo in every known state, protected included (success is AppSuccessBrush) -->
             <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
             <!-- Text and glyphs on the accent -->
             <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
@@ -130,7 +130,7 @@
             <SolidColorBrush x:Key="AppTextBodyBrush" Color="#FFC4CAD1" />
             <!-- Disabled text -->
             <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#FF8F98A1" />
-            <!-- Primary action, progress, selection and running work (success is AppSuccessBrush) -->
+            <!-- Primary action, progress, selection, running work and the tray logo in every known state, protected included (success is AppSuccessBrush) -->
             <SolidColorBrush x:Key="AppAccentBrush" Color="#FFA3A6FF" />
             <!-- Text and glyphs on the accent -->
             <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FF11122B" />

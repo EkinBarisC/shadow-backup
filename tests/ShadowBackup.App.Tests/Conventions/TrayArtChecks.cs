@@ -12,7 +12,7 @@ internal static partial class TrayArtChecks
 {
     /// <summary>
     /// The colour constants of <paramref name="trayArtSource"/> that differ from (or have no) theme brush in
-    /// <paramref name="themeXaml"/>, as "AccentLight = #0B6E5E: AppAccentBrush in Light is #0B6E5F".
+    /// <paramref name="themeXaml"/>, as "AccentLight = #4547C2: AppAccentBrush in Light is #4547C3".
     /// </summary>
     public static IReadOnlyList<string> ColourMismatches(string trayArtSource, string themeXaml)
     {

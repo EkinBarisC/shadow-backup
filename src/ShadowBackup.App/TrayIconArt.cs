@@ -44,7 +44,7 @@ internal static class TrayIconArt
         _ => null,
     };
 
-    /// <summary>The logo's colour as 0xRRGGBB: the accent, or the pending colour while the status is not known.</summary>
+    /// <summary>The logo's colour as 0xRRGGBB: the accent (AppAccentBrush) in every known state, protected included, or the pending colour while the status is not known.</summary>
     public static uint LogoColor(TrayBadge badge, bool lightTaskbar) => badge == TrayBadge.Unknown
         ? lightTaskbar ? PendingLight : PendingDark
         : lightTaskbar ? AccentLight : AccentDark;

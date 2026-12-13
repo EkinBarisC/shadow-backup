@@ -462,6 +462,7 @@ internal sealed partial class RunCoordinator(
             record.BytesWritten = result.Summary.BytesWritten;
             record.FilesSkipped = result.Summary.FilesSkipped;
             record.FilesFailed = result.Summary.FilesFailed;
+            record.FilesKeptBoth = result.Summary.FilesKeptBoth;
             record.DurationMs = (long)result.Summary.Duration.TotalMilliseconds;
             warnings.AddRange(result.Warnings);
         }

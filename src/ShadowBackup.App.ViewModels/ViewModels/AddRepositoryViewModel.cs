@@ -243,6 +243,7 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
     /// <summary>Choosing another location forgets the repository found at the old one.</summary>
     partial void OnPathChanged(string value)
     {
+        ClearConnectionResult();
         var path = value.Trim();
         if (HasFoundRepository
             && !string.Equals(path, FoundRepositoryPath, StringComparison.OrdinalIgnoreCase)
@@ -270,6 +271,56 @@ public sealed partial class AddRepositoryViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>What "Test connection" found: "Connected", or the plain reason the destination cannot be reached; empty before a test, or once the location or share account changes.</summary>
+    [ObservableProperty]
+    public partial string ConnectionResult { get; private set; } = string.Empty;
+
+    /// <summary>Whether the last "Test connection" reached the destination.</summary>
+    [ObservableProperty]
+    public partial bool IsConnected { get; private set; }
+
+    /// <summary>"Test connection": the destination check, which reaches the destination as adding the repository would, and changes nothing.</summary>
+    [RelayCommand]
+    public async Task TestConnectionAsync()
+    {
+        ClearConnectionResult();
+        PathError = ShareError = ErrorMessage = string.Empty;
+        if (Path.Trim().Length == 0)
+        {
+            PathError = _strings.Text("AddRepository_PathMissing");
+            return;
+        }
+
+        var request = new CheckDestinationRequest { Path = Path.Trim() };
+        if (IsShare && ShareUserName.Trim().Length > 0)
+        {
+            request.ShareCredential = new ShareCredential { UserName = ShareUserName.Trim(), Password = SharePassword };
+        }
+
+        try
+        {
+            var reply = await new Repositories.RepositoriesClient(_session.Channel).CheckDestinationAsync(request).ResponseAsync.ConfigureAwait(true);
+            IsConnected = reply.Reachable;
+            ConnectionResult = reply.Reachable
+                ? _strings.Text("AddRepository_Connected")
+                : ServiceText.Localize(_strings, reply.Code, reply.Args, reply.Message);
+        }
+        catch (RpcException ex)
+        {
+            Show(ex);
+        }
+    }
+
+    private void ClearConnectionResult()
+    {
+        ConnectionResult = string.Empty;
+        IsConnected = false;
+    }
+
+    partial void OnShareUserNameChanged(string value) => ClearConnectionResult();
+
+    partial void OnSharePasswordChanged(string value) => ClearConnectionResult();
 
     /// <summary>Picks the destination folder.</summary>
     [RelayCommand]

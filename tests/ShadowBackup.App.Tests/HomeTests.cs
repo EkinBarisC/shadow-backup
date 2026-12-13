@@ -427,6 +427,43 @@ public sealed class HomeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stopped_service_shows_its_own_warning_that_stays_closed_for_the_session_and_returns_when_it_stops_again()
+    {
+        var installed = InstalledServiceState.Running;
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(_temp.Combine("repo"), "laptop", Password);
+        await CreatePlanAsync(service, "Docs");
+        await CliAsync(service, "plan", "run", "Docs");
+        await using var app = await TestApp.StartAsync(service, options => options with { QueryInstalledService = () => installed });
+        await app.UntilAsync(() => app.Home.Status == ProtectionStatus.Protected, "Home is protected");
+
+        installed = InstalledServiceState.Stopped;
+        await service.StopAsync();
+        await app.UntilStateAsync(ServiceConnectionState.NotRunning);
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "Home warns the service is not running");
+        var stopped = await app.OnUi(() => (app.Home.Attention[0], app.Home.Status));
+
+        await app.OnUi(() => app.Home.DismissAttention(stopped.Item1));
+        var closed = await app.OnUi(() => app.Home.Attention.Count);
+
+        // Back, then stopped again: the warning returns with the problem.
+        installed = InstalledServiceState.Running;
+        await service.StartAgainAsync();
+        await app.UntilAsync(() => app.Session.State == ServiceConnectionState.Connected && app.Home.Status == ProtectionStatus.Protected, "Home is protected again");
+        var connected = await app.OnUi(() => app.Home.Attention.Count);
+        installed = InstalledServiceState.Stopped;
+        await service.StopAsync();
+        await app.UntilAsync(() => app.Home.Attention.Count == 1, "the warning returns when the service stops again");
+
+        Assert.Equal(
+            (AttentionKind.ServiceNotRunning, "The Shadow Backup service is not running, so no backup can run. Start the \"Shadow Backup\" service in Services (services.msc), or restart your PC.", "Show service status", PageKind.Settings),
+            (stopped.Item1.Kind, stopped.Item1.Text, stopped.Item1.ActionText, stopped.Item1.ActionPage));
+        Assert.Equal(ProtectionStatus.NeedsAttention, stopped.Status);
+        Assert.Equal(0, closed);
+        Assert.Equal(0, connected);
+    }
+
+    [Fact]
     public async Task A_paused_plan_is_never_overdue()
     {
         await using var service = await ScheduledService.StartAsync(June1, TimeZoneInfo.Utc);

@@ -982,11 +982,17 @@
   <data name="Home_AttentionAction_Repository" xml:space="preserve">
     <value>Show repository</value>
   </data>
+  <data name="Home_AttentionAction_Service" xml:space="preserve">
+    <value>Show service status</value>
+  </data>
   <data name="Home_Attention_Failed" xml:space="preserve">
     <value>The last backup of {0} failed: {1}</value>
   </data>
   <data name="Home_Attention_KeyForgotten" xml:space="preserve">
     <value>The service no longer holds the key of repository {0}, so its plans cannot run. Add the repository again with its password.</value>
+  </data>
+  <data name="Home_Attention_ServiceNotRunning" xml:space="preserve">
+    <value>The Shadow Backup service is not running, so no backup can run. Start the "Shadow Backup" service in Services (services.msc), or restart your PC.</value>
   </data>
   <data name="Home_Status_FirstRun" xml:space="preserve">
     <value>No backup yet</value>

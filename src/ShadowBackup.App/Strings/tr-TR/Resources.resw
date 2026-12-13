@@ -952,11 +952,17 @@
   <data name="Home_AttentionAction_Repository" xml:space="preserve">
     <value>Depoyu göster</value>
   </data>
+  <data name="Home_AttentionAction_Service" xml:space="preserve">
+    <value>Hizmet durumunu göster</value>
+  </data>
   <data name="Home_Attention_Failed" xml:space="preserve">
     <value>{0} planının son yedeklemesi başarısız oldu: {1}</value>
   </data>
   <data name="Home_Attention_KeyForgotten" xml:space="preserve">
     <value>Hizmet artık {0} deposunun anahtarını tutmuyor, bu yüzden deponun planları çalışamaz. Depoyu parolasıyla yeniden ekleyin.</value>
+  </data>
+  <data name="Home_Attention_ServiceNotRunning" xml:space="preserve">
+    <value>Shadow Backup hizmeti çalışmıyor, bu yüzden hiçbir yedek alınamıyor. Hizmetler'de (services.msc) "Shadow Backup" hizmetini başlatın veya bilgisayarınızı yeniden başlatın.</value>
   </data>
   <data name="Home_Status_FirstRun" xml:space="preserve">
     <value>Henüz yedek yok</value>

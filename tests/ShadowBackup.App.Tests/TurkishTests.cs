@@ -312,6 +312,30 @@ public sealed partial class TurkishTests
         Assert.Equal("Bitti", new ReswStrings(AppLanguage.Turkish).Text("RecoveryKeyDialog.PrimaryButtonText"));
     }
 
+    [Fact]
+    public async Task A_running_prune_shows_its_step_in_Turkish()
+    {
+        using var temp = new TempDirectory();
+        await using var service = await ServiceTestHost.StartAsync(ServiceTestHost.ReadLive);
+        await service.RegisterRepositoryAsync(temp.Combine("repo"), "laptop", Password);
+        await using var app = await TestApp.StartAsync(service, language: AppLanguage.Turkish);
+        await app.UntilAsync(() => app.Repositories.Repositories.Any(r => r.Name == "laptop"), "the list shows laptop");
+        var item = await app.OnUi(() => app.Repositories.Repositories.Single(r => r.Name == "laptop"));
+
+        var shown = await RepositoriesTests.PruneShowingActivityAsync(service, app, item);
+
+        string[] steps =
+        [
+            "Budama: kullanılan veriler işaretleniyor",
+            "Budama: planlanıyor",
+            "Budama: yeniden paketleniyor",
+            "Budama: yeniden dizinleniyor",
+            "Budama: kullanılmayan veriler siliniyor",
+        ];
+        Assert.Contains(shown, steps.Contains);
+        Assert.All(shown, text => Assert.True(text.Length == 0 || text == "Depo budanıyor" || steps.Contains(text), text));
+    }
+
     [GeneratedRegex(@"^Duraklatıldı, (\d{2}\.\d{2}\.\d{4} )?\d{2}:\d{2} saatine kadar$")]
     private static partial Regex TurkishPausedUntil();
 

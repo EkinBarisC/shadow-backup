@@ -1795,6 +1795,21 @@ Keep this somewhere safe. With it you can open the repository's backups if the p
   <data name="Repositories_Activity_Prune" xml:space="preserve">
     <value>Pruning the repository</value>
   </data>
+  <data name="Repositories_Activity_Prune_Mark" xml:space="preserve">
+    <value>Pruning: marking the data in use</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Plan" xml:space="preserve">
+    <value>Pruning: planning</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Repack" xml:space="preserve">
+    <value>Pruning: repacking</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Reindex" xml:space="preserve">
+    <value>Pruning: reindexing</value>
+  </data>
+  <data name="Repositories_Activity_Prune_Delete" xml:space="preserve">
+    <value>Pruning: deleting unused data</value>
+  </data>
   <data name="Repositories_StopNote_Verify" xml:space="preserve">
     <value>Stopping leaves the repository unchanged; the next verification starts from the beginning.</value>
   </data>

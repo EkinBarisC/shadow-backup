@@ -58,6 +58,9 @@ internal sealed class BackupRun(
     private BlobWriter? _writer;
     private BackupProgress? _lastProgress;
 
+    /// <summary>What the counting pass found; <see langword="null"/> until it finished (and for good when it failed).</summary>
+    private (long Files, long Bytes)? _totals;
+
     public async Task<BackupResult> RunAsync(BackupRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -139,6 +142,9 @@ internal sealed class BackupRun(
         var pendingFolders = new SemaphoreSlim(options.PendingFolders);
         var writer = startWriter(scope);
         _writer = writer;
+
+        // Alongside the scan, on the same flow (so in background mode too): metadata only, it never fails the run.
+        var counting = Task.Run(() => Count(sources, scope.Token), scope.Token);
         var files = Channel.CreateBounded<FileJob>(new BoundedChannelOptions(options.Readers * 2) { SingleWriter = true });
         var readers = Enumerable.Range(0, options.Readers).Select(_ => scope.Run(token => ReadFilesAsync(files.Reader, writer, scope, token))).ToArray();
         try
@@ -168,6 +174,9 @@ internal sealed class BackupRun(
             var rootTree = await (await writer.AddAsync(BlobType.Tree, TreeCodec.Encode([.. nodes.OfType<TreeNode>()])).ConfigureAwait(false)).ConfigureAwait(false);
             await Task.WhenAll(readers).ConfigureAwait(false);
             await writer.CompleteAsync().ConfigureAwait(false);
+
+            // The count ends before the last report, so a run that counted always ends at its totals.
+            await EndCountingAsync(counting).ConfigureAwait(false);
             ReportBytesAdded(writer.BytesAdded);
             return (rootTree, writer.BytesAdded);
         }
@@ -182,8 +191,132 @@ internal sealed class BackupRun(
         {
             await writer.DisposeAsync().ConfigureAwait(false);
             await Task.WhenAll(readers).ConfigureAwait(false);
+            await EndCountingAsync(counting).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Waits for the counting pass; however it ended (counted, failed, cancelled), the run goes on.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed count only leaves the totals unknown.")]
+    private static async Task EndCountingAsync(Task counting)
+    {
+        try
+        {
+            await counting.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Unknown totals: the run carries on without a percent.
+        }
+    }
+
+    /// <summary>
+    /// The counting pass: walks the sources as the scan does (same excludes, read gate and entry kinds, links never
+    /// followed) but reads metadata only, and never warns (the scan does). Once done, every later progress carries the
+    /// totals and they are reported at once. An entry that cannot be inspected is left out, as the scan leaves it out;
+    /// any other failure ends the count without totals.
+    /// </summary>
+    private void Count(List<Source> sources, CancellationToken token)
+    {
+        long files = 0;
+        long bytes = 0;
+        var folders = new Stack<DirectoryInfo>();
+        foreach (var (_, _, info) in sources)
+        {
+            if (!MayCount(info))
+            {
+                continue;
+            }
+
+            if (info is DirectoryInfo directory)
+            {
+                folders.Push(directory);
+            }
+            else
+            {
+                files++;
+                bytes += ((FileInfo)info).Length;
+            }
+        }
+
+        while (folders.TryPop(out var folder))
+        {
+            token.ThrowIfCancellationRequested();
+            List<FileSystemInfo> entries;
+            try
+            {
+                entries = [.. folder.EnumerateFileSystemInfos()];
+            }
+            catch (Exception ex) when (IsSourceError(ex))
+            {
+                continue;
+            }
+
+            foreach (var entry in entries)
+            {
+                options.OnCounting?.Invoke(entry.FullName);
+                if (_excludes.IsExcluded(Recorded(entry.FullName)) || !MayCount(entry))
+                {
+                    continue;
+                }
+
+                EntryKind kind;
+                try
+                {
+                    kind = fileSystem.Classify(entry.FullName, entry.Attributes);
+                }
+                catch (Exception ex) when (IsSourceError(ex))
+                {
+                    continue;
+                }
+
+                if (kind is not (EntryKind.Regular or EntryKind.HydratedCloudPlaceholder)
+                    && !(kind == EntryKind.CloudPlaceholder && _includeCloudOnlyFiles))
+                {
+                    continue;
+                }
+
+                if (entry is DirectoryInfo subdirectory)
+                {
+                    folders.Push(subdirectory);
+                }
+                else
+                {
+                    files++;
+                    bytes += ((FileInfo)entry).Length;
+                }
+            }
+        }
+
+        lock (_lock)
+        {
+            _totals = (files, bytes);
+            // Before the scan reported anything it is at its first source.
+            _lastProgress = WithTotals(_lastProgress ?? new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, sources[0].Path) { BytesAdded = _writer?.BytesAdded ?? 0 });
+            progress?.Report(_lastProgress);
+        }
+    }
+
+    /// <summary>Whether the read gate lets the scan read <paramref name="entry"/>, asked quietly: the scan warns about refusals.</summary>
+    private bool MayCount(FileSystemInfo entry)
+    {
+        if (_readGate is not { } gate)
+        {
+            return true;
+        }
+
+        try
+        {
+            return gate(new SourceEntry(Recorded(entry.FullName), entry.FullName, entry is DirectoryInfo)) is null;
+        }
+        catch (Exception ex) when (IsSourceError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary><paramref name="report"/> with the counted totals, once there are; call it holding the lock.</summary>
+    private BackupProgress WithTotals(BackupProgress report) =>
+        _totals is { } totals ? report with { TotalFiles = totals.Files, TotalBytes = totals.Bytes, CountingFinished = true } : report;
 
     /// <summary>
     /// Each source becomes a top-level node named after its last path segment (a drive root after its letter). Its
@@ -603,22 +736,22 @@ internal sealed class BackupRun(
         lock (_lock)
         {
             change();
-            _lastProgress = new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath))
+            _lastProgress = WithTotals(new BackupProgress(_files, _dirs, _bytesRead, _bytesReused, Recorded(currentPath))
             {
                 BytesAdded = _writer?.BytesAdded ?? 0,
-            };
+            });
             progress?.Report(_lastProgress);
         }
     }
 
-    /// <summary>Reports the last progress again with the final bytes added, once the packs and index are written.</summary>
+    /// <summary>Reports the last progress again with the final bytes added (and the totals), once the packs and index are written.</summary>
     private void ReportBytesAdded(long bytesAdded)
     {
         lock (_lock)
         {
-            if (_lastProgress is { } last && last.BytesAdded != bytesAdded)
+            if (_lastProgress is { } last && WithTotals(last with { BytesAdded = bytesAdded }) is var final && final != last)
             {
-                _lastProgress = last with { BytesAdded = bytesAdded };
+                _lastProgress = final;
                 progress?.Report(_lastProgress);
             }
         }

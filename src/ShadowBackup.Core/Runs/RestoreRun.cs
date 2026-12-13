@@ -29,6 +29,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
     private long _dirs;
     private long _bytesWritten;
     private long _skipped;
+    private long _keptBoth;
     private long _failed;
     private long _filesTotal;
     private long _bytesTotal;
@@ -84,7 +85,7 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
             : _failed > 0 ? RunOutcome.Failed
             : _warnings.Count > 0 ? RunOutcome.CompletedWithWarnings
             : RunOutcome.Succeeded;
-        var summary = new RestoreSummary(_files, _dirs, _bytesWritten, stopwatch.Elapsed) { FilesSkipped = _skipped, FilesFailed = _failed };
+        var summary = new RestoreSummary(_files, _dirs, _bytesWritten, stopwatch.Elapsed) { FilesSkipped = _skipped, FilesFailed = _failed, FilesKeptBoth = _keptBoth };
         return new RestoreResult(outcome, snapshotId, summary, _warnings);
     }
 
@@ -407,11 +408,13 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
     {
         var size = node.Size ?? 0;
         var replace = false;
+        var keptBoth = false;
         if (File.Exists(path) || Directory.Exists(path))
         {
             if (_policy == ConflictPolicy.KeepBoth)
             {
                 path = FreeName(path, keepExtension: true);
+                keptBoth = true;
             }
             else if (_policy == ConflictPolicy.Overwrite && !Directory.Exists(path))
             {
@@ -449,6 +452,15 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
 
             File.Move(temp, path, overwrite: replace);
         }
+        catch (Exception ex) when (IsInUse(ex, path, replace))
+        {
+            // Another program holds the existing file: nothing is damaged, the file is left as it is.
+            TryDelete(temp);
+            _skipped++;
+            _warnings.Add(new RunWarning(relative, WarningCodes.FileInUse, "Not restored: the file is in use by another program."));
+            FileDone(relative, size, written);
+            return;
+        }
         catch (Exception ex) when (ex is RepositoryException { Error: RepositoryError.Corrupt } or IOException or UnauthorizedAccessException)
         {
             TryDelete(temp);
@@ -467,9 +479,48 @@ internal sealed class RestoreRun(BlobReader reader, SnapshotStore snapshots, IPr
         TryApplyMetadata(new FileInfo(path), node, relative);
         await ApplyDescriptorAsync(path, node, relative, cancellationToken).ConfigureAwait(false);
         _files++;
+        if (keptBoth)
+        {
+            _keptBoth++;
+        }
+
         _bytesWritten += written;
         FileDone(relative, size, written);
     }
+
+    /// <summary>
+    /// Whether writing <paramref name="path"/> failed because another program has it open: a sharing or lock violation,
+    /// or, when replacing it, the access denied Windows gives for a file held open without delete sharing (told apart
+    /// from a real denial by opening the file for writing, as the holder would refuse).
+    /// </summary>
+    private static bool IsInUse(Exception ex, string path, bool replacing) => ex switch
+    {
+        IOException io => IsSharingViolation(io),
+        UnauthorizedAccessException when replacing => IsHeldOpen(path),
+        _ => false,
+    };
+
+    private static bool IsSharingViolation(IOException ex) => (ex.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;
+
+    private static bool IsHeldOpen(string path)
+    {
+        try
+        {
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            return false;
+        }
+        catch (IOException ex)
+        {
+            return IsSharingViolation(ex);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private const int ErrorSharingViolation = 32;
+    private const int ErrorLockViolation = 33;
 
     private void FileDone(string relative, long size, long bytesAlreadyCounted)
     {

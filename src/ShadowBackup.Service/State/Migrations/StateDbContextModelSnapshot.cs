@@ -265,6 +265,9 @@ namespace ShadowBackup.Service.State.Migrations
                     b.Property<long?>("FilesFailed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("FilesKeptBoth")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("FilesSkipped")
                         .HasColumnType("INTEGER");
 

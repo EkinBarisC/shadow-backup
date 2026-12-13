@@ -186,8 +186,14 @@ public enum ConflictPolicy
 /// <param name="Duration">Wall-clock duration of the restore.</param>
 public sealed record RestoreSummary(long Files, long Dirs, long BytesWritten, TimeSpan Duration)
 {
-    /// <summary>Files not restored because of the conflict policy (or because a folder was in the way).</summary>
+    /// <summary>
+    /// Files not restored because of the conflict policy (or because a folder was in the way), or because another
+    /// program had the existing file open. Files kept both are not among them.
+    /// </summary>
     public long FilesSkipped { get; init; }
+
+    /// <summary>Files written alongside an existing file under a free name (<c>name (1).ext</c>); also counted in <see cref="RestoreSummary.Files"/>.</summary>
+    public long FilesKeptBoth { get; init; }
 
     /// <summary>Files (and folders) not restored because their data in the Repository is damaged. Each has a warning.</summary>
     public long FilesFailed { get; init; }

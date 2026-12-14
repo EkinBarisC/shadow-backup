@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!--
+    Shadow Backup app icon, the flat Eclipse glyph (16, 20 and 24 px in ShadowBackup.ico), drawn without the tile.
+    The tray glyph's geometry on its 16-unit grid, in the dark-taskbar colours (the taskbar's colour isn't known):
+    the light in AppAccentBrush (Dark) behind and up-left of the disk in AppLogoDiskBrush (Dark).
+    TrayIconArt.cs is the source of this geometry; keep these circles in step with it.
+    The tile art for 32 px and up is ShadowBackup.svg. Regenerate the .ico with scripts/New-AppIcon.ps1.
+  -->
+  <circle cx="7" cy="7" r="5.75" fill="#A3A6FF"/>
+  <circle cx="8.5" cy="8.5" r="5.75" fill="#34365A"/>
+</svg>

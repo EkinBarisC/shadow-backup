@@ -86,6 +86,68 @@ public sealed class StaticCheckTests
     }
 
     [Fact]
+    public void The_app_icon_holds_every_size_windows_asks_for_in_32_bit()
+    {
+        var offences = IconChecks.MissingImages(File.ReadAllBytes(AppSources.AppIconFile), AppIconSizes);
+
+        Assert.True(offences.Count == 0, $"App icon images missing or not 32-bit in {AppSources.AppIconFile}:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_app_icon_check_catches_a_missing_size_and_an_image_below_32_bit()
+    {
+        // A 16 px DIB at 8 bits and a 32 px RGBA PNG, read by their own headers.
+        byte[] dib = [40, 0, 0, 0, 16, 0, 0, 0, 32, 0, 0, 0, 1, 0, 8, 0];
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 32, 0, 0, 0, 32, 8, 6, 0, 0, 0];
+        var ico = new List<byte> { 0, 0, 1, 0, 2, 0 };
+        ico.AddRange(IconDirectoryEntry(16, dib.Length, 6 + 32));
+        ico.AddRange(IconDirectoryEntry(32, png.Length, 6 + 32 + dib.Length));
+        ico.AddRange(dib);
+        ico.AddRange(png);
+
+        Assert.Equal(["16 px: 8-bit", "48 px: missing"], IconChecks.MissingImages([.. ico], [16, 32, 48]));
+    }
+
+    [Fact]
+    public void The_accent_and_the_text_on_it_read_at_4_5_to_1_in_light_and_dark()
+    {
+        var offences = AccentContrastChecks.ContrastShortfalls(File.ReadAllText(AppSources.ThemeFile));
+
+        Assert.True(offences.Count == 0, "Accent colour pairs below 4.5:1 contrast:\n" + string.Join('\n', offences));
+    }
+
+    [Fact]
+    public void The_accent_contrast_check_catches_a_pair_below_4_5_to_1()
+    {
+        var theme = ThemeWithPassingLight("""
+            <ResourceDictionary x:Key="Dark">
+              <SolidColorBrush x:Key="AppCanvasBrush" Color="#FF202326" />
+              <SolidColorBrush x:Key="AppCardBrush" Color="#FF272A2E" />
+              <SolidColorBrush x:Key="AppAccentBrush" Color="#FFA3A6FF" />
+              <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+            </ResourceDictionary>
+            """);
+
+        Assert.Equal(
+            ["AppTextOnAccentBrush (#FFFFFF) on AppAccentBrush (#A3A6FF) in Dark is 2.22:1"],
+            AccentContrastChecks.ContrastShortfalls(theme));
+    }
+
+    [Fact]
+    public void The_accent_contrast_check_names_a_missing_brush()
+    {
+        var theme = ThemeWithPassingLight(darkDictionary: "");
+
+        Assert.Equal(
+            [
+                "AppTextOnAccentBrush on AppAccentBrush in Dark: a brush is missing",
+                "AppAccentBrush on AppCardBrush in Dark: a brush is missing",
+                "AppAccentBrush on AppCanvasBrush in Dark: a brush is missing",
+            ],
+            AccentContrastChecks.ContrastShortfalls(theme));
+    }
+
+    [Fact]
     public void Every_app_ThemeResource_the_app_uses_is_in_every_theme_dictionary()
     {
         var themes = XamlChecks.ThemeDictionaryKeys(File.ReadAllText(AppSources.ThemeFile));
@@ -657,4 +719,29 @@ public sealed class StaticCheckTests
         Assert.Equal(["line 6: \"Back up now\"", "line 7: \" runs in progress\""], ViewModelSourceChecks.UserVisibleLiterals(Source));
         Assert.Equal(["Settings_Title", "Settings_RunsInProgress"], ViewModelSourceChecks.ResourceKeys(Source));
     }
+
+    /// <summary>The sizes Windows asks the app icon for, at 100% to 200% scaling and in the large views.</summary>
+    private static readonly int[] AppIconSizes = [16, 20, 24, 32, 40, 48, 64, 256];
+
+    /// <summary>One 16-byte icon directory entry for a square image of <paramref name="size"/> px.</summary>
+    private static byte[] IconDirectoryEntry(int size, int length, int offset) =>
+        [(byte)size, (byte)size, 0, 0, 1, 0, 32, 0, .. BitConverter.GetBytes(length), .. BitConverter.GetBytes(offset)];
+
+    /// <summary>
+    /// A theme whose Light dictionary passes the accent contrast check, followed by <paramref name="darkDictionary"/>
+    /// (empty for none), so a test shows only the dictionary it is about.
+    /// </summary>
+    private static string ThemeWithPassingLight(string darkDictionary) => $"""
+        <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Light">
+              <SolidColorBrush x:Key="AppCanvasBrush" Color="#FFF8F9FA" />
+              <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFFFF" />
+              <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4547C2" />
+              <SolidColorBrush x:Key="AppTextOnAccentBrush" Color="#FFFFFFFF" />
+            </ResourceDictionary>
+            {darkDictionary}
+          </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+        """;
 }

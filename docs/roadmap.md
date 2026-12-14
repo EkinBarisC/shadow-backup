@@ -34,7 +34,9 @@ Shipped December 2026.
 - Setup wizard, Home, Plans, Repositories, Restore (timeline, flattened virtual tree, search, file history), Activity, Settings.
 - Tray app, toasts, English and Turkish localization, accessibility pass.
 
-## M4: Distribution, v1.0
+## M4: Distribution, v1.0 — done
+
+Shipped December 2026 as v1.0.0.
 - WiX v7 MSI (service, group, MajorUpgrade).
 - CI/CD on GitHub Actions: x64 and ARM64, quality gates, tag-to-release.
 - Update check and the elevated MSI upgrade flow.

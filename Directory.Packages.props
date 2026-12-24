@@ -20,7 +20,7 @@
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
     <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageVersion Include="Serilog.Formatting.Compact" Version="3.0.0" />
-    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="System.CommandLine" Version="2.0.15" />
     <!-- The update check reaches GitHub through the machine's WinHTTP proxy, as a LocalSystem service should. -->
     <PackageVersion Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />
